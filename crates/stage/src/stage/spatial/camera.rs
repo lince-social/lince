@@ -1,4 +1,5 @@
 use super::Spatial;
+use crate::geom::{IRect, Rect};
 use crate::host::Host;
 use crate::input::camera::{SLIDE_OMEGA, Spring, WHEEL_STEP};
 use crate::input::camera3d::CameraInput;
@@ -301,6 +302,39 @@ pub struct CameraProbe {
     pub pick_ns_last: u64,
     pub pick_ns_mean: u64,
     pub pick_ns_max: u64,
+}
+
+impl super::SpatialView {
+    pub(in crate::stage) fn face_damage(
+        &self,
+        view: &crate::shell::view::View,
+        pose: &lince_wire::Pose,
+        half: [f32; 3],
+        area: &Rect,
+        pad: i32,
+    ) -> IRect {
+        let eye = super::navigate::reach::Eye {
+            camera: self.camera,
+            target: view.target,
+            px_per_logical: view.px_per_logical,
+        };
+        let centre = DVec3::from_array(pose.pos);
+        let rot = Quat::from_array(pose.rot);
+        let mut r = IRect::new(i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for x in [area.x0, area.x1] {
+            for y in [area.y0, area.y1] {
+                let local = Vec3::new(x - half[0], y - half[1], 0.0) * pose.scale;
+                let Some([u, v]) = eye.screen(centre + rot.rotate(local).as_dvec3()) else {
+                    return view.target;
+                };
+                r.x0 = r.x0.min((u.floor() as i32).saturating_sub(pad));
+                r.y0 = r.y0.min((v.floor() as i32).saturating_sub(pad));
+                r.x1 = r.x1.max((u.ceil() as i32).saturating_add(pad));
+                r.y1 = r.y1.max((v.ceil() as i32).saturating_add(pad));
+            }
+        }
+        r.intersect(&view.target)
+    }
 }
 
 impl<H: Host> Stage<H> {

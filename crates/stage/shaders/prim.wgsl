@@ -1451,9 +1451,15 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         ppu = vec2<f32>(1.0 / max(lx, 1e-6), 1.0 / max(ly, 1e-6));
         // Behind the world (C5): reversed Z, so nearer is larger; a relative tolerance for faces
         // coplanar with their slab's front (World DECISIONS.md W-20).
-        let t = vec2<i32>((in.pos.xy - view.viewport.xy) * view.world_scale);
+        let pixel = in.pos.xy - view.viewport.xy;
+        let extent = max(floor(view.viewport.zw * view.world_scale + vec2<f32>(0.5)), vec2<f32>(1.0));
+        let scale = extent / view.viewport.zw;
+        let t = vec2<i32>(pixel * scale);
+        let centre = (vec2<f32>(t) + vec2<f32>(0.5)) / scale;
+        let slope = vec2<f32>(dpdx(in.pos.z), dpdy(in.pos.z));
+        let face_depth = in.pos.z + dot(slope, centre - pixel);
         let wd = textureLoad(surface_tex[view.depth_tex], t, 0).r;
-        if in.pos.z < wd - wd * 0.00006103515625 {
+        if face_depth < wd - wd * 0.00006103515625 {
             discard;
         }
     }

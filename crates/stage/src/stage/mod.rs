@@ -1294,24 +1294,7 @@ impl<H: Host> Stage<H> {
         if pl.flags[row as usize] & crate::shell::placements::pl_flags::ANCHORED != 0 {
             self.screen.pins_due = true;
         }
-        let world = owner_world_rect(pl, row, bounds);
-        let rank = pl.z_rank[row as usize];
-        let wsi = pl.workspace[row as usize] as usize;
-        let Some(ws) = self.shell.workspaces.get(wsi) else {
-            return;
-        };
-        for &v in &ws.shown_by {
-            let view = &self.shell.views[v as usize];
-            let o = view.output as usize;
-            let out = &mut self.outputs[o];
-            let pad = 2 + crate::scene::overlay::shadow_pad_px(
-                ws.overlay.shadow_extent,
-                view.px_per_unit(),
-            );
-            out.damage
-                .add(view.device_rect(&world, pad).intersect(&view.target), rank);
-            out.dirty = true;
-        }
+        compose::damage_row_in(&self.shell, &self.spatial, &mut self.outputs, row, bounds);
     }
 
     fn arm_ctx(&self, o: usize, now: Ns) -> ArmCtx {

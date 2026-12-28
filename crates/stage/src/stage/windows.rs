@@ -2495,10 +2495,15 @@ impl<H: Host> Stage<H> {
                 self.outputs[o].dirty = true;
                 continue;
             }
-            let mut r = view.device_rect(&world, pad).intersect(&view.target);
-            if let Some(s) = painted.as_ref().filter(|_| view.camera.rot == 0.0) {
-                r = r.intersect(&super::compose::painted_box(view, s));
-            }
+            let r = if let Some(room) = self.spatial.view(v) {
+                room.face_damage(view, pose, h, area, 2)
+            } else {
+                let r = view.device_rect(&world, pad).intersect(&view.target);
+                match painted.as_ref().filter(|_| view.camera.rot == 0.0) {
+                    Some(s) => r.intersect(&super::compose::painted_box(view, s)),
+                    None => r,
+                }
+            };
             let out = &mut self.outputs[o];
             out.damage.add(r, rank);
             out.dirty = true;

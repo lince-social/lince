@@ -267,6 +267,7 @@ pub(crate) fn frame_step(
     tables: &mut crate::scene::Tables,
     items: &[ItemContent],
     shell: &crate::shell::Shell,
+    spatial: &super::spatial::Spatial,
     outputs: &mut [super::OutputState],
     rec: &mut RecordBands<'_>,
 ) -> GpuResult<u64> {
@@ -286,7 +287,7 @@ pub(crate) fn frame_step(
         damage.clear();
         chunks_naming(&mut images.chunks, items, slot, &mut damage);
         for &(row, bounds) in &damage {
-            super::compose::damage_row_in(shell, outputs, row, &bounds);
+            super::compose::damage_row_in(shell, spatial, outputs, row, &bounds);
         }
     }
     Ok(bytes)

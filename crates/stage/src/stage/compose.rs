@@ -118,6 +118,7 @@ impl FrameTiming {
 
 pub(super) fn damage_row_in(
     shell: &Shell,
+    spatial: &super::spatial::Spatial,
     outputs: &mut [OutputState],
     row: Row,
     bounds: &crate::geom::Rect,
@@ -133,8 +134,14 @@ pub(super) fn damage_row_in(
         let out = &mut outputs[view.output as usize];
         let pad =
             2 + crate::scene::overlay::shadow_pad_px(ws.overlay.shadow_extent, view.px_per_unit());
-        out.damage
-            .add(view.device_rect(&world, pad).intersect(&view.target), rank);
+        let rect = if let Some(room) = spatial.view(v) {
+            let h = pl.half_ext[row as usize];
+            let area = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]).union(bounds);
+            room.face_damage(view, &pl.resolved[row as usize], h, &area, pad)
+        } else {
+            view.device_rect(&world, pad).intersect(&view.target)
+        };
+        out.damage.add(rect, rank);
         out.dirty = true;
     }
 }
@@ -2609,6 +2616,7 @@ impl<H: Host> Stage<H> {
             cmd_scratch,
             surfaces,
             items,
+            spatial,
             ..
         } = self;
         let Gfx::Null(null) = gfx else {
@@ -2633,6 +2641,7 @@ impl<H: Host> Stage<H> {
             let h = shell.placements.half_ext[row as usize];
             damage_row_in(
                 shell,
+                spatial,
                 outputs,
                 row,
                 &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
@@ -2644,6 +2653,7 @@ impl<H: Host> Stage<H> {
             tables,
             items,
             shell,
+            spatial,
             outputs,
             &mut |_, _, _, _, _| Ok(()),
         )? as u32;
@@ -3056,6 +3066,7 @@ impl<H: Host> Stage<H> {
             let h = shell.placements.half_ext[row as usize];
             damage_row_in(
                 shell,
+                spatial,
                 outputs,
                 row,
                 &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
@@ -3068,6 +3079,7 @@ impl<H: Host> Stage<H> {
             tables,
             items,
             shell,
+            spatial,
             outputs,
             &mut |tex, mem, bands, first, last| match mem {
                 super::windows::UploadMem::Gpu(b) => enc.upload_image(tex, b, bands, first, last),

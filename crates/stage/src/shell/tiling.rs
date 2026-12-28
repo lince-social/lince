@@ -474,8 +474,10 @@ impl<H: Host> Stage<H> {
             let ContentRef::Native(item) = pl.content[r as usize] else {
                 return None;
             };
-            (pl.flags[r as usize] & pl_flags::REMOVED == 0)
-                .then(|| self.cards.drawn_area_of(item).is_some())
+            let flags = pl.flags[r as usize];
+            (flags & pl_flags::REMOVED == 0).then(|| {
+                flags & pl_flags::DRAWN_AREA != 0 || self.cards.drawn_area_of(item).is_some()
+            })
         };
         let pair = match (drawn(a)?, drawn(b)?) {
             (true, false) => (a, b),
@@ -490,7 +492,8 @@ impl<H: Host> Stage<H> {
             && y.pin.is_none()
             && x.rot == y.rot
             && (x.scale - y.scale).abs() < 1e-5
-            && (0..3).all(|k| (x.pos[k] - y.pos[k]).abs() < 0.001)
+            && (x.pos[2] - y.pos[2]).abs() < 0.001
+            && (0..2).all(|k| (x.pos[k] - y.pos[k]).abs() < 1.0)
             && (0..2).all(|k| (x.half[k] - y.half[k]).abs() < 0.001))
             .then_some(pair)
     }

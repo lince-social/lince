@@ -103,7 +103,7 @@ fn a_grouped_area_and_its_matching_sand_share_a_single_tile_and_keyboard_target(
         let ws = s.add_workspace();
         let other = s.add_workspace();
         s.add_view(0, ws);
-        let [area, sand] = [10., 10. + 1e-13].map(|x| {
+        let [area, sand] = [10., 10.49].map(|x| {
             s.add_item(
                 ws,
                 Pose::flat(x, -20.),
@@ -134,7 +134,8 @@ fn a_grouped_area_and_its_matching_sand_share_a_single_tile_and_keyboard_target(
             })),
             ..Default::default()
         };
-        s.set_owner_areas(area, &[def]);
+        s.mark_drawn_area(area);
+        assert!(!s.area_body_eligible(under, false));
         assert!(s.tile_eligible(under));
         assert!(s.switch_entry(under).is_some());
         assert!(s.area_body_eligible(over, false));
@@ -143,6 +144,7 @@ fn a_grouped_area_and_its_matching_sand_share_a_single_tile_and_keyboard_target(
         assert!(!s.area_body_eligible(over, false));
         assert!(s.switch_entry(under).is_none());
         assert!(s.switch_entry(over).is_some());
+        s.set_owner_areas(area, &[def]);
         let original = [under, over].map(|r| s.wanted_box(r));
         for focused in [area, sand] {
             s.set_focus(Target::Native(focused), false);

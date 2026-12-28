@@ -34,6 +34,7 @@ pub mod pl_flags {
     pub const ANCHORED: u32 = 64;
     pub const PRESENTATION: u32 = 128;
     pub const LIVE_INSTEAD_OF_SUMMARY: u32 = 256;
+    pub const DRAWN_AREA: u32 = 512;
 }
 
 #[derive(Debug, Default)]

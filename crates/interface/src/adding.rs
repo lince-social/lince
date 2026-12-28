@@ -2345,6 +2345,9 @@ pub fn place_with<H: Host>(
             };
             let item = stage.add_item(canvas, pose, half, crate::window::literal_colour(p.summary.colour), Authority::Authored)?;
             stage.set_item_pid(item, p.pid);
+            if matches!(p.content, Content::Area) && crate::areas::is_drawn(&n.settings) {
+                stage.mark_drawn_area(item);
+            }
             if let Some(group) = p.group {
                 stage.restore_item_group(item, group);
             }
@@ -2692,6 +2695,9 @@ mod tests {
             assert!(shell.workspaces[hidden as usize].z_list.is_empty());
             let rows = &shell.workspaces[second as usize].z_list;
             assert_eq!(rows.len(), 4);
+            let drawn = lince_stage::shell::placements::pl_flags::DRAWN_AREA;
+            assert_ne!(shell.placements.flags[rows[2] as usize] & drawn, 0);
+            assert_eq!(shell.placements.flags[rows[3] as usize] & drawn, 0);
             for &row in rows {
                 assert_eq!(
                     shell.placements.resolved[row as usize].pos,

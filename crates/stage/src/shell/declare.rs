@@ -15,6 +15,12 @@ pub(crate) struct ItemGrants {
 }
 
 impl<H: Host> Stage<H> {
+    pub fn mark_drawn_area(&mut self, item: ItemId) {
+        if let Some(row) = self.item_row(item) {
+            self.shell.placements.flags[row as usize] |= pl_flags::DRAWN_AREA;
+        }
+    }
+
     pub fn keep_item_detail(&mut self, item: ItemId) {
         let Some(row) = self.item_row(item) else {
             return;

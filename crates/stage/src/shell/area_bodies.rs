@@ -130,7 +130,11 @@ impl<H: Host> Stage<H> {
         let i = row as usize;
         if i >= pl.flags.len()
             || pl.flags[i]
-                & (pl_flags::REMOVED | pl_flags::HIDDEN | pl_flags::PINNED | pl_flags::ANCHORED)
+                & (pl_flags::REMOVED
+                    | pl_flags::HIDDEN
+                    | pl_flags::PINNED
+                    | pl_flags::ANCHORED
+                    | pl_flags::DRAWN_AREA)
                 != 0
         {
             return false;

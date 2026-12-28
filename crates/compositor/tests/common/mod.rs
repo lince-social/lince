@@ -182,6 +182,7 @@ pub struct TestState {
     pub keymap_size: u32,
     pub keymap_text: Vec<u8>,
     pub kb_mods: Vec<[u32; 4]>,
+    pub key_mods: Vec<[u32; 4]>,
     pub keys: Vec<(u32, u32, u32)>,
     pub ptr_enter: Vec<(ObjectId, f64, f64, u32)>,
     pub ptr_enter_on: Vec<ObjectId>,
@@ -808,6 +809,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for TestState {
                     WEnum::Unknown(v) => v,
                 };
                 state.keys.push((key, s, serial));
+                state
+                    .key_mods
+                    .push(state.kb_mods.last().copied().unwrap_or_default());
             }
             _ => {}
         }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Mutex;
 
-use smithay::input::keyboard::{Keycode, xkb};
+use smithay::input::keyboard::{KeyboardTarget, Keycode, ModifiersState, xkb};
 use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::{
     zwp_text_input_manager_v3::{self, ZwpTextInputManagerV3},
     zwp_text_input_v3::{self, ZwpTextInputV3},
@@ -368,7 +368,22 @@ impl State {
             .effective_keyboard_focus()
             .and_then(|id| self.client_of_surface(id));
         self.remember_serial(serial, client);
-        kb.input_forward(self, Keycode::new(key + 8), state, serial, time, true);
+        kb.input_forward(self, Keycode::new(key + 8), state, serial, time, false);
+    }
+
+    fn virtual_modifiers(&mut self, mut mods: ModifiersState) {
+        if self.ime.active == Some(Target::Native) {
+            return;
+        }
+        let Some(surface) = self.ime.entered.clone() else {
+            return;
+        };
+        if mods.serialized == Default::default()
+            && let Some(kb) = self.seat.get_keyboard()
+        {
+            mods = kb.modifier_state();
+        }
+        surface.modifiers(&self.seat.clone(), self, mods, SERIAL_COUNTER.next_serial());
     }
 
     pub(crate) fn send_grab_keymap(&self, grab: &ZwpInputMethodKeyboardGrabV2) {
@@ -813,6 +828,9 @@ impl Dispatch<ZwpVirtualKeyboardV1, ()> for State {
                     .and_then(|v| v.keymap.as_mut())
                 {
                     st.update_mask(mods_depressed, mods_latched, mods_locked, 0, 0, group);
+                    let mut mods = ModifiersState::default();
+                    mods.update_with(st);
+                    state.virtual_modifiers(mods);
                 }
             }
             R::Destroy => {}
@@ -821,6 +839,10 @@ impl Dispatch<ZwpVirtualKeyboardV1, ()> for State {
     }
 
     fn destroyed(state: &mut Self, _: WlClientId, vk: &ZwpVirtualKeyboardV1, _: &()) {
-        state.ime.virtuals.remove(&vk.id());
+        if let Some((_, st)) = state.ime.virtuals.remove(&vk.id()).and_then(|v| v.keymap)
+            && st.serialize_mods(xkb::STATE_MODS_EFFECTIVE) != 0
+        {
+            state.virtual_modifiers(ModifiersState::default());
+        }
     }
 }

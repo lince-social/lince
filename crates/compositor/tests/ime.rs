@@ -182,6 +182,64 @@ fn a_program_field_and_the_input_method() {
 }
 
 #[test]
+fn virtual_paste_chords_deliver_modifiers_before_v_and_restore_physical_keys() {
+    use std::io::Write;
+
+    let mut h = Harness::new();
+    let mut app = h.client(ClientCaps::none());
+    let mut imc = h.client(im_caps());
+    let _kb = app.keyboard();
+    let (_s, id) = mapped(&mut h, &mut app);
+    h.comp.set_keyboard_focus(Some(id));
+    h.comp.set_modifier_masks([0; 4]);
+    h.deliver(&mut [&mut app]);
+    let seat = imc.state.g.seat.as_ref().unwrap();
+    let vk = imc
+        .state
+        .g
+        .virtual_keyboard
+        .as_ref()
+        .unwrap()
+        .create_virtual_keyboard(seat, &imc.qh, ());
+    let fd = rustix::fs::memfd_create("keymap", rustix::fs::MemfdFlags::CLOEXEC).unwrap();
+    let mut file = std::fs::File::from(fd);
+    file.write_all(&app.state.keymap_text).unwrap();
+    vk.keymap(1, file.as_fd(), app.state.keymap_size);
+    for shift in [false, true] {
+        vk.key(1, 29, 1);
+        if shift {
+            vk.key(2, 42, 1);
+        }
+        vk.modifiers(4 | u32::from(shift), 0, 0, 0);
+        vk.key(3, 47, 1);
+        vk.key(4, 47, 0);
+        if shift {
+            vk.key(5, 42, 0);
+        }
+        vk.key(6, 29, 0);
+        vk.modifiers(0, 0, 0, 0);
+    }
+    h.roundtrip(&mut [&mut imc, &mut app]);
+    let masks: Vec<_> = app
+        .state
+        .keys
+        .iter()
+        .zip(&app.state.key_mods)
+        .filter_map(|(key, mods)| (key.0 == 47).then_some(mods[0]))
+        .collect();
+    assert_eq!(masks, [4, 4, 5, 5]);
+    assert_eq!(app.state.kb_mods.last(), Some(&[0; 4]));
+
+    h.comp.set_modifier_masks([1, 0, 0, 0]);
+    vk.modifiers(4, 0, 0, 0);
+    vk.destroy();
+    h.roundtrip(&mut [&mut imc, &mut app]);
+    h.comp.forward_key_masks(KEY_A, true, 7, [1, 0, 0, 0]);
+    h.deliver(&mut [&mut app]);
+    assert_eq!(app.state.key_mods.last(), Some(&[1, 0, 0, 0]));
+}
+
+#[test]
 fn a_native_field_and_the_input_method() {
     let mut h = Harness::new();
     let mut imc = h.client(im_caps());

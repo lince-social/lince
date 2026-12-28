@@ -270,24 +270,29 @@ fn value_noise(p: vec2<f32>) -> f32 {
 // `reach` of the way to the next crossing; lines at least a pixel wide; faded where the grid
 // would be finer than the pixels. `q`: world xy (any multiple of `spacing` off), `upp`: units per
 // pixel at this fragment. Returns coverage.
-fn ground_pattern(q: vec2<f32>, upp: f32, spacing: f32, thickness_px: f32, reach: f32) -> f32 {
+fn grid_units_per_pixel(q: vec2<f32>) -> vec2<f32> {
+    let dx = dpdx(q);
+    let dy = dpdy(q);
+    return max(sqrt(dx * dx + dy * dy), vec2<f32>(1e-6));
+}
+
+fn ground_pattern(q: vec2<f32>, upp: vec2<f32>, spacing: f32, thickness_px: f32, reach: f32) -> f32 {
     if reach <= 0.0 || spacing <= 0.0 {
         return 0.0;
     }
-    let m = q - spacing * floor(q / spacing);
-    let d = min(m, vec2<f32>(spacing) - m);
-    let half_w = 0.5 * max(thickness_px, 1.0) * upp;
-    let aa = 0.5 * upp;
-    let arm = 0.5 * clamp(reach, 0.0, 1.0) * spacing + aa;
-    let line = vec2<f32>(1.0) - smoothstep(vec2<f32>(half_w - aa), vec2<f32>(half_w + aa), d);
-    let along = vec2<f32>(1.0) - smoothstep(vec2<f32>(arm - aa), vec2<f32>(arm + aa), d.yx);
+    let step_px = vec2<f32>(spacing) / upp;
+    let d = abs(fract(q / spacing + 0.5) - 0.5) * step_px;
+    let width = max(thickness_px, 1.0) * view.ground.w;
+    let arm = 0.5 * min(reach, 1.0) * step_px;
+    let line = saturate(0.5 * (max(width, 1.0) + 1.0) - d) * min(width, 1.0);
+    let along = saturate(arm + 1.0 - d).yx;
     let cov = max(line.x * along.x, line.y * along.y);
-    let fade = clamp((spacing / upp - 3.0) / 6.0, 0.0, 1.0);
+    let fade = smoothstep(3.0, 9.0, min(step_px.x, step_px.y));
     return cov * fade;
 }
 
 // Base colour of material `m` at a fragment: vertex colour and tint, texture, pattern.
-fn base_colour(m: MaterialGpu, colour: vec4<f32>, uv: vec2<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>, world_q: vec2<f32>, upp: f32) -> vec4<f32> {
+fn base_colour(m: MaterialGpu, colour: vec4<f32>, uv: vec2<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>, world_q: vec2<f32>, upp: vec2<f32>) -> vec4<f32> {
     var base = m.base * colour;
     if (m.flags & MF_TEXTURED) != 0u && m.tex < 64u {
         let r = m.repeat;
@@ -334,8 +339,7 @@ fn fs_main(in: WorldOut) -> Surface {
     // Derivatives first, in uniform control flow.
     let duvdx = dpdx(in.uv);
     let duvdy = dpdy(in.uv);
-    let dq = fwidth(in.rel.xy);
-    let upp = max(max(dq.x, dq.y), 1e-6);
+    let upp = grid_units_per_pixel(in.rel.xy);
     let o = objects[in.object];
     let m = materials[o.material_flags & 0xFFFFu];
     let world_q = view.ground.yz + in.rel.xy;
@@ -365,25 +369,21 @@ fn fs_scale_opaque(in: WorldOut) -> @location(0) vec4<f32> {
 
 struct GroundOut {
     @builtin(position) clip: vec4<f32>,
-    @location(0) rel: vec3<f32>,
+    @location(0) ray: vec3<f32>,
 };
 
 @vertex
 fn vs_ground(@builtin(vertex_index) vi: u32) -> GroundOut {
-    var corners = array<vec2<f32>, 6>(
-        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
-        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0),
-    );
-    // A square under the camera large enough that its edge lies within a hundredth of a pixel of
-    // the horizon.
-    let half = max(1.0e5, abs(view.ground.x) * 1.0e4);
-    var out: GroundOut;
-    out.rel = vec3<f32>(corners[min(vi, 5u)] * half, view.ground.x);
-    out.clip = view.rel_to_clip * vec4<f32>(out.rel, 1.0);
-    if (view.flags & VF_NO_GROUND) != 0u {
-        out.clip = vec4<f32>(0.0, 0.0, 2.0, 1.0);
+    if (view.flags & VF_NO_GROUND) != 0u || view.ground.x >= 0.0 {
+        return GroundOut(vec4<f32>(0.0, 0.0, 2.0, 1.0), vec3<f32>(0.0));
     }
-    return out;
+    let xy = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u)) * 2.0 - 1.0;
+    let rows = transpose(view.rel_to_clip);
+    let right = rows[0].xyz;
+    let down = rows[1].xyz;
+    let ray = rows[3].xyz + right * (xy.x / dot(right, right)) + down * (xy.y / dot(down, down));
+    let depth = view.rel_to_clip[3].z * ray.z / view.ground.x;
+    return GroundOut(vec4<f32>(xy, depth, 1.0), ray);
 }
 
 // The window of terrain tiles around the camera: its side in tiles, and the words of one window
@@ -404,16 +404,16 @@ fn in_hole(rel: vec2<f32>) -> bool {
 
 @fragment
 fn fs_ground(in: GroundOut) -> @location(0) vec4<f32> {
-    let dq = fwidth(in.rel.xy);
-    let upp = max(max(dq.x, dq.y), 1e-6);
-    if in_hole(in.rel.xy) {
+    let rel = in.ray * (view.ground.x / min(in.ray.z, -1e-6));
+    let upp = grid_units_per_pixel(rel.xy);
+    if in_hole(rel.xy) {
         discard;
     }
     let m = materials[view.params.z];
-    let world_q = view.ground.yz + in.rel.xy;
-    let base = base_colour(m, vec4<f32>(1.0), in.rel.xy, vec2<f32>(0.0), vec2<f32>(0.0), world_q, upp);
+    let world_q = view.ground.yz + rel.xy;
+    let base = base_colour(m, vec4<f32>(1.0), rel.xy, vec2<f32>(0.0), vec2<f32>(0.0), world_q, upp);
     if (m.flags & MF_LIT) == 0u {
         return vec4<f32>(base.rgb + m.emissive, 1.0);
     }
-    return vec4<f32>(shade(in.rel, vec3<f32>(0.0, 0.0, 1.0), base.rgb, m, view.params.w, (m.flags & MF_RECEIVE) != 0u), 1.0);
+    return vec4<f32>(shade(rel, vec3<f32>(0.0, 0.0, 1.0), base.rgb, m, view.params.w, (m.flags & MF_RECEIVE) != 0u), 1.0);
 }

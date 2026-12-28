@@ -2761,6 +2761,7 @@ pub(super) fn record_world(
             ((target.height() as f32 * s).round() as u32).max(1),
         ];
         let mut params = ViewParams::new(sv.camera, [0.0, 0.0, extent[0] as f32, extent[1] as f32]);
+        params.ground_scale = s;
         params.lights_per_object = lights;
         params.shadow_taps = taps;
         let mut any_map = false;

@@ -2257,7 +2257,7 @@ impl<'a> FrameEncoder<'a> {
             }
             if matches!(pass, OpaquePass::World) {
                 dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.ground);
-                dev.cmd_draw(self.cb, 6, 1, 0, 0);
+                dev.cmd_draw(self.cb, 3, 1, 0, 0);
             }
             if done < count {
                 dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.translucent);

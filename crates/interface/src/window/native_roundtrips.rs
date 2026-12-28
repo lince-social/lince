@@ -65,6 +65,33 @@ impl Canvas {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn program_canvas() -> (Pid, Pid, impl FnMut(LayoutEdit) -> ([f64; 2], [f32; 2])) {
+    let (mut scene, view, ws, pid) = setup("todo");
+    let p = scene.placements.get_mut(&pid).unwrap();
+    p.content = Content::Program {
+        app_id: "org.lince.Resize".into(),
+        command: None,
+    };
+    p.natural = [900., 600.];
+    let mut host = Canvas::new(scene, view);
+    (ws, pid, move |edit: LayoutEdit| {
+        if let LayoutEdit::Boxes(mut stale) = edit.clone()
+            && let Some((from, _)) = &mut stale[0].resize
+        {
+            from[0] += 1.;
+            assert_eq!(
+                host.gesture(LayoutEdit::Boxes(stale)).unwrap_err(),
+                "The placement size changed while dragging."
+            );
+        }
+        host.gesture(edit).unwrap();
+        let p = &host.scene.placements[&pid];
+        let [x, y, _] = p.pos.to_units();
+        ([x, y], p.natural)
+    })
+}
+
 #[test]
 fn repeated_zoomed_drags_compare_the_saved_origin_and_reject_stale_moves() {
     let (mut scene, view, workspace, pid) = setup("todo");

@@ -499,7 +499,7 @@ async fn exercise_host(profile: Option<usize>) {
 }
 
 #[path = "native_roundtrips.rs"]
-mod roundtrips;
+pub(crate) mod roundtrips;
 
 #[test]
 fn exact_native_boxes_change_only_geometry_and_round_trip_without_projection_drift() {

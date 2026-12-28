@@ -3205,13 +3205,20 @@ mod tests {
             dropping: bool,
             not_responding_after: Option<Duration>,
         ) -> Option<(Opened, Option<Dropping>)> {
-            open_window_full(dropping, not_responding_after, None)
+            open_window_full(dropping, not_responding_after, None, None)
         }
+
+        type WindowEdits = (
+            lince_scene::Pid,
+            lince_scene::Pid,
+            std::sync::mpsc::Sender<lince_stage::shell::LayoutEdit>,
+        );
 
         fn open_window_full(
             dropping: bool,
             not_responding_after: Option<Duration>,
             fonts: Option<std::sync::Arc<lince_stage::text::font::FontDb>>,
+            edits: Option<WindowEdits>,
         ) -> Option<(Opened, Option<Dropping>)> {
             let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
                 eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
@@ -3233,6 +3240,7 @@ mod tests {
                 ..NullStageConfig::default()
             };
             let places = Places::new([900.0, 600.0]);
+            let editing = edits.is_some();
             let (mut stage, socket, dropping) = if dropping {
                 let data = tempfile::tempdir().expect("a data folder");
                 let table =
@@ -3283,10 +3291,30 @@ mod tests {
             } else {
                 std::mem::forget(content);
                 let (stage, _grants, socket) = spawn_null_with(cfg, stage_ends, move |stage| {
+                    use lince_stage::shell::LayoutEdit;
                     use lince_wire::{Mods, screen::command};
                     let ws = stage.add_workspace();
                     let view = stage.add_view(0, ws);
                     stage.set_camera(view, [0.0, 0.0], 1.0);
+                    let mut places = places;
+                    if let Some((workspace, pid, edits)) = edits {
+                        stage.set_workspace_pid(ws, workspace);
+                        stage.set_gesture_sink(move |gesture| {
+                            if matches!(gesture.edit, LayoutEdit::Boxes(_)) {
+                                edits.send(gesture.edit).unwrap();
+                            }
+                        });
+                        places.set_saved(
+                            ws,
+                            vec![(
+                                "org.lince.Resize".into(),
+                                [0.; 2],
+                                places.size(),
+                                pid,
+                                Default::default(),
+                            )],
+                        );
+                    }
                     for (mods, key, cmd) in [
                         (Mods::SUPER, b'f', command::TOGGLE_MAXIMISED),
                         (Mods::SUPER, b't', command::TOGGLE_TILING),
@@ -3332,6 +3360,9 @@ mod tests {
             let surface = compositor.create_surface(&qh, ());
             let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
             let toplevel = xdg.get_toplevel(&qh, ());
+            if editing {
+                toplevel.set_app_id("org.lince.Resize".into());
+            }
             p.ignore_pings = not_responding_after.is_some();
             surface.commit();
             assert!(
@@ -3595,6 +3626,115 @@ mod tests {
             click_at(&mut stage, [640., 360.]);
             assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()));
             assert_eq!(p.pressed[0].1, (406., 271.));
+            drop(queue);
+            stage.stop().unwrap();
+        }
+
+        #[test]
+        fn edit_resizes_use_the_saved_window_box_and_follow_the_client() {
+            use lince_stage::scene::streams::OUTLINE_STYLE;
+            use lince_wire::button::LEFT;
+            use xdg_toplevel::State;
+
+            let (workspace, pid, mut save) =
+                crate::canvas_host::native::tests::roundtrips::program_canvas();
+            let (tx, edits) = std::sync::mpsc::channel();
+            let Some((
+                Opened {
+                    mut stage,
+                    mut queue,
+                    mut p,
+                    qh,
+                    surface,
+                    _keep: (xdg, _top, pool, _buffer, file),
+                    ..
+                },
+                _,
+            )) = open_window_full(false, None, None, Some((workspace, pid, tx)))
+            else {
+                return;
+            };
+            let bytes = 1434 * 907 * 4;
+            file.set_len(bytes as u64).unwrap();
+            pool.resize(bytes);
+            assert!(until(&mut queue, &mut p, |p| {
+                p.states
+                    .last()
+                    .is_some_and(|s| s.contains(&(State::Activated as u32)))
+            }));
+            let mut commit = |requested, (w, h)| {
+                assert!(until(&mut queue, &mut p, |p| {
+                    p.configure.is_some()
+                        && p.sizes.last() == Some(&requested)
+                        && p.states
+                            .last()
+                            .is_some_and(|s| !s.contains(&(State::Resizing as u32)))
+                }));
+                let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &qh, ());
+                xdg.ack_configure(p.configure.take().unwrap());
+                xdg.set_window_geometry(0, 0, w, h);
+                surface.attach(Some(&buffer), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                queue.roundtrip(&mut p).unwrap();
+            };
+            let outline = |stage: &mut StageHandle, size: [f32; 2]| {
+                assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(5)));
+                let view = stage.probe(0).unwrap();
+                assert_eq!(view.marks.outlines.len(), 1);
+                let frame = view
+                    .prims
+                    .iter()
+                    .find(|p| p.style_id() == OUTLINE_STYLE)
+                    .unwrap();
+                assert_eq!(frame.a, [0., 0., size[0], size[1]]);
+            };
+            let zoom = 0.58;
+            let mut drag = |stage: &mut StageHandle, [x, y]: [f64; 2], [dx, dy]: [f64; 2]| {
+                for (pos, kind) in [
+                    ([x, y], PointerCtl::Motion),
+                    ([x, y], PointerCtl::Press { button: LEFT }),
+                    ([x + dx * 0.5, y + dy * 0.5], PointerCtl::Motion),
+                    ([x + dx, y + dy], PointerCtl::Motion),
+                    ([x + dx, y + dy], PointerCtl::Release { button: LEFT }),
+                ] {
+                    stage.send(StageCtl::Pointer {
+                        output: 0,
+                        pos,
+                        kind,
+                    });
+                }
+                save(edits.recv_timeout(Duration::from_secs(5)).unwrap())
+            };
+            commit((900, 600), (1434, 907));
+            stage.send(StageCtl::Camera {
+                view: 0,
+                centre: [0.; 2],
+                zoom,
+            });
+            stage.send(StageCtl::EditMode { on: true });
+            assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(5)));
+            click_at(&mut stage, [640., 360.]);
+            outline(&mut stage, [1434., 907.]);
+            let corner = |x, y| [640. + x * zoom - 4., 360. + y * zoom - 4.];
+            assert_eq!(
+                drag(&mut stage, corner(717., 453.5), [-116., -58.]),
+                ([-100., -50.], [1234., 807.])
+            );
+            commit((1234, 807), (1228, 804));
+            outline(&mut stage, [1228., 804.]);
+            assert_eq!(
+                drag(&mut stage, [640., 360.], [58., 29.]),
+                ([-3., -1.5], [1234., 807.])
+            );
+            outline(&mut stage, [1228., 804.]);
+            assert_eq!(
+                drag(&mut stage, corner(611., 400.5), [58., 29.]),
+                ([47., 23.5], [1328., 854.])
+            );
+            commit((1328, 854), (1328, 854));
+            outline(&mut stage, [1328., 854.]);
+            assert!(p.pressed.is_empty());
             drop(queue);
             stage.stop().unwrap();
         }
@@ -4761,7 +4901,7 @@ mod tests {
                     ..
                 },
                 Some(d),
-            )) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts)))
+            )) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts)), None)
             else {
                 return;
             };
@@ -5128,7 +5268,7 @@ mod tests {
                     ..
                 },
                 Some(d),
-            )) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts)))
+            )) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts)), None)
             else {
                 return;
             };

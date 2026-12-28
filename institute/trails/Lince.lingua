@@ -1,4 +1,4 @@
-Ideas (@ideas: 0) {
+Ideas (@ideas: 0, #part-of @tool) { r_8D6KBQBEAXFQ9DBCWZ1NFRY68H
   - [ ] The simulation features should be enough to be able to simulate in gui, with user controlling things, two fake linces trading things in transfer in two different components, something might have to be fed into them to give them their different identity of being of a fake organ, or a special made testing sand will have to be done.
 
   - [ ] fiote model that shows me when it is working in something so when it is editing a document i can see it being physically closer to the General File Sync relatonn castle vision of those files and the tool calls of read/write are visually seen by each model, maybe i can get a 3d space where models have chairs and desks and when they make a tool call to read a file we see them visuallymaking a copy of afile from the relation sand (just a visual gag) and then moving closer to center of scene with the relation sands, to enact the change they weant ot make.
@@ -6,9 +6,9 @@ Ideas (@ideas: 0) {
   - [ ] 
 
   - [ ] Diminish the codebase LOC, better to maintain.
-}
+} r_8D6KBQBEAXFQ9DBCWZ1NFRY68H
 
-Ailuros - Interfaceless (@ailuros: 0, #instinct, #part-of @tool) {
+Ailuros - Interfaceless (@ailuros: 0, #instinct, #part-of @tool) { r_PF0Q7S4AJGGF69948PEJYN7Q3F
 ![](/assets/photos/ailouros.png)
 
 How do we have one single device, for doing anything Lince and not Lince related, that can charge itself with sustainable sources, be lightweight, and very adjustable in it's form?
@@ -55,9 +55,9 @@ Keep a Lince session working across desks and repairs. Set limits before each [p
 - [ ] Check vibration, airflow, pressure, wireless performance and calibration. Compare current, speed and temperature with predictions.
 - [ ] Test the real controller with a simulated drive, then both pods on a restrained rig. Check faults and stops.
 - [ ] Measure stopping independently on a supervised course. Resume work and have another builder replace a pod without vendor activation. Repeat the course and retest failures after repairs.
-}
+} r_PF0Q7S4AJGGF69948PEJYN7Q3F
 
-Lince, the philosophy (@philosophy: 1, is #chapter, #instinct: 1, #done) { r_0DAKH4X8QJ9YY10HT787TJ7FGS
+Lince, the philosophy (@philosophy: 1, is #chapter, #instinct: 1, #done, #contains @institute, #contains @tool) { r_0DAKH4X8QJ9YY10HT787TJ7FGS
 Gere bellum contra dolorem viventium.
 
 It is possible to find many different philosophies to divide life. The Lince tool separates it into Needs and Contributions to Needs. The Lince philosophy is to meet your Needs and Contribute to the Needs of those you care about; using the Lince tool or not. The maximum point of the Lince philosophy is all Needs deemed fair being met, and in the void of unmet Needs... We don't know yet.
@@ -79,7 +79,7 @@ Currently, agentic development is the way the Contribution of the Lince tool is 
 The [Trail](Lince.lingua#r_Q46Z5FZHZFACPNSNPJP2GEDC1D) is where the Institute organizes and shares this knowledge.
 } r_1A5CDYZBF8DSXHMFNQWEY0F2HA
 
-Lince, the tool (@tool: -1, is #chapter, #instinct: 2, #done, #part-of @philosophy, #contains @workspace, #learning-lince @installation, #learning-lince @record) { r_YJQ36ETAKE8J7F8Y65DG7V43MB
+Lince, the tool (@tool: -1, is #chapter, #instinct: 2, #done, #part-of @philosophy, #contains @workspace, #learning-lince @installation, #learning-lince @record, #learning-lince @instinct-handbook) { r_YJQ36ETAKE8J7F8Y65DG7V43MB
 > **Everything is a Record. Every change is a Fact. Every intended change is a Promise.**
 
 Lince models everything with a Record, it has title and description as text columns and a quantity, the quantity is thought to be the most changed field, representing state that can be affected by math in automations and Transfers. Lince thinks by default that when a quantity of a record is negative, it means an Actor Needs that much of the Record in question, so '-1 Apple' is the Need of 1 apple, if it is positive it's a possible Contribution, to oneself or others, if it's zero, its neither a resource we can use nor a Need.
@@ -395,7 +395,7 @@ It is useful without an LLM. People author exact rules visually, use transparent
 A rule is one sentence long, and the parts below take that sentence apart: what it watches, when it counts as true, and what it does about it.
 } r_K7T3ZG08G5EBWRSTF8NBWMTZYV
 
-Rule (@rule: 0, #instinct, #part-of @karma) {
+Rule (@rule: 0, #instinct, #part-of @karma) { r_DHEBRBVNCABF9PNNZJ1EX9DP7K
 ## One Rule in One Sentence
 
 Everything up to here you do by hand. **Karma** is how Lince does things without you. And it is one sentence long:
@@ -525,7 +525,7 @@ For most of the month the Frequency is `0`, so the whole equation is `0`, so the
 **Interacts:** Reads Record quantities and Frequencies; writes through Actions, which append Facts, which wake other Rules — that chain is deliberate and is how one Rule's consequence feeds another's condition.
 
 With #fruit, a rule keeps catching Records asserted after it was written — you don't revisit the rule. Renaming a concept is free: rules keep working and show the new name at once. #fruta and #Frucht write the same rule — each person reads it in their own name for it, and naming two aliases of one concept twice in one rule is refused as the duplicate it is. Writing a rule with a name that means two concepts is refused there and then, so you say which. (And: reusing a deleted @slug points old rules at the new Record.)
-}
+} r_DHEBRBVNCABF9PNNZJ1EX9DP7K
 
 Fiote (@fiote: 1, #part-of @tool) { r_YPYQXKW9Q2JZNY70YA1V409SY5
 Fiote is the Lince agent harness, you can connect to existing models and subscriptions.
@@ -535,7 +535,7 @@ Transfer (@transfer: 0, is #chapter, #instinct, #done, #part-of @tool) { r_00ECA
 A Transfer is a well structured process for Contributing to other's Needs and having yours met. It might be a way of exchanging physical resources, buying services, exchanging information, proposing the assignment of tasks... It has a few steps: a proposal, an agreement and an action. It is designed to work best with Record's quantities between different Lince Cells.
 } r_00ECACY50NWQQ3S0YH37V8KMK6
 
-Transfers: desktop validation (@transfer-development: 0, #part-of @transfer) {
+Transfers: desktop validation (@transfer-development: 0, #part-of @transfer) { r_YSGG3MCH69TMXPP4KP2BDPR1X2
 Keep the desktop Transfer and map checks in the Linux suite. Use temporary Cells and local map fixtures.
 
 - [x] Reopening an unchanged draft keeps its request ID. Editing the payload changes it. Discarding a draft and cancelling an agreement have separate checks.
@@ -544,13 +544,13 @@ Keep the desktop Transfer and map checks in the Linux suite. Use temporary Cells
 - [x] Desktop drafts reopen with unfinished fields. Changing Person or Organ discards late replies.
 - [x] Desktop map checks cover panning, street detail, offline coverage, saved regions, cancellation and reopening. Map navigation leaves Record locations unchanged.
 - [x] Desktop checks cover large text, long queries, keyboard focus, map contrast and idle activity.
-}
+} r_YSGG3MCH69TMXPP4KP2BDPR1X2
 
 Sync (@sync: 0, #instinct, #part-of @ontology) { r_YNNGQD039CX8CZETQ83YHSKG7Z
 Sync connects a selected Protein to a local Lingua or Markdown directory. Inspect status and conflicts, and stop it when you no longer want incoming and outgoing edits. One-time import is separate.
 } r_YNNGQD039CX8CZETQ83YHSKG7Z
 
-Lingua (@lingua: 0, #instinct, #part-of @ontology) {
+Lingua (@lingua: 0, #instinct, #part-of @ontology) { r_ATC5G3QRGER77W8G37ZZX3NNE7
 For File Sync, Lingua is the syntax of the files on disk, that gets a bidirectional sync with the database. Vocabulary is a way to understand the meaning of an #assertion, like a dictionary, or a wiki, with textual description, photos, and links to other Records. One default Vocabulary comes with Lince, and you can have multiple vocabularies.
 
 ## Vocabulary
@@ -568,9 +568,9 @@ A script can select a Lince directory with `dir = "..."`; `--directory` takes pr
 `print` can show values, Record quantities and properties, Protein query results, and existing declarations. For example, `print("Quantity is: " + str(quantity(@my-record) + 2))` prints `Quantity is: 12` when that Record's quantity is 10. Printing a definition does not run its conditions or actions. Running a script leaves its source and database data unchanged. Checking and formatting work without a database, and importing or syncing a document never executes script statements.
 
 Scripts support `if` / `else if` / `else` and `for item in array` with brace blocks. Each block has its own local names; assignments can update a variable declared outside it. Use `result = push(result, value)` to collect values, then `print(result)`. Examples of declarations, expressions, conditions, loops, printing, and database reads are in `institute/trails/techne/hephaestus/computer-science/programming-languages-and-implementation/lingua/`.
-}
+} r_ATC5G3QRGER77W8G37ZZX3NNE7
 
-Blood (@blood: 0, #instinct, #part-of @ontology) {
+Blood (@blood: 0, #instinct, #part-of @ontology) { r_NGMV4C4SVD9NBRTF9X0S7XC8CB
 If your Lince is a Cell, we call Blood the capability of interacting with other systems. Simple file formats such as Markdown also let systems exchange information. Putting the mapped Karma into .ics may be a very simple way of scheduling changes to Records.
 
 This is a good step in interoperability of systems, less isolation and complex APIs and more common formats easy to deal with, allowing for extraction of data in a simple, readable and continuous way.
@@ -582,9 +582,9 @@ Independent communication:
 - [x] The Matrix plugin syncs plain text in unencrypted rooms.
 - [x] `lince lan create` prepares a local IPv4 network with Dora for DHCP and Hickory for DNS. Local names work offline. Internet access requires an uplink.
 - [x] `lince radio` exchanges short, sealed notes between paired Cells through Meshtastic radios, with retries and receipts.
-}
+} r_NGMV4C4SVD9NBRTF9X0S7XC8CB
 
-Command (@command: 1, #part-of @tool) {
+Command (@command: 1, #part-of @tool) { r_BXP4FKVR5GVB00YC82H3JBNGM9
   One can run shell commands in Lince. When running as part of a Condition, the output is saved into a Signal, a holder of a value. Such Signal can be changed by an HTTP call with authentication. This can be useful for integrating with microcontrollers. Some device creates a public/private key pair, uploads the public to Lince, and can then alter a Signal from the outside (dangerous, use at your own discretion).
 
 Lince keeps the access settings: enabled or disabled, the allowed Signal, minimum time between readings, accepted value range, and an expiry. Changes take effect on the next request. A device sends signed readings over HTTPS. The private key stays on the device; Lince stores only its public key. There is no permanent bearer token to copy or renew.
@@ -624,7 +624,7 @@ For example, a value is "23.7", not a JSON floating-point number. A decimal stri
 A new reading may be at most 120 seconds old or 30 seconds ahead of the server clock. Persist the full pending request before sending. Only the latest accepted identical request can be retried for its old receipt, even after its timestamp expires; it must still pass current access checks. A higher sequence can replace an expired unaccepted request. Never reuse an accepted sequence with a changed value or timestamp.
 
 Success returns device, key_epoch, sequence, fact, and received_at (Unix milliseconds). Confirm that these identify the pending request before advancing. HTTP 429 means cooldown or an ingress limit: back off and retry, refreshing an expired unaccepted reading with a higher sequence. HTTP 403 means access was refused; stop sending and inspect access in Lince. HTTP 409 means a used sequence; recover the pending sequence through the trusted setup process rather than guessing. HTTP 400 means a malformed, expired, or out-of-range reading. Lost responses and temporary server errors use bounded exponential backoff with jitter. Lince also limits concurrent reading requests and total request attempts before signature verification.
-}
+} r_BXP4FKVR5GVB00YC82H3JBNGM9
 
 Interface (@interface: 1, is #chapter, #instinct, #done, #part-of @tool) { r_99NWECF19VKV94HQQ3G3ASMC4M
 Interfaces should ask for as little attention as possible throughout the user's life. The best interface is Interfaceless.
@@ -821,7 +821,7 @@ Keep these checks with Interface until someone records the outcome. The [verific
 
 } r_99NWECF19VKV94HQQ3G3ASMC4M
 
-Trail (@trail: 0, is #chapter, #instinct, #done) { r_Q46Z5FZHZFACPNSNPJP2GEDC1D
+Trail (@trail: 0, is #chapter, #instinct, #done, #contains @trails) { r_Q46Z5FZHZFACPNSNPJP2GEDC1D
 Alexandria was a library inside a temple, well maintained and kept, in a city with a port, many travelers where asked to hand their books and manuscripts and receive a copy instead. While there is the common imagination that it was burned, the details are a little conflicting. What remains from the story is the idea of a great body of knowledge, that worked because it was cared for, and the fact that it can suddenly catch fire and be lost. Great care can be put into maintaining and expanding knowledge. It will most likely provide itself useful for those meeting Needs.
 
 In Lince, the Alexandria intention is to share knowledge of what things are, how they work, and how to understand, make, maintain, and improve them. Trail is our authoring name for the plans, directories, ordinary data, and referenced content that support this work. Readers follow learning and doing through normal Lince features.
@@ -898,11 +898,15 @@ Reasoning (@reasoning-answer: 0, #part-of @assessment-example) { r_0000000000000
 The answer the assessment question expects.
 } r_00000000000000000000006003
 
+Worked answer (@assessment-worked-answer: 0, #part-of @assessment-example, #answered @reasoning-answer) { r_PH38RAD5B49DRKE9C8EZJ0VE9B
+Reasoning checks whether a conclusion follows from its premises. This example shows the answer link separately so you can try the question yourself.
+} r_PH38RAD5B49DRKE9C8EZJ0VE9B
+
 Argument question points (@assessment-points: 0, #for @assessment-response) { r_00000000000000000000006004
 The authored condition sets this Record's quantity to five or zero. Repeated answers recompute the same quantity.
 } r_00000000000000000000006004
 
-Instinct handbook (@instinct-handbook: 0, is #chapter, #instinct, #learning-lince @instinct-areas, #learning-lince @instinct-automation, #learning-lince @instinct-creative, #learning-lince @instinct-disk, #learning-lince @instinct-files, #learning-lince @instinct-interface, #learning-lince @instinct-maintaining, #learning-lince @instinct-protein, #learning-lince @instinct-records, #learning-lince @instinct-sharing, #learning-lince @instinct-transfers, #learning-lince @instinct-welcome, #learning-lince @instinct-work, #part-of @tool) { r_0SMVW3VGREZ6TYYQ5PQVKD268A
+Instinct handbook (@instinct-handbook: 0, is #chapter, #instinct, #learning-lince @instinct-areas, #learning-lince @instinct-automation, #learning-lince @instinct-creative, #learning-lince @instinct-disk, #learning-lince @instinct-files, #learning-lince @instinct-interface, #learning-lince @instinct-maintaining, #learning-lince @instinct-protein, #learning-lince @instinct-records, #learning-lince @instinct-sharing, #learning-lince @instinct-transfers, #learning-lince @instinct-welcome, #learning-lince @instinct-work, #part-of @tool, #learning-lince @trail) { r_0SMVW3VGREZ6TYYQ5PQVKD268A
 Begin with Welcome, Interface and Areas, then Records and Protein. Later chapters are optional. Every page is accessible directly. Suggested earlier ideas are links, never locks. Practice is disposable, and reading needs no database import.
 } r_0SMVW3VGREZ6TYYQ5PQVKD268A
 

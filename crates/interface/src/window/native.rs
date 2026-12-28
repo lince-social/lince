@@ -754,6 +754,11 @@ fn metadata_pin(pin: lince_scene::Pin) -> api::Pinned {
     }
 }
 
+fn stored_position([x, y]: [f64; 2]) -> [f64; 2] {
+    let [x, y, _] = lince_scene::WorldPos::from_units([x, y, 0.0]).to_units();
+    [x, y]
+}
+
 fn set_pin(p: &api::Placement, pin: Option<lince_scene::Pin>, changes: &mut Vec<Mutation>) {
     let pinned = pin.map(metadata_pin);
     if p.metadata.pinned != pinned {
@@ -848,6 +853,7 @@ fn layout(
         LayoutEdit::Boxes(boxes) => {
             for b in boxes {
                 let p = placement(scene, snapshot, b.pid)?;
+                let position = stored_position(b.position);
                 if index.spaces.get(&p.workspace) != Some(&b.workspace) {
                     return Err("The placement moved to another workspace.".into());
                 }
@@ -858,14 +864,14 @@ fn layout(
                     set_pin(p, Some(pin), &mut changes);
                 } else if p.metadata.pinned.is_some() {
                     return Err("The placement was pinned while dragging.".into());
-                } else if b.position != p.geometry.position {
-                    if !b.dynamic && b.start != p.geometry.position {
+                } else if position != p.geometry.position {
+                    if !b.dynamic && stored_position(b.start) != p.geometry.position {
                         return Err("The placement moved while dragging.".into());
                     }
                     changes.push(Mutation::Move {
                         placement: p.id.clone(),
                         workspace: p.workspace,
-                        position: b.position,
+                        position,
                     });
                 }
                 if let Some((from, size)) = b.resize

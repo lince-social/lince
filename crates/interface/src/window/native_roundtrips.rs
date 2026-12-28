@@ -66,6 +66,38 @@ impl Canvas {
 }
 
 #[test]
+fn repeated_zoomed_drags_compare_the_saved_origin_and_reject_stale_moves() {
+    let (mut scene, view, workspace, pid) = setup("todo");
+    scene.placements.get_mut(&pid).unwrap().content = Content::Program {
+        app_id: "com.mitchellh.ghostty".into(),
+        command: None,
+    };
+    let mut host = Canvas::new(scene, view);
+    let zoom = (1.0 / lince_wire::screen::ZOOM_STEP).powi(2);
+    let first = [-142.0 / zoom, -76.0 / zoom];
+    let second = [-181.0 / zoom, -131.0 / zoom];
+    let moved = |start, position| LayoutEdit::Boxes(vec![BoxEdit {
+        pid,
+        workspace,
+        row: 1,
+        record: None,
+        start,
+        position,
+        resize: None,
+        pin: None,
+        dynamic: false,
+    }]);
+    host.gesture(moved([0.; 2], first)).unwrap();
+    let saved = host.scene.placements[&pid].pos;
+    assert_ne!(saved.to_units()[..2], first);
+    let receipt = host.gesture(moved(first, second)).unwrap();
+    assert_eq!(host.scene.placements[&pid].pos, WorldPos::from_units([second[0], second[1], 0.]));
+    assert!(host.gesture(moved(first, [1., 1.])).is_err());
+    host.apply(Mutation::UndoChanges { receipt: receipt.request_id }).unwrap();
+    assert_eq!(host.scene.placements[&pid].pos, saved);
+}
+
+#[test]
 fn transfer_checks_source_and_preserves_stack_and_position_through_undo() {
     let (mut scene, view, from, pid) = setup("todo");
     let (other, to) = (Pid::generate(), Pid::generate());

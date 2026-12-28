@@ -238,15 +238,8 @@ async fn exercise(case: Case) {
     reader.flush_blocking(WAIT).unwrap();
     let scene = reader.read_scene().recv_timeout(WAIT).unwrap();
     let (stage, mut ends, dynamics) = lince_wire::channels().unwrap();
-    let physics = lince_dynamics::spawn(
-        lince_dynamics::Config {
-            record_log: true,
-            ..Default::default()
-        },
-        lince_dynamics::Links::from_wire(dynamics),
-    );
     let def = crate::areas::def(&spec, SIZE, None);
-    let (mut runner, _, (adder, owner, item)) =
+    let (mut runner, _, (adder, owner, item, row)) =
         lince_stage::harness::spawn_null_with(Default::default(), stage, move |s| {
             use lince_stage::shell::placements::Authority;
             let canvas = s.add_workspace();
@@ -280,7 +273,7 @@ async fn exercise(case: Case) {
             ext.spaces_mut().placed(ws, canvas, Default::default());
             ext.spaces_mut().set_order(s, &[ws]);
             adder.native.attach(s);
-            ((adder, owner, item), ext)
+            ((adder, owner, item, s.item_row(item).unwrap()), ext)
         })
         .unwrap();
     let (content, block) =
@@ -336,6 +329,13 @@ async fn exercise(case: Case) {
         area: zone,
         rules: rules.map(Box::new),
     });
+    let physics = lince_dynamics::spawn(
+        lince_dynamics::Config {
+            record_log: true,
+            ..Default::default()
+        },
+        lince_dynamics::Links::from_wire(dynamics),
+    );
     let (_keep, rx) = tokio::sync::mpsc::channel(16);
     let service = super::super::start(
         &Handle::current(),
@@ -379,8 +379,19 @@ async fn exercise(case: Case) {
     });
     ends.txn_tx.send(txn);
     ends.txn_tx.flush();
+    let mut enrolled = false;
+    ends.dyn_tx.send(DynCmd::Explain { row, query: 1 });
     let deadline = std::time::Instant::now() + WAIT;
     loop {
+        if let Some(event) = ends.dyn_rx.recv() {
+            let DynContentEvent::Influence { lines, .. } = event else {
+                panic!("{case:?} unexpected event before pickup: {event:?}");
+            };
+            enrolled = lines.iter().any(|line| line.area == zone && !line.inside);
+            if !enrolled {
+                ends.dyn_tx.send(DynCmd::Explain { row, query: 1 });
+            }
+        }
         runner.send(StageCtl::Redraw { output: 0 });
         let (reply, answer) = mpsc::channel();
         runner.send(StageCtl::DisplayedControl {
@@ -388,12 +399,13 @@ async fn exercise(case: Case) {
             pos: [250., 240.],
             reply,
         });
-        if answer.recv_timeout(WAIT).unwrap() == Some((item, lince_wire::NodeRef(1), 1)) {
+        let displayed = answer.recv_timeout(WAIT).unwrap();
+        if enrolled && displayed == Some((item, lince_wire::NodeRef(1), 1)) {
             break;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "The card never reached the display: {:?}",
+            "The card was not ready for dragging (enrolled={enrolled}): {:?}",
             runner.probe(0)
         );
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -434,7 +446,7 @@ async fn exercise(case: Case) {
     let dropped = answer.recv_timeout(WAIT).unwrap();
     let mut seen = 0;
     let mut events = Vec::new();
-    let mut released = false;
+    let mut released = None;
     let mut receipt = None;
     let check_card = |pos: WorldPos, expected_x: f64| {
         let [x, y, z] = pos.to_units();
@@ -492,8 +504,8 @@ async fn exercise(case: Case) {
                         .unwrap();
                 }
             }
-            if matches!(event, DynContentEvent::ReviewedRelease { .. }) {
-                released = true;
+            if let DynContentEvent::ReviewedRelease { emitted, .. } = &event {
+                released = Some(*emitted);
             }
             ui.c.dynamics(event);
         }
@@ -508,8 +520,8 @@ async fn exercise(case: Case) {
                 receipt = Some(result);
             }
         }
-        if released
-            && (refused || case == Case::Revoked || receipt.is_some())
+        if let Some(emitted) = released
+            && (!emitted || case == Case::Revoked || receipt.is_some())
             && !reader
                 .read_scene()
                 .recv_timeout(WAIT)
@@ -560,8 +572,9 @@ async fn exercise(case: Case) {
     drop(adapter);
     drop(reader);
     journal.close();
-    assert!(
+    assert_eq!(
         released,
+        Some(!refused),
         "case={case:?} commands={commands:?} events={events:?} dropped={dropped:?} done={} busy={} notices={:?} saved={:?} writes={seen} receipt={receipt:?}",
         report.counters.gestures_ended,
         adder.native.busy(),

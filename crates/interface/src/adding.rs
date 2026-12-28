@@ -2472,7 +2472,7 @@ impl<H: Host> StageExtension<H> for Ext {
                         );
                         placement.summary.title = Text::from(&*new.title);
                         stage.set_window_pid(new.window, placement.pid);
-                        p.window_saved(new.surface, new.workspace, placement.pid);
+                        p.window_saved(new.surface, placement.pid);
                         ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
                             placement,
                             at: ZAt::Top,

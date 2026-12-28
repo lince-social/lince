@@ -129,16 +129,11 @@ impl Programs {
             return;
         };
         let Some(id) = w.stage else { return };
-        if let Some(floating) = properties.floating {
-            let known = w.pid.map_or(0, |(_, flags)| flags.0);
-            let bits = if floating {
-                known | PlacementFlags::FLOATING
-            } else {
-                known & !PlacementFlags::FLOATING
-            };
-            if bits != known || w.pid.is_none() {
-                stage.set_window_flags(id, PlacementFlags(bits));
-            }
+        if let Some(floating) = properties.floating
+            && let Some(flags) = stage.window_flags(id)
+            && flags.has(PlacementFlags::FLOATING) != floating
+        {
+            stage.set_window_flags(id, flags.with(PlacementFlags::FLOATING, floating));
         }
         if let Some(maximised) = properties.maximized {
             stage.program_maximise(id, maximised);
@@ -190,15 +185,10 @@ impl Programs {
                 done.push("workspace");
             }
             let size = sized(properties, w.size, bounds);
-            if size != w.size && w.fullscreen.is_none() {
+            if size != w.size && !w.states.fullscreen {
                 if let Some(w) = self.windows.get_mut(&surface) {
                     w.size = size;
-                    let cfg = super::toplevel_configure(w, bounds);
-                    if let Some(c) = self.comp.configure_toplevel(surface, &cfg)
-                        && let Some(w) = self.windows.get_mut(&surface)
-                    {
-                        w.configured = Some(c);
-                    }
+                    self.tell_again(stage, surface);
                 }
                 done.push("size");
             }

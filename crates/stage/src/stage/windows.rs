@@ -230,6 +230,7 @@ pub struct SurfaceProbe {
 pub(crate) struct WindowContent {
     before_mount: Option<Pose>,
     pub row: Row,
+    pub limits: [[i32; 2]; 2],
     pub tree: Vec<TreeSurface>,
     pub chunk: ArenaRange,
     pub bounds: Rect,
@@ -1592,6 +1593,7 @@ impl<H: Host> Stage<H> {
         self.surfaces.windows.push(WindowContent {
             before_mount: None,
             row,
+            limits: [[0; 2]; 2],
             tree: Vec::new(),
             chunk: ArenaRange::EMPTY,
             bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]),

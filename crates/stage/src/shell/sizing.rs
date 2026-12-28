@@ -87,6 +87,18 @@ fn whole(size: [f32; 2]) -> [f32; 2] {
 }
 
 impl<H: Host> Stage<H> {
+    pub fn set_window_limits(&mut self, window: WindowId, limits: [[i32; 2]; 2]) {
+        let Some(w) = self.surfaces.windows.get_mut(window as usize) else {
+            return;
+        };
+        if w.mapped && w.limits != limits {
+            w.limits = limits;
+            let row = w.row;
+            let ws = self.row_workspace(row);
+            self.shell.tiling.touch(ws);
+        }
+    }
+
     fn window_states(&self, row: Row) -> WindowStates {
         let bits = self.shell.tiling.bits(row);
         WindowStates {
@@ -103,8 +115,17 @@ impl<H: Host> Stage<H> {
         let ContentRef::Window(window) = *self.shell.placements.content.get(row as usize)? else {
             return None;
         };
-        let size = whole(size);
+        let mut size = whole(size);
         let states = self.window_states(row);
+        if states.tiled && !states.fullscreen {
+            let [min, max] = self.surfaces.windows[window as usize].limits;
+            for axis in 0..2 {
+                if max[axis] > 0 {
+                    size[axis] = size[axis].min(max[axis] as f32);
+                }
+                size[axis] = size[axis].max(min[axis] as f32);
+            }
+        }
         let h = self.shell.placements.half_ext[row as usize];
         let sizing = &mut self.shell.sizing;
         let own = whole(
@@ -311,7 +332,11 @@ impl<H: Host> Stage<H> {
                 self.place_members(canvas);
             }
             Some(false) => {}
-            None if self.tiled_member(row) && self.row_fill(row).is_none() && !resizing && !self.shell.sizing.holds(canvas) => {
+            None if self.tiled_member(row)
+                && self.row_fill(row).is_none()
+                && !resizing
+                && !self.shell.sizing.holds(canvas) =>
+            {
                 self.place_members(canvas)
             }
             None => self.window_to_corner(row, corner),

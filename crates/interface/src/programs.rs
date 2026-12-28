@@ -225,35 +225,17 @@ impl ProgramStats {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Fullscreen {
-    output: usize,
-    size: [i32; 2],
-}
-
-impl Fullscreen {
-    fn on<H: Host>(stage: &Stage<H>, output: usize) -> Option<Self> {
-        let descs = stage.output_descs();
-        let o = descs.get(output)?;
-        let scale = o.scale.max(1e-3);
-        Some(Self {
-            output,
-            size: [o.width, o.height].map(|px| (px as f32 / scale).round() as i32),
-        })
-    }
-}
-
 #[derive(Debug)]
 struct Window {
     stage: Option<u32>,
     output: usize,
     size: [f32; 2],
+    limits: [[i32; 2]; 2],
     saved: Option<(u8, SavedPlace)>,
-    centre: Option<[f64; 2]>,
+    last_place: Option<(u8, [f64; 2])>,
     pid: Option<(lince_scene::Pid, lince_scene::PlacementFlags)>,
     geometry: Option<comp::Rect>,
     entries: Vec<comp::WindowSurface>,
-    fullscreen: Option<Fullscreen>,
     constrained: Option<SurfaceId>,
     states: lince_stage::shell::sizing::WindowStates,
     activated: bool,
@@ -267,17 +249,14 @@ struct Window {
 
 impl Window {
     fn current_output<H: Host>(&mut self, stage: &Stage<H>) -> usize {
-        let preferred = self.fullscreen.map_or(self.output, |f| f.output);
         self.output = self
             .stage
             .and_then(|id| stage.window_row(id))
-            .and_then(|row| stage.output_for_row(row, Some(preferred)))
-            .unwrap_or(preferred);
+            .and_then(|row| stage.output_for_row(row, Some(self.output)))
+            .unwrap_or(self.output);
         self.output
     }
 }
-
-const FULLSCREEN_LAYER: u8 = lince_wire::screen::layer::CORNER + 1;
 
 const PING_EVERY_NS: u64 = 1_000_000_000;
 const NOT_RESPONDING_AFTER: Duration = Duration::from_secs(5);
@@ -316,21 +295,16 @@ pub struct Programs {
     opening: opening::Opening,
     lock: lock::Lock,
     panels: panels::Panels,
-    profile: profile::Homes,
     pub stats: ProgramStats,
 }
 
 type SelectionRead = (u64, Option<Arc<[u8]>>);
 
 fn toplevel_configure(w: &Window, bounds: Option<[i32; 2]>) -> comp::ToplevelConfigure {
-    let size = w
-        .fullscreen
-        .map(|f| f.size)
-        .unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
     let t = w.states.tiled;
     let states = comp::ToplevelStates {
         activated: w.activated,
-        fullscreen: w.fullscreen.is_some() || w.states.fullscreen,
+        fullscreen: w.states.fullscreen,
         maximized: w.states.maximised,
         resizing: w.states.resizing,
         tiled: comp::Edges {
@@ -342,7 +316,7 @@ fn toplevel_configure(w: &Window, bounds: Option<[i32; 2]>) -> comp::ToplevelCon
         ..Default::default()
     };
     comp::ToplevelConfigure {
-        size: Some(size),
+        size: Some(w.size.map(|px| px.round() as i32)),
         states,
         bounds,
         ..Default::default()
@@ -721,7 +695,6 @@ impl Programs {
             opening: opening::Opening::default(),
             lock: lock::Lock::default(),
             panels: panels::Panels::default(),
-            profile: profile::Homes::default(),
             stats,
         })
     }
@@ -1097,6 +1070,13 @@ impl Programs {
             stage.set_input_region(sc.surface.0, region);
         }
         if let Some(w) = self.windows.get_mut(&sc.surface) {
+            let limits = [sc.min_size, sc.max_size];
+            if limits != w.limits && !self.comp.is_x11(sc.surface) {
+                w.limits = limits;
+                if let Some(id) = w.stage {
+                    stage.set_window_limits(id, limits);
+                }
+            }
             w.acked = w.acked.max(sc.acked_configure);
             if let Some((serial, of)) = w.asked
                 && of.is_none_or(|c| w.acked.is_some_and(|a| a >= c))
@@ -1123,31 +1103,15 @@ impl Programs {
             }
             return;
         };
-        let output = w.current_output(stage);
-        let bounds = self
-            .outputs
-            .get(output)
-            .and_then(|o| self.comp.usable_area(*o))
-            .map(|r| [r.w, r.h]);
-        if let Some(full) = &mut w.fullscreen {
-            if let Some(current) = Fullscreen::on(stage, output) {
-                full.size = current.size;
-            }
-        } else {
-            w.size = size;
-        }
+        w.size = size;
         w.states = states;
-        let cfg = toplevel_configure(w, bounds);
-        let sent = self.comp.configure_toplevel(root, &cfg);
+        let sent = self.tell_again(stage, root);
         let x11 = self.comp.is_x11(root);
         let Some(w) = self.windows.get_mut(&root) else {
             return;
         };
         match sent {
-            Some(c) => {
-                w.configured = Some(c);
-                w.asked = Some((serial, Some(c)));
-            }
+            Some(c) => w.asked = Some((serial, Some(c))),
             None if x11 => w.asked = Some((serial, None)),
             None if w.configured.is_some_and(|c| w.acked.is_none_or(|a| a < c)) => {
                 w.asked = Some((serial, w.configured))
@@ -1163,6 +1127,13 @@ impl Programs {
         let Some(w) = self.windows.get_mut(&root).filter(|w| w.activated != on) else {
             return;
         };
+        if w.states == Default::default()
+            && w.asked.is_none()
+            && w.configured <= w.acked
+            && let Some((_, _, size)) = w.stage.and_then(|id| stage.window_placement(id))
+        {
+            w.size = size;
+        }
         w.activated = on;
         self.tell_again(stage, root);
     }
@@ -1350,19 +1321,27 @@ impl Programs {
         }
     }
 
-    fn tell_again<H: Host>(&mut self, stage: &Stage<H>, surface: SurfaceId) {
-        let Some(w) = self.windows.get_mut(&surface) else {
-            return;
-        };
+    fn tell_again<H: Host>(
+        &mut self,
+        stage: &Stage<H>,
+        surface: SurfaceId,
+    ) -> Option<comp::ConfigureSerial> {
+        let w = self.windows.get_mut(&surface)?;
+        let first = self.fullscreen_first.get(&surface).copied();
+        let output = first.unwrap_or_else(|| w.current_output(stage));
         let bounds = self
             .outputs
-            .get(w.current_output(stage))
+            .get(output)
             .and_then(|o| self.comp.usable_area(*o))
             .map(|r| [r.w, r.h]);
-        let cfg = toplevel_configure(w, bounds);
-        if let Some(c) = self.comp.configure_toplevel(surface, &cfg) {
-            w.configured = Some(c);
+        let mut cfg = toplevel_configure(w, bounds);
+        if let Some(desc) = first.and_then(|o| self.told.get(o)) {
+            cfg.size = Some(desc.logical_size());
+            cfg.states.fullscreen = true;
         }
+        let serial = self.comp.configure_toplevel(surface, &cfg)?;
+        w.configured = Some(serial);
+        Some(serial)
     }
 
     fn fullscreen<H: Host>(
@@ -1372,51 +1351,45 @@ impl Programs {
         on: bool,
         requested: Option<OutputId>,
     ) {
-        let preferred = requested
-            .and_then(|id| self.outputs.iter().position(|&o| o == id))
-            .unwrap_or_else(|| stage.active_output());
-        let Some(w) = self.windows.get_mut(&surface) else {
-            if on {
-                self.fullscreen_first.insert(surface, preferred);
-            } else {
-                self.fullscreen_first.remove(&surface);
+        self.stats.fullscreen_requests += 1;
+        if let Some(id) = self.windows.get(&surface).and_then(|w| w.stage) {
+            if stage.program_fullscreen(id, on) {
+                return;
             }
+        } else if on {
+            let output = requested
+                .and_then(|id| self.outputs.iter().position(|&o| o == id))
+                .or_else(|| self.windows.get(&surface).map(|w| w.output))
+                .unwrap_or_else(|| stage.active_output());
+            self.fullscreen_first.insert(surface, output);
+        } else {
+            self.fullscreen_first.remove(&surface);
+        }
+        self.tell_again(stage, surface);
+    }
+
+    fn unmap<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId) {
+        let Some(w) = self.windows.get_mut(&surface) else {
             return;
         };
-        let row = w.stage.and_then(|id| stage.window_row(id));
-        let output = row
-            .and_then(|row| stage.output_for_row(row, Some(preferred)))
-            .unwrap_or(preferred);
-        w.fullscreen = if on {
-            Fullscreen::on(stage, output)
-        } else {
-            None
-        };
-        let cfg = toplevel_configure(
-            w,
-            self.outputs
-                .get(output)
-                .and_then(|o| self.comp.usable_area(*o))
-                .map(|r| [r.w, r.h]),
-        );
-        if let Some(c) = self.comp.configure_toplevel(surface, &cfg) {
-            w.configured = Some(c);
+        let Some(id) = w.stage.take() else { return };
+        if let Some((ws, centre, size)) = stage.window_placement(id) {
+            w.last_place = Some((ws, centre));
+            w.size = size;
         }
-        self.stats.fullscreen_requests += 1;
-        if let (Some(id), Some(row)) = (w.stage, row) {
-            if let Some(full) = w.fullscreen {
-                stage.fill_row_on(
-                    row,
-                    Some(lince_wire::screen::CoverRect::Output),
-                    Some(full.output),
-                );
-                stage.set_window_layer(id, FULLSCREEN_LAYER);
-            } else {
-                stage.fill_row(row, None);
-                stage.set_window_pin(id, None);
-                stage.set_window_layer(id, 0);
-            }
+        if let Some((_, flags)) = w.pid.as_mut()
+            && let Some(current) = stage.window_flags(id)
+        {
+            *flags = current;
         }
+        w.activated = false;
+        w.states = Default::default();
+        w.asked = None;
+        if w.constrained.take().is_some() {
+            stage.set_pointer_constraint(id, None);
+        }
+        self.by_stage.remove(&id);
+        stage.unmap_window(id);
     }
 
     fn pointer_constraint<H: Host>(
@@ -1496,11 +1469,18 @@ impl Programs {
                 title,
                 app_id,
                 parent,
-                ..
+                min_size,
+                max_size,
             } => {
-                let first = self.fullscreen_first.remove(&surface);
-                let output = first
-                    .or_else(|| parent.and_then(|p| self.windows.get_mut(&p)).map(|w| w.current_output(stage)))
+                let output = self
+                    .fullscreen_first
+                    .get(&surface)
+                    .copied()
+                    .or_else(|| {
+                        parent
+                            .and_then(|p| self.windows.get_mut(&p))
+                            .map(|w| w.current_output(stage))
+                    })
                     .unwrap_or_else(|| stage.active_output());
                 if !self.windows.contains_key(&surface) {
                     self.stats.toplevels += 1;
@@ -1524,12 +1504,12 @@ impl Programs {
                             stage: None,
                             output,
                             size,
+                            limits: [min_size, max_size],
                             saved,
-                            centre: None,
+                            last_place: None,
                             pid: None,
                             geometry: None,
                             entries: Vec::new(),
-                            fullscreen: None,
                             constrained: None,
                             states: Default::default(),
                             activated: false,
@@ -1547,33 +1527,20 @@ impl Programs {
                     self.comp
                         .set_surface_scale(surface, self.told[output].scale);
                 }
-                let bounds = self
-                    .outputs
-                    .get(output)
-                    .and_then(|o| self.comp.usable_area(*o))
-                    .map(|r| [r.w, r.h]);
                 let Some(w) = self.windows.get_mut(&surface) else {
                     return;
                 };
                 w.parent = parent;
-                w.fullscreen = w
-                    .fullscreen
-                    .or_else(|| first.and_then(|o| Fullscreen::on(stage, o)));
-                let cfg = toplevel_configure(w, bounds);
-                let sent = self.comp.configure_toplevel(surface, &cfg);
-                if let (Some(c), Some(w)) = (sent, self.windows.get_mut(&surface)) {
-                    w.configured = Some(c);
-                }
+                self.tell_again(stage, surface);
             }
             Event::Mapped {
                 surface,
                 role: comp::Role::Toplevel,
             } => {
                 let entries = self.comp.window_tree(surface);
-                let output = self
-                    .windows
-                    .get(&surface)
-                    .map(|w| w.fullscreen.map_or(w.output, |f| f.output))
+                let fullscreen = self.fullscreen_first.remove(&surface);
+                let output = fullscreen
+                    .or_else(|| self.windows.get(&surface).map(|w| w.output))
                     .filter(|&o| o < self.outputs.len())
                     .unwrap_or_else(|| stage.active_output());
                 let ws = stage.shown_workspace(output).unwrap_or(self.workspace);
@@ -1598,11 +1565,13 @@ impl Programs {
                     .and_then(|w| w.parent)
                     .and_then(|p| self.windows.get(&p))
                     .is_some_and(|p| p.stage.is_some());
+                let mut initial_tree = None;
                 if let Some(w) = self.windows.get_mut(&surface) {
+                    w.output = output;
                     w.entries = entries;
                     let (size, tree) = window_tree(&w.entries, w.geometry);
-                    let centre = match (w.centre, w.saved.take()) {
-                        (Some(c), _) => c,
+                    let centre = match (w.last_place.take(), w.saved.take()) {
+                        (Some((_, c)), _) => c,
                         (None, None) if over_parent => view_centre,
                         (None, Some((at, p))) if at == ws => {
                             w.pid = Some((p.3, p.4));
@@ -1615,21 +1584,17 @@ impl Programs {
                             self.places.at_view(ws, view_centre)
                         }
                     };
-                    w.centre = Some(centre);
-                    w.stage = stage.map_window(ws, Pose::flat(centre[0], centre[1]), size, &tree);
+                    let pose = Pose::flat(centre[0], centre[1]);
+                    w.stage = if fullscreen.is_some() {
+                        initial_tree = Some((size, tree));
+                        stage.map_window(ws, pose, w.size, &[])
+                    } else {
+                        stage.map_window(ws, pose, size, &tree)
+                    };
                     self.stats.mapped += u64::from(w.stage.is_some());
                     if let Some(id) = w.stage {
                         self.by_stage.insert(id, surface);
-                        if let Some(full) = w.fullscreen
-                            && let Some(row) = stage.window_row(id)
-                        {
-                            stage.fill_row_on(
-                                row,
-                                Some(lince_wire::screen::CoverRect::Output),
-                                Some(full.output),
-                            );
-                            stage.set_window_layer(id, FULLSCREEN_LAYER);
-                        }
+                        stage.set_window_limits(id, w.limits);
                     }
                     if let (Some(id), Some((pid, flags))) = (w.stage, w.pid) {
                         stage.set_window_pid(id, pid);
@@ -1649,6 +1614,10 @@ impl Programs {
                     if maximise {
                         stage.program_maximise(id, true);
                     }
+                    if let Some((size, tree)) = initial_tree {
+                        stage.program_fullscreen(id, true);
+                        stage.set_window_tree(id, size, &tree);
+                    }
                     stage.focus_opened_window(id, opened.as_ref().and_then(|d| d.properties.focus));
                 }
                 self.publish_windows();
@@ -1657,34 +1626,13 @@ impl Programs {
                 surface,
                 role: comp::Role::Toplevel,
             } => {
-                if let Some(w) = self.windows.get_mut(&surface)
-                    && let Some(id) = w.stage.take()
-                {
-                    w.activated = false;
-                    if w.constrained.take().is_some() {
-                        stage.set_pointer_constraint(id, None);
-                    }
-                    self.by_stage.remove(&id);
-                    stage.unmap_window(id);
-                }
+                self.unmap(stage, surface);
                 self.publish_windows();
             }
             Event::ToplevelDestroyed { surface } => {
-                let gone = self.windows.remove(&surface);
-                if let Some(w) = gone.as_ref() {
-                    self.profile_release(surface, w);
-                }
-                if let Some((at, p)) = gone.as_ref().and_then(|w| w.saved.clone()) {
-                    self.places.give_back(at, p);
-                }
-                if let Some(w) = gone
-                    && let Some(id) = w.stage
-                {
-                    if w.constrained.is_some() {
-                        stage.set_pointer_constraint(id, None);
-                    }
-                    self.by_stage.remove(&id);
-                    stage.unmap_window(id);
+                self.unmap(stage, surface);
+                if let Some(w) = self.windows.remove(&surface) {
+                    self.profile_release(w);
                 }
                 self.titles.remove(&surface);
                 self.opening_forget(surface);
@@ -2791,6 +2739,7 @@ mod tests {
             seat: Option<wl_seat::WlSeat>,
             configure: Option<u32>,
             keyboard_focus: Option<wl_surface::WlSurface>,
+            keyboard_leaves: u32,
             keys: Vec<u32>,
             at: Option<(f64, f64)>,
             pressed: Vec<(u32, (f64, f64))>,
@@ -2831,7 +2780,10 @@ mod tests {
             ) {
                 match event {
                     wl_keyboard::Event::Enter { surface, .. } => p.keyboard_focus = Some(surface),
-                    wl_keyboard::Event::Leave { .. } => p.keyboard_focus = None,
+                    wl_keyboard::Event::Leave { .. } => {
+                        p.keyboard_focus = None;
+                        p.keyboard_leaves += 1;
+                    }
                     wl_keyboard::Event::Key {
                         key,
                         state: WEnum::Value(wl_keyboard::KeyState::Pressed),
@@ -3316,9 +3268,17 @@ mod tests {
             } else {
                 std::mem::forget(content);
                 let (stage, _grants, socket) = spawn_null_with(cfg, stage_ends, move |stage| {
+                    use lince_wire::{Mods, screen::command};
                     let ws = stage.add_workspace();
                     let view = stage.add_view(0, ws);
                     stage.set_camera(view, [0.0, 0.0], 1.0);
+                    for (mods, key, cmd) in [
+                        (Mods::SUPER, b'f', command::TOGGLE_MAXIMISED),
+                        (Mods::SUPER, b't', command::TOGGLE_TILING),
+                        (Mods::SUPER | Mods::SHIFT, b'F', command::TOGGLE_FULLSCREEN),
+                    ] {
+                        stage.set_binding(Mods(mods), u32::from(key), Some(cmd));
+                    }
                     let mut p =
                         Programs::new(stage, ws, places, false).expect("the Compositor starts");
                     if let Some(after) = not_responding_after {
@@ -3419,6 +3379,114 @@ mod tests {
             ctrl_key(&mut stage, 0x61, 30);
             assert!(until(&mut queue, &mut p, |p| p.keys == [30]));
             assert!(p.pressed.is_empty());
+            drop(queue);
+            stage.stop().unwrap();
+        }
+
+        #[test]
+        fn client_and_shortcut_fullscreen_share_geometry_and_keep_the_keyboard() {
+            use Action::*;
+            use lince_wire::Mods;
+            use xdg_toplevel::State;
+
+            #[derive(Debug, Clone, Copy)]
+            enum Action {
+                Maximise,
+                Tile,
+                Fullscreen,
+                Client(bool),
+                Limits(i32, i32),
+            }
+
+            let Some(Opened {
+                mut stage,
+                mut queue,
+                mut p,
+                qh,
+                surface,
+                _keep: (xdg, top, pool, _buffer, file),
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
+            let _keyboard = p.seat.as_ref().unwrap().get_keyboard(&qh, ());
+            assert!(until(&mut queue, &mut p, |p| {
+                p.keyboard_focus.as_ref() == Some(&surface)
+            }));
+            let bytes = 1280 * 720 * 4;
+            file.set_len(bytes as u64).unwrap();
+            pool.resize(bytes);
+            stage.send(StageCtl::Usable {
+                output: 0,
+                rect: Some([0., 0., 1280., 680.]),
+            });
+            let free = (900, 600);
+            let tiled = (640, 680);
+            let limited = (705, 540);
+            let maximised = (1280, 680);
+            let full = (1280, 720);
+            for (action, size) in [
+                (Client(true), full),
+                (Fullscreen, free),
+                (Maximise, maximised),
+                (Tile, maximised),
+                (Maximise, tiled),
+                (Limits(705, 540), limited),
+                (Client(true), full),
+                (Fullscreen, limited),
+                (Limits(0, 0), tiled),
+                (Fullscreen, full),
+                (Client(false), tiled),
+                (Tile, free),
+            ] {
+                p.configure = None;
+                p.keys.clear();
+                match action {
+                    Client(true) => top.set_fullscreen(None),
+                    Client(false) => top.unset_fullscreen(),
+                    Maximise => key(&mut stage, Mods::SUPER, 0x66, 33),
+                    Fullscreen => key(&mut stage, Mods::SUPER | Mods::SHIFT, 0x46, 33),
+                    Tile => key(&mut stage, Mods::SUPER, 0x74, 20),
+                    Limits(min_width, max_height) => {
+                        top.set_min_size(min_width, 0);
+                        top.set_max_size(0, max_height);
+                        surface.commit();
+                    }
+                }
+                assert!(
+                    until(&mut queue, &mut p, |p| {
+                        p.configure.is_some()
+                            && p.sizes.last() == Some(&size)
+                            && p.states.last().is_some_and(|s| {
+                                s.contains(&(State::Activated as u32))
+                                    && s.contains(&(State::Fullscreen as u32)) == (size == full)
+                            })
+                    }),
+                    "{action:?} expected {size:?}, got {:?} {:?}",
+                    p.sizes,
+                    p.states
+                );
+                let (w, h) = size;
+                let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &qh, ());
+                xdg.ack_configure(p.configure.unwrap());
+                xdg.set_window_geometry(0, 0, w, h);
+                surface.attach(Some(&buffer), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                queue.roundtrip(&mut p).unwrap();
+                key(&mut stage, 0, 0x61, 30);
+                assert!(until(&mut queue, &mut p, |p| !p.keys.is_empty()));
+                assert_eq!(p.keys, [30], "{action:?}");
+                assert_eq!(p.keyboard_focus.as_ref(), Some(&surface), "{action:?}");
+                assert_eq!(p.keyboard_leaves, 0, "{action:?}");
+                assert_eq!(p.sizes.last(), Some(&size), "{action:?}");
+            }
+            assert!(p.pressed.is_empty());
+            click_at(&mut stage, [350., 230.]);
+            click_at(&mut stage, [400., 250.]);
+            assert!(until(&mut queue, &mut p, |p| p.pressed.len() == 2));
+            assert_eq!(p.keyboard_leaves, 0);
             drop(queue);
             stage.stop().unwrap();
         }
@@ -4025,7 +4093,14 @@ mod tests {
             );
             assert!(until(&mut queue, &mut p, |p| {
                 p.keyboard_focus.as_ref() == Some(&first.0)
+                    && p.states.last().is_some_and(|states| {
+                        states.contains(&(xdg_toplevel::State::Activated as u32))
+                    })
             }));
+            first.1.ack_configure(p.configure.unwrap());
+            first.1.set_window_geometry(26, 23, 820, 560);
+            first.0.commit();
+            queue.roundtrip(&mut p).unwrap();
             stage.send(StageCtl::Workspaces(WorkspacesCtl::Show {
                 view: 0,
                 workspace: notes,
@@ -4052,7 +4127,7 @@ mod tests {
                 "Graph's window is told it is not active: {:?}",
                 p.states.last()
             );
-            assert_eq!(p.sizes.last(), Some(&(900, 600)), "with the size it has");
+            assert_eq!(p.sizes.last(), Some(&(820, 560)), "keep the client's size");
             let sizes = p.sizes.len();
             stage.send(StageCtl::Pointer {
                 output: 1,
@@ -4536,13 +4611,17 @@ mod tests {
         }
 
         fn ctrl_key(stage: &mut StageHandle, keysym: u32, code: u32) {
+            key(stage, lince_wire::Mods::CTRL, keysym, code);
+        }
+
+        fn key(stage: &mut StageHandle, mods: u32, keysym: u32, code: u32) {
             for pressed in [true, false] {
                 stage.send(StageCtl::KeyEvent {
                     keysym,
                     code,
                     pressed,
                     repeat: false,
-                    mods: lince_wire::Mods(lince_wire::Mods::CTRL),
+                    mods: lince_wire::Mods(mods),
                     text: None,
                     t_dev: lince_wire::now_ns(),
                 });

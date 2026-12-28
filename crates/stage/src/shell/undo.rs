@@ -109,6 +109,7 @@ impl<H: Host> Stage<H> {
                 }
                 let before = self.seen(row);
                 self.replay_value(row, value)?;
+                self.saved.remember(*pid, value);
                 out.touched(before);
                 out.touched(self.seen(row));
                 Ok(())
@@ -433,7 +434,8 @@ impl<H: Host> Stage<H> {
         }
         let before = self.seen(row);
         let _ = self.cards.make_member(card);
-        self.saved.set_row_pid(row, p.pid);
+        let [x, y, _] = p.pos.to_units();
+        self.saved.set_pid(row, p.pid, ([x, y], p.natural));
         self.replay_natural(row, p.natural);
         self.replay_pos(row, p.pos.to_units());
         out.touched(before);

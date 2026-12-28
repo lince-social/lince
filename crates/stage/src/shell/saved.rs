@@ -54,12 +54,20 @@ pub struct Gesture {
 type Submit = Box<dyn FnMut(Gesture) + Send>;
 pub(crate) type Origin = (Row, [f64; 2], Option<[f32; 2]>);
 
+#[derive(Clone, Copy)]
+struct BoundPlacement {
+    row: Row,
+    position: [f64; 2],
+    natural: [f32; 2],
+}
+
 pub(crate) struct Saved {
     sink: Option<Box<dyn BatchSink>>,
     submit: Option<Submit>,
     pending: HashMap<Pid, u64>,
     row_pids: Vec<Pid>,
-    pid_rows: HashMap<Pid, Row>,
+    placements: HashMap<Pid, BoundPlacement>,
+    drag: HashMap<Pid, BoundPlacement>,
     ws_pids: Vec<Pid>,
     next_group: UndoGroup,
     pub pushed: u64,
@@ -85,7 +93,8 @@ impl Default for Saved {
             submit: None,
             pending: HashMap::new(),
             row_pids: Vec::new(),
-            pid_rows: HashMap::new(),
+            placements: HashMap::new(),
+            drag: HashMap::new(),
             ws_pids: Vec::new(),
             next_group: (ms << 16).max(1),
             pushed: 0,
@@ -101,29 +110,49 @@ impl Saved {
             .filter(|p| !p.is_nil())
     }
 
-    fn set_pid(&mut self, row: Row, pid: Pid) {
+    pub(crate) fn set_pid(
+        &mut self,
+        row: Row,
+        pid: Pid,
+        (position, natural): ([f64; 2], [f32; 2]),
+    ) {
         let i = row as usize;
         if self.row_pids.len() <= i {
             self.row_pids.resize(i + 1, Pid::NIL);
         }
         let old = std::mem::replace(&mut self.row_pids[i], pid);
-        if !old.is_nil() && self.pid_rows.get(&old) == Some(&row) {
-            self.pid_rows.remove(&old);
+        if !old.is_nil() && self.row_of(old) == Some(row) {
+            self.placements.remove(&old);
         }
+        let binding = BoundPlacement {
+            row,
+            position,
+            natural,
+        };
         if !pid.is_nil()
-            && let Some(other) = self.pid_rows.insert(pid, row).filter(|&r| r != row)
-            && let Some(p) = self.row_pids.get_mut(other as usize)
+            && let Some(other) = self.placements.insert(pid, binding)
+            && let Some(p) = self.row_pids.get_mut(other.row as usize)
         {
             *p = Pid::NIL;
         }
     }
 
-    pub(crate) fn set_row_pid(&mut self, row: Row, pid: Pid) {
-        self.set_pid(row, pid);
+    pub(crate) fn remember(&mut self, pid: Pid, value: &PlacementValue) {
+        let Some(p) = self.placements.get_mut(&pid) else {
+            return;
+        };
+        match value {
+            PlacementValue::Pos(pos) => {
+                let [x, y, _] = pos.to_units();
+                p.position = [x, y];
+            }
+            PlacementValue::Natural(size) => p.natural = *size,
+            _ => {}
+        }
     }
 
     pub(crate) fn row_of(&self, pid: Pid) -> Option<Row> {
-        self.pid_rows.get(&pid).copied()
+        self.placements.get(&pid).map(|p| p.row)
     }
 
     pub(crate) fn ws_pid(&self, workspace: u8) -> Option<Pid> {
@@ -147,6 +176,11 @@ impl Saved {
     }
 
     fn push(&mut self, batch: Batch) {
+        for op in &batch.ops {
+            if let SceneOp::SetPlacement { pid, value } = op {
+                self.remember(*pid, value);
+            }
+        }
         if let Some(s) = self.sink.as_mut() {
             s.push(batch);
             self.pushed += 1;
@@ -218,6 +252,14 @@ impl<H: Host> Stage<H> {
         if let LayoutEdit::Boxes(boxes) = &edit {
             for b in boxes {
                 self.saved.pending.insert(b.pid, serial);
+                if let Some(p) = self.saved.placements.get_mut(&b.pid) {
+                    if b.pin.is_none() {
+                        p.position = b.position;
+                    }
+                    if let Some((_, size)) = b.resize {
+                        p.natural = size;
+                    }
+                }
             }
         }
         if let Some(submit) = self.saved.submit.as_mut() {
@@ -243,7 +285,8 @@ impl<H: Host> Stage<H> {
 
     pub fn set_item_pid(&mut self, item: ItemId, pid: Pid) {
         if let Some(row) = self.item_row(item) {
-            self.saved.set_pid(row, pid);
+            let bounds = self.wanted_box(row);
+            self.saved.set_pid(row, pid, bounds);
             self.shell
                 .area_bodies
                 .touch(self.shell.placements.workspace[row as usize]);
@@ -251,8 +294,32 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn set_window_pid(&mut self, window: WindowId, pid: Pid) {
+        if let Some((_, centre, natural)) = self.window_placement(window) {
+            self.set_saved_window(window, pid, centre, natural);
+        }
+    }
+
+    pub fn set_saved_window(
+        &mut self,
+        window: WindowId,
+        pid: Pid,
+        centre: [f64; 2],
+        natural: [f32; 2],
+    ) {
         if let Some(row) = self.window_row(window) {
-            self.saved.set_pid(row, pid);
+            self.saved.set_pid(row, pid, (centre, natural));
+        }
+    }
+
+    pub fn saved_window_box(&self, window: WindowId) -> Option<([f64; 2], [f32; 2])> {
+        let pid = self.saved.pid(self.window_row(window)?)?;
+        let p = self.saved.placements.get(&pid)?;
+        Some((p.position, p.natural))
+    }
+
+    pub fn remember_size(&mut self, item: ItemId, size: [f32; 2]) {
+        if let Some(pid) = self.item_pid(item) {
+            self.saved.remember(pid, &PlacementValue::Natural(size));
         }
     }
 
@@ -270,10 +337,31 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub(crate) fn begin_placement_drag(&mut self, row: Row) {
+        self.saved.drag.clear();
+        for r in std::iter::once(row)
+            .chain(self.seat.moving.iter().map(|c| c.0))
+            .chain(self.seat.resizing.iter().map(|c| c.0))
+        {
+            if let Some(pid) = self.saved.pid(r) {
+                self.saved.drag.insert(pid, self.saved.placements[&pid]);
+            }
+        }
+    }
+
+    pub(crate) fn finish_placement_drag(&mut self, rows: &[Origin]) {
+        let drag = std::mem::take(&mut self.saved.drag);
+        self.save_placements(rows, &drag);
+    }
+
     pub(crate) fn placements_changed_by_user(&mut self, rows: &[Origin]) {
+        self.save_placements(rows, &HashMap::new());
+    }
+
+    fn save_placements(&mut self, rows: &[Origin], drag: &HashMap<Pid, BoundPlacement>) {
         let mut ops = Vec::new();
         let mut boxes = Vec::new();
-        for &(row, start, size) in rows {
+        for &(row, _, size) in rows {
             let size = self.constrain_control(row, size);
             let ws = self.shell.placements.workspace[row as usize];
             if self.saved.submit.is_some()
@@ -281,6 +369,9 @@ impl<H: Host> Stage<H> {
                 && let Some(workspace) = self.saved.ws_pid(self.screen_canvas(ws).unwrap_or(ws))
             {
                 let (position, natural) = self.wanted_box(row);
+                let origin = *drag
+                    .get(&pid)
+                    .unwrap_or_else(|| &self.saved.placements[&pid]);
                 let pin = self.row_pin(row).and_then(|from| {
                     let pin = |p: lince_wire::screen::ScreenPin| lince_scene::Pin {
                         anchor: p.anchor,
@@ -295,9 +386,9 @@ impl<H: Host> Stage<H> {
                     row,
                     record: self.held_record(row),
                     dynamic: self.is_graph_body(row),
-                    start,
+                    start: origin.position,
                     position,
-                    resize: size.map(|from| (from, natural)),
+                    resize: size.map(|_| (origin.natural, natural)),
                     pin,
                 });
             } else {
@@ -538,7 +629,7 @@ impl<H: Host> Stage<H> {
         if self.saved.pending.remove(&pid).is_some() {
             self.finish_body(row, false);
         }
-        self.saved.set_pid(row, Pid::NIL);
+        self.saved.set_pid(row, Pid::NIL, Default::default());
         Some(pid)
     }
 
@@ -638,7 +729,7 @@ impl<H: Host> Stage<H> {
             area: None,
             settings: Vec::new(),
         })));
-        self.saved.set_pid(row, pid);
+        self.saved.set_pid(row, pid, (centre, natural));
     }
 
     fn saved_below(&self, row: Row) -> Option<Pid> {
@@ -659,6 +750,123 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    use crate::{
+        harness::{NullStageConfig, spawn_null},
+        shell::{
+            placements::{Authority, Pose},
+            view::{Lod, VisRow},
+        },
+        stage::input::PointerCtl,
+    };
+
+    #[cfg(target_os = "linux")]
+    fn edit<H: Host>(
+        s: &mut Stage<H>,
+        ws: u8,
+        view: u32,
+        row: Row,
+    ) -> std::sync::mpsc::Receiver<Vec<BoxEdit>> {
+        s.set_workspace_pid(ws, Pid(1));
+        s.set_edit_mode(true);
+        s.set_camera(view, [0.; 2], 0.58);
+        s.held_back_flipped(0, u64::MAX);
+        s.shell.views[view as usize].visible.push(VisRow {
+            row,
+            lod: Lod::Live,
+            occluded: false,
+        });
+        let (send, receive) = std::sync::mpsc::channel();
+        s.set_gesture_sink(move |g| {
+            if let LayoutEdit::Boxes(items) = g.edit {
+                send.send(items).unwrap();
+            }
+        });
+        receive
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_zoomed_resize_measures_the_live_window_but_checks_the_saved_placement() {
+        let mut cfg = NullStageConfig::default();
+        cfg.outputs[0].width = 1920;
+        cfg.outputs[0].height = 1080;
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let app = s
+                .map_window(ws, Pose::flat(0., 0.), [1434., 907.], &[])
+                .unwrap();
+            s.set_saved_window(app, Pid(2), [0.; 2], [900., 600.]);
+            let row = s.window_row(app).unwrap();
+            let edits = edit(s, ws, view, row);
+            let [x, y] = s.world_to_device(view, [717., 453.5]);
+            let button = lince_wire::button::LEFT;
+            s.pointer(0, [x - 2., y - 2.], PointerCtl::Press { button }, 1);
+            let end = [x - 60., y - 31.];
+            s.pointer(0, end, PointerCtl::Motion, 2);
+            s.pointer(0, end, PointerCtl::Release { button }, 3);
+            let first = edits.try_recv().unwrap();
+            assert_eq!(first[0].resize, Some(([900., 600.], [1334., 857.])));
+            assert_eq!(first[0].position, [-50., -25.]);
+            s.pointer(0, [960., 540.], PointerCtl::Press { button }, 4);
+            s.pointer(0, [902., 540.], PointerCtl::Motion, 5);
+            s.pointer(0, [902., 540.], PointerCtl::Release { button }, 6);
+            let next = edits.try_recv().unwrap();
+            assert_eq!(next[0].start, first[0].position);
+            assert_eq!(next[0].resize, None);
+            assert_eq!(
+                s.saved_window_box(app),
+                Some((next[0].position, [1334., 857.]))
+            );
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_group_resize_keeps_each_saved_origin_when_a_companion_changes_mid_drag() {
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let [area, sand] = [Pid(2), Pid(3)].map(|pid| {
+                let item = s
+                    .add_item(
+                        ws,
+                        Pose::flat(0., 0.),
+                        [200., 100., 0.],
+                        0,
+                        Authority::Authored,
+                    )
+                    .unwrap();
+                s.set_item_pid(item, pid);
+                s.restore_item_group(item, Pid(4));
+                s.item_row(item).unwrap()
+            });
+            s.resize_row(area, [320., 160.], [40., 20.]);
+            let edits = edit(s, ws, view, sand);
+            let button = lince_wire::button::LEFT;
+            s.pointer(0, [514., 296.], PointerCtl::Press { button }, 1);
+            assert_eq!(s.seat.resizing.len(), 1);
+            s.replay(&[SceneOp::SetPlacement {
+                pid: Pid(2),
+                value: PlacementValue::Pos(WorldPos::from_units([25., 10., 0.])),
+            }]);
+            s.pointer(0, [456., 267.], PointerCtl::Motion, 2);
+            s.pointer(0, [456., 267.], PointerCtl::Release { button }, 3);
+            let boxes = edits.try_recv().unwrap();
+            assert_eq!(boxes.len(), 2);
+            assert_eq!(boxes[0].resize, Some(([400., 200.], [300., 150.])));
+            assert_eq!(boxes[1].row, area);
+            assert_eq!(boxes[1].start, [0., 0.]);
+            assert_eq!(boxes[1].resize, Some(([400., 200.], [240., 120.])));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn colours_are_rewritten_from_the_wire_literal_to_the_scenes_order() {
@@ -672,13 +880,13 @@ mod tests {
     fn one_persistent_id_names_one_row() {
         let mut s = Saved::default();
         let (a, b) = (Pid(7), Pid(8));
-        s.set_pid(3, a);
+        s.set_pid(3, a, Default::default());
         assert_eq!((s.row_of(a), s.pid(3)), (Some(3), Some(a)));
-        s.set_pid(5, a);
+        s.set_pid(5, a, Default::default());
         assert_eq!((s.row_of(a), s.pid(3), s.pid(5)), (Some(5), None, Some(a)));
-        s.set_pid(5, b);
+        s.set_pid(5, b, Default::default());
         assert_eq!((s.row_of(a), s.row_of(b)), (None, Some(5)));
-        s.set_pid(5, Pid::NIL);
+        s.set_pid(5, Pid::NIL, Default::default());
         assert_eq!((s.row_of(b), s.pid(5)), (None, None));
     }
 

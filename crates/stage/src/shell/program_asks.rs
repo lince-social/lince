@@ -324,6 +324,7 @@ impl<H: Host> Stage<H> {
         self.seat.hover_tested = None;
         self.seat.moving.clear();
         self.seat.resizing.clear();
+        self.begin_placement_drag(row);
         self.seat.react(true);
         Some((row, view, world))
     }

@@ -1261,6 +1261,7 @@ impl<H: Host> Stage<H> {
                 self.seat.hand_owner = Some(item);
                 self.seat.drag_button = 0;
                 self.seat.moving = self.companions(output, row);
+                self.begin_placement_drag(row);
                 self.lift_result_rows(row);
                 self.hold_drag_body(row);
                 for k in 0..self.seat.moving.len() {
@@ -3620,6 +3621,7 @@ impl<H: Host> Stage<H> {
                         )
                     })
                     .collect();
+                self.begin_placement_drag(row);
                 self.lift_result_rows(row);
                 self.hold_drag_body(row);
                 for k in 0..self.seat.resizing.len() {
@@ -3671,6 +3673,7 @@ impl<H: Host> Stage<H> {
         };
         self.seat.drag_button = btn;
         self.seat.moving = self.companions(o, row);
+        self.begin_placement_drag(row);
         if btn == button::LEFT {
             self.kanban_pressed(row, view, self.input_seq, self.seat.press_at);
         }
@@ -3886,7 +3889,7 @@ impl<H: Host> Stage<H> {
                     self.tile_dropped(row);
                 }
                 self.tiles_disturbed(&tiled);
-                self.placements_changed_by_user(&changed);
+                self.finish_placement_drag(&changed);
                 for r in released {
                     self.release_body(r);
                 }
@@ -3940,7 +3943,7 @@ impl<H: Host> Stage<H> {
                     self.tile_resized(row, edges);
                 }
                 self.tiles_disturbed(&tiled);
-                self.placements_changed_by_user(&changed);
+                self.finish_placement_drag(&changed);
                 for r in released {
                     self.release_body(r);
                 }

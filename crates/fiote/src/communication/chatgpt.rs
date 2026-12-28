@@ -103,19 +103,16 @@ impl ChatGpt {
         tools: &[ToolDefinition],
     ) -> Result<Value, String> {
         let mut input = Vec::new();
-        let mut replayed = false;
-        for message in messages {
+        for message in crate::runtime::counted_messages(messages) {
             match message {
                 Message::Replay { provider, items } if provider == auth::PROVIDER => {
                     for item in items {
                         if !matches!(item["type"].as_str(), Some("message" | "function_call" | "function_call_output" | "reasoning" | "compaction")) { return Err("Unsupported saved provider replay item.".into()); }
                         input.push(item.clone());
                     }
-                    replayed = !items.iter().any(|item| item["type"] == "compaction");
                 }
                 Message::Replay { .. } => {}
                 Message::Assistant { text, calls } => {
-                    if replayed { replayed = false; continue; }
                     if !text.is_empty() { input.push(json!({"role":"assistant","content":[{"type":"output_text","text":text}]})); }
                     for call in calls { input.push(json!({"type":"function_call","call_id":call.id,"name":call.name,"namespace":"lince","arguments":serde_json::to_string(&call.arguments).map_err(|_| "Cannot encode tool arguments.")?})); }
                 }
@@ -158,7 +155,7 @@ impl ChatGpt {
                 .collect::<Vec<_>>();
             request["tools"] = json!([{
                 "type":"namespace","name":"lince",
-                "description":"Authorized Lince tools. Project file and shell tools, when listed, are called directly. They are not Actions for lince_describe.",
+                "description":"Call the listed tools directly. Output receipts belong to this conversation.",
                 "tools":functions
             }]);
         }
@@ -317,7 +314,15 @@ impl ChatGpt {
         if text.len() > crate::runtime::MAX_CONTEXT_BYTES {
             return Err("The reply exceeds the text limit.".into());
         }
-        let usage = usage(&self.settings.model, &response["usage"]);
+        let mut usage = usage(&self.settings.model, &response["usage"]);
+        usage.service_tier = response["service_tier"]
+            .as_str()
+            .filter(|s| s.len() <= 64)
+            .map(str::to_owned);
+        usage.cached_input_tokens =
+            response["usage"]["input_tokens_details"]["cached_tokens"].as_u64();
+        usage.reasoning_tokens =
+            response["usage"]["output_tokens_details"]["reasoning_tokens"].as_u64();
         output.usage(usage.clone()).await?;
         output.update(&text).await?;
         Ok(Reply {
@@ -537,9 +542,10 @@ impl Provider for ChatGpt {
                     }
                 }
                 "response.output_text.delta" => {
-                    text.push_str(event["delta"].as_str().ok_or("Invalid text delta.")?);
+                    let delta = event["delta"].as_str().ok_or("Invalid text delta.")?;
+                    text.push_str(delta);
                     if text.len() > crate::runtime::MAX_CONTEXT_BYTES { return Err("The reply exceeds the text limit.".into()); }
-                    output.update(&text).await?;
+                    output.append(&text,delta).await?;
                 }
                 "response.failed" | "error" => {
                     let error = if event["type"] == "error" {

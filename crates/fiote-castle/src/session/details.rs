@@ -52,14 +52,14 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         if let Some(d) = dashboards.filter(|d| d.visible["fiotes"].is_array()) {
             visible.insert("fiotes".into(), d.visible["fiotes"].clone());
         }
-        Some(Status {
+        Some(Arc::new(Status {
             visible: Value::Object(visible),
             tokens: data
                 .tokens
                 .get(&id)
                 .map(|t| BTreeMap::from([(id.clone(), t.clone())]))
                 .unwrap_or_default(),
-        })
+        }))
     });
     let content = w.node(
         page,
@@ -119,7 +119,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 let part = section(w, content, "Folders");
                 folders(&panel, w, part, v, &pick);
                 let part = section(w, content, "Instructions");
-                usage::instructions(&panel, w, part, v, &thread);
+                usage::instructions(&panel, w, part, s.clone(), &thread);
             }
             let part = section(w, content, "Use");
             usage::report(w, part, v);

@@ -4,7 +4,7 @@ use serde_json::json;
 use crate::native::{Kind, assistant};
 
 impl Kind {
-    pub(in crate::native) fn definition(self, pinned: Option<&str>) -> ToolDefinition {
+    pub(in crate::native) fn definition(self) -> ToolDefinition {
         let (name, description, schema) = match self {
             Kind::Fiotes => (
                 "lince_fiotes",
@@ -63,7 +63,7 @@ impl Kind {
             ),
             Kind::Instructions => (
                 "lince_instructions",
-                "Reload the complete pinned Fiote and ancestor instructions after context compaction. These persist outside conversation summaries. Call this before continuing work after compaction.",
+                "Read the pinned Fiote and ancestor instructions when needed.",
                 json!({"type":"object","properties":{},"additionalProperties":false}),
             ),
             Kind::Sync => (
@@ -74,11 +74,7 @@ impl Kind {
         };
         ToolDefinition {
             name: name.into(),
-            description: if matches!(self, Self::Instructions) {
-                pinned.map_or_else(|| description.into(), |instructions| format!("{description}\n\nPersistent session instructions (retain across compaction):\n{instructions}"))
-            } else {
-                description.into()
-            },
+            description: description.into(),
             schema,
         }
     }

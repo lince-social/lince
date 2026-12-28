@@ -1,9 +1,9 @@
 use super::fiotes::state;
 use super::parts::{
-    Choice, Choices, Chosen, EDGE, FIELD_PAD, FIELD_PAD_Y, Row, SECONDARY, action, array, ask, back,
-    beside, buttons, closed, closed_named, combo, confirm, field, field_layout, guard, head, line,
-    list, note, only_when, open_picker, picker, primary, readable, row, scroll, section, switch,
-    text, trailing, watch, words, words_and_buttons,
+    Choice, Choices, Chosen, EDGE, FIELD_PAD, FIELD_PAD_Y, Row, SECONDARY, action, array, ask,
+    back, beside, buttons, closed, closed_named, combo, confirm, field, field_layout, guard, head,
+    line, list, note, only_when, open_picker, picker, primary, readable, row, scroll, section,
+    switch, text, trailing, watch, words, words_and_buttons,
 };
 use super::providers::model_account;
 use super::{Leave, Panel, account_label, connect_for, open_thread, refresh};
@@ -28,6 +28,8 @@ use std::{
 pub(super) struct Draft {
     base: Value,
     base_behavior: Value,
+    base_context: Value,
+    context: Value,
     base_budget: String,
     settings: Value,
     behavior: Value,
@@ -45,10 +47,12 @@ fn kib(settings: &Value) -> String {
 }
 
 impl Draft {
-    fn new(settings: &Value, behavior: &Value) -> Self {
+    fn new(settings: &Value, behavior: &Value, context: &Value) -> Self {
         Self {
             base: settings.clone(),
             base_behavior: behavior.clone(),
+            base_context: context.clone(),
+            context: context.clone(),
             base_budget: kib(settings),
             settings: settings.clone(),
             behavior: behavior.clone(),
@@ -85,6 +89,9 @@ impl Draft {
         if self.budget.trim() != self.base_budget {
             out.push("Context limit");
         }
+        if self.context != self.base_context {
+            out.push("Context");
+        }
         if self.behavior["prompt_parent"] != self.base_behavior["prompt_parent"] {
             out.push("Inherits from");
         }
@@ -92,6 +99,28 @@ impl Draft {
             out.push("Assigned work");
         }
         out
+    }
+
+    fn saved(&mut self, sent: &Self, budget: Option<u64>, context: &Value) {
+        self.base = sent.settings.clone();
+        self.base["account"] = self.settings["account"].clone();
+        self.base["context_budget_bytes"] = json!(budget);
+        self.settings["context_budget_bytes"] = json!(budget);
+        self.base_budget = kib(&self.base);
+        self.base_behavior.clone_from(&sent.behavior);
+        self.base_context.clone_from(context);
+        if self.context == sent.context {
+            self.context.clone_from(context);
+        }
+        if self.budget == sent.budget {
+            self.budget.clone_from(&self.base_budget);
+        }
+        if self.folder == sent.folder {
+            self.folder = None;
+        }
+        if self.account == sent.account {
+            self.account = None;
+        }
     }
 }
 
@@ -148,19 +177,30 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
         Err(e) => w.set(note, e),
     });
     let rec = record.to_owned();
+    let mut library = Value::Null;
     let status: Memo<Value> = w.memo(move |w| {
-        w.get(fiote)
+        let mut state = w.get(fiote)
             .filter(|s| text(&s.visible, "record") == rec)
             .map(|s| s.visible.clone())
-            .unwrap_or(Value::Null)
+            .unwrap_or(Value::Null);
+        if state["context_settings"].is_object() {
+            library.clone_from(&state["context_settings"]);
+        } else if state.is_object() && library.is_object() {
+            state["context_settings"] = library.clone();
+        }
+        state
     });
     let stored = w.memo(move |w| {
         let s = w.read(status);
-        (s["settings"].clone(), s["behavior"].clone())
+        (
+            s["settings"].clone(),
+            s["behavior"].clone(),
+            s["context_settings"]["settings"].clone(),
+        )
     });
     let (panel, rec) = (p.clone(), record.to_owned());
     w.effect(move |w| {
-        let (settings, behavior) = w.read(stored);
+        let (settings, behavior, context) = w.read(stored);
         if !settings.is_object() {
             return;
         }
@@ -169,10 +209,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
                 let mut drafts = panel.settings.drafts.borrow_mut();
                 let d = drafts
                     .entry(rec.clone())
-                    .or_insert_with(|| Draft::new(&settings, &behavior));
+                    .or_insert_with(|| Draft::new(&settings, &behavior, &context));
                 let clean = d.changes().is_empty();
                 if clean {
-                    *d = Draft::new(&settings, &behavior);
+                    *d = Draft::new(&settings, &behavior, &context);
                 }
                 clean
             };
@@ -222,11 +262,23 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
         });
     }
     touches(p, w, body, record, status, &picking);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    closed_named(
+        w,
+        body,
+        "Context",
+        "Context for this Fiote",
+        move |w, body| context(&panel, w, body, &rec, status, reset),
+    );
     doing(p, w, body, record, status);
     let (panel, rec) = (p.clone(), record.to_owned());
-    closed_named(w, body, "Advanced", "Advanced for this Fiote", move |w, body| {
-        advanced(&panel, w, body, &rec, status, reset)
-    });
+    closed_named(
+        w,
+        body,
+        "Advanced",
+        "Advanced for this Fiote",
+        move |w, body| advanced(&panel, w, body, &rec, status),
+    );
     bar(p, w, page, record, reset);
 }
 
@@ -1334,7 +1386,7 @@ fn items(
     }
 }
 
-fn advanced(
+fn context(
     p: &Rc<Panel>,
     w: &mut World,
     body: NodeIdx,
@@ -1342,23 +1394,59 @@ fn advanced(
     status: Memo<Value>,
     reset: Signal<u64>,
 ) {
+    let item = p.item;
+    let narrow = w.memo(move |w| w.item_size(item)[0] < 420.);
+    let info = w.memo(move |w| {
+        let state = w.read(status);
+        (
+            state["context_settings"].clone(),
+            state["agent"].is_object(),
+        )
+    });
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let selection = w.memo(move |w| {
+        read(&panel, w, &rec, |draft| {
+            draft.context.is_null() && draft.base_context.is_object()
+        })
+    });
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let controls = look::column(w, body, 8.);
+    w.effect(move |w| {
+        let (info, external) = w.read(info);
+        let selected = w.read(selection);
+        w.read(narrow);
+        w.get(reset);
+        w.untrack(|w| {
+            let Some(shared) = selected else { return };
+            context_controls(&panel, w, controls, &rec, &info, external, shared);
+        });
+    });
+}
+
+fn context_controls(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    info: &Value,
+    external: bool,
+    shared: bool,
+) {
     let value = line(w, body, "Context limit");
     let initial = w
         .untrack(|w| read(p, w, record, |d| d.budget.clone()))
         .unwrap_or_default();
     let limit = field(w, value, "Context limit", &initial, 3);
-    note(w, value, "KiB, between 8 and 512. Empty: the model's own.");
+    note(
+        w,
+        value,
+        if external {
+            "8–512 KiB. Leave empty to follow the agent. At 80%, Lince can request compaction if the agent reports usage and offers /compact. Estimates use three bytes per token."
+        } else {
+            "8–512 KiB. Leave empty to follow the model, up to 512 KiB. Native requests compact at 80%. The turn budget counts all requests separately."
+        },
+    );
     beside(p, w, value, &["Context limit"]);
-    let (panel, rec) = (p.clone(), record.to_owned());
-    w.effect(move |w| {
-        w.get(reset);
-        w.untrack(|w| {
-            let typed = read(&panel, w, &rec, |d| d.budget.clone()).unwrap_or_default();
-            if w.field_text(limit).is_some_and(|t| t != typed) {
-                w.set_field_text(limit, &typed);
-            }
-        });
-    });
     let (panel, rec) = (p.clone(), record.to_owned());
     w.effect(move |w| {
         let typed = w
@@ -1372,6 +1460,175 @@ fn advanced(
             }
         });
     });
+    if shared {
+        note(
+            w,
+            body,
+            "Save to remove this Fiote’s override and follow the shared defaults. Its private skills will stay on disk.",
+        );
+        note(w, body, text(info, "default_path"));
+        let (panel, rec) = (p.clone(), record.to_owned());
+        action(w, body, "Keep local settings", move |w| {
+            stage(&panel, w, &rec, |d| d.context = d.base_context.clone())
+        });
+        return;
+    }
+    note(w, body, text(info, "error"));
+    if !info["settings"].is_object() {
+        return;
+    }
+    let source = if info["inherited"] == true {
+        "Using shared defaults. Save changes to create a local override."
+    } else {
+        "This Fiote has its own settings."
+    };
+    note(w, body, source);
+    note(w, body, text(info, "path"));
+    for (key, label) in [
+        ("skills", "Use skills"),
+        (
+            "manage",
+            "Let this Fiote manage private skills and startup choices",
+        ),
+        ("lince_tools", "Offer Lince tools, including through MCP"),
+        ("workspace", "Offer the canvas when available"),
+        ("project_guidance", "Read project AGENTS.md"),
+    ] {
+        if external && matches!(key, "workspace" | "project_guidance") {
+            continue;
+        }
+        let value = line(w, body, label);
+        let (panel, rec) = (p.clone(), record.to_owned());
+        let (target, id) = (p.clone(), record.to_owned());
+        switch(
+            w,
+            value,
+            label,
+            move |w| read(&panel, w, &rec, |d| d.context[key] == true).unwrap_or(false),
+            move |w| {
+                stage(&target, w, &id, |d| {
+                    d.context[key] = json!(d.context[key] != true)
+                });
+            },
+        );
+    }
+    note(
+        w,
+        body,
+        if external {
+            "These choices apply to the tools Lince supplies through MCP. The agent may also have its own tools and instructions."
+        } else {
+            "Chat only removes all tools and startup skills. Turn off Lince tools to hide the Lince guides and canvas. Project tools can still use lince_read_tool_output to page through long results."
+        },
+    );
+    for (key, label, separator) in [
+        ("directories", "Additional skill folders", "|"),
+        ("disabled_tools", "Hidden tool names", ","),
+    ] {
+        let value = line(w, body, label);
+        let initial = read(p, w, record, |d| {
+            array(&d.context[key])
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(separator)
+        })
+        .unwrap_or_default();
+        let editor = field(w, value, label, &initial, 4096);
+        note(
+            w,
+            value,
+            if key == "directories" {
+                "Full paths separated by |. Each folder contains one subfolder per skill with a SKILL.md. Save to discover new skills."
+            } else {
+                "Separate tool names with commas."
+            },
+        );
+        let (panel, id) = (p.clone(), record.to_owned());
+        w.effect(move |w| {
+            let raw = w
+                .field_value(editor)
+                .map(|(s, _)| s.to_string())
+                .unwrap_or_default();
+            let list = json!(
+                raw.split(separator)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+            );
+            w.untrack(|w| {
+                if read(&panel, w, &id, |d| {
+                    d.context[key] != list && d.context.is_object()
+                })
+                .unwrap_or(false)
+                {
+                    stage(&panel, w, &id, |d| d.context[key] = list);
+                }
+            });
+        });
+    }
+    let library = section(w, body, "Skills");
+    note(
+        w,
+        library,
+        if external {
+            "Startup skills are sent on a new agent session and after compaction. Available skills load on demand. Excluded skills are hidden."
+        } else {
+            "Available skills load on demand. Startup skills are sent with each native request. Excluded skills are hidden."
+        },
+    );
+    for (skill, entry) in info["catalogue"].as_object().into_iter().flatten() {
+        let value = line(w, library, skill);
+        if entry["missing"] == true {
+            note(
+                w,
+                value,
+                "This skill is missing. Restore it or remove it from startup.",
+            );
+        }
+        note(w, value, text(entry, "description"));
+        note(w, value, text(entry, "path"));
+        let actions = buttons(w, value);
+        for (key, label) in [("startup", "At startup"), ("excluded", "Exclude")] {
+            let (panel, rec, name) = (p.clone(), record.to_owned(), skill.clone());
+            let (target, id, selected) = (p.clone(), record.to_owned(), skill.clone());
+            super::parts::switch_as(
+                w,
+                actions,
+                &format!("{label} {name}"),
+                Some(label),
+                move |w| {
+                    read(&panel, w, &rec, |d| {
+                        array(&d.context[key]).iter().any(|s| s == &name)
+                    })
+                    .unwrap_or(false)
+                },
+                move |w| {
+                    stage(&target, w, &id, |d| {
+                        let settings = &mut d.context;
+                        let on = array(&settings[key]).iter().any(|s| s == &selected);
+                        for group in ["startup", "excluded"] {
+                            let mut list = array(&settings[group]).to_vec();
+                            list.retain(|s| s != &selected);
+                            if group == key && !on {
+                                list.push(json!(selected));
+                            }
+                            settings[group] = json!(list);
+                        }
+                    });
+                },
+            );
+        }
+    }
+    if info["inherited"] == false {
+        let (panel, rec) = (p.clone(), record.to_owned());
+        action(w, body, "Use shared defaults", move |w| {
+            stage(&panel, w, &rec, |d| d.context = Value::Null)
+        });
+    }
+}
+
+fn advanced(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo<Value>) {
     let value = line(w, body, "Record");
     words(w, value, record);
     let reasons = look::column(w, body, 8.);
@@ -1428,10 +1685,13 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
     );
     let (panel, rec) = (p.clone(), record.to_owned());
     let (saved, leave_to) = (p.settings.saved, p.settings.leave);
+    let item = p.item;
+    let narrow = w.memo(move |w| w.item_size(item)[0] < 480.);
     w.effect(move |w| {
         let changes = read(&panel, w, &rec, |d| d.changes()).unwrap_or_default();
         let line_now = w.get(saved);
         let leaving = w.get(leave_to);
+        let narrow = w.read(narrow);
         w.untrack(|w| {
             let shown = !changes.is_empty() || !line_now.is_empty();
             w.set_visual(
@@ -1453,7 +1713,10 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
                 return;
             }
             let what = changes.join(", ");
-            if !line_now.is_empty() && (changes.is_empty() || line_now.starts_with("Not saved")) {
+            let saving = panel.settings.saving.get();
+            if !line_now.is_empty()
+                && (saving || changes.is_empty() || line_now.starts_with("Not saved"))
+            {
                 let n = look::paragraph(
                     w,
                     foot,
@@ -1476,19 +1739,29 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
                     },
                 );
             }
-            if changes.is_empty() {
+            if saving || changes.is_empty() {
                 return;
             }
-            let row = look::row(w, foot, 8.);
-            if let Some(to) = leaving {
-                let asked = format!("Save changes to {what} before leaving?");
+            let label = if leaving.is_some() {
+                format!("Save changes to {what} before leaving?")
+            } else {
+                format!("Unsaved: {what}")
+            };
+            let row = if narrow {
+                look::paragraph(w, foot, look::SMALL, look::INK, &label);
+                buttons(w, foot)
+            } else {
+                let row = look::row(w, foot, 8.);
                 let n = w.label(
                     row,
                     LayoutStyle::default().w(Sizing::Fill(1.)),
                     look::text(look::BODY, look::INK),
-                    &asked,
+                    &label,
                 );
-                readable(w, n, &asked);
+                readable(w, n, &label);
+                row
+            };
+            if let Some(to) = leaving {
                 let (p, r, t) = (panel.clone(), rec.clone(), to.clone());
                 primary(w, row, "Save changes", move |w| {
                     save(&p, w, &r, Some(t.clone()), reset)
@@ -1504,14 +1777,6 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
                 });
                 return;
             }
-            let unsaved = format!("Unsaved: {what}");
-            let n = w.label(
-                row,
-                LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(look::BODY, look::INK),
-                &unsaved,
-            );
-            readable(w, n, &unsaved);
             let (p, r) = (panel.clone(), rec.clone());
             action(w, row, "Cancel", move |w| discard(&p, w, &r, reset));
             let (p, r) = (panel.clone(), rec.clone());
@@ -1524,7 +1789,7 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
 
 fn discard(p: &Rc<Panel>, w: &mut World, record: &str, reset: Signal<u64>) {
     if let Some(d) = p.settings.drafts.borrow_mut().get_mut(record) {
-        *d = Draft::new(&d.base, &d.base_behavior);
+        *d = Draft::new(&d.base, &d.base_behavior, &d.base_context);
     }
     w.set(p.settings.saved, "".into());
     let n = w.peek(reset).unwrap_or_default();
@@ -1678,7 +1943,7 @@ fn folder_step(job: Rc<Job>, w: &mut World) {
 fn behavior_step(job: Rc<Job>, w: &mut World) {
     let changes = job.draft.changes();
     if !changes.contains(&"Inherits from") && !changes.contains(&"Assigned work") {
-        return done(&job, w);
+        return context_step(job, w);
     }
     let want = job.draft.behavior.clone();
     let fields = json!({
@@ -1693,24 +1958,54 @@ fn behavior_step(job: Rc<Job>, w: &mut World) {
                 && (s.visible["behavior"]["run_assigned"] == true)
                     == (want["run_assigned"] == true) =>
         {
-            done(&job, w)
+            context_step(job, w)
         }
         Ok(_) => fail(&job, w, "The Fiote kept what it inherited before."),
         Err(e) => fail(&job, w, &e),
     });
 }
 
-fn done(job: &Job, w: &mut World) {
+fn context_step(job: Rc<Job>, w: &mut World) {
+    if !job.draft.changes().contains(&"Context") {
+        return done(&job, w, &job.draft.context);
+    }
+    let settings = job.draft.context.clone();
+    let panel = job.panel.clone();
+    ask(
+        &panel,
+        w,
+        "ContextSettings",
+        json!({"record":job.record,"settings":settings}),
+        move |w, reply| match reply {
+            Ok(s)
+                if s.visible["context_settings"]["settings"].is_object()
+                    && ((settings.is_null()
+                        && s.visible["context_settings"]["inherited"] == true)
+                        || s.visible["context_settings"]["settings"] == settings) =>
+            {
+                w.set(job.panel.settings.fiote, Some(s.clone()));
+                done(&job, w, &s.visible["context_settings"]["settings"]);
+            }
+            Ok(_) => fail(
+                &job,
+                w,
+                "The saved context settings differ. Review this Fiote.",
+            ),
+            Err(e) => fail(&job, w, &e),
+        },
+    );
+}
+
+fn done(job: &Job, w: &mut World, context: &Value) {
     let st = &job.panel.settings;
     st.saving.set(false);
-    {
+    let pending = {
         let mut drafts = st.drafts.borrow_mut();
-        if let Some(d) = drafts.get_mut(&job.record) {
-            let mut settings = d.settings.clone();
-            settings["context_budget_bytes"] = json!(job.budget);
-            *d = Draft::new(&settings, &d.behavior.clone());
-        }
-    }
+        drafts.get_mut(&job.record).is_some_and(|d| {
+            d.saved(&job.draft, job.budget, context);
+            !d.changes().is_empty()
+        })
+    };
     let mut said = BTreeMap::new();
     for change in job.draft.changes() {
         let words = if change == "Folder" {
@@ -1727,7 +2022,9 @@ fn done(job: &Job, w: &mut World) {
     let n = w.peek(job.reset).unwrap_or_default();
     w.set(job.reset, n.wrapping_add(1));
     bump(&job.panel, w);
-    if let Some(to) = job.then.clone() {
+    if pending {
+        w.set(st.leave, None);
+    } else if let Some(to) = job.then.clone() {
         go(&job.panel, w, to);
     }
     let saved = st.saved;
@@ -1756,6 +2053,145 @@ mod tests {
     use super::*;
 
     #[test]
+    fn narrow_context_footer_keeps_cancel_and_save_within_the_panel() {
+        let mut stage = crate::session::test_stage(
+            [230., 360.],
+            Rc::new(|w, item, root| {
+                let panel = Panel::new(w, item, "design", "", "");
+                let mut draft = Draft::new(&json!({}), &json!({}), &json!({"skills":true}));
+                draft.context["skills"] = false.into();
+                draft.budget = "128".into();
+                panel.settings.drafts.borrow_mut().insert("design".into(), draft);
+                let reset = w.signal(0);
+                bar(&panel, w, root, "design", reset);
+            }),
+        );
+        for name in ["Cancel", "Save changes"] {
+            let node = stage.find(Role::Button, name).unwrap();
+            let [x, _, width, _] = stage.node_rect(node).unwrap();
+            assert!(x >= 0. && x + width <= 230., "{name} at {x} width {width}");
+        }
+        stage.click(Role::Button, "Cancel").unwrap();
+        assert!(stage.find(Role::Button, "Save changes").is_none());
+    }
+
+    #[test]
+    fn context_controls_stage_independent_options_and_cancel_resets_both_editors() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage = crate::session::test_stage(
+            [1100., 800.],
+            Rc::new(move |w, item, root| {
+                let panel = Panel::new(w, item, "design", "", "");
+                let options = json!({"skills":true,"manage":false,"directories":["/a"],"disabled_tools":["lince_sync_status"],"startup":["short"],"excluded":[]});
+                panel.settings.drafts.borrow_mut().insert(
+                    "design".into(),
+                    Draft::new(&json!({}), &json!({}), &options),
+                );
+                let status = w.memo(move |_| {
+                    json!({"context_settings": {
+                        "settings": options, "inherited": false,
+                        "catalogue": {"short":{"description":"Short guidance"}}
+                    }})
+                });
+                let reset = w.signal(0);
+                let body = look::column(w, root, 6.);
+                context(&panel, w, body, "design", status, reset);
+                assert!(mounted.set((panel, reset)).is_ok());
+            }),
+        );
+        let (panel, reset) = host.get().unwrap();
+        for (field, text) in [
+            ("Additional skill folders", "/a|/b"),
+            ("Hidden tool names", "one,two"),
+        ] {
+            let node = stage.find(Role::TextInput, field).unwrap();
+            stage.w().set_field_text(node, text);
+            stage.pump();
+        }
+        let edited = panel.settings.drafts.borrow()["design"].clone();
+        assert_eq!(edited.context["directories"], json!(["/a", "/b"]));
+        assert_eq!(edited.context["disabled_tools"], json!(["one", "two"]));
+        assert_eq!(edited.changes(), ["Context"]);
+        assert!(stage.find(Role::CheckBox, "Exclude short").is_some());
+        let job = Job {
+            panel: panel.clone(),
+            record: "design".into(),
+            draft: edited,
+            budget: None,
+            then: None,
+            reset: *reset,
+            configured: RefCell::default(),
+            moved: RefCell::default(),
+        };
+        panel.settings.saving.set(true);
+        fail(&job, stage.w(), "Finish the current turn.");
+        stage.pump();
+        assert!(!panel.settings.saving.get());
+        assert!(
+            stage
+                .w()
+                .peek(panel.settings.saved)
+                .unwrap()
+                .contains("Finish the current turn.")
+        );
+        for (field, text) in [
+            ("Additional skill folders", "/a|/b"),
+            ("Hidden tool names", "one,two"),
+        ] {
+            let node = stage.find(Role::TextInput, field).unwrap();
+            assert_eq!(stage.w().field_text(node), Some(text));
+        }
+        discard(panel, stage.w(), "design", *reset);
+        stage.pump();
+        for (field, text) in [
+            ("Additional skill folders", "/a"),
+            ("Hidden tool names", "lince_sync_status"),
+        ] {
+            let node = stage.find(Role::TextInput, field).unwrap();
+            assert_eq!(stage.w().field_text(node), Some(text));
+        }
+        assert!(
+            panel.settings.drafts.borrow()["design"]
+                .changes()
+                .is_empty()
+        );
+        super::stage(panel, stage.w(), "design", |d| d.context = Value::Null);
+        stage.pump();
+        assert!(stage.find(Role::Button, "Keep local settings").is_some());
+        assert!(stage.find(Role::CheckBox, "Use skills").is_none());
+        stage.click(Role::Button, "Keep local settings").unwrap();
+        assert!(stage.find(Role::CheckBox, "Use skills").is_some());
+        assert!(
+            panel.settings.drafts.borrow()["design"]
+                .changes()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn context_save_acknowledges_only_the_submitted_edits() {
+        let mut current = Draft::new(&json!({}), &json!({}), &json!({"skills":true}));
+        current.context = json!({"skills":false});
+        current.budget = "64".into();
+        let sent = current.clone();
+        current.context = json!({"skills":true, "startup":["another"]});
+        current.budget = "128".into();
+        current.saved(&sent, Some(65536), &sent.context);
+        assert_eq!(current.changes(), ["Context limit", "Context"]);
+        assert_eq!(current.budget, "128");
+        assert_eq!(current.base_budget, "64");
+        assert_eq!(current.context["startup"], json!(["another"]));
+        assert_eq!(current.base_context, sent.context);
+        current.context = Value::Null;
+        let sent = current.clone();
+        let shared = json!({"skills":true, "startup":["using-skills"]});
+        current.saved(&sent, Some(131072), &shared);
+        assert!(current.changes().is_empty());
+        assert_eq!(current.context, shared);
+    }
+
+    #[test]
     fn a_cached_catalog_cannot_be_selected_before_the_editor_has_a_draft() {
         let host = Rc::new(std::cell::OnceCell::new());
         let mounted = host.clone();
@@ -1777,7 +2213,7 @@ mod tests {
         assert!(stage.find(Role::ComboBox, "Model").is_none());
         p.settings.drafts.borrow_mut().insert(
             "design".into(),
-            Draft::new(&json!({"model":""}), &Value::Null),
+            Draft::new(&json!({"model":""}), &Value::Null, &Value::Null),
         );
         bump(p, stage.w());
         stage.pump();
@@ -1804,7 +2240,7 @@ mod tests {
             "provider":"example", "auth_method":"browser", "endpoint":"https://example.invalid/",
             "account":"personal", "model":"careful"
         });
-        let mut d = Draft::new(&base, &Value::Null);
+        let mut d = Draft::new(&base, &Value::Null, &Value::Null);
         d.account = Some(model_account(&base));
         assert!(d.changes().is_empty());
         for field in ["account", "auth_method", "endpoint", "provider"] {

@@ -61,6 +61,22 @@ impl Connection {
 }
 
 impl SessionState {
+    pub fn should_compact(&self, limit_bytes: Option<usize>) -> bool {
+        let Some(usage) = &self.usage else {
+            return false;
+        };
+        if usage.size == 0
+            || !self
+                .commands
+                .iter()
+                .any(|command| command.name == "compact" && command.input.is_none())
+        {
+            return false;
+        }
+        let capacity = limit_bytes.map_or(usage.size, |limit| usage.size.min((limit / 3) as u64));
+        crate::conversation::should_compact(usage.used, capacity)
+    }
+
     pub fn usage_report(&self, id: &str, source: &str) -> Option<nucleus::operation::Usage> {
         let usage = self.usage.as_ref()?;
         Some(nucleus::operation::Usage {
@@ -81,5 +97,30 @@ impl SessionState {
                 }),
             ..Default::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compaction_requires_an_offered_command_and_reported_budget_pressure() {
+        let mut state = SessionState::default();
+        let command = |name: &str| {
+            serde_json::from_value(json!({"name":name,"description":"Agent command"})).unwrap()
+        };
+        state.commands.push(command("compact"));
+        assert!(!state.should_compact(None));
+        state.usage = Some(serde_json::from_value(json!({"used":7999,"size":10000})).unwrap());
+        assert!(!state.should_compact(None));
+        assert!(state.should_compact(Some(9_000)));
+        state.usage.as_mut().unwrap().used = 8000;
+        assert!(state.should_compact(None));
+        state.commands = vec![command("clear")];
+        assert!(!state.should_compact(None));
+        state.commands = vec![command("compact")];
+        state.usage.as_mut().unwrap().size = 0;
+        assert!(!state.should_compact(Some(9_000)));
     }
 }

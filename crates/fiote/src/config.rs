@@ -71,6 +71,10 @@ pub enum Request {
         record: String,
         directory: PathBuf,
     },
+    ContextSettings {
+        record: String,
+        settings: Value,
+    },
     RefreshInstructions {
         record: String,
         thread: String,
@@ -259,6 +263,8 @@ pub enum Request {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Status {
+    #[serde(default)]
+    pub context_settings: Value,
     #[serde(default)]
     pub assistant_reply: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

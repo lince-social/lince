@@ -60,7 +60,11 @@ wait rest
 snapshot "revised"
 click button "Show 3 steps" in "Fiote Castle"
 wait for label "Failed" in "Fiote Castle" shown
-expect label "A note was edited on the canvas. Nothing changed." in "Fiote Castle" shown
+expect label "A note was edited on the canvas. Nothing changed." in "Fiote Castle" absent
+click button "Show / hide tool transcript" in "Fiote Castle"
+wait for label "A note was edited on the canvas. Nothing changed." in "Fiote Castle" shown
+click button "Show / hide tool transcript" in "Fiote Castle"
+wait gone label "A note was edited on the canvas. Nothing changed." in "Fiote Castle"
 click button "Hide 3 steps" in "Fiote Castle"
 wait for label "Failed" in "Fiote Castle" absent
 

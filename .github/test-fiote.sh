@@ -55,13 +55,14 @@ case "${1:-}" in
     castle)
         run python3 -B crates/interface/verification/fiote/test_verify.py
         run cargo test --locked --no-fail-fast -p lince-fiote --lib --test connections --test streaming \
-            --test native --test runtime --test castle_ledger
+            --test native --test runtime --test castle_ledger --test stream_delivery --test conversation
         run cargo test --locked -p lince-fiote --features test-agent --test acp -- \
             private_urls questions_validate stopping_permission denying_permission \
             connection_check_requires_login_and_never_sends_a_prompt
         run cargo test --locked -p lince-boards --test threads
+        run cargo test --locked -p lince-boards --lib threads::
         run cargo test --locked -p lince-fiote-castle
-        run cargo test --locked -p engine --lib -- presence operation_origin::tests::
+        run cargo test --locked -p engine --lib -- presence operation_origin::tests:: projection::tests::
         run cargo test --locked -p engine --test calls call_fiote
         run cargo test --locked -p engine --test command_queries
         run cargo test --locked -p engine --test file_sync_lingua -- \
@@ -86,7 +87,7 @@ case "${1:-}" in
         run cargo test --locked -p lince-media --features native --test loopback opus_and_av1_cross_native_peers_without_internet_or_capture
         run cargo test --locked -p lince-interface --lib -- \
             geist::coverage_tests::voice_tests canvas_host::desk::tests:: demeter::tests:: fiote driver::case::tests:: driver::provider::tests:: adapter::media::calls::agents:: \
-            bold_and_italic_are_the_ui_familys_own_faces
+            adapter::boards::threads::tests:: bold_and_italic_are_the_ui_familys_own_faces
         ;;
     cases|desktop)
         mkdir -p fiote-out

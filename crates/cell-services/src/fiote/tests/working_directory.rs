@@ -573,14 +573,18 @@ async fn session_instructions_match_the_reply_project_and_exclude_it_in_chat_onl
     wait(&host).await;
     let system = host.session_instructions(&record, &thread).await.unwrap();
     assert_eq!(script.observed.lock().unwrap().last().unwrap().0, system);
-    assert!(system.contains(&format!(
-        "Working directory: {}",
-        folder.canonicalize().unwrap().display()
-    )));
-    assert!(system.contains("Only list and read project files"));
-    assert!(system.contains("Allow commands"));
-    assert!(system.contains("Private project rule"));
-    assert!(!system.contains("Shared folder rule"));
+    let startup = host
+        .inspect_context(&thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
+    let inputs = startup["startup"].to_string();
+    assert!(inputs.contains(&folder.canonicalize().unwrap().display().to_string()));
+    assert!(inputs.contains("Access: read"));
+    assert!(inputs.contains("Private project rule"));
+    assert!(!inputs.contains("Shared folder rule"));
+    assert!(!system.contains("Private project rule"));
+    assert!(!startup["tools"].to_string().contains("run_command"));
 
     host.thread_choose(
         &thread,
@@ -596,24 +600,51 @@ async fn session_instructions_match_the_reply_project_and_exclude_it_in_chat_onl
     wait(&host).await;
     let chat = host.session_instructions(&record, &thread).await.unwrap();
     assert_eq!(script.observed.lock().unwrap().last().unwrap().0, chat);
-    assert!(chat.contains("Chat only is on"));
+    assert_eq!(chat, system);
+    let context = host
+        .inspect_context(&thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(context["startup"], json!([]));
+    assert_eq!(context["tools"], json!([]));
     assert!(!chat.contains("Working directory:"));
     assert!(!chat.contains("Private project rule"));
     assert!(!chat.contains("Shared folder rule"));
 }
 
 #[tokio::test]
-async fn no_project_explains_how_to_enable_commands_without_granting_them() {
+async fn changing_project_access_changes_tools_without_changing_instructions() {
     let (host, _, root, record, thread) = fixture(false).await;
     set_directory(&host, &record, Path::new("")).await;
     let prompt = host.session_instructions(&record, &thread).await.unwrap();
-    assert!(prompt.contains("Choose project folder"));
-    assert!(prompt.contains("Allow commands is enabled by default"));
+    host.send(&thread, "Which folder?").await.unwrap();
+    wait(&host).await;
+    assert!(
+        !host
+            .inspect_context(&thread, &record)
+            .await
+            .unwrap()
+            .unwrap()["tools"]
+            .to_string()
+            .contains("run_command")
+    );
     assert!(host.turn_project(&record, &thread).await.unwrap().is_none());
     set_directory(&host, &record, root.path()).await;
-    let prompt = host.session_instructions(&record, &thread).await.unwrap();
-    assert!(prompt.contains("Use run_command directly"));
-    assert!(!prompt.contains("no project folder or terminal"));
+    host.send(&thread, "Which folder now?").await.unwrap();
+    wait(&host).await;
+    assert!(
+        host.inspect_context(&thread, &record)
+            .await
+            .unwrap()
+            .unwrap()["tools"]
+            .to_string()
+            .contains("run_command")
+    );
+    assert_eq!(
+        prompt,
+        host.session_instructions(&record, &thread).await.unwrap()
+    );
 }
 
 #[tokio::test]

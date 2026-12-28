@@ -142,6 +142,25 @@ pub trait Output: crate::provider::TextOutput {
     }
 }
 
+struct Compact;
+
+#[async_trait::async_trait]
+impl crate::provider::TextOutput for Compact {
+    async fn update(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl Output for Compact {
+    async fn activity(&self, _: Value) -> Result<(), String> {
+        Ok(())
+    }
+    async fn permission(&self, _: Permission) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+}
+
 #[derive(Default)]
 struct Buffer {
     text: String,
@@ -434,25 +453,40 @@ impl Connection {
         server: crate::config::ToolConnection,
         previous: Option<&str>,
     ) -> Result<String, String> {
+        self.session_with_tools(config, Some(server), previous)
+            .await
+    }
+
+    pub async fn session_with_tools(
+        &self,
+        config: &Config,
+        server: Option<crate::config::ToolConnection>,
+        previous: Option<&str>,
+    ) -> Result<String, String> {
         self.validate_directories(config)?;
-        let mcp = if self.info.agent_capabilities.mcp_capabilities.http {
-            vec![McpServer::Http(
-                McpServerHttp::new("lince", server.url).headers(vec![HttpHeader::new(
-                    "Authorization",
-                    format!("Bearer {}", server.token.0),
-                )]),
-            )]
-        } else if let Some(command) = crate::adapters::bundled_executable() {
-            vec![McpServer::Stdio(
-                McpServerStdio::new("lince", command)
-                    .args(vec!["--mcp-stdio".into()])
-                    .env(vec![
-                        EnvVariable::new("LINCE_MCP_URL", server.url),
-                        EnvVariable::new("LINCE_MCP_TOKEN", server.token.0.clone()),
-                    ]),
-            )]
-        } else {
-            return Err("Lince's stdio tool bridge is unavailable in this executable. Chat-only session checks still work.".into());
+        let mcp = match server {
+            None => Vec::new(),
+            Some(server) => {
+                if self.info.agent_capabilities.mcp_capabilities.http {
+                    vec![McpServer::Http(
+                        McpServerHttp::new("lince", server.url).headers(vec![HttpHeader::new(
+                            "Authorization",
+                            format!("Bearer {}", server.token.0),
+                        )]),
+                    )]
+                } else if let Some(command) = crate::adapters::bundled_executable() {
+                    vec![McpServer::Stdio(
+                        McpServerStdio::new("lince", command)
+                            .args(vec!["--mcp-stdio".into()])
+                            .env(vec![
+                                EnvVariable::new("LINCE_MCP_URL", server.url),
+                                EnvVariable::new("LINCE_MCP_TOKEN", server.token.0.clone()),
+                            ]),
+                    )]
+                } else {
+                    return Err("Lince's stdio tool bridge is unavailable in this executable. Chat-only session checks still work.".into());
+                }
+            }
         };
         let (id, options) = if let Some(previous) =
             previous.filter(|_| self.info.agent_capabilities.load_session)
@@ -504,6 +538,12 @@ impl Connection {
             }
         }
         Ok(id)
+    }
+
+    pub async fn compact(&self, session: &str, stop: watch::Receiver<bool>) -> Result<(), String> {
+        self.prompt(session, "/compact".into(), &Compact, stop)
+            .await
+            .map(|_| ())
     }
 
     pub async fn prompt(

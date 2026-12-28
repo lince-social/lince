@@ -653,6 +653,7 @@ pub struct ThreadHandle {
     pub open: Rc<dyn Fn(&mut World, RecordId)>,
     pub call: Rc<ForPage>,
     pub live_call: Rc<ForPage>,
+    pub draft_bytes: Rc<dyn Fn(&mut World) -> usize>,
     pub draft: Rc<dyn Fn(&mut World, &str)>,
 }
 

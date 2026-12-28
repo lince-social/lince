@@ -192,14 +192,18 @@ impl fmt::Debug for Connection {
 
 impl Connection {
     pub async fn open(native: NativeTools) -> Result<Self, String> {
+        let mut registry = Registry::default();
+        native.register(&mut registry);
+        Self::open_with_tools(native, registry).await
+    }
+
+    pub async fn open_with_tools(native: NativeTools, registry: Registry) -> Result<Self, String> {
         let token = new_token()?;
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|error| error.to_string())?;
         let address = listener.local_addr().map_err(|error| error.to_string())?;
         let closed = CancellationToken::new();
-        let mut registry = Registry::default();
-        native.register(&mut registry);
         let handler = Handler::new(registry, closed.clone());
         let mut config = StreamableHttpServerConfig::default()
             .with_cancellation_token(closed.clone())

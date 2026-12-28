@@ -175,7 +175,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
                 let private = operator_group(w, rest);
                 assistant::mount(&panel, w, private);
             } else {
-                message(&panel, w, rest, adding);
+                message(&panel, w, rest, adding, changed);
             }
         });
     });
@@ -910,7 +910,13 @@ fn nobody_answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, first: &str, no
     w.part_key(b, "geist-authority");
 }
 
-fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) {
+fn message(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    adding: Signal<bool>,
+    changed: Signal<()>,
+) {
     let row = w.node(
         parent,
         NodeKind::Box,
@@ -940,6 +946,20 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
         },
     );
     p.message.set(field);
+    meter::mount(
+        p,
+        w,
+        parent,
+        Rc::new(move |w| {
+            let Some(field) = w.fields.get(&field) else {
+                return 0;
+            };
+            let (changed, bytes) = (field.changed, field.field.text().len());
+            w.track_signal(changed);
+            bytes
+        }),
+        Some(changed),
+    );
     let draft = p.fresh.borrow().text.clone();
     if !draft.is_empty() {
         w.set_field_text(field, &draft);

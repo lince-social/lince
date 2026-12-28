@@ -65,7 +65,33 @@ pub struct Metrics {
 }
 
 #[derive(Default)]
+struct Writers {
+    active: AtomicU64,
+    idle: tokio::sync::Notify,
+}
+
+impl Writers {
+    async fn wait(&self) {
+        let idle = self.idle.notified();
+        if self.active.load(Ordering::Acquire) != 0 {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(30), idle).await;
+        }
+    }
+}
+
+pub struct ProjectionDelay(Arc<Writers>);
+
+impl Drop for ProjectionDelay {
+    fn drop(&mut self) {
+        if self.0.active.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.0.idle.notify_waiters();
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct Controller {
+    writers: Arc<Writers>,
     queue: Arc<Mutex<Queue>>,
     revision_changed: Arc<tokio::sync::Notify>,
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -86,6 +112,13 @@ impl Drop for Controller {
 }
 
 impl Engine {
+    #[must_use]
+    pub fn defer_projection(&self) -> ProjectionDelay {
+        let writers = self.projection.writers.clone();
+        writers.active.fetch_add(1, Ordering::AcqRel);
+        ProjectionDelay(writers)
+    }
+
     pub(crate) async fn refresh_projection(&self) -> Result<(), EngineError> {
         let context = self
             .projection
@@ -192,6 +225,7 @@ impl Engine {
         }
         queue.active = Some(request.clone());
         let queue = self.projection.queue.clone();
+        let writers = self.projection.writers.clone();
         let revision_changed = self.projection.revision_changed.clone();
         let store = self.store.clone();
         let changed = self.query_changed.clone();
@@ -203,16 +237,26 @@ impl Engine {
                 let mut request = request;
                 let mut config = config;
                 loop {
+                    writers.wait().await;
+                    let superseded = revision_changed.notified();
+                    {
+                        let mut queue = queue.lock().expect("projection queue");
+                        if let Some((next, next_config)) = queue.pending.take_if(|(next, _)| {
+                            next.revision != request.revision || covers(next, &request)
+                        }) {
+                            request = next;
+                            config = next_config;
+                            queue.active = Some(request.clone());
+                        }
+                    }
                     let base = nucleus::execution::now().timestamp_millis();
-                    let computed = calculate(
-                        &store,
-                        &request.context,
-                        base,
-                        Some(config.clone()),
-                        &metrics,
-                    )
-                    .await;
-                    let publication = publish_result(&store, &request, base, computed).await;
+                    let publication = tokio::select! {
+                        biased;
+                        _ = superseded => Publication::Superseded,
+                        computed = calculate(&store,&request.context,base,Some(config.clone()),&metrics) => {
+                            publish_result(&store,&request,base,computed).await
+                        }
+                    };
                     match publication {
                         Publication::Current(deadline) => {
                             arm_expiry(&expiry, deadline, changed.clone())
@@ -667,6 +711,65 @@ fn retain_payload_budget<T: serde::Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn overlapping_writers_coalesce_revisions_and_publish_after_the_last_drop() {
+        let engine = Engine::open_memory().await.unwrap();
+        let first = engine.defer_projection();
+        let second = engine.defer_projection();
+        let now = nucleus::execution::now().timestamp_millis();
+        let context = Context {
+            actor: None,
+            window: nucleus::projection::Window {
+                from_ms: now,
+                until_ms: now + 86_400_000,
+                timezone: "UTC".into(),
+            },
+        };
+        for _ in 0..8 {
+            store::sqlx::query("UPDATE projection_source SET revision = revision + 1 WHERE id = 1")
+                .execute(&engine.store.pool)
+                .await
+                .unwrap();
+            engine.request_projection(context.clone()).await.unwrap();
+        }
+        let mut changed = engine.watch_query_changes();
+        drop(first);
+        tokio::task::yield_now().await;
+        let revision = store::projection::revision(&engine.store.pool)
+            .await
+            .unwrap();
+        {
+            let queue = engine.projection.queue.lock().unwrap();
+            assert!(queue.active.as_ref().unwrap().revision < revision);
+            assert_eq!(queue.pending.as_ref().unwrap().0.revision, revision);
+        }
+        assert_eq!(
+            engine.projection.metrics.snapshots.load(Ordering::Relaxed),
+            0
+        );
+        drop(second);
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                changed.changed().await.unwrap();
+                if store::projection::read(
+                    &engine.store,
+                    &context,
+                    nucleus::execution::now().timestamp_millis(),
+                )
+                .await
+                .unwrap()
+                .is_some()
+                {
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(engine.projection.metrics.snapshots.load(Ordering::Relaxed) <= 1);
+        assert!(engine.projection.queue.lock().unwrap().active.is_none());
+    }
 
     #[tokio::test]
     async fn simulation_copies_match_across_the_memory_cutoff() {

@@ -144,7 +144,12 @@ impl Host {
                 account: check_identity(&profile.connection)?,
                 check,
             },
-        )
+        )?;
+        self.model_limits
+            .lock()
+            .unwrap()
+            .remove(&accounts::account_id(&profile.connection));
+        Ok(())
     }
 
     pub(super) async fn forget_agent_check(
@@ -824,6 +829,16 @@ mod tests {
             .await
             .unwrap();
         }
+        let budget = |context_budget_bytes| {
+            let mut settings = host.load(&record).unwrap().unwrap().settings;
+            settings.context_budget_bytes = context_budget_bytes;
+            fiote::config::Request::Configure {
+                record: record.clone(),
+                settings,
+                api_key: None,
+            }
+        };
+        host.handle(budget(Some(65_536))).await.unwrap();
         let mut configured = config;
         configured
             .options
@@ -837,6 +852,20 @@ mod tests {
         })
         .await
         .unwrap();
+        assert_eq!(
+            host.load(&record)
+                .unwrap()
+                .unwrap()
+                .settings
+                .context_budget_bytes,
+            Some(65_536)
+        );
+        let reset = host.handle(budget(None)).await.unwrap();
+        assert_eq!(reset.settings.context_budget_bytes, None);
+        assert_eq!(
+            host.load(&record).unwrap().unwrap().agent.as_ref(),
+            Some(&configured)
+        );
         for request in [
             Request::Deselect,
             Request::Select {

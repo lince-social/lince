@@ -32,6 +32,8 @@ pub trait Tool: Send + Sync {
 #[derive(Default)]
 pub struct Registry {
     entries: BTreeMap<String, Entry>,
+    pub startup: Vec<(String, String)>,
+    pub(crate) hide_receipts: bool,
     pub(crate) policy: crate::config::ProjectPolicy,
 }
 
@@ -89,6 +91,11 @@ impl Registry {
             .insert(tool.definition().name, Entry::Tool(Arc::new(tool)));
     }
 
+    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) {
+        self.hide_receipts |= !keep(receipts::READ_TOOL_OUTPUT);
+        self.entries.retain(|name, _| keep(name));
+    }
+
     pub fn definitions(&self) -> Vec<ToolDefinition> {
         self.entries
             .values()
@@ -107,11 +114,22 @@ impl Registry {
         receipts: Option<&receipts::Receipts>,
     ) -> Value {
         let result = match (self.entries.get(name), receipts) {
-            (Some(Entry::Command(command)), Some(receipts)) => {
-                command
-                    .run_captured(arguments, Some(&receipts.command()))
-                    .await
-            }
+            (Some(Entry::Command(command)), Some(receipts)) => command
+                .run_captured(arguments, Some(&receipts.command()))
+                .await
+                .map(|mut value| {
+                    if let Some(row) = value.as_object_mut() {
+                        for (truncated, tail) in [
+                            ("stdout_truncated", "stdout_tail"),
+                            ("stderr_truncated", "stderr_tail"),
+                        ] {
+                            if row.get(truncated) == Some(&Value::Bool(false)) {
+                                row.remove(tail);
+                            }
+                        }
+                    }
+                    value
+                }),
             (Some(entry), _) => entry.tool().run(arguments).await,
             (None, _) => Err(format!("Tool {name} is not available.")),
         };

@@ -191,7 +191,11 @@ click button "Show 5 steps" in "Fiote Castle"
 wait for label "Done" in "Fiote Castle" count 3
 expect label "Failed" in "Fiote Castle" count 2
 expect label "Save the sketch as a Custom Castle" in "Fiote Castle" count 3
-expect label "Fiote needs to check your edits again in this turn." in "Fiote Castle" shown
+expect label "Fiote needs to check your edits again in this turn." in "Fiote Castle" absent
+click button "Show / hide tool transcript" #2 in "Fiote Castle"
+wait for label "Fiote needs to check your edits again in this turn." in "Fiote Castle" shown
+click button "Show / hide tool transcript" #2 in "Fiote Castle"
+wait gone label "Fiote needs to check your edits again in this turn." in "Fiote Castle"
 expect button "Show / hide tool transcript" in "Fiote Castle" count 2
 expect label "Add a copy to the workspace" in "Fiote Castle" shown
 expect button "Show 2 steps" in "Fiote Castle" shown

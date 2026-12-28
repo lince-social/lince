@@ -1302,3 +1302,253 @@ fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
     );
     assert!(!left.get());
 }
+
+fn turn_part(id: u64, body: &str, state: &str, info: serde_json::Value) -> Row {
+    let mut fields = vec![
+        ("body", t(body)),
+        ("author_name", t("Fiote")),
+        ("message_state", t(state)),
+        ("tool", t(&info.to_string())),
+    ];
+    if info["reply"] != true {
+        fields.push(("transcript", Value::Ids(Arc::from([id + 500]))));
+    }
+    row(id, &fields)
+}
+
+#[test]
+fn fiote_activity_collapses_on_completion_and_transcripts_load_only_on_demand() {
+    use serde_json::json;
+    let (mut d, _boards, _) = single_thread("Please check");
+    let first = "Checking café";
+    let second = format!("{first}\n\nReading results");
+    let body = format!("{second}\n\nAll good");
+    let part = |id, name, end| {
+        turn_part(
+            id,
+            name,
+            "finished",
+            json!({"turn":"t1","status":"completed","before":end,"preview":"Private command output"}),
+        )
+    };
+    snapshot(
+        &mut d,
+        MESSAGES,
+        2,
+        vec![
+            part(305, "run_command", second.len()),
+            part(304, "Read a skill", first.len()),
+            part(303, "read_file", first.len()),
+            turn_part(
+                302,
+                &body,
+                "writing",
+                json!({"turn":"t1","reply":true,"native":true,"offset":second.len()}),
+            ),
+            message(301, "Ana", "Please check", "finished"),
+        ],
+    );
+    d.pump();
+    d.wait(Wait::Visible(Role::Button, "Hide Fiote activity".into()), 5)
+        .unwrap();
+    for label in ["Please check", first, "Reading results", "All good"] {
+        assert!(d.find(Role::Label, label).is_some(), "{label}");
+    }
+    assert!(d.find(Role::Label, "Read a skill").is_none());
+    assert!(d.find(Role::Label, "Private command output").is_none());
+    let position = |role, name: &str| d.node_rect(d.find(role, name).unwrap()).unwrap()[1];
+    assert!(position(Role::Label, first) < position(Role::Button, "Show 2 tool calls"));
+    assert!(position(Role::Button, "Show 2 tool calls") < position(Role::Label, "Reading results"));
+    assert!(position(Role::Label, "Reading results") < position(Role::Button, "Show 1 tool call"));
+    assert!(position(Role::Button, "Show 1 tool call") < position(Role::Label, "All good"));
+    patch(&mut d, MESSAGES, 2, 5, 302, "message_state", t("finished"));
+    d.pump();
+    d.wait(Wait::Visible(Role::Button, "Show Fiote activity".into()), 5)
+        .unwrap();
+    assert!(d.find(Role::Label, first).is_none());
+    assert!(d.find(Role::Label, "Reading results").is_none());
+    assert!(d.find(Role::Label, "All good").is_some());
+    assert!(d.find(Role::Label, "Please check").is_some());
+    d.click(Role::Button, "Show Fiote activity").unwrap();
+    d.click(Role::Button, "Show 1 tool call").unwrap();
+    assert!(d.find(Role::Label, "Run a command").is_some());
+    assert!(d.find(Role::Label, "Private command output").is_none());
+    assert!(sub_of(&d, "messages of thread 805").is_none());
+    d.click(Role::Button, "Show / hide tool transcript")
+        .unwrap();
+    assert!(sub_of(&d, "messages of thread 805").is_some());
+    assert!(d.find(Role::Label, "Private command output").is_some());
+    d.click(Role::Button, "Show / hide tool transcript")
+        .unwrap();
+    assert!(d.find(Role::Label, "Private command output").is_none());
+    d.click(Role::Button, "Hide Fiote activity").unwrap();
+    message_menu(&mut d, "All good");
+    d.click(Role::Button, "Copy message").unwrap();
+    assert_eq!(&*d.c.w.selections[&(d.c.w.next_selection - 1)], "All good");
+}
+
+#[test]
+fn only_linked_agent_updates_collapse_and_interruption_remains_visible() {
+    use serde_json::json;
+    let (mut d, _boards, _) = single_thread("Please check");
+    snapshot(
+        &mut d,
+        MESSAGES,
+        2,
+        vec![
+            turn_part(
+                307,
+                "Separate reply",
+                "finished",
+                json!({"turn":"two","reply":true}),
+            ),
+            turn_part(
+                306,
+                "Stopped by you.",
+                "interrupted",
+                json!({"turn":"one","reply":true}),
+            ),
+            message(305, "Ana", "A correction", "finished"),
+            turn_part(
+                304,
+                "Test failed",
+                "finished",
+                json!({"turn":"one","status":"failed","preview":"Output"}),
+            ),
+            turn_part(
+                303,
+                "Waiting for results",
+                "finished",
+                json!({"turn":"one","reply":true}),
+            ),
+            turn_part(
+                302,
+                "Trying a fix",
+                "finished",
+                json!({"turn":"one","reply":true}),
+            ),
+            message(301, "Ana", "Please check", "finished"),
+        ],
+    );
+    d.pump();
+    d.wait(Wait::Visible(Role::Button, "Show Fiote activity".into()), 5)
+        .unwrap();
+    for label in [
+        "A correction",
+        "Please check",
+        "Stopped by you.",
+        "Separate reply",
+        "Failed",
+    ] {
+        assert!(d.find(Role::Label, label).is_some(), "{label}");
+    }
+    let position = |label: &str| d.node_rect(d.find(Role::Label, label).unwrap()).unwrap()[1];
+    assert!(position("A correction") < position("Stopped by you."));
+    assert!(position("Stopped by you.") < position("Separate reply"));
+    for label in ["Trying a fix", "Waiting for results", "Output"] {
+        assert!(d.find(Role::Label, label).is_none(), "{label}");
+    }
+    d.click(Role::Button, "Show Fiote activity").unwrap();
+    assert!(d.find(Role::Label, "Trying a fix").is_some());
+    assert!(d.find(Role::Label, "Waiting for results").is_some());
+}
+
+#[test]
+fn marked_commentary_without_a_tool_keeps_the_final_answer_first_class() {
+    use serde_json::json;
+    let (mut d, _boards, _) = single_thread("Please check");
+    snapshot(
+        &mut d,
+        MESSAGES,
+        2,
+        vec![
+            turn_part(
+                302,
+                "Café\nReading\nAll good",
+                "finished",
+                json!({"turn":"one","reply":true,"native":true,"comments":[5,13]}),
+            ),
+            message(301, "Ana", "Please check", "finished"),
+        ],
+    );
+    d.pump();
+    assert!(d.find(Role::Label, "Café").is_none());
+    assert!(d.find(Role::Label, "Reading").is_none());
+    assert!(d.find(Role::Label, "All good").is_some());
+    d.click(Role::Button, "Show Fiote activity").unwrap();
+    let position = |label: &str| d.node_rect(d.find(Role::Label, label).unwrap()).unwrap()[1];
+    assert!(position("Café") < position("Reading"));
+    assert!(position("Reading") < position("All good"));
+    assert!(d.find(Role::Button, "Show 1 tool call").is_none());
+    message_menu(&mut d, "All good");
+    d.click(Role::Button, "Copy message").unwrap();
+    assert_eq!(&*d.c.w.selections[&(d.c.w.next_selection - 1)], "All good");
+}
+
+#[test]
+fn agent_calls_before_any_text_stay_above_the_first_update() {
+    use serde_json::json;
+    let (mut d, _boards, _) = single_thread("Please check");
+    let part = |id, before| {
+        turn_part(
+            id,
+            "Read a file",
+            "finished",
+            json!({"turn":"one","status":"completed","before_reply":before}),
+        )
+    };
+    snapshot(
+        &mut d,
+        MESSAGES,
+        2,
+        vec![
+            turn_part(
+                306,
+                "All good",
+                "finished",
+                json!({"turn":"one","reply":true}),
+            ),
+            part(305, false),
+            part(304, true),
+            part(303, true),
+            turn_part(
+                302,
+                "First update",
+                "finished",
+                json!({"turn":"one","reply":true}),
+            ),
+            message(301, "Ana", "Please check", "finished"),
+        ],
+    );
+    d.pump();
+    d.click(Role::Button, "Show Fiote activity").unwrap();
+    let position = |role, name: &str| d.node_rect(d.find(role, name).unwrap()).unwrap()[1];
+    assert!(position(Role::Button, "Show 2 tool calls") < position(Role::Label, "First update"));
+    assert!(position(Role::Label, "First update") < position(Role::Button, "Show 1 tool call"));
+    assert!(position(Role::Button, "Show 1 tool call") < position(Role::Label, "All good"));
+}
+
+#[test]
+fn long_turn_requests_the_missing_root_even_when_its_tools_fit_in_one_row() {
+    use serde_json::json;
+    let (mut d, _boards, _) = single_thread("Please check");
+    snapshot(
+        &mut d,
+        MESSAGES,
+        2,
+        vec![turn_part(
+            390,
+            "Read a file",
+            "finished",
+            json!({"turn":"old","status":"completed","root_window":85}),
+        )],
+    );
+    d.pump();
+    assert!(
+        d.c.w
+            .store
+            .out
+            .iter()
+            .any(|r| matches!(r,Request::SetDemand {sub:MESSAGES,demand} if demand.window.end>=85))
+    );
+}

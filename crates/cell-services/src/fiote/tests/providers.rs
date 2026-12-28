@@ -492,6 +492,9 @@ fn another_model_keeps_the_thinking_speed_and_context_it_can_take() {
         context_bytes: Some(98_304),
         ..Default::default()
     };
+    let mut automatic = Settings::default();
+    assert!(accounts::fit_model(&mut automatic, &small, true).is_empty());
+    assert_eq!(automatic.context_budget_bytes, None);
     let notes = accounts::fit_model(&mut settings, &small, true);
     assert_eq!(notes.len(), 3, "{notes:?}");
     assert!(notes[0].starts_with("Thinking is now Automatic"));
@@ -577,6 +580,44 @@ async fn connect(host: &Host, record: &str, endpoint: &str) -> Status {
     })
     .await
     .unwrap()
+}
+
+#[tokio::test]
+async fn cleared_context_limit_tracks_the_selected_model_without_persisting_its_capacity() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let status = connect(&host, &record, &named_endpoint().await).await;
+    let mut settings = status.settings;
+    let stored = host.profile_status(&record).await.unwrap();
+    let profile = stored
+        .profiles
+        .entries
+        .iter()
+        .find(|p| Some(&p.id) == stored.profiles.selected.as_ref())
+        .unwrap();
+    let mut catalog = stored.check.unwrap();
+    for capacity in [98_304, 65_536] {
+        for model in catalog.settings["models"].as_array_mut().unwrap() {
+            model["context_budget_bytes"] = json!(capacity);
+        }
+        host.save_profile_check(&record, profile, &catalog).unwrap();
+        settings.context_budget_bytes = Some(32_768);
+        settings = configure(&host, &record, settings).await.settings;
+        host.apply_model_budget(&mut settings).await;
+        assert_eq!(settings.context_budget_bytes, Some(32_768));
+        settings.context_budget_bytes = None;
+        settings = configure(&host, &record, settings).await.settings;
+        assert_eq!(settings.context_budget_bytes, None);
+        host.apply_model_budget(&mut settings).await;
+        assert_eq!(settings.context_budget_bytes, Some(capacity));
+        assert_eq!(
+            host.load(&record)
+                .unwrap()
+                .unwrap()
+                .settings
+                .context_budget_bytes,
+            None
+        );
+    }
 }
 
 #[tokio::test]

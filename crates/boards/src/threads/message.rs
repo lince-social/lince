@@ -1,5 +1,6 @@
 use super::mentions;
 use super::parts::{self, Part};
+use super::turns::{Phase, Turn, visible_body};
 use super::{Row, St, TRANSCRIPT, unsubscribe};
 use crate::kit;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
@@ -22,6 +23,7 @@ const IMAGE_WIDTH: f32 = 480.0;
 const TAIL: u64 = u64::MAX;
 const READABLE: f32 = 720.0;
 const FACE: f32 = 28.0;
+const TRANSCRIPT_SHADE: u32 = lince_content::style::rgba(0, 0, 0, 28);
 
 fn markdown_look(w: &World) -> MdLook {
     MdLook {
@@ -74,8 +76,15 @@ pub(super) fn row(
         if all.get(i).is_some_and(|row| row.messages() > 0) {
             let from_newest = (all[i..].iter().map(Row::messages).sum::<usize>() - 1) as u32;
             let window = w.untrack(|w| w.peek(s.window).unwrap_or(super::PAGE));
-            if from_newest >= window {
-                w.set(s.window, (from_newest / super::PAGE + 1) * super::PAGE);
+            let needed = match &all[i] {
+                Row::Turn(t) => t.root_window.max(from_newest + 1),
+                _ => from_newest + 1,
+            };
+            if needed > window {
+                w.set(
+                    s.window,
+                    needed.div_ceil(super::PAGE).saturating_mul(super::PAGE),
+                );
             }
         }
     });
@@ -99,8 +108,10 @@ pub(super) fn row(
             {
                 return false;
             }
-            let Some(Row::Message(id)) = w.read(at).0 else {
-                return false;
+            let id = match w.read(at).0 {
+                Some(Row::Message(id)) => id,
+                Some(Row::Turn(turn)) if turn.reply.is_some() => turn.reply.unwrap(),
+                _ => return false,
             };
             copy_message(w, &s, id)
         }));
@@ -108,7 +119,8 @@ pub(super) fn row(
     let s = st.clone();
     w.effect(move |w| match w.read(at) {
         (Some(Row::Message(r)), above) => message(w, row, r, above, &s, false),
-        (Some(Row::Steps { ids, retries }), above) => steps(w, row, ids, retries, above, &s),
+        (Some(Row::Steps { ids, retries }), above) => steps(w, row, ids, retries, above, &s, false),
+        (Some(Row::Turn(turn)), above) => turn_row(w, row, turn, above, &s),
         (Some(Row::Sending(id)), _) => sending(w, row, id, &s),
         _ => {}
     });
@@ -144,6 +156,7 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
     let name = st.text(w, r, f.author);
     let above_name = match above {
         Some(Row::Message(p)) => Some(st.text(w, p, f.author)),
+        Some(Row::Turn(turn)) => Some(st.text(w, turn.first, f.author)),
         Some(Row::Steps { ids, .. }) => ids.last().map(|p| st.text(w, *p, f.author)),
         _ => None,
     };
@@ -195,6 +208,200 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
     }
 }
 
+fn disclosure(
+    w: &mut World,
+    parent: NodeIdx,
+    st: &Rc<St>,
+    key: (RecordId, bool, bool),
+    label: &str,
+    name: &str,
+) -> Signal<bool> {
+    let open = w.signal(
+        st.disclosures
+            .borrow()
+            .get(&key)
+            .copied()
+            .unwrap_or(key.1 && !key.2),
+    );
+    let button = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .min_h(look::MIN_TARGET)
+            .gap(6.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    w.bound_label(
+        button,
+        LayoutStyle::default(),
+        kit::text(kit::BODY, kit::MUTED),
+        move |w| {
+            if w.get(open) {
+                "▾".into()
+            } else {
+                "▸".into()
+            }
+        },
+    );
+    w.label(
+        button,
+        LayoutStyle::default(),
+        kit::text(kit::SMALL, kit::MUTED),
+        label,
+    );
+    let st = st.clone();
+    look::make_button(w, button, Some(name.into()), move |w| {
+        let value = !w.peek(open).unwrap_or(false);
+        st.disclosures.borrow_mut().insert(key, value);
+        w.set(open, value);
+    });
+    let name = name.to_owned();
+    w.effect(move |w| {
+        let expanded = w.get(open);
+        let verb = if expanded { "Hide" } else { "Show" };
+        w.semantics(
+            button,
+            Semantics {
+                role: Role::Button,
+                name: Some(format!("{verb} {name}").into()),
+                expanded: Some(expanded),
+                ..Default::default()
+            },
+        );
+    });
+    open
+}
+
+fn child(w: &mut World, parent: NodeIdx, r: RecordId, st: &Rc<St>, tool: bool) {
+    let item = w.owner_node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.),
+        Visual::NONE,
+    );
+    w.rows.handlers.entry(item).or_default().focusable = true;
+    message(w, item, r, Some(Row::Message(r)), st, tool);
+}
+
+fn turn_row(w: &mut World, row: NodeIdx, turn: Rc<Turn>, above: Option<Row>, st: &Rc<St>) {
+    let first = turn.first;
+    if turn.phases.is_empty() {
+        return message(w, row, first, above, st, false);
+    }
+    let prior = Some(Row::Message(first));
+    author(w, row, first, above, st);
+    if let [Phase::Workspace { ids, retries }] = turn.phases.as_slice()
+        && !turn.active
+    {
+        steps(w, row, ids.clone(), *retries, prior.clone(), st, false);
+    } else {
+        let activity = w.node(
+            row,
+            NodeKind::Box,
+            LayoutStyle {
+                padding: [FACE, 0., 0., 0.],
+                ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.)
+            },
+            Visual::NONE,
+        );
+        let mut tools = 0;
+        let mut updates = 0;
+        for step in &turn.phases {
+            match step {
+                Phase::Workspace { ids, .. } => tools += ids.len(),
+                Phase::Tools(ids) => tools += ids.len(),
+                _ => updates += 1,
+            }
+        }
+        let mut labels = Vec::new();
+        if updates > 0 {
+            labels.push(amount(updates, "update"));
+        }
+        if tools > 0 {
+            labels.push(amount(tools, "tool call"));
+        }
+        if turn.interrupted {
+            labels.push("Stopped".into());
+        }
+        let open = disclosure(
+            w,
+            activity,
+            st,
+            (first, turn.active, false),
+            &labels.join(" · "),
+            "Fiote activity",
+        );
+        let st = st.clone();
+        let work = turn.clone();
+        w.effect(move |w| {
+            if !w.get(open) {
+                for phase in &work.phases {
+                    match phase {
+                        Phase::Tools(ids) => collapsed_status(w, activity, &st, ids),
+                        Phase::Workspace { ids, .. } => {
+                            close_transcripts(w, &st, ids);
+                            collapsed_status(w, activity, &st, &ids[ids.len() - 1..])
+                        }
+                        _ => {}
+                    }
+                }
+                return;
+            }
+            let group = look::column(w, activity, 4.);
+            for phase in &work.phases {
+                match phase {
+                    Phase::Comment { root, start, end } => {
+                        let body = w.untrack(|w| st.text(w, *root, st.f.body));
+                        if let Some(text) = body
+                            .get(*start..*end)
+                            .map(str::trim)
+                            .filter(|text| !text.is_empty())
+                        {
+                            let label = look::paragraph(w, group, kit::BODY, kit::MUTED, text);
+                            copyable_output(w, label);
+                        }
+                    }
+                    Phase::Update(id) => child(w, group, *id, &st, false),
+                    Phase::Tools(ids) => {
+                        let tools = look::column(w, group, 2.);
+                        let label = amount(ids.len(), "tool call");
+                        let expanded =
+                            disclosure(w, tools, &st, (ids[0], work.active, true), &label, &label);
+                        let owner = st.clone();
+                        let ids = ids.clone();
+                        w.effect(move |w| {
+                            if w.get(expanded) {
+                                for &id in &ids {
+                                    child(w, tools, id, &owner, true);
+                                }
+                            } else {
+                                collapsed_status(w, tools, &owner, &ids);
+                            }
+                        });
+                    }
+                    Phase::Workspace { ids, retries } => steps(
+                        w,
+                        group,
+                        ids.clone(),
+                        *retries,
+                        Some(Row::Message(first)),
+                        &st,
+                        work.active,
+                    ),
+                }
+            }
+        });
+    }
+    if let Some(reply) = turn.reply {
+        message(w, row, reply, prior, st, false);
+    }
+}
+
+fn amount(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
 fn steps(
     w: &mut World,
     row: NodeIdx,
@@ -202,6 +409,7 @@ fn steps(
     retries: usize,
     above: Option<Row>,
     st: &Rc<St>,
+    active: bool,
 ) {
     let Some(&last) = ids.last() else { return };
     author(w, row, ids[0], above, st);
@@ -235,32 +443,12 @@ fn steps(
         };
         kit::label(w, line, kit::SMALL, kit::MUTED, &note);
     }
-    let open = w.signal(false);
-    let button = w.node(
-        line,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .h(Sizing::Fixed(30.))
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    let count = ids.len();
-    w.bound_label(
-        button,
-        LayoutStyle::default(),
-        kit::text(kit::SMALL, kit::INK),
-        move |w| {
-            let verb = if w.get(open) { "Hide" } else { "Show" };
-            format!("{verb} {count} steps").into()
-        },
-    );
-    lince_controls::look::make_button(w, button, None, move |w| {
-        let next = !w.peek(open).unwrap_or_default();
-        w.set(open, next);
-    });
+    let label = amount(ids.len(), "step");
+    let open = disclosure(w, line, st, (ids[0], active, true), &label, &label);
     let st = st.clone();
     w.effect(move |w| {
         if !w.get(open) {
+            close_transcripts(w, &st, &ids);
             return;
         }
         let mut above = ids[0];
@@ -279,7 +467,7 @@ fn steps(
 }
 
 fn copy_message(w: &mut World, st: &St, id: RecordId) -> bool {
-    let text = st.text(w, id, st.f.body);
+    let text = visible_body(w, st, id);
     if text.is_empty() {
         return false;
     }
@@ -681,8 +869,9 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
         let cut: Rc<RefCell<Arc<str>>> = Rc::default();
         let job: Rc<Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
         let c = cut.clone();
+        let reader = s.clone();
         w.effect(move |w| {
-            let t = w.cell(r, b).display();
+            let t = visible_body(w, &reader, r);
             if let Some(j) = job.take() {
                 w.cancel_job(j);
             }
@@ -803,7 +992,13 @@ fn links(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
             return;
         }
         let body = w.untrack(|w| s.text(w, r, s.f.body));
-        for (label, id) in mentions::linked_labels(&body).into_iter().zip(ids) {
+        let shown = visible_body(w, &s, r);
+        let prefix = body.strip_suffix(&*shown).unwrap_or_default();
+        let hidden = mentions::linked_labels(prefix).len();
+        for (label, id) in mentions::linked_labels(&shown)
+            .into_iter()
+            .zip(ids.into_iter().skip(hidden))
+        {
             let s2 = s.clone();
             let b = kit::button(w, slot, &label, move |w| s2.open(w, id));
             w.semantics(
@@ -1310,6 +1505,58 @@ pub(super) fn write_attachment(w: &mut World, fetch: u64, target: &str, status: 
     w.cancel_fetch(fetch);
 }
 
+fn tool_status<'a>(w: &mut World, s: &St, v: &'a J) -> &'a str {
+    let asking = if s.single
+        && let Some(conversation) = v["conversation"].as_str()
+        && let Some(speaker) = v["speaker"].as_str()
+        && let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>()
+    {
+        (grants.pending)(w, s.item)
+            .iter()
+            .any(|(thread, who)| thread == conversation && who == speaker)
+    } else {
+        false
+    };
+    match v["status"].as_str().unwrap_or("working") {
+        "in_progress" if asking => "Waiting for access",
+        "in_progress" | "working" => "Working…",
+        "completed" => "Done",
+        "declined" => "Declined",
+        "failed" => "Failed",
+        "interrupted" => "Stopped",
+        state => state,
+    }
+}
+
+fn collapsed_status(w: &mut World, parent: NodeIdx, st: &Rc<St>, ids: &[RecordId]) {
+    close_transcripts(w, st, ids);
+    let mut latest = None;
+    for &id in ids {
+        if let Ok(step) = serde_json::from_str::<J>(&st.text(w, id, st.f.tool)) {
+            let label = tool_status(w, st, &step);
+            if label != "Done" && label != "done" {
+                kit::label(
+                    w,
+                    parent,
+                    kit::SMALL,
+                    if label == "Failed" {
+                        kit::DANGER
+                    } else {
+                        kit::MUTED
+                    },
+                    label,
+                );
+            }
+            if let Some(canvas) = step["on_canvas"].as_str() {
+                latest = Some(canvas.to_owned());
+            }
+        }
+    }
+    if let Some(canvas) = latest {
+        kit::label(w, parent, kit::SMALL, kit::MUTED, &canvas);
+    }
+}
+
 fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
     let slot = w.node(
         row,
@@ -1324,28 +1571,9 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
             return;
         };
         let v: J = serde_json::from_str(&text).unwrap_or(J::Null);
-        let asking = if s.single
-            && let Some(conversation) = v["conversation"].as_str()
-            && let Some(speaker) = v["speaker"].as_str()
-            && let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>()
-        {
-            (grants.pending)(w, s.item)
-                .iter()
-                .any(|(thread, who)| thread == conversation && who == speaker)
-        } else {
-            false
-        };
-        let status = match v["status"].as_str().unwrap_or("working") {
-            "in_progress" if asking => "Waiting for access",
-            "in_progress" | "working" => "Working…",
-            "completed" => "Done",
-            "declined" => "Declined",
-            "failed" => "Failed",
-            "interrupted" => "Stopped",
-            state => state,
-        };
+        let status = tool_status(w, &s, &v);
         let preview = v["preview"].as_str().unwrap_or("");
-        if s.single {
+        let controls = if s.single {
             let line = w.node(
                 slot,
                 NodeKind::Box,
@@ -1362,6 +1590,15 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
                 } else {
                     v["on_canvas"].as_str().unwrap_or(&title)
                 };
+                let shown = match shown {
+                    "run_command" => "Run a command",
+                    "read_file" => "Read a file",
+                    "list_directory" => "List files",
+                    "create_file" => "Create a file",
+                    "write_file" => "Write a file",
+                    "edit_file" => "Edit a file",
+                    other => other,
+                };
                 kit::label(w, line, kit::SMALL, kit::MUTED, shown);
             }
             let colour = if status == "Failed" {
@@ -1373,22 +1610,36 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
             if preview.is_empty() && v["has_diff"] != true {
                 return;
             }
-            if !preview.is_empty() {
-                let label = kit::label(w, slot, kit::SMALL, kit::INK, preview);
-                copyable_output(w, label);
-            }
+            line
         } else {
-            kit::label(w, slot, kit::SMALL, kit::INK, &format!("{status}\n{preview}"));
-        }
+            kit::label(
+                w,
+                slot,
+                kit::SMALL,
+                kit::INK,
+                &format!("{status}\n{preview}"),
+            );
+            slot
+        };
         let caption = if v["has_diff"] == J::Bool(true) {
             "Show / hide tool output and diff"
         } else {
             "Show / hide tool transcript"
         };
         let s2 = s.clone();
-        let toggle = kit::button(w, slot, caption, move |w| {
+        let toggle = w.label(
+            controls,
+            LayoutStyle::default()
+                .min_w(look::MIN_TARGET)
+                .min_h(look::MIN_TARGET)
+                .pad_xy(6., 3.),
+            look::text(look::BODY, look::MUTED),
+            "▸",
+        );
+        look::make_button(w, toggle, Some(caption.into()), move |w| {
             toggle_transcript(w, &s2, r, thread)
         });
+        w.rows.handlers.entry(toggle).or_default().tooltip = Some(caption.into());
         let body = w.node(
             slot,
             NodeKind::Scroll,
@@ -1402,8 +1653,10 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
             Visual::NONE,
         );
         let s3 = s.clone();
+        let preview = preview.to_owned();
         w.effect(move |w| {
             let open = w.get(s3.transcripts).into_iter().find(|x| x.0 == r);
+            w.set_text(toggle, Arc::from(if open.is_some() { "▾" } else { "▸" }));
             w.semantics(
                 toggle,
                 Semantics {
@@ -1414,9 +1667,44 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
                 },
             );
             let Some((_, thread, sub)) = open else { return };
-            transcript(w, body, thread, sub, &s3);
+            let inner = w.node(
+                body,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .pad_xy(10., 6.)
+                    .gap(4.),
+                Visual {
+                    fill: TRANSCRIPT_SHADE,
+                    radius: look::RADIUS,
+                    ..Visual::NONE
+                },
+            );
+            if s3.single && !preview.is_empty() {
+                let label = kit::label(w, inner, kit::SMALL, kit::INK, &preview);
+                copyable_output(w, label);
+            }
+            transcript(w, inner, thread, sub, &s3);
         });
     });
+}
+
+fn close_transcripts(w: &mut World, st: &St, ids: &[RecordId]) {
+    let Some(mut opened) = w.peek(st.transcripts).filter(|v| !v.is_empty()) else {
+        return;
+    };
+    let before = opened.len();
+    opened.retain(|(id, _, sub)| {
+        if ids.contains(id) {
+            unsubscribe(w, *sub);
+            false
+        } else {
+            true
+        }
+    });
+    if opened.len() != before {
+        w.set(st.transcripts, opened);
+    }
 }
 
 fn toggle_transcript(w: &mut World, st: &Rc<St>, r: RecordId, thread: RecordId) {

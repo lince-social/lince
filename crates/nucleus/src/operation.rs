@@ -15,7 +15,28 @@ pub struct Usage {
     pub total_tokens: Option<u64>,
     pub context_used: Option<u64>,
     pub context_capacity: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<RequestTiming>,
     pub cost: Option<Cost>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RequestTiming {
+    pub prepare_ms: u64,
+    pub first_text_ms: Option<u64>,
+    pub last_text_ms: Option<u64>,
+    pub first_save_ms: Option<u64>,
+    pub provider_ms: u64,
+    pub save_ms: u64,
+    pub updates: usize,
+    pub saves: usize,
+    pub preceding_timeline_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

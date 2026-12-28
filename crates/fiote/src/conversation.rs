@@ -105,6 +105,10 @@ pub async fn prepare(
     prepare_with_overhead(provider, system, messages, output, 0).await
 }
 
+pub fn should_compact(used: u64, capacity: u64) -> bool {
+    capacity != 0 && used >= capacity - capacity / 5
+}
+
 pub(crate) async fn prepare_with_overhead(
     provider: &dyn Provider,
     system: &str,
@@ -142,14 +146,24 @@ pub(crate) async fn prepare_context(
     let budget = model_budget
         .checked_sub(overhead)
         .filter(|budget| *budget >= 1024)
-        .ok_or("The available tool descriptions exceed this model's context limit.")?;
+        .ok_or("The startup context and available tool descriptions exceed this model's context limit.")?;
     if system.len() >= budget {
         return Err(
             "The instructions exceed this model's context limit. Shorten the Fiote prompt.".into(),
         );
     }
+    let needs_compaction = |size: usize| {
+        force || should_compact(size.saturating_add(overhead) as u64, model_budget as u64)
+    };
     let size = crate::runtime::context_bytes(messages)? + system.len();
-    if !force && size < budget * 4 / 5 {
+    if !needs_compaction(size)
+        || (!force
+            && size < budget
+            && matches!(
+                messages.as_slice(),
+                [Message::User(_) | Message::RichUser { .. }]
+            ))
+    {
         return Ok(());
     }
     let results: std::collections::HashSet<_> = messages
@@ -169,7 +183,7 @@ pub(crate) async fn prepare_context(
     }
     let bounded = project_tool_results(messages, receipts)?;
     let bounded_size = crate::runtime::context_bytes(&bounded)? + system.len();
-    let native = if (force || bounded_size >= budget * 4 / 5) && bounded_size < model_budget {
+    let native = if needs_compaction(bounded_size) && bounded_size < model_budget {
         turn.summary_request()?;
         match provider
             .compact(system, &bounded, &SummaryOutput(output, turn))
@@ -187,7 +201,7 @@ pub(crate) async fn prepare_context(
     } else {
         None
     };
-    let mut prepared = if !force && bounded_size < budget * 4 / 5 {
+    let mut prepared = if !needs_compaction(bounded_size) {
         bounded.into_owned()
     } else if let Some(compacted) = native {
         if compacted.is_empty() {
@@ -196,7 +210,12 @@ pub(crate) async fn prepare_context(
                     .into(),
             );
         }
-        compacted
+        let compacted_size = crate::runtime::context_bytes(&compacted)? + system.len();
+        if compacted_size >= budget || (!force && compacted_size >= size) {
+            summarize_window(provider, system, &bounded, output, budget, turn).await?
+        } else {
+            compacted
+        }
     } else {
         summarize_window(provider, system, &bounded, output, budget, turn).await?
     };
@@ -240,7 +259,12 @@ fn project_result(
     receipts: Option<&Receipts>,
 ) -> Result<Option<Value>, String> {
     let encoded = serde_json::to_string(result).map_err(|error| error.to_string())?;
-    if encoded.len() <= TOOL_CONTEXT_BYTES {
+    let limit = if matches!(name, "run_command" | "read_file") && receipts.is_some() {
+        8192
+    } else {
+        TOOL_CONTEXT_BYTES
+    };
+    if encoded.len() <= limit || result["context_truncated"] == true {
         return Ok(None);
     }
     let mut projected = json!({
@@ -394,6 +418,11 @@ async fn summarize_window(
         .filter(|(_, m)| matches!(m, Message::User(_) | Message::RichUser { .. }))
         .map(|(i, _)| i)
         .collect();
+    if let Some(&index) = users.last()
+        && crate::runtime::context_bytes(&messages[index..=index])? + system.len() >= budget
+    {
+        return Err("The current message and configured context exceed the limit. Shorten the message, reduce startup context or raise the limit. Original history is preserved.".into());
+    }
     let mut split = if users.len() > 6 {
         users[users.len() - 6]
     } else {
@@ -481,18 +510,43 @@ async fn summarize_window(
     if text.len() > summary_limit {
         text = summarize(provider, system, &text, output, turn).await?;
     }
-    if text.len() > summary_limit {
-        return Err("Automatic summary is too large; original history is preserved.".into());
-    }
     let mut prepared: Vec<_> = messages[..split].iter().filter(|message| {
         matches!(message, Message::Replay { items, .. } if items.iter().any(|item| item["type"] == "compaction"))
     }).cloned().collect();
-    prepared.push(Message::Summary { covered, text });
+    let summary = prepared.len();
+    prepared.push(Message::Summary {
+        covered,
+        text: String::new(),
+    });
     if let Some(user) = users.last().filter(|user| **user < split) {
         prepared.push(messages[*user].clone());
     }
     prepared.extend_from_slice(&messages[split..]);
+    let room = budget.saturating_sub(crate::runtime::context_bytes(&prepared)? + system.len() + 1);
+    bound_summary(&mut text, summary_limit.min(room));
+    while nucleus::json::encoded_len(&text)
+        .map_err(|e| e.to_string())?
+        .saturating_sub(2)
+        > room
+    {
+        if text.len() < 160 {
+            return Err("The current request leaves too little space for a summary. Original history is preserved.".into());
+        }
+        let shorter = text.len() * 3 / 4;
+        bound_summary(&mut text, shorter);
+    }
+    prepared[summary] = Message::Summary { covered, text };
     Ok(prepared)
+}
+
+fn bound_summary(text: &mut String, limit: usize) {
+    if text.len() > limit {
+        let marker = "\n[Summary shortened. Consult the original thread and tool receipts.]\n";
+        let room = limit.saturating_sub(marker.len());
+        let start = text.floor_char_boundary(room / 2);
+        let end = text.ceil_char_boundary(text.len() - room / 2);
+        text.replace_range(start..end, marker);
+    }
 }
 
 async fn summarize(
@@ -524,16 +578,34 @@ async fn summarize(
         );
     }
     turn.summary_request()?;
-    let summary = provider
+    let mut summary = provider
         .stream(&instructions, &input, &[], &SummaryOutput(output, turn))
         .await
         .map_err(|error| {
             format!("Automatic summary failed; original history is preserved: {error}")
         })?;
-    if summary.text.len() > limit {
-        return Err(
-            "Automatic summary exceeds its requested size; original history is preserved.".into(),
+    if summary.text.len() > limit && summary.calls.is_empty() {
+        let shorter = format!(
+            "{instructions}\nCondense the previous draft to at most {} bytes. Keep receipt IDs and unfinished tasks. Return only the condensed memory.",
+            limit / 2
         );
+        let retry = [Message::User(summary.text.clone())];
+        if crate::runtime::context_bytes(&retry)? + shorter.len()
+            < provider
+                .context_budget_bytes()
+                .min(crate::runtime::MAX_CONTEXT_BYTES)
+        {
+            turn.summary_request()?;
+            summary = provider
+                .stream(&shorter, &retry, &[], &SummaryOutput(output, turn))
+                .await
+                .map_err(|error| {
+                    format!(
+                        "Automatic summary retry failed. Original history is preserved. {error}"
+                    )
+                })?;
+        }
+        bound_summary(&mut summary.text, limit);
     }
     if !summary.calls.is_empty() || summary.text.trim().is_empty() {
         return Err(

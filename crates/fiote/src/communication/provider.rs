@@ -97,6 +97,16 @@ pub trait TextOutput: Send + Sync {
     async fn context(&self, _messages: &[Message]) -> Result<(), String> {
         Ok(())
     }
+    async fn request_context(
+        &self,
+        _system: &str,
+        _startup: &[(String, String)],
+        messages: &[Message],
+        tools: &[ToolDefinition],
+        _limit: usize,
+    ) -> Result<(), String> {
+        self.model_context(messages, tools).await
+    }
     async fn model_context(
         &self,
         _messages: &[Message],
@@ -109,6 +119,9 @@ pub trait TextOutput: Send + Sync {
     }
     async fn usage(&self, _usage: nucleus::operation::Usage) -> Result<(), String> {
         Ok(())
+    }
+    async fn append(&self, text: &str, _delta: &str) -> Result<(), String> {
+        self.update(text).await
     }
     async fn update(&self, text: &str) -> Result<(), String>;
 }
@@ -208,12 +221,17 @@ pub(super) const STREAM_IDLE: Duration = Duration::from_secs(300);
 const REPLY_LIMIT: &str = "The model reached its reply limit. Try a smaller step or another model.";
 
 pub(super) fn streaming_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(STREAM_IDLE)
         .build()
-        .map_err(|_| "Cannot initialize the provider connection.".into())
+        .map_err(|_| "Cannot initialize the provider connection.")?;
+    Ok(CLIENT.get_or_init(|| client).clone())
 }
 
 pub struct GenaiProvider {
@@ -790,14 +808,23 @@ fn usage_report(
     target: &genai::ServiceTarget,
     usage: &genai::chat::Usage,
 ) -> nucleus::operation::Usage {
-    nucleus::operation::Usage::request(
+    let mut report = nucleus::operation::Usage::request(
         format!("genai · {}", target.model.model_name),
         usage.prompt_tokens.and_then(|value| value.try_into().ok()),
         usage
             .completion_tokens
             .and_then(|value| value.try_into().ok()),
         usage.total_tokens.and_then(|value| value.try_into().ok()),
-    )
+    );
+    report.cached_input_tokens = usage
+        .prompt_tokens_details
+        .as_ref()
+        .and_then(|details| details.cached_tokens?.try_into().ok());
+    report.reasoning_tokens = usage
+        .completion_tokens_details
+        .as_ref()
+        .and_then(|details| details.reasoning_tokens?.try_into().ok());
+    report
 }
 
 #[cfg(test)]

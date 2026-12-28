@@ -325,7 +325,7 @@ async fn assistant_entry_uses_ranked_intake_and_preserves_attachments() {
             .unwrap()
             .iter()
             .any(|(system, messages)| {
-                system.contains(&intake) && messages.iter().any(|message| {
+                system.is_empty() && messages.iter().any(|message| {
             matches!(message, Message::RichUser { content, .. } if content == &request.content)
         })
             })
@@ -377,9 +377,20 @@ async fn nonbuiltin_intake_keeps_custom_instructions_and_optional_delegation_aft
     );
     let thread = receipt.thread.unwrap();
     let pinned = host.session_instructions(&intake, &thread).await.unwrap();
-    assert!(pinned.contains(description));
-    assert!(pinned.contains(fiote::prompt::DELEGATION));
-    assert!(pinned.contains(&format!("Primary conversation with Fiote {intake}")));
+    assert_eq!(pinned, description);
+    let input = host
+        .inspect_context(&thread, &intake)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        input["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "lince_delegate")
+    );
+    assert!(!input["definitions"].to_string().contains(description));
     assert!(
         script
             .observed
@@ -429,10 +440,7 @@ async fn nonbuiltin_intake_keeps_custom_instructions_and_optional_delegation_aft
     .await
     .unwrap();
     let refreshed = host.session_instructions(&intake, &thread).await.unwrap();
-    assert!(refreshed.contains("Updated personal instructions"));
-    assert!(!refreshed.contains(description));
-    assert!(refreshed.contains(fiote::prompt::DELEGATION));
-    assert!(refreshed.contains(&format!("Primary conversation with Fiote {intake}")));
+    assert_eq!(refreshed, "Updated personal instructions");
     let native = Session::local(
         host.engine.clone(),
         Arc::new(LaneHub::new()),
@@ -476,7 +484,7 @@ async fn assistant_entry_pins_explicit_recipient_against_mentions_and_ranking_ch
     assert!(
         script.observed.lock().unwrap()[0]
             .0
-            .contains(&format!("Fiote and Agent Record {original}"))
+            .ends_with("Be useful. This is my prompt.")
     );
     for index in 0..4 {
         configured(
@@ -626,6 +634,44 @@ async fn assistant_entry_busy_and_invalid_requests_create_nothing() {
 }
 
 #[tokio::test]
+async fn delegated_context_settings_require_the_local_operator() {
+    let (host, _, _root, record, thread) = fixture(false).await;
+    let change = || {
+        host.handle(Request::ContextSettings {
+            record: record.clone(),
+            settings: serde_json::json!({"manage":true,"directories":["/tmp"]}),
+        })
+    };
+    let delegated = engine::operation_origin::fiote(&record, &thread, change()).await;
+    assert!(matches!(delegated, Err(message) if message.contains("owner session")));
+    let external = engine::operation_origin::ExternalAgent {
+        id: "fixture".into(),
+        write: true,
+        manage_commands: true,
+        execute_commands: true,
+    };
+    assert!(
+        matches!(external.scope(change()).await, Err(message) if message.contains("owner session"))
+    );
+    let inspect = || {
+        host.handle(Request::Inspect {
+            record: record.clone(),
+        })
+    };
+    assert!(
+        external
+            .scope(inspect())
+            .await
+            .unwrap()
+            .context_settings
+            .is_null()
+    );
+    let settings = inspect().await.unwrap().context_settings;
+    assert_eq!(settings["inherited"], true);
+    assert_eq!(settings["settings"]["manage"], false);
+}
+
+#[tokio::test]
 async fn assistant_entry_service_rejects_remote_requests_before_dispatch() {
     let (host, script, _root, original, thread) = fixture(false).await;
     let records = count(&host).await;
@@ -649,6 +695,10 @@ async fn assistant_entry_service_rejects_remote_requests_before_dispatch() {
                 thread,
             },
             request: submission("remote-continuation", Some(&original), "Continue"),
+        },
+        Request::ContextSettings {
+            record: original.clone(),
+            settings: serde_json::json!({"skills":false}),
         },
         Request::AssistantDirectory {
             record: original,

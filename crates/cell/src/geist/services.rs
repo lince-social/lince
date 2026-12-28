@@ -116,6 +116,9 @@ fn assistant_arguments(input: &Value, message: &Message) -> Result<(), String> {
 
     let decoded = match message {
         Message::Fiote { request, .. } => {
+            if matches!(request, Fiote::ContextSettings { .. }) && engine::operation_origin::is_delegated() {
+                return Err("Change Fiote context and tool access directly in the owner session".into());
+            }
             if engine::operation_origin::is_fiote() && matches!(request,
                 Fiote::ThreadProject { .. } | Fiote::WorkingDirectory { .. }
                 | Fiote::ThreadChoose { .. } | Fiote::SessionDirectories { .. }

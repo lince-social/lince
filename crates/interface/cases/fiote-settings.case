@@ -121,8 +121,13 @@ expect field "Folder path" in "Fiote Castle" absent
 # 3. One edit, one outcome: a context limit stages a draft and the save bar; Cancel puts the
 #    stored value back and the bar goes.
 expect button "Advanced for this Fiote" in "Fiote Castle" collapsed
-click button "Advanced for this Fiote" in "Fiote Castle"
+click button "Context for this Fiote" in "Fiote Castle"
 wait for field "Context limit" in "Fiote Castle"
+wait for check "Use skills" in "Fiote Castle" checked
+expect check "At startup using-skills" in "Fiote Castle" checked
+expect check "Exclude using-skills" in "Fiote Castle" unchecked
+click check "Use skills" in "Fiote Castle"
+wait for check "Use skills" in "Fiote Castle" unchecked
 click field "Context limit" in "Fiote Castle"
 type "100"
 wait for button "Save changes" in "Fiote Castle"
@@ -130,6 +135,7 @@ click button "Cancel" in "Fiote Castle"
 wait gone button "Save changes" in "Fiote Castle"
 # A new Fiote has no context limit of its own, so the field is empty again.
 expect field "Context limit" in "Fiote Castle" value ""
+expect check "Use skills" in "Fiote Castle" checked
 
 # 4. Threads: the defaults of a new thread, which open threads never take, and whether others
 #    see you writing.

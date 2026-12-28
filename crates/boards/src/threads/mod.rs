@@ -4,6 +4,7 @@ pub mod mentions;
 mod message;
 pub mod parts;
 mod tools;
+mod turns;
 
 use crate::kit;
 use crate::outbox::{Outbox, Outcome};
@@ -146,6 +147,7 @@ pub(crate) struct St {
     pub editing: Signal<Option<RecordId>>,
     pub stopping: Signal<bool>,
     pub transcripts: Signal<Vec<(RecordId, RecordId, SubId)>>,
+    disclosures: RefCell<FxHashMap<(RecordId, bool, bool), bool>>,
     pub composer: composer::Composer,
     agent: Signal<Option<Rc<dyn ThreadAgent>>>,
     agent_commands: Signal<bool>,
@@ -451,6 +453,14 @@ pub fn thread_view(
         live_call: Rc::new(move |w: &mut World, parent| {
             crate::communication::call_line(w, parent, thread)
         }),
+        draft_bytes: Rc::new(move |w| {
+            let Some(field) = w.fields.get(&st.composer.field.get()) else {
+                return 0;
+            };
+            let (changed, bytes) = (field.changed, field.field.text().len());
+            w.track_signal(changed);
+            bytes
+        }),
         draft: Rc::new(move |w: &mut World, text: &str| {
             let field = s5.composer.field.get();
             let Some(original) = w.field_text(field).map(str::to_owned) else {
@@ -547,6 +557,7 @@ fn section(w: &mut World, s: Section) -> Rc<St> {
         editing: w.signal(None),
         stopping: w.signal(false),
         transcripts: w.signal(Vec::new()),
+        disclosures: RefCell::default(),
         composer: composer::Composer::new(w),
         pick: RefCell::new(None),
         open_record: w.rt.event_name(crate::assertions::view::OPEN_RECORD),
@@ -1032,14 +1043,25 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
     Message(RecordId),
+    Turn(Rc<turns::Turn>),
     Steps { ids: Rc<[RecordId]>, retries: usize },
     Sending(u64),
 }
 
 impl Row {
+    fn first(&self) -> Option<RecordId> {
+        match self {
+            Self::Message(id) => Some(*id),
+            Self::Steps { ids, .. } => ids.first().copied(),
+            Self::Turn(turn) => Some(turn.first),
+            Self::Sending(_) => None,
+        }
+    }
+
     fn messages(&self) -> usize {
         match self {
             Self::Message(_) => 1,
+            Self::Turn(turn) => turn.count,
             Self::Steps { ids, .. } => ids.len(),
             Self::Sending(_) => 0,
         }
@@ -1055,8 +1077,12 @@ struct StepRun {
 impl StepRun {
     fn preceding(&mut self, step: &str) -> Option<(String, bool)> {
         let v: serde_json::Value = serde_json::from_str(step).ok()?;
+        let offset = v["before"].as_u64().unwrap_or_default();
         if let Some(id) = v["workspace_recheck"].as_str() {
-            return self.retries.remove(id).then(|| (self.reply.clone(), true));
+            return self
+                .retries
+                .remove(id)
+                .then(|| (format!("{}:{offset}", self.reply), true));
         }
         let reply = v["workspace_reply"].as_str()?;
         if self.reply != reply {
@@ -1068,7 +1094,7 @@ impl StepRun {
                 self.retries.insert(id.to_owned());
             }
         }
-        Some((reply.to_owned(), false))
+        Some((format!("{reply}:{offset}"), false))
     }
 }
 
@@ -1119,7 +1145,7 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                 })
                 .collect();
             keyed.reverse();
-            group_steps(&keyed)
+            turns::group(w, &s, group_steps(&keyed))
         } else {
             visible.map(Row::Message).collect()
         };

@@ -3,7 +3,7 @@ use fiote::provider::{TextOutput, ToolDefinition};
 use serde_json::Value;
 
 pub(super) struct Output<'a> {
-    pub context_path: Option<PathBuf>,
+    pub context_path: Option<super::context::Preview>,
     pub journal_path: Option<PathBuf>,
     pub summary_path: Option<PathBuf>,
     pub original_messages: Vec<Message>,
@@ -19,7 +19,9 @@ impl Output<'_> {
     pub(super) fn saved_sketch(&self) -> Option<String> {
         let journal = history::load(self.journal_path.as_ref()?).ok()??;
         journal.frames.iter().rev().find_map(|frame| {
-            let Message::Tool { name, result, .. } = frame else { return None };
+            let Message::Tool { name, result, .. } = frame else {
+                return None;
+            };
             let view = &result["result"];
             if name != "lince_workspace" || result["ok"] != true || view["replayed"] == true {
                 return None;
@@ -50,6 +52,13 @@ impl Output<'_> {
             let mut journal = history::load(path)?.unwrap_or_default();
             journal.body = Some(body.into());
             save(path, &journal)?;
+            if state == MessageState::Finished
+                && let Some(timeline) = &self.timeline
+                && let Some(markers) = native_commentary(body, &journal.frames)
+                && let Err(error) = timeline.commentary(markers).await
+            {
+                tracing::warn!(%error, "Could not save Fiote commentary boundaries");
+            }
         }
         self.write(
             if state == MessageState::Finished {
@@ -63,8 +72,73 @@ impl Output<'_> {
     }
 }
 
+fn native_commentary(body: &str, frames: &[Message]) -> Option<Value> {
+    let [
+        ..,
+        Message::Replay { provider, items },
+        Message::Assistant { text, calls },
+    ] = frames
+    else {
+        return None;
+    };
+    if provider != fiote::communication::auth::PROVIDER || !calls.is_empty() {
+        return None;
+    }
+    let prior = body.strip_suffix(text)?;
+    if !prior.is_empty() && !prior.ends_with("\n\n") {
+        return None;
+    }
+    let mut rest = text.as_str();
+    let mut cuts = Vec::new();
+    let mut answer = false;
+    let mut first = true;
+    for item in items {
+        if item["type"] == "reasoning" {
+            continue;
+        }
+        if answer || item["type"] != "message" {
+            return None;
+        }
+        let start = rest.len();
+        for part in item["content"].as_array()? {
+            let value = match part["type"].as_str()? {
+                "output_text" => part["text"].as_str()?,
+                "refusal" => part["refusal"].as_str()?,
+                _ => return None,
+            };
+            if !first {
+                rest = rest.strip_prefix('\n')?;
+            }
+            rest = rest.strip_prefix(value)?;
+            first = false;
+        }
+        let end = body.len() - rest.len();
+        if body.get(body.len() - start..end)?.trim().is_empty() {
+            return None;
+        }
+        match item["phase"].as_str()? {
+            "commentary" => cuts.push(end),
+            "final_answer" => answer = true,
+            _ => return None,
+        }
+    }
+    if !answer || cuts.is_empty() || !(rest.is_empty() || rest.starts_with("\n\n")) {
+        return None;
+    }
+    Some(serde_json::json!({"cuts":cuts,"digest":nucleus::fact::sha256_hex(body.as_bytes())}))
+}
+
 fn step_title<'a>(name: &'a str, arguments: &Value) -> &'a str {
     match name {
+        "fiote_skills" => match arguments["op"].as_str() {
+            Some("list") => "List skills",
+            Some("read") => "Read a skill",
+            Some("create") => "Create a skill",
+            Some("update") => "Update a skill",
+            Some("delete") => "Delete a skill",
+            Some("select") => "Choose startup skills",
+            _ => "Manage skills",
+        },
         "lince_workspace" => workspace_tool::title(arguments),
         "lince_describe" => "Check available fields and actions",
         "lince_query" => "Search Records",
@@ -104,13 +178,21 @@ impl TextOutput for Output<'_> {
                     serde_json::json!({"path": call.arguments["path"]})
                 }
                 "run_command" => serde_json::json!({"command": call.arguments["command"]}),
+                "fiote_skills" => {
+                    serde_json::json!({"op": call.arguments["op"], "name": call.arguments["name"]})
+                }
                 _ => Value::Null,
+            };
+            let boundary = {
+                let text = self.text.lock().await;
+                serde_json::json!({"bytes":text.len(), "digest":nucleus::fact::sha256_hex(text.as_bytes())})
             };
             timeline
                 .native_activity(
                     &call.id,
                     &serde_json::json!({
                         "title": title,
+                        "boundary": boundary,
                         "status": "in_progress",
                         "workspace": call.name == "lince_workspace",
                         "save_name": save.and_then(|s| s["name"].as_str()),
@@ -190,13 +272,24 @@ impl TextOutput for Output<'_> {
         }
         Ok(())
     }
-    async fn model_context(
+    async fn request_context(
         &self,
+        system: &str,
+        startup: &[(String, String)],
         messages: &[Message],
         tools: &[ToolDefinition],
+        limit: usize,
     ) -> Result<(), String> {
         if let Some(path) = &self.context_path {
-            super::context::supplied(path, messages, tools, self.source_message.as_deref())?;
+            super::context::supplied(
+                path,
+                messages,
+                tools,
+                self.source_message.as_deref(),
+                system,
+                startup,
+                limit,
+            )?;
         }
         Ok(())
     }
@@ -212,7 +305,12 @@ impl TextOutput for Output<'_> {
         Ok(())
     }
     async fn update(&self, text: &str) -> Result<(), String> {
-        *self.text.lock().await = text.into();
+        let mut previous = self.text.lock().await;
+        if *previous == text {
+            return Ok(());
+        }
+        text.clone_into(&mut previous);
+        drop(previous);
         self.write("update", text).await
     }
 }
@@ -220,6 +318,55 @@ impl TextOutput for Output<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_explicit_matching_chatgpt_commentary_is_hidden() {
+        use serde_json::json;
+        let body = "Previous\n\nChecking café\nNext\nResult\nAll done";
+        let frames = |phase: &str, provider: &str| {
+            [
+                Message::Replay {
+                    provider: provider.into(),
+                    items: vec![
+                        json!({"type":"reasoning","encrypted_content":"opaque"}),
+                        json!({"type":"message","phase":phase,"content":[{"type":"output_text","text":"Checking café"}]}),
+                        json!({"type":"message","phase":"commentary","content":[{"type":"output_text","text":"Next"}]}),
+                        json!({"type":"message","phase":"final_answer","content":[{"type":"output_text","text":"Result"},{"type":"output_text","text":"All done"}]}),
+                    ],
+                },
+                Message::Assistant {
+                    text: "Checking café\nNext\nResult\nAll done".into(),
+                    calls: vec![],
+                },
+            ]
+        };
+        let marked = frames("commentary", "chatgpt");
+        let markers = native_commentary(body, &marked).unwrap();
+        assert_eq!(
+            markers["cuts"],
+            json!([body.find("\nNext").unwrap(), body.find("\nResult").unwrap()])
+        );
+        assert_eq!(
+            markers["digest"],
+            nucleus::fact::sha256_hex(body.as_bytes())
+        );
+        assert!(native_commentary("Edited", &marked).is_none());
+        assert!(native_commentary(body, &frames("", "chatgpt")).is_none());
+        assert!(native_commentary(body, &frames("commentary", "other")).is_none());
+        assert!(native_commentary(body, &frames("final_answer", "chatgpt")).is_none());
+        let mut missing = marked.clone();
+        let Message::Replay { items, .. } = &mut missing[0] else {
+            unreachable!()
+        };
+        items[3]["phase"] = json!("commentary");
+        assert!(native_commentary(body, &missing).is_none());
+        let mut missing = marked;
+        let Message::Replay { items, .. } = &mut missing[0] else {
+            unreachable!()
+        };
+        items[1]["content"][0]["text"] = json!("");
+        assert!(native_commentary(body, &missing).is_none());
+    }
 
     #[test]
     fn step_titles_distinguish_canvas_work_from_reading_records() {

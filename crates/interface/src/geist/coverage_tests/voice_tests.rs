@@ -286,6 +286,7 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
                 open: Rc::new(|_, _| panic!("unexpected navigation")),
                 call: Rc::new(|_, _| {}),
                 live_call: Rc::new(|_, _| {}),
+                draft_bytes: Rc::new(|_| 0),
                 draft: Rc::new(|_, _| panic!("unexpected draft")),
             })
         }),

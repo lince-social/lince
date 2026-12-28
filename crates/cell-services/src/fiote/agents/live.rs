@@ -36,7 +36,12 @@ pub(super) async fn runtime(
     config: &acp::Config,
     system: &str,
     saved_session: &Path,
+    library: &skills::Library,
+    startup: &[(String, String)],
 ) -> Result<Arc<Runtime>, String> {
+    let context = fiote::conversation::fingerprint_bytes(
+        &serde_json::to_vec(&(system, &library.options, startup)).map_err(|e| e.to_string())?,
+    );
     let key = (thread.to_string(), record.to_string());
     if let Some(runtime) = sessions
         .lock()
@@ -48,14 +53,13 @@ pub(super) async fn runtime(
         if runtime.record != record {
             return Err("This session belongs to another Fiote.".into());
         }
-        if runtime.config == *config {
+        if runtime.config == *config && runtime.context == context {
             return Ok(runtime);
         }
     }
     let previous = sessions.lock().await.remove(&key);
     if let Some(previous) = previous {
-        previous.connection.close();
-        previous._server.close().await;
+        previous.close().await;
     }
     if sessions.lock().await.len() >= 8 {
         return Err("Close an agent session before opening another.".into());
@@ -72,43 +76,55 @@ pub(super) async fn runtime(
         thread: thread.into(),
     })
     .with_instructions(system.to_string());
-    let server = transport::mcp::Connection::open(external.clone()).await?;
+    let mut registry = Registry::default();
+    library.register(&external, &mut registry);
+    let server = if registry.definitions().is_empty() {
+        None
+    } else {
+        Some(transport::mcp::Connection::open_with_tools(external.clone(), registry).await?)
+    };
     let saved: Option<Value> = std::fs::read(saved_session)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
     let configured = serde_json::to_value(config).map_err(|error| error.to_string())?;
     let previous = saved
         .as_ref()
-        .filter(|saved| saved["config"] == configured)
+        .filter(|saved| saved["config"] == configured && saved["context"] == context)
         .and_then(|saved| saved["session"].as_str());
-    let tools = fiote::config::ToolConnection {
+    let tools = server.as_ref().map(|server| fiote::config::ToolConnection {
         thread: thread.into(),
         url: server.url.clone(),
         token: server.token.clone(),
-    };
+    });
     let opened = tokio::time::timeout(
         std::time::Duration::from_secs(90),
-        connection.session(config, tools, previous),
+        connection.session_with_tools(config, tools, previous),
     )
     .await;
     let session = match opened {
         Ok(Ok(session)) => session,
         result => {
             connection.close();
-            server.close().await;
+            if let Some(server) = &server {
+                server.close().await;
+            }
             return Err(match result {
                 Ok(Err(error)) => error,
                 _ => "The agent did not open its session within 90 seconds.".into(),
             });
         }
     };
-    let fresh = previous.is_none() || !connection.info.agent_capabilities.load_session;
+    let fresh = previous.is_none()
+        || !connection.info.agent_capabilities.load_session
+        || saved.as_ref().is_some_and(|s| s["fresh"] == true);
     if let Err(error) = save(
         saved_session,
-        &json!({"config":configured,"session":session}),
+        &json!({"config":configured,"session":session,"context":context,"fresh":fresh}),
     ) {
         connection.close();
-        server.close().await;
+        if let Some(server) = &server {
+            server.close().await;
+        }
         return Err(error);
     }
     let runtime = Arc::new(Runtime {
@@ -116,10 +132,11 @@ pub(super) async fn runtime(
         connection,
         session,
         config: config.clone(),
+        context,
         fresh: std::sync::atomic::AtomicBool::new(fresh),
         settings: Mutex::new(()),
         tools: external,
-        _server: server,
+        server,
     });
     sessions.lock().await.insert(key, runtime.clone());
     Ok(runtime)
@@ -148,7 +165,7 @@ async fn apply(
     config.options.extend(saved.values.clone());
     save(
         session_path,
-        &json!({"config":config,"session":runtime.session}),
+        &json!({"config":config,"session":runtime.session,"context":runtime.context,"fresh":runtime.fresh.load(Ordering::Acquire)}),
     )
 }
 
@@ -230,11 +247,10 @@ impl Host {
         save(&path, &saved)?;
         save(
             &self.run_path("agent-session", thread, &record),
-            &json!({"config":config,"session":runtime.session}),
+            &json!({"config":config,"session":runtime.session,"context":runtime.context,"fresh":runtime.fresh.load(Ordering::Acquire)}),
         )?;
         self.agents.sessions.lock().await.remove(&key);
-        runtime.connection.close();
-        runtime._server.close().await;
+        runtime.close().await;
         drop(running);
         self.open_session_options(thread).await?;
         Ok(record)
@@ -326,6 +342,8 @@ impl Host {
             &self.run_path("agent-options", thread, &record),
         )?;
         let system = self.session_instructions(&record, thread).await?;
+        let library = skills::Library::load(&self.directory, &record)?;
+        let startup = self.startup_context(thread, None, &library).await?;
         runtime(
             &self.agents.sessions,
             &self.engine,
@@ -335,6 +353,8 @@ impl Host {
             &config,
             &system,
             &self.run_path("agent-session", thread, &record),
+            &library,
+            &startup,
         )
         .await?;
         Ok(record)

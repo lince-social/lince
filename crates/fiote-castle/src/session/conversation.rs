@@ -88,6 +88,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         caption(w, view, "This thread is not available in this Cell.");
         return;
     };
+    meter::mount(p, w, col, handle.draft_bytes.clone(), None);
     p.handle.replace(Some(handle.clone()));
     let panel = p.clone();
     w.on_cleanup(move |_| {

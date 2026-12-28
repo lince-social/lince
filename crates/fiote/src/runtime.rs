@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
+mod stream;
 mod wording;
 
 use crate::{
@@ -99,9 +100,29 @@ impl ProjectEvidence {
     }
 }
 
+pub fn is_reply_replay(message: &Message) -> bool {
+    matches!(message, Message::Replay { provider, items }
+        if provider == crate::communication::auth::PROVIDER
+        && items.iter().any(|item|matches!(item["type"].as_str(), Some("message" | "function_call")))
+        && !items.iter().any(|item| item["type"] == "compaction"))
+}
+
+pub fn counted_messages(messages: &[Message]) -> impl Iterator<Item = &Message> {
+    messages.iter().enumerate().filter_map(|(index, message)| {
+        if matches!(message, Message::Assistant { .. })
+            && index > 0
+            && is_reply_replay(&messages[index - 1])
+        {
+            None
+        } else {
+            Some(message)
+        }
+    })
+}
+
 pub fn context_bytes(messages: &[Message]) -> Result<usize, String> {
     let mut size = 0usize;
-    for message in messages {
+    for message in counted_messages(messages) {
         size = size.saturating_add(match message {
             Message::RichUser { text, content } | Message::RichAssistant { text, content } => {
                 let mut size = text.len();
@@ -136,7 +157,7 @@ pub fn validate_context(system: &str, messages: &[Message]) -> Result<(), String
         return Err("This thread exceeds the context limit. Start another thread.".into());
     }
     let mut binary = 0;
-    for message in messages {
+    for message in counted_messages(messages) {
         if let Message::RichUser {
             text: body,
             content,
@@ -294,11 +315,13 @@ async fn turn(
     receipts: &mut Vec<String>,
     output: &dyn TextOutput,
 ) -> Result<String, String> {
+    let mut prepare = std::time::Instant::now();
+    let mut timeline_ms = 0;
     let mut definitions = tools.definitions();
     definitions.retain(|definition| definition.name != receipts::READ_TOOL_OUTPUT);
     let requested = wording::Request::from_messages(&messages);
     let mut wording = wording::Wording::focus(&messages, &mut definitions, &requested);
-    let tool_outputs = if definitions.is_empty() {
+    let tool_outputs = if definitions.is_empty() || tools.hide_receipts {
         None
     } else {
         definitions.push(receipts::definition());
@@ -306,6 +329,12 @@ async fn turn(
     };
     let tool_bytes =
         nucleus::json::encoded_len(&definitions).map_err(|_| "Cannot encode tool descriptions.")?;
+    let startup = tools
+        .startup
+        .iter()
+        .map(|(label, body)| Message::User(format!("{label}\n{body}")))
+        .collect::<Vec<_>>();
+    let overhead = tool_bytes + context_bytes(&startup)?;
     let mut previous_calls: HashSet<String> = messages
         .iter()
         .filter_map(|m| {
@@ -335,19 +364,35 @@ async fn turn(
         if *stop.borrow() {
             return Err("Stopped by you.".into());
         }
+        let overhead = overhead
+            + workspace_frame
+                .as_ref()
+                .map(|m| context_bytes(std::slice::from_ref(m)))
+                .transpose()?
+                .unwrap_or(0);
         tokio::select! {
             _ = stop.changed() => return Err("Stopped by you.".into()),
-            result = crate::conversation::prepare_context(provider, system, &mut messages, output, tool_bytes, force_compact, tool_outputs.as_ref(), &mut budget) => { result?; }
+            result = crate::conversation::prepare_context(provider, system, &mut messages, output, overhead, force_compact, tool_outputs.as_ref(), &mut budget) => { result?; }
         }
         output.context(&messages).await?;
         let mut projected =
             crate::conversation::project_tool_results(&messages, tool_outputs.as_ref())?;
-        validate_context(system, &projected)?;
-        output.model_context(&projected, &definitions).await?;
         if let Some(frame) = workspace_frame.take() {
             projected.to_mut().push(frame);
-            validate_context(system, &projected)?;
         }
+        if !startup.is_empty() {
+            projected.to_mut().splice(..0, startup.iter().cloned());
+        }
+        validate_context(system, &projected)?;
+        output
+            .request_context(
+                system,
+                &tools.startup,
+                &projected,
+                &definitions,
+                provider.context_budget_bytes().min(MAX_CONTEXT_BYTES),
+            )
+            .await?;
         let progress = Prefix {
             text: &text,
             output,
@@ -355,12 +400,20 @@ async fn turn(
         };
         budget.check()?;
         budget.requests += 1;
-        let reply = tokio::select! {
-            _ = stop.changed() => return Err("Stopped by you.".into()),
-            result = provider.stream(system, &projected, &definitions, &progress) => result,
-        };
+        let reply = stream::receive(
+            provider,
+            system,
+            &projected,
+            &definitions,
+            &progress,
+            &mut stop,
+            stream::elapsed(prepare),
+            std::mem::take(&mut timeline_ms),
+        )
+        .await;
+        prepare = std::time::Instant::now();
         drop(projected);
-        let mut reply = match reply {
+        let (mut reply, flushed) = match reply {
             Ok(reply) => reply,
             Err(error)
                 if !overflow_retried
@@ -386,8 +439,9 @@ async fn turn(
             let capacity = usage
                 .context_capacity
                 .unwrap_or((provider.context_budget_bytes().min(MAX_CONTEXT_BYTES) / 3) as u64);
-            used.is_some_and(|used| used >= capacity.saturating_mul(4) / 5)
+            used.is_some_and(|used| crate::conversation::should_compact(used, capacity))
         });
+        let streamed_len = reply.text.len();
         if reply.calls.is_empty()
             && !reply.text.trim().is_empty()
             && matches!(
@@ -407,7 +461,9 @@ async fn turn(
         {
             reply.text.push_str("\n\nThe model returned workspace instructions as text. Lince did not run them. Try a model that supports tool calls.");
         }
-        progress.update(&reply.text).await?;
+        if !flushed || reply.text.len() != streamed_len {
+            progress.update(&reply.text).await?;
+        }
         if reply.calls.is_empty() && (wording.is_some() || unverified_edit) {
             reply.text = wording.as_ref().map_or_else(
                 || {
@@ -430,7 +486,7 @@ async fn turn(
                     .replay_provider()
                     .ok_or("The provider returned replay data without its format identifier.")?
                     .into(),
-                items: reply.replay.clone(),
+                items: reply.replay,
             });
         }
         if reply.calls.is_empty() {
@@ -480,7 +536,9 @@ async fn turn(
             if let Some(edit) = correction {
                 call.arguments = edit;
             }
+            let pending_at = std::time::Instant::now();
             output.tool_pending(&call).await?;
+            timeline_ms += stream::elapsed(pending_at);
             let workspace_write = call.name == "lince_workspace"
                 && matches!(
                     call.arguments["op"].as_str(),
@@ -591,11 +649,14 @@ async fn turn(
             });
             output.context(&messages).await?;
             if let Some(Message::Tool { id, result, .. }) = messages.last() {
+                let finished_at = std::time::Instant::now();
                 output
                     .tool_finished(id, result, diff.as_ref().and_then(Value::as_str))
                     .await;
+                timeline_ms += stream::elapsed(finished_at);
             }
         }
+        prepare = std::time::Instant::now();
         if let Some(summary) = declined
             .map(str::to_owned)
             .or(confirmation.filter(|_| single))

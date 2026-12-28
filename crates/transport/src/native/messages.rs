@@ -200,22 +200,35 @@ impl State {
             if bytes.len() > limits().delta_bytes {
                 return Err("Message edit exceeded the collaborative operation limit.".into());
             }
-            response(
-                self.session
-                    .handle(ClientMessage::Act {
-                        id: request_id.into(),
-                        action: Action::ChangeRecord {
-                            request: Request {
-                                id: new_uid("op"),
-                                record_uid: uid.into(),
-                                mutation: Mutation::Text {
-                                    update_base64: B64.encode(bytes),
-                                },
+            let request = Request {
+                id: new_uid("op"),
+                record_uid: uid.into(),
+                mutation: Mutation::Text {
+                    update_base64: B64.encode(bytes),
+                },
+            };
+            let mut retries = [40, 120, 360].into_iter();
+            loop {
+                let result = response(
+                    self.session
+                        .handle(ClientMessage::Act {
+                            id: request_id.into(),
+                            action: Action::ChangeRecord {
+                                request: request.clone(),
                             },
-                        },
-                    })
-                    .await,
-            )?;
+                        })
+                        .await,
+                );
+                if let Err(error) = &result
+                    && error.contains("database is locked")
+                    && let Some(delay) = retries.next()
+                {
+                    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                    continue;
+                }
+                result?;
+                break;
+            }
             stream.accepted = next;
         }
         let state = match operation {

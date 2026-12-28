@@ -39,8 +39,14 @@ wait for label "You declined the placement. I didn't add that component." in "Fi
 wait gone button "Stop" in "Fiote Castle"
 expect group "Demeter Castle" absent
 expect label "Declined" in "Fiote Castle" count 1
-expect label "Remove name, pieces from inspect." in "Fiote Castle" count 1
+expect label "Remove name, pieces from inspect." in "Fiote Castle" absent
 expect label "Failed" in "Fiote Castle" count 1
+click button "Show Fiote activity" in "Fiote Castle"
+click button "Show 3 tool calls" in "Fiote Castle"
+click button "Show / hide tool transcript" in "Fiote Castle"
+wait for label "Remove name, pieces from inspect." in "Fiote Castle"
+click button "Hide Fiote activity" in "Fiote Castle"
+wait gone label "Remove name, pieces from inspect." in "Fiote Castle"
 expect button "Ask Lince Fiote again" in "Fiote Castle" absent
 snapshot "declined-placement"
 

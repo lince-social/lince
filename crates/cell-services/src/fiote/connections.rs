@@ -140,7 +140,12 @@ impl Host {
         )
         .into_native_tools(context)
         .with_instructions(instructions);
-        let connection = transport::mcp::Connection::open(native).await?;
+        let mut registry = Registry::default();
+        skills::Library::load(&self.directory, record)?.register(&native, &mut registry);
+        if registry.definitions().is_empty() {
+            return Err("No tools are enabled for this Fiote.".into());
+        }
+        let connection = transport::mcp::Connection::open_with_tools(native, registry).await?;
         connections.insert((thread.into(), record.into()), Opened { connection });
         Ok(())
     }

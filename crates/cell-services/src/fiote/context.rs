@@ -1,7 +1,92 @@
 use super::*;
+use serde_json::{Value, json};
+
+fn redact(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(redact),
+        Value::Object(values) => {
+            for (key, v) in values {
+                if matches!(
+                    key.to_ascii_lowercase().as_str(),
+                    "api_key"
+                        | "apikey"
+                        | "authorization"
+                        | "password"
+                        | "token"
+                        | "access_token"
+                        | "refresh_token"
+                        | "secret"
+                        | "encrypted_content"
+                        | "signatures"
+                        | "id_token"
+                ) {
+                    *v = json!("[hidden]");
+                } else {
+                    redact(v);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn breakdown(
+    system: &str,
+    startup: &[(String, String)],
+    input: &[Message],
+    tools: &[fiote::provider::ToolDefinition],
+) -> Result<Value, String> {
+    let mut bytes = std::collections::BTreeMap::new();
+    bytes.insert("system", system.len());
+    bytes.insert(
+        "tools",
+        nucleus::json::encoded_len(&tools).map_err(|e| e.to_string())?,
+    );
+    for (index, message) in input.iter().enumerate() {
+        let mut size = fiote::runtime::context_bytes(std::slice::from_ref(message))?;
+        if index > 0
+            && matches!(message, Message::Assistant { .. })
+            && fiote::runtime::is_reply_replay(&input[index - 1])
+        {
+            size = size.min(fiote::runtime::context_bytes(&input[index - 1..index])?);
+        }
+        let category = if let Some((label, _)) = startup.get(index) {
+            if label.starts_with("Skill ") {
+                "skills"
+            } else {
+                "startup"
+            }
+        } else {
+            match message {
+                Message::Replay { .. }
+                    if fiote::runtime::is_reply_replay(message)
+                        && matches!(input.get(index + 1), Some(Message::Assistant { .. })) =>
+                {
+                    let mirrored =
+                        fiote::runtime::context_bytes(&input[index + 1..index + 2])?.min(size);
+                    *bytes.entry("provider").or_default() += size - mirrored;
+                    continue;
+                }
+                Message::Replay { .. } => "provider",
+                Message::Assistant { text, calls } if !calls.is_empty() => {
+                    *bytes.entry("assistant").or_default() += text.len().min(size);
+                    *bytes.entry("calls").or_default() += size.saturating_sub(text.len());
+                    continue;
+                }
+                Message::Assistant { .. } | Message::RichAssistant { .. } => "assistant",
+                Message::Summary { .. } => "summary",
+                Message::User(_) | Message::RichUser { .. } => "user",
+                Message::Tool { .. } => "results",
+            }
+        };
+        *bytes.entry(category).or_default() += size;
+    }
+    Ok(json!(bytes))
+}
 
 fn messages(messages: &[Message]) -> Vec<serde_json::Value> {
     messages.iter().map(|message| match message {
+        Message::Replay { .. } => json!({"role":"provider","text":"Provider replay hidden"}),
         Message::RichUser { text, content } | Message::RichAssistant { text, content } => {
             let attachments: Vec<_> = content.iter().map(|part| match part {
                 nucleus::message::MessagePart::Attachment { name, mime_type, data } => serde_json::json!({"kind":"attachment","name":name,"mime_type":mime_type,"encoded_bytes":data.len(),"binary_content":"Inspect the source Message attachment"}),
@@ -13,63 +98,115 @@ fn messages(messages: &[Message]) -> Vec<serde_json::Value> {
     }).collect()
 }
 
+const PREVIEW_LIMIT: usize = 1024 * 1024;
+
+pub(super) struct Preview {
+    path: PathBuf,
+    thread: String,
+    record: String,
+}
+
+impl Preview {
+    fn store(&self, mut value: Value) -> Result<(), String> {
+        value["thread"] = json!(self.thread);
+        value["fiote"] = json!(self.record);
+        value["saved_at"] = json!(nucleus::execution::now().to_rfc3339());
+        value["external_memory"] = json!("not exposed");
+        redact(&mut value);
+        let mut data = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
+        for key in ["messages", "definitions", "startup", "system", "tools"] {
+            if data.len() <= PREVIEW_LIMIT {
+                break;
+            }
+            value[key] = if key == "system" {
+                json!("")
+            } else {
+                json!([])
+            };
+            value["scope"] =
+                json!("The request preview exceeded 1 MiB. Some data is omitted from this view.");
+            data = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
+        }
+        if data.len() > PREVIEW_LIMIT {
+            return Err("Context inspection exceeds 1 MiB".into());
+        }
+        let directory = self.path.parent().ok_or("Missing context directory.")?;
+        let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
+        file.write_all(&data).map_err(|e| e.to_string())?;
+        file.persist(&self.path).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub(super) fn agent(
+        &self,
+        system: &str,
+        supplied: &[Message],
+        tools: &Registry,
+        limit: Option<usize>,
+    ) -> Result<(), String> {
+        let mut input = tools
+            .startup
+            .iter()
+            .map(|(name, body)| Message::User(format!("{name}\n{body}")))
+            .collect::<Vec<_>>();
+        input.extend_from_slice(supplied);
+        let mut value = preview(system, &tools.startup, &input, &tools.definitions())?;
+        value["scope"] = json!(
+            "Latest prompt and tools supplied by Lince to the external agent. The agent manages its own history, tools and memory."
+        );
+        value["limit"] = json!(limit);
+        self.store(value)
+    }
+}
+
+fn preview(
+    system: &str,
+    startup: &[(String, String)],
+    input: &[Message],
+    tools: &[fiote::provider::ToolDefinition],
+) -> Result<Value, String> {
+    let history = input
+        .get(startup.len()..)
+        .ok_or("Startup data is missing from context.")?;
+    Ok(json!({
+        "bytes":breakdown(system,startup,input,tools)?,
+        "system":system,
+        "startup":startup,
+        "definitions":tools,
+        "messages":messages(history),
+        "tools":tools.iter().map(|tool|tool.name.as_str()).collect::<Vec<_>>(),
+    }))
+}
+
 pub(super) fn supplied(
-    path: &Path,
+    destination: &Preview,
     input: &[Message],
     tools: &[fiote::provider::ToolDefinition],
     source: Option<&str>,
+    system: &str,
+    startup: &[(String, String)],
+    limit: usize,
 ) -> Result<(), String> {
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    if bytes.len() > 1024 * 1024 {
-        return Err("Context inspection exceeds 1 MiB".into());
-    }
-    let mut value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    value["scope"] = serde_json::json!(
-        "Latest model request supplied by Lince, including tool calls/results; provider internal memory is not exposed"
+    let mut value = preview(system, startup, input, tools)?;
+    value["scope"] = json!(
+        "Latest model request supplied by Lince, including tool calls and results. Provider memory is private."
     );
-    value["messages"] = serde_json::json!(messages(input));
-    value["tools"] = serde_json::json!(
-        tools
-            .iter()
-            .map(|tool| tool.name.as_str())
-            .collect::<Vec<_>>()
-    );
-    value["source_message"] = serde_json::json!(source);
-    value["supplied_at"] = serde_json::json!(nucleus::execution::now().to_rfc3339());
-    if serde_json::to_vec(&value).map_err(|e| e.to_string())?.len() > 1024 * 1024 {
-        return Err("Context inspection exceeds 1 MiB".into());
-    }
-    save(path, &value)
+    value["limit"] = json!(limit);
+    value["source_message"] = json!(source);
+    value["supplied_at"] = json!(nucleus::execution::now().to_rfc3339());
+    destination.store(value)
 }
 
 impl Host {
-    pub(super) async fn save_context(
-        &self,
-        thread: &str,
-        record: &str,
-        messages: &[Message],
-        tools: &Registry,
-    ) -> Result<(), String> {
-        if !nucleus::valid_uid(thread, "r") {
+    pub(super) fn context_preview(&self, thread: &str, record: &str) -> Result<Preview, String> {
+        if !nucleus::valid_uid(thread, "r") || !nucleus::valid_uid(record, "r") {
             return Err("Invalid context thread".into());
         }
-        let task =
-            store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-task")
-                .await
-                .map_err(|e| e.to_string())?;
-        let activation = store::records::get_extension(
-            &self.engine.store.pool,
-            thread,
-            "lince.fiote-activation",
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-        let messages = self::messages(messages);
-        let value = serde_json::json!({"thread":thread,"fiote":record,"scope":"Starting input supplied by Lince, not the provider's full internal memory or subsequent tool results","messages":messages,"tools":tools.definitions().into_iter().map(|tool| tool.name).collect::<Vec<_>>(),"task":task,"activation":activation,"history_window":"complete native conversation; automatically summarized when needed","saved_at":nucleus::execution::now().to_rfc3339(),"external_memory":"not exposed"});
-        if serde_json::to_vec(&value).map_err(|e| e.to_string())?.len() > 1024 * 1024 {
-            return Err("Context inspection exceeds 1 MiB".into());
-        }
-        save(&self.run_path("context", thread, record), &value)
+        Ok(Preview {
+            path: self.run_path("context", thread, record),
+            thread: thread.to_owned(),
+            record: record.to_owned(),
+        })
     }
 
     pub(super) async fn inspect_context(
@@ -90,6 +227,16 @@ impl Host {
             }
             Err(error) => return Err(error.to_string()),
         };
+        if !context.is_object() {
+            return Err("Invalid context snapshot".into());
+        }
+        if let Some(messages) = context["messages"].as_array_mut() {
+            for message in messages {
+                if message.get("Replay").is_some() {
+                    *message = json!({"role":"provider","text":"Provider replay hidden"});
+                }
+            }
+        }
         let rows: Vec<(String, String)> = store::sqlx::query_as("SELECT r.uid, e.fds FROM record_extension e JOIN record r ON r.uid = e.record_uid WHERE e.namespace = 'lince.fiote-child' AND json_extract(e.fds, '$.parent') = ? AND r.deleted_at IS NULL ORDER BY r.uid LIMIT 128").bind(thread).fetch_all(&self.engine.store.pool).await.map_err(|e| e.to_string())?;
         let receipts = self.handoff_receipts(Some(thread), None).await?;
         let mut owners = HashMap::new();
@@ -124,6 +271,7 @@ impl Host {
             children.push(child);
         }
         context["children"] = serde_json::json!(children);
+        redact(&mut context);
         Ok(Some(context))
     }
 }
@@ -131,6 +279,105 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn categories_match_the_runtime_for_replay_and_standalone_responses() {
+        for items in [
+            vec![json!({"type":"message"})],
+            vec![json!({"type":"function_call"})],
+            vec![json!({"type":"reasoning"})],
+            vec![json!({"type":"message"}), json!({"type":"compaction"})],
+        ] {
+            let input = [
+                Message::User("Skill test\nDetails".into()),
+                Message::User("Do something".into()),
+                Message::Replay {
+                    provider: "chatgpt".into(),
+                    items,
+                },
+                Message::Assistant {
+                    text: "answer".repeat(80),
+                    calls: vec![fiote::provider::ToolCall {
+                        id: "call".into(),
+                        name: "example".into(),
+                        arguments: json!({}),
+                        signatures: None,
+                    }],
+                },
+            ];
+            let values = breakdown(
+                "Prompt",
+                &[("Skill test".to_owned(), "Details".to_owned())],
+                &input,
+                &[],
+            )
+            .unwrap();
+            assert!(values["skills"].as_u64().unwrap() > 0);
+            let total = values
+                .as_object()
+                .unwrap()
+                .values()
+                .map(|value| value.as_u64().unwrap() as usize)
+                .sum::<usize>();
+            assert_eq!(
+                total,
+                "Prompt".len() + "[]".len() + fiote::runtime::context_bytes(&input).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn stored_previews_are_bounded_and_exclude_replay_and_structured_secrets() {
+        let root = tempfile::tempdir().unwrap();
+        let destination = Preview {
+            path: root.path().join("preview.json"),
+            thread: "thread".into(),
+            record: "fiote".into(),
+        };
+        let input = [
+            Message::User("Read this".into()),
+            Message::Replay {
+                provider: "chatgpt".into(),
+                items: vec![json!({"type":"reasoning","data":"hidden-replay"})],
+            },
+            Message::Tool {
+                id: "call".into(),
+                name: "example".into(),
+                result: json!({"headers":[{"Authorization":"hidden-key"}],"api_key":"hidden-api","receipt":"visible"}),
+            },
+        ];
+        supplied(
+            &destination,
+            &input,
+            &[],
+            Some("source"),
+            "System",
+            &[],
+            65536,
+        )
+        .unwrap();
+        let saved = std::fs::read_to_string(&destination.path).unwrap();
+        assert!(saved.contains("visible") && saved.contains("Read this"));
+        for secret in ["hidden-key", "hidden-api", "hidden-replay"] {
+            assert!(!saved.contains(secret));
+        }
+        supplied(
+            &destination,
+            &[Message::User("x".repeat(PREVIEW_LIMIT))],
+            &[],
+            None,
+            "System",
+            &[],
+            65536,
+        )
+        .unwrap();
+        let bytes = std::fs::read(&destination.path).unwrap();
+        assert!(bytes.len() <= PREVIEW_LIMIT);
+        let preview: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(preview["messages"], json!([]));
+        assert_eq!(preview["system"], "System");
+        assert!(preview["bytes"]["user"].as_u64().unwrap() > PREVIEW_LIMIT as u64);
+    }
 
     #[test]
     fn inspecting_large_attachments_preserves_metadata_without_copying_binary_content() {

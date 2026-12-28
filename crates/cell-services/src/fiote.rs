@@ -44,6 +44,7 @@ mod pictures;
 mod profiles;
 mod accounts;
 mod runs;
+mod skills;
 mod talk;
 mod threads_view;
 #[cfg(test)]
@@ -126,6 +127,7 @@ pub struct Host {
     provider: Option<Arc<dyn Provider>>,
     credentials: Arc<credentials::Store>,
     login: Arc<Mutex<Option<Login>>>,
+    model_limits: Arc<std::sync::Mutex<HashMap<String, HashMap<String, usize>>>>,
     refresh_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     catalog: Arc<fiote::adapters::Catalog>,
     connections: Arc<Mutex<HashMap<(String, String), connections::Opened>>>,
@@ -278,6 +280,7 @@ impl Host {
 
     pub async fn open(engine: Arc<Engine>, directory: PathBuf) -> Result<Self, String> {
         std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+        skills::install(&directory)?;
         let host = Self {
             agents: Default::default(),
             call_epoch: Default::default(),
@@ -288,6 +291,7 @@ impl Host {
             handoff_dispatch: Arc::new(Mutex::new(())),
             credentials: Arc::new(credentials::Store::new(directory.join("credentials"))),
             login: Arc::new(Mutex::new(None)),
+            model_limits: Default::default(),
             refresh_locks: Default::default(),
             catalog: Arc::new(fiote::adapters::Catalog::load(&directory).await?),
             connections: Default::default(),
@@ -477,6 +481,7 @@ impl Host {
             )
             .await;
         Ok(Status {
+            context_settings: serde_json::Value::Null,
             assistant_reply: None,
             tool_history: None,
             assistant_directory: None,
@@ -884,6 +889,11 @@ impl Service for Host {
         self.login_terminal(request).await
     }
     async fn handle(&self, request: Request) -> Result<Status, String> {
+        if matches!(request, Request::ContextSettings { .. })
+            && engine::operation_origin::is_delegated()
+        {
+            return Err("Change Fiote context and tool access directly in the owner session.".into());
+        }
         let _changed = (!reads(&request)).then(|| Changed(&self.revision, &self.changes));
         if let Request::AssistantSend { request } = request {
             let receipt = self.assistant_send(request).await?;
@@ -1166,6 +1176,11 @@ impl Host {
             }
             other => other,
         };
+        let inspect_library = !engine::operation_origin::is_delegated()
+            && matches!(
+                request,
+                Request::Inspect { .. } | Request::ContextSettings { .. }
+            );
         let inspected = match &request {
             Request::InspectThread { thread }
             | Request::ThreadProject { thread, .. }
@@ -1331,6 +1346,27 @@ impl Host {
                     )
                     .await
                     .map_err(|e| e.to_string())?;
+                record
+            }
+            Request::ContextSettings { record, settings } => {
+                self.prepare(&record).await?;
+                let running = self.running.lock().await;
+                if !runs::replies_of(&running, &record).is_empty() {
+                    return Err("Finish the current turn before changing tool access.".into());
+                }
+                skills::Library::configure(&self.directory, &record, settings)?;
+                self.agents.close_record(&record).await;
+                let mut connections = self.connections.lock().await;
+                let keys = connections
+                    .keys()
+                    .filter(|(_, fiote)| fiote == &record)
+                    .cloned()
+                    .collect::<Vec<_>>();
+                for key in keys {
+                    if let Some(open) = connections.remove(&key) {
+                        open.connection.close().await;
+                    }
+                }
                 record
             }
             Request::RefreshInstructions { record, thread } => {
@@ -1635,6 +1671,11 @@ impl Host {
             }
         };
         let mut status = self.status(&record).await?;
+        if inspect_library {
+            status.context_settings = skills::Library::load(&self.directory, &record)
+                .map(|library| library.status())
+                .unwrap_or_else(|error| serde_json::json!({"error":error}));
+        }
         status.assistant_directory = assistant_directory;
         if let Some(saved) = saved {
             status.saved = Some(self.applies(&record, saved).await);
@@ -1945,6 +1986,7 @@ impl Host {
                 record,
                 config.author,
                 agent,
+                config.settings.context_budget_bytes,
                 thread,
                 body,
                 content,
@@ -1976,19 +2018,13 @@ impl Host {
         } else {
             None
         };
-        let system = self
-            .reply_instructions(&record.uid, thread, chat_only, project.as_ref(), in_thread)
-            .await?;
+        let system = self.session_instructions(&record.uid, thread).await?;
         let mut tools = Registry::default();
-        let mut restricted = (!with_tools).then(Registry::default);
-        if let Some(project) = project {
-            let selected = Registry::for_thread_project(&project)?;
-            if project.policy.goal == fiote::config::ProjectGoal::Investigate {
-                restricted = Some(selected);
-            } else {
-                tools = selected;
-            }
-        }
+        let mut model_tools = if let Some(project) = &project {
+            Registry::for_thread_project(project)?
+        } else {
+            Registry::default()
+        };
         let native = transport::Session::local(
             self.engine.clone(),
             Arc::new(transport::LaneHub::new()),
@@ -2002,22 +2038,37 @@ impl Host {
         .with_instructions(system.clone());
         let native = native.with_fiote_service(Arc::new(self.clone()));
         native.register(&mut tools);
-        if with_tools && forwarded.is_none() && task.is_none() && self.engine.workspace_attached() {
-            tools.register(workspace_tool::Desktop {
-                engine: self.engine.clone(),
-                agent: config.author.clone(),
-                record: record.uid.clone(),
-                who: record.head.clone(),
-                thread: thread.into(),
-            });
+        if with_tools {
+            let library = skills::Library::load(&self.directory, &record.uid)?;
+            let investigate = project
+                .as_ref()
+                .is_some_and(|p| p.policy.goal == fiote::config::ProjectGoal::Investigate);
+            if !investigate {
+                if library.options.lince_tools
+                    && library.options.workspace
+                    && forwarded.is_none()
+                    && task.is_none()
+                    && self.engine.workspace_attached()
+                {
+                    model_tools.register(workspace_tool::Desktop {
+                        engine: self.engine.clone(),
+                        agent: config.author.clone(),
+                        record: record.uid.clone(),
+                        who: record.head.clone(),
+                        thread: thread.into(),
+                    });
+                }
+                library.register(&native, &mut model_tools);
+            } else {
+                model_tools
+                    .retain(|name| !library.options.disabled_tools.iter().any(|s| s == name));
+            }
+            model_tools.startup = self
+                .startup_context(thread, project.as_ref(), &library)
+                .await?;
         }
-        self.save_context(
-            thread,
-            &record.uid,
-            &[],
-            restricted.as_ref().unwrap_or(&tools),
-        )
-        .await?;
+        let context_path = self.context_preview(thread, &record.uid)?;
+        self.apply_model_budget(&mut config.settings).await;
         let driver = self.catalog.driver(&config.settings.provider).cloned();
         let key = if self.catalog.method(&config.settings)?.kind == fiote::adapters::AuthKind::None
         {
@@ -2072,6 +2123,7 @@ impl Host {
                 provider.validate_content(content)?;
             }
         }
+        let forecast = self.engine.defer_projection();
         let mut outcome = match input {
             Input::Create => self
                 .engine
@@ -2182,7 +2234,6 @@ impl Host {
         }
         let summary_path = self.run_path("summary", thread, &record.uid);
         let usage_path = usage::path(&self.directory, thread, &record.uid);
-        let context_path = self.run_path("context", thread, &record.uid);
         let (stop, receiver) = watch::channel(false);
         let this_run = stop.clone();
         let shutdown = Arc::new(AtomicBool::new(false));
@@ -2204,6 +2255,7 @@ impl Host {
         let timeline_engine = self.engine.clone();
         native.set_source_message(outcome.created.as_deref());
         tokio::spawn(async move {
+            let _forecast = forecast;
             let output = output::Output {
                 journal_path: Some(journal_path),
                 summary_path: Some(summary_path),
@@ -2227,7 +2279,7 @@ impl Host {
                     }),
                 }),
             };
-            let model_tools = restricted.as_ref().unwrap_or(&tools);
+            let model_tools = &model_tools;
             let result = match attached {
                 Ok(()) if output.timeline.is_some() => {
                     fiote::runtime::run_in_thread(

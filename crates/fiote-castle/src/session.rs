@@ -4,6 +4,7 @@ mod conversation;
 mod details;
 mod directories;
 mod faces;
+mod meter;
 mod new_thread;
 mod questions;
 mod settings;
@@ -1637,7 +1638,7 @@ impl Panel {
         act: impl Fn(&Rc<Self>, &mut World) + 'static,
     ) {
         let p = self.clone();
-        let button = plain(w, row, label, move |w| act(&p, w));
+        let button = settings::parts::action(w, row, label, move |w| act(&p, w));
         w.part_key(button, "geist-authority");
     }
     fn call(self: &Rc<Self>, w: &mut World, name: &str, fields: Value) {
@@ -1689,7 +1690,7 @@ impl Panel {
     ) {
         let protected = matches!(name, "AgentPermission" | "AgentAuthenticate" | "AgentCancelLogin"
             | "OpenTools" | "CloseTools" | "Configure" | "BrowserStart" | "BrowserPoll"
-            | "BrowserCancel" | "RetryAssignment" | "Behavior")
+            | "BrowserCancel" | "RetryAssignment" | "Behavior" | "ContextSettings")
             || name == "Connections" && fields["request"]["operation"] != "inspect";
         let send = move |p: &Rc<Self>, w: &mut World| p.call(w, name, fields.clone());
         if protected {

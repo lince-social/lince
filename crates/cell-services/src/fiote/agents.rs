@@ -14,10 +14,20 @@ struct Runtime {
     connection: Arc<acp::Connection>,
     session: String,
     config: acp::Config,
+    context: String,
     fresh: std::sync::atomic::AtomicBool,
     settings: Mutex<()>,
     tools: transport::native::NativeTools,
-    _server: transport::mcp::Connection,
+    server: Option<transport::mcp::Connection>,
+}
+
+impl Runtime {
+    async fn close(&self) {
+        self.connection.close();
+        if let Some(server) = &self.server {
+            server.close().await;
+        }
+    }
 }
 
 struct PendingPermission {
@@ -60,8 +70,7 @@ impl Agents {
         self.restart.lock().await.remove(&key);
         let removed = self.sessions.lock().await.remove(&key);
         if let Some(runtime) = removed {
-            runtime.connection.close();
-            runtime._server.close().await;
+            runtime.close().await;
         }
     }
 
@@ -228,8 +237,7 @@ impl Agents {
                 .collect()
         };
         for runtime in removed {
-            runtime.connection.close();
-            runtime._server.close().await;
+            runtime.close().await;
         }
         let kept = |thread: &str, owner: &str| {
             owner != record || busy.iter().any(|(busy, _)| busy == thread)
@@ -250,8 +258,7 @@ impl Agents {
         }
         let removed = self.sessions.lock().await.remove(key);
         if let Some(runtime) = removed {
-            runtime.connection.close();
-            runtime._server.close().await;
+            runtime.close().await;
         }
     }
 
@@ -264,8 +271,7 @@ impl Agents {
         }
         self.info.lock().await.clear();
         for (_, runtime) in self.sessions.lock().await.drain() {
-            runtime.connection.close();
-            runtime._server.close().await;
+            runtime.close().await;
         }
         for (_, (_, connection)) in self.discovery.lock().await.drain() {
             connection.close();
@@ -412,7 +418,11 @@ impl Host {
             supported?;
         }
         self.prepare(record).await?;
-        if self.load(record)?.and_then(|saved| saved.agent).as_ref() != Some(&config) {
+        let previous = self.load(record)?;
+        let context_budget_bytes = previous
+            .as_ref()
+            .and_then(|saved| saved.settings.context_budget_bytes);
+        if previous.and_then(|saved| saved.agent).as_ref() != Some(&config) {
             self.agents.invalidate_check(record).await;
         }
         let author = record.to_string();
@@ -436,6 +446,7 @@ impl Host {
                 settings: Settings {
                     enabled: true,
                     directory: config.directory.clone(),
+                    context_budget_bytes,
                     ..Default::default()
                 },
                 author,
@@ -505,6 +516,7 @@ impl Host {
         record: store::records::RecordRow,
         author: String,
         config: acp::Config,
+        context_limit: Option<usize>,
         thread: &str,
         body: &str,
         content: &[nucleus::message::MessagePart],
@@ -530,16 +542,15 @@ impl Host {
             }
         };
         if let Some(runtime) = evicted {
-            runtime.connection.close();
-            runtime._server.close().await;
+            runtime.close().await;
         }
         let posted = match &input {
             Input::Create => Vec::new(),
             Input::Posted(messages) => messages.clone(),
         };
-        let history = self.history_excluding(thread, &author, &posted).await?;
         let system = self.session_instructions(&record.uid, thread).await?;
-        fiote::runtime::validate_context(&format!("{system}{body}"), &history)?;
+        let library = skills::Library::load(&self.directory, &record.uid)?;
+        let startup = self.startup_context(thread, None, &library).await?;
         let saved_session = self.run_path("agent-session", thread, &record.uid);
         let runtime = live::runtime(
             &self.agents.sessions,
@@ -550,6 +561,8 @@ impl Host {
             &config,
             &system,
             &saved_session,
+            &library,
+            &startup,
         )
         .await?;
         runtime.connection.content(content)?;
@@ -575,6 +588,59 @@ impl Host {
         } else {
             None
         };
+        let fresh = runtime.fresh.load(Ordering::Acquire);
+        let compact = !fresh
+            && command.is_none()
+            && runtime
+                .connection
+                .state(&runtime.session)
+                .await
+                .should_compact(context_limit);
+        let history = if fresh && command.is_none() {
+            self.history_excluding(thread, &author, &posted)
+                .await?
+                .into_iter()
+                .filter(|message| !matches!(message, Message::Tool { .. } | Message::Replay { .. }))
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let (system, startup) = if command.is_none() && (fresh || compact) {
+            (system, startup)
+        } else {
+            (String::new(), Vec::new())
+        };
+        let mut supplied = history.clone();
+        supplied.push(if let Some(command) = &command {
+            Message::User(command.clone())
+        } else if content.is_empty() {
+            Message::User(body.into())
+        } else {
+            Message::RichUser {
+                text: body.into(),
+                content: content.to_vec(),
+            }
+        });
+        let mut available = Registry::default();
+        library.register(&runtime.tools, &mut available);
+        available.startup = startup.clone();
+        fiote::runtime::validate_context(
+            &format!(
+                "{system}{}",
+                startup
+                    .iter()
+                    .map(|(_, body)| body.as_str())
+                    .collect::<String>()
+            ),
+            &supplied,
+        )?;
+        self.context_preview(thread, &record.uid)?.agent(
+            &system,
+            &supplied,
+            &available,
+            context_limit,
+        )?;
+        let forecast = self.engine.defer_projection();
         let mut outcome = match input {
             Input::Create => self
                 .engine
@@ -636,23 +702,6 @@ impl Host {
         });
         native.set_source_message(outcome.created.as_deref());
         runtime.tools.set_source_message(outcome.created.as_deref());
-        let mut supplied = if runtime.fresh.load(std::sync::atomic::Ordering::Acquire) {
-            history.clone()
-        } else {
-            Vec::new()
-        };
-        supplied.push(if content.is_empty() {
-            Message::User(body.into())
-        } else {
-            Message::RichUser {
-                text: body.into(),
-                content: content.to_vec(),
-            }
-        });
-        let mut available = Registry::default();
-        native.register(&mut available);
-        self.save_context(thread, &record.uid, &supplied, &available)
-            .await?;
         if let Err(error) = native.attach_message(&reply).await {
             let _ = self
                 .engine
@@ -727,6 +776,7 @@ impl Host {
         let permissions = self.agents.permissions.clone();
         let activity = self.agents.activity.clone();
         tokio::spawn(async move {
+            let _forecast = forecast;
             let output = Output {
                 changes: host.changes.clone(),
                 timeline: timeline::Timeline {
@@ -748,17 +798,6 @@ impl Host {
             };
             let mut cancellation = receiver.clone();
             let operation = async {
-                let runtime = live::runtime(
-                    &sessions,
-                    &engine,
-                    &record.uid,
-                    &author,
-                    &thread,
-                    &config,
-                    &system,
-                    &saved_session,
-                )
-                .await?;
                 live::apply_pending(&runtime, &settings_path, &saved_session).await?;
                 if let Some(command) = command {
                     return runtime
@@ -766,10 +805,18 @@ impl Host {
                         .prompt(&runtime.session, command, &output, receiver)
                         .await;
                 }
-                let fresh = runtime
-                    .fresh
-                    .swap(false, std::sync::atomic::Ordering::AcqRel);
-                let mut parts = Vec::new();
+                if compact {
+                    runtime
+                        .connection
+                        .compact(&runtime.session, receiver.clone())
+                        .await?;
+                }
+                let mut parts = startup
+                    .iter()
+                    .map(|(label, body)| nucleus::message::MessagePart::Text {
+                        text: format!("{label}\n{body}"),
+                    })
+                    .collect::<Vec<_>>();
                 if fresh {
                     for message in &history {
                         match message {
@@ -799,17 +846,32 @@ impl Host {
                         }
                     }
                 }
-                parts.push(nucleus::message::MessagePart::Text {
-                    text: format!("Current user message:\n{body}"),
-                });
+                let prompt = if system.is_empty() && parts.is_empty() {
+                    body.clone()
+                } else {
+                    parts.push(nucleus::message::MessagePart::Text {
+                        text: format!("Current user message:\n{body}"),
+                    });
+                    system
+                };
                 parts.extend(content);
-                let prompt = format!(
-                    "Fiote's current instructions from its Record:\n{system}\nUse the Lince MCP tools for Lince data. Your answer is already streamed into this thread; do not create a duplicate reply with lince_message. Use your code tools for the selected working folder."
-                );
-                runtime
+                let result = runtime
                     .connection
                     .prompt_content(&runtime.session, prompt, &parts, &output, receiver)
-                    .await
+                    .await;
+                if fresh && result.is_ok() {
+                    runtime.fresh.store(false, Ordering::Release);
+                    if let Ok(bytes) = std::fs::read(&saved_session)
+                        && let Ok(mut saved) = serde_json::from_slice::<Value>(&bytes)
+                        && saved["session"] == runtime.session
+                    {
+                        saved["fresh"] = json!(false);
+                        if let Err(error) = save(&saved_session, &saved) {
+                            tracing::warn!(%error,"Could not save the external context state");
+                        }
+                    }
+                }
+                result
             };
             let result = tokio::select! {
                 biased;
@@ -848,8 +910,7 @@ impl Host {
             if result.is_err() {
                 let removed = sessions.lock().await.remove(&key);
                 if let Some(runtime) = removed {
-                    runtime.connection.close();
-                    runtime._server.close().await;
+                    runtime.close().await;
                 }
             }
             let (body, state) = match result {

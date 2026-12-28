@@ -104,7 +104,6 @@ pub(super) fn fit_model(settings: &mut Settings, model: &ModelChoice, native: bo
         .context_bytes
         .filter(|limit| (8 * 1024..=fiote::runtime::MAX_CONTEXT_BYTES).contains(limit));
     match (settings.context_budget_bytes, limit) {
-        (None, Some(limit)) => settings.context_budget_bytes = Some(limit),
         (Some(budget), Some(limit)) if budget > limit => {
             settings.context_budget_bytes = Some(limit);
             notes.push(format!(
@@ -518,13 +517,48 @@ impl Host {
     }
 
     pub(super) async fn account_models(&self, id: &str) -> Vec<ModelChoice> {
-        match self.saved_accounts().await {
-            Ok(mut found) => found
-                .remove(id)
-                .and_then(|gathered| gathered.checked)
-                .map(|(_, check)| listed(&check))
-                .unwrap_or_default(),
-            Err(_) => Vec::new(),
+        let Ok(mut found) = self.saved_accounts().await else {
+            return Vec::new();
+        };
+        let models = found
+            .remove(id)
+            .and_then(|gathered| gathered.checked)
+            .map(|(_, check)| listed(&check))
+            .unwrap_or_default();
+        let limits = models
+            .iter()
+            .filter_map(|model| {
+                model
+                    .context_bytes
+                    .filter(|limit| (8 * 1024..=fiote::runtime::MAX_CONTEXT_BYTES).contains(limit))
+                    .map(|limit| (model.id.clone(), limit))
+            })
+            .collect();
+        self.model_limits
+            .lock()
+            .unwrap()
+            .insert(id.to_owned(), limits);
+        models
+    }
+
+    pub(super) async fn apply_model_budget(&self, settings: &mut Settings) {
+        let account = credentials::slot(settings);
+        if !self.model_limits.lock().unwrap().contains_key(&account) {
+            self.account_models(&account).await;
+        }
+        if let Some(limit) = self
+            .model_limits
+            .lock()
+            .unwrap()
+            .get(&account)
+            .and_then(|models| models.get(&settings.model))
+            .copied()
+        {
+            settings.context_budget_bytes = Some(
+                settings
+                    .context_budget_bytes
+                    .map_or(limit, |budget| budget.min(limit)),
+            );
         }
     }
 

@@ -692,7 +692,7 @@ pub(in crate::session) fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
 
 fn action_style(w: &mut World, n: NodeIdx, primary: bool) {
     let rest = Visual {
-        fill: look::mixed(Token::SandBackground, Token::Ink, 2),
+        fill: look::mixed(Token::SandBackground, Token::Ink, 4),
         border_colour: if primary { look::ACCENT } else { EDGE },
         ..look::button_visual()
     };
@@ -702,7 +702,7 @@ fn action_style(w: &mut World, n: NodeIdx, primary: bool) {
         n,
         rest,
         Visual {
-            fill: look::mixed(Token::SandBackground, Token::Ink, 3),
+            fill: look::mixed(Token::SandBackground, Token::Ink, 6),
             ..rest
         },
     );

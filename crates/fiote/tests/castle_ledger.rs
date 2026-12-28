@@ -99,6 +99,10 @@ const LEDGER: &[(&str, Home)] = &[
         ),
     ),
     (
+        "fiote.ContextSettings",
+        Control("Save changes", "Settings → Fiotes → a Fiote → Context"),
+    ),
+    (
         "fiote.RefreshInstructions",
         Control(
             "Use the new instructions",

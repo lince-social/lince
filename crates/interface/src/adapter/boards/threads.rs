@@ -98,6 +98,109 @@ impl Private {
     }
 }
 
+fn commentary_cuts(body: &str, progress: &J) -> Option<Vec<usize>> {
+    let markers = &progress["commentary"];
+    let cuts = markers["cuts"].as_array()?;
+    if progress["source"] != "agent"
+        || cuts.is_empty()
+        || markers["digest"] != nucleus::fact::sha256_hex(body.as_bytes())
+    {
+        return None;
+    }
+    let mut start = 0;
+    let mut offsets = Vec::new();
+    for offset in cuts {
+        let end = usize::try_from(offset.as_u64()?).ok()?;
+        if body.get(start..end)?.trim().is_empty() || !body.get(end..)?.starts_with('\n') {
+            return None;
+        }
+        offsets.push(end);
+        start = end + 1;
+    }
+    (!body.get(start..)?.trim().is_empty()).then_some(offsets)
+}
+
+fn turn_metadata(
+    rows: &[J],
+    authors: &[Option<String>],
+    tools: &HashMap<String, J>,
+    progress: &HashMap<String, J>,
+) -> HashMap<String, J> {
+    if tools.is_empty() && progress.is_empty() {
+        return HashMap::new();
+    }
+    let index: HashMap<_, _> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (text(r, "uid"), i))
+        .collect();
+    let mut result = HashMap::new();
+    let mut verified = HashMap::new();
+    for (i, row) in rows.iter().enumerate().rev() {
+        let uid = text(row, "uid");
+        let tool = tools.get(uid);
+        let Some(source) = tool.or_else(|| progress.get(uid).filter(|p| p["source"] == "agent"))
+        else {
+            continue;
+        };
+        let Some(root) = source["turn"].as_str() else {
+            continue;
+        };
+        let Some(&at) = index.get(root) else { continue };
+        if at <= i || authors[i].is_none() || authors[i] != authors[at] || tools.contains_key(root)
+        {
+            continue;
+        }
+        let mut item = json!({"turn":root,"reply":tool.is_none(),"root_window":at+1});
+        let reply = result
+            .entry(root.to_owned())
+            .or_insert_with(|| json!({"turn":root,"reply":true}));
+        if tool.is_some() && source["boundary"].is_null() {
+            item["before_reply"] = source["before_reply"].clone();
+            reply["agent_open"] = json!(!matches!(
+                progress.get(root).and_then(|p| p["state"].as_str()),
+                Some("completed" | "failed" | "interrupted" | "disconnected")
+            ));
+        }
+        if let Some(boundary) = tool
+            .and_then(|t| t.get("boundary"))
+            .filter(|v| v.is_object())
+        {
+            reply["native"] = true.into();
+            let body = text(&rows[at], "body");
+            if let Some(n) = boundary["bytes"]
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                && n > 0
+                && let Some(prefix) = body.get(..n)
+                && boundary["digest"]
+                    == *verified
+                        .entry((root, n))
+                        .or_insert_with(|| nucleus::fact::sha256_hex(prefix.as_bytes()))
+                && (body.len() == n || body[n..].starts_with("\n\n"))
+            {
+                item["before"] = n.into();
+                reply["offset"] = n.into();
+            }
+        }
+        result.insert(uid.to_owned(), item);
+    }
+    for (root, progress) in progress {
+        if let Some(&at) = index.get(root.as_str())
+            && authors[at].is_some()
+            && !tools.contains_key(root)
+            && let Some(cuts) = commentary_cuts(text(&rows[at], "body"), progress)
+        {
+            let reply = result
+                .entry(root.to_owned())
+                .or_insert_with(|| json!({"turn":root,"reply":true}));
+            reply["native"] = true.into();
+            reply["comments"] = json!(cuts);
+        }
+    }
+    result
+}
+
 pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, String> {
     let query = json!({
         "source": "record",
@@ -116,7 +219,7 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
     let lifecycle = extension("lince.message").await.map_err(failed)?;
     let content = extension("lince.message-content").await.map_err(failed)?;
     let progress = extension("lince.message-progress").await.map_err(failed)?;
-    let tools = extension("lince.tool-call").await.map_err(failed)?;
+    let mut tools = extension("lince.tool-call").await.map_err(failed)?;
     let private = Private::of(engine, thread).await?;
     let (social, delivery) = match private {
         Some(_) => (
@@ -135,6 +238,33 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
             .map(str::to_string)
     };
     let authors: Vec<Option<String>> = rows.iter().map(author).collect();
+    let turns = if private.is_none() {
+        let legacy: Vec<_> = tools
+            .iter()
+            .filter_map(|(id, tool)| tool["turn"].is_null().then_some(id.as_str()))
+            .collect();
+        if !legacy.is_empty()
+            && let Some(predicate) = store::vocabulary::feature_read(pool, "reply")
+                .await
+                .map_err(failed)?
+        {
+            let parents =
+                store::assertions::active_object_uids_from_subjects(pool, &legacy, &predicate)
+                    .await
+                    .map_err(failed)?;
+            for (id, parents) in parents {
+                if let [root] = parents.as_slice()
+                    && let Some(tool) = tools.get_mut(&id)
+                {
+                    tool["turn"] = json!(root);
+                    tool["boundary"] = json!({"bytes":0});
+                }
+            }
+        }
+        turn_metadata(&rows, &authors, &tools, &progress)
+    } else {
+        HashMap::new()
+    };
     let names = match private {
         Some(_) => HashMap::new(),
         None => {
@@ -175,7 +305,10 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
                 "created_at": text(r, "created_at"),
                 "parts": parts.map(J::to_string), "plan": plan,
                 "tool": tool.map(|t| {
-                    let mut step = json!({ "status": t["status"], "preview": t["preview"], "has_diff": t["has_diff"] });
+                    let mut step = turns.get(uid).cloned().unwrap_or_else(|| json!({}));
+                    step["status"] = t["status"].clone();
+                    step["preview"] = t["preview"].clone();
+                    step["has_diff"] = t["has_diff"].clone();
                     if private.is_none() && t["status"] == "completed"
                         && let Some(reply) = t["workspace_reply"].as_str()
                     {
@@ -197,7 +330,7 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
                         step["speaker"] = author.as_str().into();
                     }
                     step.to_string()
-                }),
+                }).or_else(|| turns.get(uid).map(J::to_string)),
                 "transcript": tool.and_then(|t| t["thread"].as_str()).map(|t| json!([t])),
                 "mentions": (!mentions.is_empty()).then(|| json!(mentions)),
                 "delivery": delivered.and_then(|d| d["stage"].as_str()).map(delivery_label),
@@ -476,6 +609,86 @@ mod tests {
         );
         assert_eq!(keep_time(None, "2026-11-27"), "2026-11-27");
         assert_eq!(keep_time(Some("soon"), "2026-11-27"), "2026-11-27");
+    }
+
+    #[test]
+    fn turn_boundaries_match_the_stored_body_and_author() {
+        let mut rows = vec![
+            json!({"uid":"other_tool"}),
+            json!({"uid":"own_tool"}),
+            json!({"uid":"answer","body":"café\n\nFinished"}),
+        ];
+        let authors = vec![
+            Some("Other".into()),
+            Some("Fiote".into()),
+            Some("Fiote".into()),
+        ];
+        let boundary = json!({"turn":"answer","boundary":{"bytes":5,"digest":nucleus::fact::sha256_hex("café".as_bytes())}});
+        let mut tools = HashMap::from([
+            ("other_tool".into(), boundary.clone()),
+            ("own_tool".into(), boundary),
+        ]);
+        let progress = HashMap::new();
+        let turns = turn_metadata(&rows, &authors, &tools, &progress);
+        assert!(!turns.contains_key("other_tool"));
+        assert_eq!(turns["answer"]["offset"], 5);
+        assert_eq!(turns["own_tool"]["before"], 5);
+        assert_eq!(turns["own_tool"]["root_window"], 3);
+        rows[2]["body"] = json!("edits\n\nFinished");
+        assert!(turn_metadata(&rows, &authors, &tools, &progress)["answer"]["offset"].is_null());
+        rows[2]["body"] = json!("café\n\nFinished");
+        tools.get_mut("own_tool").unwrap()["boundary"]["bytes"] = json!(4);
+        assert!(turn_metadata(&rows, &authors, &tools, &progress)["answer"]["offset"].is_null());
+    }
+
+    #[test]
+    fn marked_commentary_requires_exact_content_and_ordered_line_boundaries() {
+        let body = "Café\nReading\nAll good";
+        let rows = vec![json!({"uid":"answer","body":body})];
+        let authors = vec![Some("Fiote".into())];
+        let mut progress = json!({"source":"agent","commentary":{
+            "cuts":[5,13],"digest":nucleus::fact::sha256_hex(body.as_bytes())
+        }});
+        let frames = HashMap::from([("answer".into(), progress.clone())]);
+        let turns = turn_metadata(&rows, &authors, &HashMap::new(), &frames);
+        assert_eq!(turns["answer"]["comments"], json!([5, 13]));
+        assert!(commentary_cuts("Text!\nReading\nAll good", &progress).is_none());
+        for invalid in [
+            json!([4]),
+            json!([13, 5]),
+            json!([5, 12]),
+            json!([5, 5]),
+            json!([]),
+        ] {
+            progress["commentary"]["cuts"] = invalid;
+            assert!(commentary_cuts(body, &progress).is_none());
+        }
+    }
+
+    #[test]
+    fn agent_continuations_belong_to_their_origin_and_only_during_that_turn() {
+        let rows = vec![
+            json!({"uid":"final"}),
+            json!({"uid":"second"}),
+            json!({"uid":"tool"}),
+            json!({"uid":"first"}),
+        ];
+        let authors = vec![Some("Fiote".into()); 4];
+        let tools = HashMap::from([("tool".into(), json!({"turn":"first","before_reply":true}))]);
+        let mut progress = HashMap::from([
+            ("final".into(), json!({"turn":"first","source":"agent"})),
+            ("second".into(), json!({"turn":"first","source":"other"})),
+        ]);
+        let turns = turn_metadata(&rows, &authors, &tools, &progress);
+        assert!(!turns.contains_key("second"));
+        assert_eq!(turns["final"]["reply"], true);
+        assert_eq!(turns["tool"]["before_reply"], true);
+        assert_eq!(turns["first"]["agent_open"], true);
+        progress.insert("first".into(), json!({"state":"completed"}));
+        assert_eq!(
+            turn_metadata(&rows, &authors, &tools, &progress)["first"]["agent_open"],
+            false
+        );
     }
 
     #[test]

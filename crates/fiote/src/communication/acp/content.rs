@@ -88,7 +88,10 @@ impl Connection {
         {
             return Err("The agent request exceeds its content limit. Start a new thread.".into());
         }
-        let mut blocks = vec![ContentBlock::Text(TextContent::new(text))];
+        let mut blocks = Vec::with_capacity(parts.len() + 1);
+        if !text.is_empty() || parts.is_empty() {
+            blocks.push(ContentBlock::Text(TextContent::new(text)));
+        }
         for part in parts {
             blocks.extend(self.content(std::slice::from_ref(part))?);
         }

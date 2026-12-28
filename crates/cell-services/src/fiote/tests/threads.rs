@@ -128,6 +128,23 @@ impl Gate {
         })
     }
 
+    async fn attach(self: &Arc<Self>, host: &mut Arc<Host>) {
+        for (record, _) in &self.replies {
+            host.engine
+                .act(
+                    Action::EditRecordText {
+                        target: record.clone(),
+                        head: None,
+                        body: Some(format!("Test speaker {record}")),
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
+        }
+        Arc::get_mut(host).unwrap().provider = Some(self.clone());
+    }
+
     fn open(&self, record: &str) {
         for (gated, gate) in &self.gates {
             if gated == record {
@@ -172,9 +189,7 @@ impl Provider for Gate {
         let fiote = self
             .replies
             .iter()
-            .find(|(record, _)| {
-                prompt.contains(&format!("Primary conversation with Fiote {record}."))
-            })
+            .find(|(record, _)| prompt.ends_with(&format!("Test speaker {record}")))
             .cloned();
         let text = match fiote {
             Some((record, text)) => {
@@ -258,7 +273,8 @@ async fn chat_only_withholds_tools_for_one_speaker_in_one_thread() {
             definitions: &[ToolDefinition],
         ) -> Result<Reply, String> {
             let mut calls = Vec::new();
-            let text = if definitions.is_empty() && prompt.contains("Chat only is on") {
+            assert!(!prompt.contains("Chat only is on"));
+            let text = if definitions.is_empty() {
                 match messages.last() {
                     Some(Message::User(_)) => {
                         calls.push(ToolCall {
@@ -537,7 +553,7 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
     let (mut host, _, _root, design, thread) = fixture(false).await;
     let research = add_fiote(&host, &design, "Research").await;
     let gate = Gate::new(&[&design, &research]);
-    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    gate.attach(&mut host).await;
     host.handle(Request::Recipients {
         thread: thread.clone(),
         recipients: vec![always(&design), always(&research)],
@@ -1165,7 +1181,7 @@ async fn a_fiote_mentioned_in_another_fiotes_reply_answers_that_reply_once() {
         ],
         &[],
     );
-    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    gate.attach(&mut host).await;
     host.handle(Request::Recipients {
         thread: thread.clone(),
         recipients: vec![always(&design)],
@@ -1207,7 +1223,7 @@ async fn two_fiotes_answer_each_other_at_most_twice_in_a_row() {
         ],
         &[],
     );
-    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    gate.attach(&mut host).await;
     host.handle(Request::Recipients {
         thread: thread.clone(),
         recipients: vec![always(&design)],
@@ -1234,7 +1250,7 @@ async fn fiotes_talk_at_most_four_replies_after_each_message_of_a_person() {
         ],
         &[],
     );
-    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    gate.attach(&mut host).await;
     host.handle(Request::Recipients {
         thread: thread.clone(),
         recipients: vec![always(&design)],
@@ -1267,7 +1283,7 @@ async fn stop_ends_fiotes_answering_each_other() {
         ],
         &[&research],
     );
-    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    gate.attach(&mut host).await;
     host.handle(Request::Recipients {
         thread: thread.clone(),
         recipients: vec![always(&design)],

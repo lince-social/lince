@@ -448,3 +448,144 @@ async fn active_turn_keeps_recent_complete_tool_groups_alongside_the_summary() {
         }
     }
 }
+
+#[test]
+fn all_adapters_use_the_same_bounded_threshold() {
+    use conversation::should_compact;
+    assert!(!should_compact(1, 0));
+    assert!(!should_compact(79, 100));
+    assert!(should_compact(80, 100));
+    assert!(!should_compact(80, 101));
+    assert!(should_compact(81, 101));
+    assert!(!should_compact(u64::MAX / 2, u64::MAX));
+    assert!(should_compact(u64::MAX, u64::MAX));
+}
+
+#[test]
+fn only_the_immediately_mirrored_assistant_material_is_counted_once() {
+    use fiote::runtime::context_bytes;
+    let assistant = Message::Assistant {
+        text: "final text".into(),
+        calls: vec![],
+    };
+    let replay = Message::Replay {
+        provider: "chatgpt".into(),
+        items: vec![json!({"type":"message","content":[{"text":"final text"}]})],
+    };
+    let bytes = |messages: &[Message]| context_bytes(messages).unwrap();
+    assert_eq!(
+        bytes(&[replay.clone(), assistant.clone()]),
+        bytes(std::slice::from_ref(&replay))
+    );
+    let user = Message::User("follow up".into());
+    assert_eq!(
+        bytes(&[replay.clone(), user.clone(), assistant.clone()]),
+        bytes(&[replay, user]) + bytes(std::slice::from_ref(&assistant))
+    );
+    for item in [json!({"type":"reasoning"}), json!({"type":"compaction"})] {
+        let other = Message::Replay {
+            provider: "chatgpt".into(),
+            items: vec![item],
+        };
+        assert_eq!(
+            bytes(&[other.clone(), assistant.clone()]),
+            bytes(&[other]) + bytes(std::slice::from_ref(&assistant))
+        );
+    }
+}
+
+struct Oversize {
+    retries: std::sync::atomic::AtomicUsize,
+    persist: bool,
+}
+
+#[async_trait::async_trait]
+impl Provider for Oversize {
+    fn context_budget_bytes(&self) -> usize {
+        16384
+    }
+    async fn complete(
+        &self,
+        system: &str,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+    ) -> Result<Reply, String> {
+        assert!(tools.is_empty());
+        assert!(system.starts_with("Pinned"));
+        assert!(
+            system.len() + fiote::runtime::context_bytes(messages)? < self.context_budget_bytes()
+        );
+        let retry = system.contains("Condense the previous draft");
+        if retry {
+            self.retries
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        Ok(Reply {
+            text: if retry && !self.persist {
+                "Goal: preserve the original instructions and receipt".into()
+            } else {
+                format!(
+                    "Goal: preserve the original instructions. {} Check the receipt.",
+                    "🧭".repeat(1250)
+                )
+            },
+            usage: Some(nucleus::operation::Usage::request(
+                "fixture".into(),
+                Some(100),
+                Some(100),
+                Some(200),
+            )),
+            ..Default::default()
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_oversize_summary_retries_then_preserves_the_current_goal_and_archive() {
+    for persist in [false, true] {
+        let provider = Oversize {
+            retries: Default::default(),
+            persist,
+        };
+        let output = Compactions::default();
+        let mut input = history();
+        input.push(Message::User(
+            "Check the final receipt before changing anything.".into(),
+        ));
+        let original = input.clone();
+        conversation::prepare(&provider, "Pinned", &mut input, &output)
+            .await
+            .unwrap();
+        assert!(provider.retries.load(std::sync::atomic::Ordering::Relaxed) > 0);
+        assert_eq!(input.last(), original.last());
+        let Message::Summary { text, .. } = &input[0] else {
+            panic!("missing summary")
+        };
+        assert!(text.contains("Goal:"));
+        assert!(text.contains("receipt"));
+        assert_eq!(text.contains("Summary shortened"), persist);
+        assert!(fiote::runtime::context_bytes(&input).unwrap() < 16384);
+        let checkpoints = output.0.lock().unwrap();
+        assert_eq!(checkpoints.len(), 1);
+        assert_eq!(checkpoints[0].0, original);
+        assert_eq!(checkpoints[0].1, input);
+    }
+}
+
+#[tokio::test]
+async fn an_unreducible_current_message_preserves_all_context() {
+    let model = Model {
+        requests: Default::default(),
+        fail: false,
+    };
+    let mut input = vec![Message::User("é".repeat(9000))];
+    let original = input.clone();
+    assert!(
+        conversation::compact(&model, "Pinned", &mut input)
+            .await
+            .unwrap_err()
+            .contains("current message")
+    );
+    assert_eq!(input, original);
+    assert!(model.requests.lock().unwrap().is_empty());
+}

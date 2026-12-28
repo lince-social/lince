@@ -47,6 +47,7 @@ pub fn arguments() -> &'static Value {
             "InspectThread" => InspectThread {thread:String},
             "Behavior" => Behavior {record:String, prompt_parent:Option<String>, run_assigned:bool},
             "WorkingDirectory" => WorkingDirectory {record:String, directory:PathBuf},
+            "ContextSettings" => ContextSettings {record:String, settings:Value},
             "RefreshInstructions" => RefreshInstructions {record:String, thread:String},
             "RetryAssignment" => RetryAssignment {record:String, thread:String},
             "AgentConfigure" => AgentConfigure {record:String, config:acp::Config},

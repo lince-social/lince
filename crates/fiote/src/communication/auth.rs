@@ -113,12 +113,17 @@ struct Tokens {
 }
 
 pub fn http_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(120))
         .build()
-        .map_err(|_| "Cannot initialize native provider communication.".into())
+        .map_err(|_| "Cannot initialize native provider communication.")?;
+    Ok(CLIENT.get_or_init(|| client).clone())
 }
 
 pub(crate) async fn json(response: reqwest::Response) -> Result<serde_json::Value, String> {

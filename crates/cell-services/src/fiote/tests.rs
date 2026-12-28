@@ -268,6 +268,99 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
 
 #[tokio::test]
 #[ignore = "Requires LINCE_TEST_AGENT_BIN pointing to lince-acp-test-agent; uses no model"]
+async fn agent_login_check_and_conversation_workflow_context_reuse_and_compaction() {
+    let (host, _, root, record, thread) = fixture(false).await;
+    let prompts = root.path().join("prompts.log");
+    let sessions = root.path().join("sessions.log");
+    let config = serde_json::from_value(json!({
+        "command":std::env::var("LINCE_TEST_AGENT_BIN").unwrap(),"args":[],"directory":root.path(),
+        "environment":{"TEST_HOST_WORKFLOW":"1","TEST_CONTEXT_LOG":prompts,"TEST_SESSION_LOG":sessions}
+    })).unwrap();
+    let mut settings = host
+        .handle(Request::AgentConfigure {
+            record: record.clone(),
+            config,
+        })
+        .await
+        .unwrap()
+        .settings;
+    settings.context_budget_bytes = Some(12_288);
+    host.handle(Request::Configure {
+        record: record.clone(),
+        settings,
+        api_key: None,
+    })
+    .await
+    .unwrap();
+    for message in [
+        "begin",
+        "raise usage",
+        "after compact",
+        "resumed",
+        "no tools",
+    ] {
+        if message == "resumed" {
+            host.stop_all().await;
+        } else if message == "no tools" {
+            host.handle(Request::ContextSettings {
+                record: record.clone(),
+                settings: json!({"skills":false,"lince_tools":false}),
+            })
+            .await
+            .unwrap();
+        }
+        host.send(&thread, message).await.unwrap().unwrap();
+        wait(&host).await;
+    }
+    let read_lines = |path| {
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let sent = read_lines(prompts);
+    assert_eq!(sent.len(), 6, "{sent:?}");
+    for index in [0, 3] {
+        assert!(
+            sent[index]
+                .to_string()
+                .contains("Be useful. This is my prompt.")
+        );
+        assert!(sent[index].to_string().contains("Skill using-skills"));
+    }
+    for (index, text) in [(1, "raise usage"), (2, "/compact"), (4, "resumed")] {
+        assert_eq!(sent[index].as_array().unwrap().len(), 1);
+        assert_eq!(sent[index][0]["text"], text);
+    }
+    assert!(!sent[5].to_string().contains("Skill using-skills"));
+    let connections = read_lines(sessions);
+    assert!(
+        connections.first().unwrap()["mcpServers"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 1
+    );
+    assert_eq!(connections.last().unwrap()["mcpServers"], json!([]));
+    let messages = rows(&host, &thread).await;
+    assert!(
+        messages
+            .iter()
+            .all(|message| !message.body.contains("internal summary"))
+    );
+    assert_eq!(
+        messages
+            .iter()
+            .filter(|message| message.body == "normal reply")
+            .count(),
+        5
+    );
+    host.stop_all().await;
+}
+
+#[tokio::test]
+#[ignore = "Requires LINCE_TEST_AGENT_BIN pointing to lince-acp-test-agent; uses no model"]
 async fn agent_login_check_and_conversation_workflow() {
     let (host, _, root, record, thread) = fixture(false).await;
     let log = root.path().join("requests.log");
@@ -1443,7 +1536,12 @@ impl Provider for ActivationCommandProvider {
         messages: &[Message],
         tools: &[ToolDefinition],
     ) -> Result<Reply, String> {
-        assert!(system.contains("Working directory:"));
+        assert!(!system.contains("Working directory"));
+        assert!(
+            messages.iter().any(
+                |m| matches!(m,Message::User(body) if body.starts_with("Working directory\n"))
+            )
+        );
         assert!(tools.iter().any(|tool| tool.name == "run_command"));
         if let Some(Message::Tool { name, result, .. }) = messages.last() {
             assert_eq!(name, "run_command");
@@ -1512,6 +1610,12 @@ async fn activation_runs_native_commands_in_its_working_directory_and_persists_t
             .unwrap()
             .unwrap();
     assert_eq!(receipt["status"], "completed");
+    assert_eq!(receipt["turn"], reply.uid);
+    assert_eq!(receipt["boundary"]["bytes"], 0);
+    assert_eq!(
+        receipt["boundary"]["digest"],
+        nucleus::fact::sha256_hex(b"")
+    );
     let transcript = rows(&host, receipt["thread"].as_str().unwrap()).await;
     assert!(transcript.iter().any(|row| row.body.contains("Hello.txt")));
     let history = host.saved_tool_history(thread, &reply.uid).await.unwrap();
@@ -1827,9 +1931,12 @@ async fn mentioning_a_fiote_replies_in_the_record_with_only_recent_context() {
     {
         let observed = script.observed.lock().unwrap();
         let (system, messages) = &observed[0];
-        assert_eq!(messages.len(), 21);
-        assert!(matches!(&messages[0], Message::User(body) if body == "Earlier message 0"));
-        assert!(system.contains(&record));
+        let start = messages.len() - 21;
+        assert!(matches!(&messages[start], Message::User(body) if body == "Earlier message 0"));
+        assert!(
+            matches!(&messages[0], Message::User(body) if body.starts_with("Skill using-skills\n"))
+        );
+        assert!(!system.contains(&record));
         assert!(system.contains("Be useful. This is my prompt."));
     }
     assert_eq!(rows(&host, &thread).await[0].body, "Hello!");
@@ -2242,6 +2349,7 @@ async fn streamed_replies_remain_editable_before_completion_and_when_stopped() {
             )
             .await
             .unwrap();
+        let mut committed = host.engine.subscribe();
         script.begin.notify_one();
         tokio::time::timeout(
             std::time::Duration::from_secs(15),
@@ -2249,8 +2357,13 @@ async fn streamed_replies_remain_editable_before_completion_and_when_stopped() {
         )
         .await
         .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            while committed.recv().await.unwrap().record_uid != reply.uid {}
+        })
+        .await
+        .unwrap();
         let reply = host.record(&reply.uid).await.unwrap();
-        assert!(reply.body.contains("Hello"));
+        assert!(reply.body.contains("Hello"), "{}", reply.body);
         assert!(reply.body.contains("Early note: "));
         host.engine
             .act(
@@ -2480,7 +2593,7 @@ async fn local_thread_runs_tools_and_persists_attributed_replies_with_session_is
             .0
             .contains("Be useful. This is my prompt.")
     );
-    assert!(script.observed.lock().unwrap()[0].0.contains(&thread));
+    assert!(!script.observed.lock().unwrap()[0].0.contains(&thread));
     host.engine
         .act(
             Action::EditRecordText {
@@ -2498,8 +2611,15 @@ async fn local_thread_runs_tools_and_persists_attributed_replies_with_session_is
     {
         let observed = script.observed.lock().unwrap();
         let (prompt, messages) = observed.last().unwrap();
-        assert!(prompt.contains("New prompt"));
-        assert_eq!(messages.len(), 1);
+        assert_eq!(prompt, &format!("{}\n\nNew prompt", fiote::prompt::DEFAULT));
+        assert_eq!(
+            messages
+                .iter()
+                .filter(|m| matches!(m,Message::User(text) if text=="hello"))
+                .count(),
+            1
+        );
+        assert!(!messages.iter().any(|m| matches!(m, Message::Tool { .. })));
     }
     let reopened = Arc::new(
         Host::open(host.engine.clone(), host.directory.clone())
@@ -3062,10 +3182,14 @@ async fn inherited_instructions_are_pinned_and_explicitly_refreshed() {
     let parent = host.behavior(&record).await.unwrap().prompt_parent.unwrap();
     let sources = host.prompt_sources(&record).await.unwrap();
     assert_eq!(sources.len(), 2);
-    assert!(sources[0].body.contains(fiote::prompt::DEFAULT));
-    assert!(sources[0].body.contains("lince_delegate"));
+    assert_eq!(sources[0].body, fiote::prompt::DEFAULT);
+    assert!(!sources[0].body.contains("lince_delegate"));
     assert_eq!(sources[1].body, "Be useful. This is my prompt.");
     let pinned = host.session_instructions(&record, &thread).await.unwrap();
+    assert_eq!(
+        pinned,
+        format!("{}\n\n{}", sources[0].body, sources[1].body)
+    );
     host.engine
         .act(
             Action::EditRecordText {
@@ -3272,8 +3396,9 @@ async fn assignment_starts_one_visible_session_and_survives_restart_without_repl
     assert_eq!(messages.len(), 2);
     assert!(
         script.observed.lock().unwrap()[0]
-            .0
-            .contains("Do the assigned thing")
+            .1
+            .iter()
+            .any(|m| matches!(m,Message::User(body) if body.contains("Do the assigned thing")))
     );
     assert_eq!(host.load(&record).unwrap().unwrap().author, record);
     for _ in 0..3 {
@@ -3411,7 +3536,7 @@ async fn native_and_external_tools_keep_instructions_outside_conversation_histor
         .into_iter()
         .find(|tool| tool.name == "lince_instructions")
         .unwrap();
-    assert!(definition.description.contains(&system));
+    assert!(!definition.description.contains(&system));
     let result = registry.run("lince_instructions", json!({})).await;
     assert_eq!(result["ok"], true, "{result}");
     assert_eq!(result["result"]["system"], system);
@@ -3633,6 +3758,32 @@ async fn fiote_timeline_keeps_replies_tools_and_removable_transcripts_in_order()
             .unwrap()
             .unwrap();
     assert_eq!(metadata["status"], "completed");
+    assert_eq!(metadata["turn"], reply);
+    assert!(metadata["boundary"].is_null());
+    assert_eq!(metadata["before_reply"], false);
+    let initial = messages.iter().find(|row| row.body == "List files").unwrap();
+    let first = store::records::get_extension(
+        &host.engine.store.pool,
+        &initial.uid,
+        "lince.tool-call",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(first["before_reply"], true);
+    let final_reply = messages
+        .iter()
+        .find(|row| row.body == "Finished verification.")
+        .unwrap();
+    let continuation = store::records::get_extension(
+        &host.engine.store.pool,
+        &final_reply.uid,
+        "lince.message-progress",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(continuation["turn"], reply);
     assert!(metadata["preview"].as_str().unwrap().contains("+2 lines"));
     let transcript = metadata["thread"].as_str().unwrap();
     assert_eq!(rows(&host, transcript).await.len(), 2);
@@ -4176,4 +4327,72 @@ async fn a_resting_assignment_worker_reads_a_new_fact_within_a_second() {
     let read = read.expect("the new fact was read");
     assert!(read < std::time::Duration::from_secs(1), "{read:?}");
     worker.abort();
+}
+
+#[tokio::test]
+async fn project_only_context_excludes_lince_without_disabling_internal_message_writes() {
+    let (host, script, root, record, thread) = fixture(false).await;
+    std::fs::write(root.path().join("AGENTS.md"), "Do not include this rule").unwrap();
+    let result = host
+        .handle(Request::ContextSettings {
+            record: record.clone(),
+            settings: json!({
+                "skills":false,"lince_tools":false,"project_guidance":false,
+                "disabled_tools":["run_command","write_file"],
+            }),
+        })
+        .await
+        .unwrap();
+    assert_eq!(result.context_settings["inherited"], false);
+    let opened = host
+        .handle(Request::OpenTools {
+            record: record.clone(),
+            thread: thread.clone(),
+        })
+        .await;
+    assert!(matches!(opened, Err(message) if message.contains("No tools are enabled")));
+    let before = host.session_instructions(&record, &thread).await.unwrap();
+    host.send(&thread, "create a file").await.unwrap();
+    wait(&host).await;
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("hello.txt")).unwrap(),
+        "Hello from Fiote"
+    );
+    let context = host
+        .inspect_context(&thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
+    let names = context["tools"].as_array().unwrap();
+    assert!(names.iter().any(|name| name == "create_file"));
+    for name in [
+        "lince_action",
+        "lince_describe",
+        "lince_message",
+        "fiote_skills",
+        "lince_workspace",
+        "run_command",
+        "write_file",
+    ] {
+        assert!(!names.iter().any(|shown| shown == name));
+    }
+    assert_eq!(context["system"], before);
+    assert!(!context.to_string().contains("Do not include this rule"));
+    assert_eq!(context["bytes"]["system"], before.len());
+    assert!(context["bytes"]["calls"].as_u64().unwrap() > 0);
+    assert!(context["bytes"]["results"].as_u64().unwrap() > 0);
+    assert_eq!(script.observed.lock().unwrap().len(), 2);
+    let default = host
+        .handle(Request::ContextSettings {
+            record: record.clone(),
+            settings: json!(null),
+        })
+        .await
+        .unwrap();
+    assert_eq!(default.context_settings["inherited"], true);
+    assert_eq!(default.context_settings["settings"]["skills"], true);
+    assert_eq!(
+        host.session_instructions(&record, &thread).await.unwrap(),
+        before
+    );
 }

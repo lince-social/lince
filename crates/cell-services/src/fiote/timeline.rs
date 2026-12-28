@@ -88,6 +88,33 @@ impl Timeline<'_> {
         Ok(())
     }
 
+    pub(super) async fn commentary(&self, markers: Value) -> Result<(), String> {
+        let mut value = store::records::get_extension(
+            &self.engine.store.pool,
+            &self.root,
+            "lince.message-progress",
+        )
+        .await
+        .map_err(|error| error.to_string())?
+        .unwrap_or_else(|| json!({"source":"agent","steps":[],"history":[],"state":"completed"}));
+        if value["source"] != "agent" || value["commentary"] == markers {
+            return Ok(());
+        }
+        value["commentary"] = markers;
+        self.engine
+            .act(
+                Action::SetExtension {
+                    target: self.root.clone(),
+                    namespace: "lince.message-progress".into(),
+                    fds: value,
+                },
+                None,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     pub async fn progress(&self, steps: Option<Value>, status: &str) -> Result<(), String> {
         let mut value = store::records::get_extension(
             &self.engine.store.pool,
@@ -101,6 +128,10 @@ impl Timeline<'_> {
             && value["steps"]
                 .as_array()
                 .is_none_or(|steps| steps.is_empty())
+            && (!matches!(
+                status,
+                "completed" | "interrupted" | "disconnected" | "failed"
+            ) || self.state.lock().await.calls.is_empty())
         {
             return Ok(());
         }
@@ -177,6 +208,17 @@ impl Timeline<'_> {
         state.offset = state.text.len();
         state.closed = false;
         state.has_content = false;
+        self.engine
+            .act(
+                Action::SetExtension {
+                    target: state.message.clone(),
+                    namespace: "lince.message-progress".into(),
+                    fds: json!({"source":"agent","turn":self.root,"steps":[],"history":[]}),
+                },
+                None,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
         Ok(())
     }
 
@@ -310,7 +352,10 @@ impl Timeline<'_> {
                     Action::SetExtension {
                         target: message.clone(),
                         namespace: "lince.tool-call".into(),
-                        fds: json!({"id":id,"status":"in_progress"}),
+                        fds: json!({
+                            "id":id, "status":"in_progress", "turn":self.root,
+                            "boundary":value["boundary"], "before_reply":!native && !state.closed
+                        }),
                     },
                     None,
                 )
@@ -524,6 +569,7 @@ impl Timeline<'_> {
         }
         let mut fields = json!({
             "id": id, "thread": call.thread, "status": status, "has_diff": has_diff,
+            "turn": self.root, "boundary":old["boundary"], "before_reply":old["before_reply"],
             "preview": preview.chars().take(800).collect::<String>()
         });
         if let Some(reply) = &call.workspace_reply

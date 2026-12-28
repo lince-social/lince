@@ -194,6 +194,31 @@ fn main() {
                 json!({"configOptions":options})
             }
             "session/prompt" => {
+                if let Ok(path) = std::env::var("TEST_CONTEXT_LOG") {
+                    let mut log = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(path)
+                        .unwrap();
+                    writeln!(log, "{}", params["prompt"]).unwrap();
+                    let prompt = params["prompt"][0]["text"].as_str().unwrap();
+                    let used = if prompt == "raise usage" { 5000 } else { 100 };
+                    for update in [
+                        json!({"sessionUpdate":"available_commands_update","availableCommands":[{"name":"compact","description":"Summarize history"}]}),
+                        json!({"sessionUpdate":"usage_update","used":used,"size":20000}),
+                    ] {
+                        send(
+                            json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"test-session","update":update}}),
+                        );
+                    }
+                    update(if prompt == "/compact" {
+                        "internal summary"
+                    } else {
+                        "normal reply"
+                    });
+                    send(json!({"jsonrpc":"2.0","id":id,"result":{"stopReason":"end_turn"}}));
+                    continue;
+                }
                 if let Ok(path) = std::env::var("TEST_PROMPT_PATH") {
                     std::fs::write(path, params.to_string()).unwrap();
                 }

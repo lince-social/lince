@@ -24,6 +24,7 @@ pub(super) fn samples() -> Vec<(&'static str,Value)> {
         json!({"InspectThread":{"thread":"thread"}}),
         json!({"Behavior":{"record":"agent","prompt_parent":null,"run_assigned":false}}),
         json!({"WorkingDirectory":{"record":"agent","directory":"/fixture"}}),
+        json!({"ContextSettings":{"record":"agent","settings":{}}}),
         json!({"RefreshInstructions":{"record":"agent","thread":"thread"}}),
         json!({"RetryAssignment":{"record":"agent","thread":"thread"}}),
         json!({"AgentConfigure":{"record":"agent","config":agent}}),

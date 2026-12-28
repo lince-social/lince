@@ -18,8 +18,9 @@ impl Provider for RoutingProvider {
         messages: &[Message],
         tools: &[ToolDefinition],
     ) -> Result<Reply, String> {
-        assert!(system.contains("lince_delegate"));
-        let (name, arguments) = if system.contains("Delegated conversation.") {
+        assert!(!system.contains("lince_delegate"));
+        assert!(tools.iter().any(|tool| tool.name == "lince_delegate"));
+        let (name, arguments) = if messages.iter().any(|message|matches!(message,Message::User(text) if text.starts_with("Delegated conversation\n"))) {
             if let Some(Message::Tool { name, result, .. }) = messages.last() {
                 assert_eq!(name, "create_file");
                 assert_eq!(result["ok"], true);
@@ -198,10 +199,20 @@ async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachmen
         .unwrap()
         .unwrap();
     assert!(
-        pinned["system"]
+        !pinned["system"]
             .as_str()
             .unwrap()
-            .contains("Delegation chain and source references")
+            .contains(&receipt.source.message)
+    );
+    let context = host
+        .inspect_context(child_thread, &target)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        context["startup"]
+            .to_string()
+            .contains("Delegated conversation")
     );
     assert!(
         host.inspect_context(&thread, &record)

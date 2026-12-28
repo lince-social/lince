@@ -270,8 +270,7 @@ struct NativeTool {
 #[async_trait::async_trait]
 impl Tool for NativeTool {
     fn definition(&self) -> ToolDefinition {
-        self.kind
-            .definition(self.native.instructions.as_deref().map(String::as_str))
+        self.kind.definition()
     }
 
     async fn run(&self, arguments: Value) -> Result<Value, String> {

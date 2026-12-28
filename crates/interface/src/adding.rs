@@ -1802,6 +1802,7 @@ impl Ext {
                                 value: lince_scene::PlacementValue::Natural(size),
                             }],
                         });
+                        stage.remember_size(item, size);
                     }
                 }
                 Job::Follow { leader, follower } => {
@@ -2471,7 +2472,7 @@ impl<H: Host> StageExtension<H> for Ext {
                             new.size,
                         );
                         placement.summary.title = Text::from(&*new.title);
-                        stage.set_window_pid(new.window, placement.pid);
+                        stage.set_saved_window(new.window, placement.pid, new.centre, new.size);
                         p.window_saved(new.surface, placement.pid);
                         ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
                             placement,

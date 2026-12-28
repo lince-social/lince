@@ -1378,6 +1378,7 @@ impl Programs {
         };
         let Some(id) = w.stage.take() else { return };
         if let Some((ws, centre, size)) = stage.window_placement(id) {
+            let (centre, size) = stage.saved_window_box(id).unwrap_or((centre, size));
             w.last_place = Some((ws, centre));
             w.size = size;
         }
@@ -1582,11 +1583,13 @@ impl Programs {
                     w.output = output;
                     w.entries = entries;
                     let (size, tree) = window_tree(&w.entries, w.geometry);
+                    let mut natural = w.size;
                     let centre = match (w.last_place.take(), w.saved.take()) {
                         (Some((_, c)), _) => c,
                         (None, None) if over_parent => view_centre,
                         (None, Some((at, p))) if at == ws => {
                             w.pid = Some((p.3, p.4));
+                            natural = p.2;
                             p.1
                         }
                         (None, saved) => {
@@ -1609,7 +1612,7 @@ impl Programs {
                         stage.set_window_limits(id, w.limits);
                     }
                     if let (Some(id), Some((pid, flags))) = (w.stage, w.pid) {
-                        stage.set_window_pid(id, pid);
+                        stage.set_saved_window(id, pid, centre, natural);
                         stage.set_window_flags(id, flags);
                         self.comp.set_capture_allowed(
                             surface,

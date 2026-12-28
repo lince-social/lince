@@ -58,6 +58,7 @@ case "${1:-}" in
             --test native --test runtime --test castle_ledger --test stream_delivery --test conversation
         run cargo test --locked -p lince-fiote --features test-agent --test acp -- \
             private_urls questions_validate stopping_permission denying_permission \
+            streams_tools_and_resumes_without_replaying_old_messages \
             connection_check_requires_login_and_never_sends_a_prompt
         run cargo test --locked -p lince-boards --test threads
         run cargo test --locked -p lince-boards --lib threads::

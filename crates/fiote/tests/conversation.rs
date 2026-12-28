@@ -572,6 +572,87 @@ async fn an_oversize_summary_retries_then_preserves_the_current_goal_and_archive
     }
 }
 
+struct Uncompacted(Vec<Message>);
+
+#[async_trait::async_trait]
+impl TextOutput for Uncompacted {
+    fn uncompacted_history(&self, _: &[Message]) -> Result<Option<Vec<Message>>, String> {
+        Ok(Some(self.0.clone()))
+    }
+    async fn update(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+struct SmallerModel {
+    requests: Mutex<Vec<Vec<Message>>>,
+}
+
+#[async_trait::async_trait]
+impl Provider for SmallerModel {
+    fn context_budget_bytes(&self) -> usize {
+        16384
+    }
+    async fn complete(
+        &self,
+        system: &str,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+    ) -> Result<Reply, String> {
+        assert!(system.starts_with("Ancestor\n\nLocal instructions\n\nCurrent operation:"));
+        assert!(tools.is_empty());
+        assert!(
+            system.len() + fiote::runtime::context_bytes(messages)? < self.context_budget_bytes()
+        );
+        self.requests.lock().unwrap().push(messages.to_vec());
+        Ok(Reply {
+            text: "Prior work was completed. Keep receipts.".into(),
+            ..Default::default()
+        })
+    }
+}
+
+#[tokio::test]
+async fn lowering_the_limit_rebuilds_an_oversized_replay_from_the_source_transcript() {
+    let provider = SmallerModel {
+        requests: Default::default(),
+    };
+    let user = Message::User("Continue without repeating earlier writes.".into());
+    let mut original = history();
+    original.push(user.clone());
+    let mut input = vec![
+        Message::Replay {
+            provider: "chatgpt".into(),
+            items: vec![json!({"type":"compaction","encrypted_content":"opaque".repeat(4096)})],
+        },
+        user.clone(),
+    ];
+    let saved = input.clone();
+    let mut incomplete = original.clone();
+    incomplete.retain(|frame| !matches!(frame, Message::Tool{id,..} if id=="call-10"));
+    let pinned = "Ancestor\n\nLocal instructions";
+    let result =
+        conversation::prepare(&provider, pinned, &mut input, &Uncompacted(incomplete)).await;
+    assert!(result.unwrap_err().contains("unfinished tool batch"));
+    assert_eq!(input, saved);
+    assert!(provider.requests.lock().unwrap().is_empty());
+    let source = Uncompacted(original.clone());
+    conversation::prepare(&provider, pinned, &mut input, &source)
+        .await
+        .unwrap();
+    assert_eq!(source.0, original);
+    assert_eq!(input.last(), Some(&user));
+    assert!(matches!(input.first(), Some(Message::Summary { .. })));
+    assert!(input.iter().any(|message|matches!(message,Message::Tool{id,result,..} if id=="call-11" && result["receipt"]==11)));
+    assert!(
+        fiote::runtime::context_bytes(&input).unwrap() + pinned.len()
+            < provider.context_budget_bytes()
+    );
+    let requests = serde_json::to_string(&*provider.requests.lock().unwrap()).unwrap();
+    assert!(requests.contains("User goal 0"));
+    assert!(!requests.contains("opaque"));
+}
+
 #[tokio::test]
 async fn an_unreducible_current_message_preserves_all_context() {
     let model = Model {

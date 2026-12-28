@@ -70,15 +70,32 @@ impl Handler {
     }
 }
 
+fn server_info(tools: &[Tool]) -> ServerConfig {
+    let config = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
+    let visible = |name: &str| tools.iter().any(|tool| tool.name == name);
+    let mut hints = Vec::new();
+    if visible("fiote_skills") {
+        hints.push("Use fiote_skills to list skills and read only those needed for the task.");
+    }
+    if visible("lince_describe") {
+        hints.push("Use lince_describe when you need the available operations or their schemas.");
+    }
+    if visible("lince_instructions") {
+        hints.push("After compaction, use lince_instructions to recover pinned instructions.");
+    }
+    if visible("lince_action") || visible("lince_edit_text") || visible("lince_message") {
+        hints.push("Read IDs and receipts belong to this connection. Check prior effects before retrying after a reconnect.");
+    }
+    if hints.is_empty() {
+        config
+    } else {
+        config.with_instructions(hints.join(" "))
+    }
+}
+
 impl ServerHandler for Handler {
     fn get_info(&self) -> ServerConfig {
-        #[cfg(unix)]
-        if self.activity.is_some() {
-            return ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-                .with_instructions("Use lince_describe to discover this client's grant and available Actions. Read IDs and request receipts belong to this connection only. Check existing effects before retrying after a reconnect.");
-        }
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_instructions("Use lince_describe first. After context compaction call lince_instructions to reload the complete pinned Fiote and ancestor instructions. Read through Protein and write through the provided Actions. Text edits merge through CRDT. Read IDs and retry receipts belong to this connection; do not retry uncertain operations in a new connection without checking their effects. This connection uses the local operator's access and expires when closed or the Cell stops.")
+        server_info(&self.definitions)
     }
 
     async fn list_tools(

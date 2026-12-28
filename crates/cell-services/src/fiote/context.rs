@@ -143,6 +143,7 @@ impl Preview {
         supplied: &[Message],
         tools: &Registry,
         limit: Option<usize>,
+        replay_notice: Option<&str>,
     ) -> Result<(), String> {
         let mut input = tools
             .startup
@@ -151,9 +152,11 @@ impl Preview {
             .collect::<Vec<_>>();
         input.extend_from_slice(supplied);
         let mut value = preview(system, &tools.startup, &input, &tools.definitions())?;
-        value["scope"] = json!(
-            "Latest prompt and tools supplied by Lince to the external agent. The agent manages its own history, tools and memory."
-        );
+        let scope = "Latest prompt and tools supplied by Lince to the external agent. The agent manages its own history, tools and memory.";
+        value["scope"] = match replay_notice {
+            Some(notice) => json!(format!("{scope} {notice}")),
+            None => json!(scope),
+        };
         value["limit"] = json!(limit);
         self.store(value)
     }

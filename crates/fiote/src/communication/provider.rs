@@ -86,6 +86,9 @@ pub trait TextOutput: Send + Sync {
         }
         Ok(())
     }
+    fn uncompacted_history(&self, _before: &[Message]) -> Result<Option<Vec<Message>>, String> {
+        Ok(None)
+    }
     async fn executed_calls(&self) -> Result<Vec<String>, String> {
         Ok(Vec::new())
     }
@@ -714,32 +717,18 @@ impl Provider for GenaiProvider {
             })?
             .stream;
         let mut text = String::new();
-        let mut dirty = false;
-        let mut first = true;
-        let mut flush = tokio::time::interval(std::time::Duration::from_millis(60));
-        flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            let event = tokio::select! {
-                event = stream.next() => event,
-                _ = flush.tick(), if dirty => {
-                    output.update(&text).await?;
-                    dirty = false;
-                    continue;
-                }
-            };
-            match event {
+            match stream.next().await {
                 Some(Ok(ChatStreamEvent::Chunk(chunk))) => {
+                    if chunk.content.is_empty() {
+                        continue;
+                    }
                     if text.len() + chunk.content.len() > crate::runtime::MAX_CONTEXT_BYTES {
                         output.update(&text).await?;
                         return Err("The provider reply exceeded the text limit.".into());
                     }
                     text.push_str(&chunk.content);
-                    dirty = true;
-                    if first && !text.is_empty() {
-                        output.update(&text).await?;
-                        dirty = false;
-                        first = false;
-                    }
+                    output.append(&text, &chunk.content).await?;
                 }
                 Some(Ok(ChatStreamEvent::End(end))) => {
                     if end.captured_content.as_ref().is_some_and(|content| {

@@ -1,5 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use engine::{
+    Engine,
     actions::Action,
     collab::limits,
     record_change::{Mutation, Request},
@@ -20,6 +21,7 @@ const WRITING: &str = "writing";
 pub(super) struct Stream {
     doc: LoroDoc,
     accepted: VersionVector,
+    attached: bool,
 }
 
 #[derive(Deserialize)]
@@ -66,10 +68,11 @@ impl State {
         {
             return Err("The message belongs to another thread.".into());
         }
-        let stream = self
+        let mut stream = self
             .join_stream(uid)
             .await?
             .ok_or("The message's collaborative stream could not open.")?;
+        stream.attached = true;
         self.messages.insert(uid.into(), stream);
         Ok(())
     }
@@ -98,6 +101,7 @@ impl State {
             .map_err(error)?;
         Ok(Some(Stream {
             accepted: doc.oplog_vv(),
+            attached: false,
             doc,
         }))
     }
@@ -160,13 +164,52 @@ impl State {
             .and_then(Value::as_str)
             .ok_or("Lince did not return the new message UID.")?;
         let Some(stream) = self.join_stream(uid).await? else {
-            self.finish_message(uid, MessageState::Interrupted).await?;
+            self.finish_message(uid, MessageState::Interrupted, None)
+                .await?;
             return Err(
                 "The message was created but its collaborative stream could not open.".into(),
             );
         };
         self.messages.insert(uid.into(), stream);
         Ok(json!({"message_uid":uid,"state":WRITING}))
+    }
+
+    pub(super) async fn write_reply(
+        &mut self,
+        engine: &Engine,
+        uid: &str,
+        text: &str,
+        status: MessageState,
+    ) -> Result<(), String> {
+        let stream = self
+            .messages
+            .get(uid)
+            .filter(|stream| stream.attached)
+            .ok_or("Attach the writing Fiote reply before updating it.")?;
+        let limits = limits();
+        if text.len() > limits.text_bytes {
+            return Err("The reply exceeds the collaborative text limit.".into());
+        }
+        let step = limits.delta_bytes / 8;
+        if text.len() > step {
+            let previous = stream.doc.get_text("body").to_string();
+            let mut offset = if text.starts_with(&previous) {
+                previous.len()
+            } else {
+                0
+            };
+            while text.len() - offset > step {
+                offset = text.floor_char_boundary(offset + step);
+                self.update_body(&new_uid("stream"), uid, &text[..offset])
+                    .await?;
+            }
+        }
+        self.update_body(&new_uid("stream"), uid, text).await?;
+        if status != MessageState::Writing {
+            self.finish_message(uid, status, Some(engine)).await?;
+            self.messages.remove(uid);
+        }
+        Ok(())
     }
 
     async fn write_message(
@@ -176,6 +219,20 @@ impl State {
         text: &str,
         operation: Operation,
     ) -> Result<Value, String> {
+        self.update_body(request_id, uid, text).await?;
+        let state = match operation {
+            Operation::Finish => MessageState::Finished,
+            Operation::Interrupt => MessageState::Interrupted,
+            Operation::Start | Operation::Update => MessageState::Writing,
+        };
+        if state != MessageState::Writing {
+            self.finish_message(uid, state, None).await?;
+            self.messages.remove(uid);
+        }
+        Ok(json!({"message_uid":uid,"state":state.as_str()}))
+    }
+
+    async fn update_body(&mut self, request_id: &str, uid: &str, text: &str) -> Result<(), String> {
         if !self.messages.contains_key(uid) {
             return Err("This connection does not own an open stream for this message.".into());
         }
@@ -231,27 +288,32 @@ impl State {
             }
             stream.accepted = next;
         }
-        let state = match operation {
-            Operation::Finish => MessageState::Finished,
-            Operation::Interrupt => MessageState::Interrupted,
-            Operation::Start | Operation::Update => MessageState::Writing,
-        };
-        if state != MessageState::Writing {
-            self.finish_message(uid, state).await?;
-            self.messages.remove(uid);
-        }
-        Ok(json!({"message_uid":uid,"state":state.as_str()}))
+        Ok(())
     }
 
-    async fn finish_message(&mut self, uid: &str, state: MessageState) -> Result<(), String> {
-        let mut record = self.record(uid).await?;
-        let id = new_uid("message-state");
-        let Some(Value::String(body)) = record
-            .as_object_mut()
-            .and_then(|record| record.remove("body"))
-        else {
-            return Err("Message body is unavailable.".into());
+    async fn finish_message(
+        &mut self,
+        uid: &str,
+        state: MessageState,
+        host: Option<&Engine>,
+    ) -> Result<(), String> {
+        let body = if let Some(engine) = host {
+            store::records::get(&engine.store.pool, uid)
+                .await
+                .map_err(error)?
+                .ok_or("Message body is unavailable.")?
+                .body
+        } else {
+            let mut record = self.record(uid).await?;
+            let Some(Value::String(body)) = record
+                .as_object_mut()
+                .and_then(|record| record.remove("body"))
+            else {
+                return Err("Message body is unavailable.".into());
+            };
+            body
         };
+        let id = new_uid("message-state");
         response(
             self.session
                 .handle(ClientMessage::Act {
@@ -267,11 +329,15 @@ impl State {
         Ok(())
     }
 
-    pub(super) async fn interrupt_messages(&mut self) -> Result<(), String> {
+    pub(super) async fn interrupt_messages(&mut self, engine: &Engine) -> Result<(), String> {
         let mut errors = Vec::new();
-        while let Some((uid, _)) = self.messages.first_key_value() {
+        while let Some((uid, stream)) = self.messages.first_key_value() {
+            let host = (stream.attached && self.session.local_authority()).then_some(engine);
             let uid = uid.clone();
-            if let Err(error) = self.finish_message(&uid, MessageState::Interrupted).await {
+            if let Err(error) = self
+                .finish_message(&uid, MessageState::Interrupted, host)
+                .await
+            {
                 errors.push(error);
             }
             self.messages.remove(&uid);

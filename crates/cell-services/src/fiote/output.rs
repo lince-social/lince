@@ -9,13 +9,27 @@ pub(super) struct Output<'a> {
     pub original_messages: Vec<Message>,
     pub source_message: Option<String>,
     pub usage_path: Option<PathBuf>,
-    pub tools: &'a Registry,
+    pub writer: &'a transport::native::NativeTools,
     pub message: &'a str,
     pub text: Mutex<String>,
     pub timeline: Option<timeline::Timeline<'a>>,
 }
 
 impl Output<'_> {
+    fn original_history(&self, before: &[Message]) -> Result<Vec<Message>, String> {
+        let mut original = self.original_messages.clone();
+        if let Some(path) = &self.journal_path {
+            let journal = history::load(path)?.ok_or("The native turn journal is missing.")?;
+            if journal.pending.is_some()
+                || (!journal.context.is_empty() && journal.context != before)
+            {
+                return Err("The native journal changed during compaction; original receipts are preserved.".into());
+            }
+            original.extend(history::frames(path, &journal)?);
+        }
+        Ok(original)
+    }
+
     pub(super) fn saved_sketch(&self) -> Option<String> {
         let journal = history::load(self.journal_path.as_ref()?).ok()??;
         journal.frames.iter().rev().find_map(|frame| {
@@ -28,20 +42,6 @@ impl Output<'_> {
             }
             workspace_tool::sketch_controls(view)
         })
-    }
-
-    async fn write(&self, operation: &str, text: &str) -> Result<(), String> {
-        let result = self.tools.run("lince_message", serde_json::json!({
-            "operation":operation,"request_id":nucleus::new_uid("stream"),"message_uid":self.message,"text":text,
-        })).await;
-        if result["ok"] == true {
-            Ok(())
-        } else {
-            Err(result["error"]
-                .as_str()
-                .unwrap_or("Could not save Fiote's message.")
-                .into())
-        }
     }
 
     pub async fn finish(&self, body: &str, state: MessageState) -> Result<(), String> {
@@ -60,15 +60,7 @@ impl Output<'_> {
                 tracing::warn!(%error, "Could not save Fiote commentary boundaries");
             }
         }
-        self.write(
-            if state == MessageState::Finished {
-                "finish"
-            } else {
-                "interrupt"
-            },
-            body,
-        )
-        .await
+        self.writer.write_reply(self.message, body, state).await
     }
 }
 
@@ -240,18 +232,15 @@ impl TextOutput for Output<'_> {
             })
             .collect())
     }
+    fn uncompacted_history(&self, before: &[Message]) -> Result<Option<Vec<Message>>, String> {
+        self.original_history(before).map(Some)
+    }
     async fn compacted(&self, before: &[Message], after: &[Message]) -> Result<(), String> {
-        let mut original = self.original_messages.clone();
-        let journal = if let Some(path) = &self.journal_path {
+        if let Some(path) = &self.journal_path {
             history::checkpoint(path, before)?;
-            history::load(path)?
-        } else {
-            None
-        };
-        if let (Some(path), Some(journal)) = (&self.journal_path, &journal) {
-            original.extend(history::frames(path, journal)?);
         }
         if let Some(path) = &self.summary_path {
+            let original = self.original_history(before)?;
             save(
                 path,
                 &fiote::conversation::Checkpoint {
@@ -311,7 +300,9 @@ impl TextOutput for Output<'_> {
         }
         text.clone_into(&mut previous);
         drop(previous);
-        self.write("update", text).await
+        self.writer
+            .write_reply(self.message, text, MessageState::Writing)
+            .await
     }
 }
 
@@ -376,6 +367,120 @@ mod tests {
         assert_eq!(step_title("custom_lookup", &args), "custom_lookup");
     }
 
+    async fn writer() -> transport::native::NativeTools {
+        transport::Session::local(
+            Arc::new(Engine::open_memory().await.unwrap()),
+            Arc::new(transport::LaneHub::new()),
+            nucleus::new_uid("test-native"),
+        )
+        .into_native_tools(transport::native::Context {
+            agent: nucleus::new_uid("r"),
+            record: nucleus::new_uid("r"),
+            thread: nucleus::new_uid("r"),
+        })
+    }
+
+    struct SmallWindow;
+    #[async_trait::async_trait]
+    impl Provider for SmallWindow {
+        fn context_budget_bytes(&self) -> usize {
+            8192
+        }
+
+        async fn complete(
+            &self,
+            _: &str,
+            _: &[Message],
+            _: &[ToolDefinition],
+        ) -> Result<fiote::provider::Reply, String> {
+            panic!("The original history already fits the new limit")
+        }
+    }
+
+    #[tokio::test]
+    async fn recovering_a_large_replay_keeps_archived_receipts_and_respects_a_pending_tool() {
+        let root = tempfile::tempdir().unwrap();
+        let journal_path = history::path(root.path(), "fixture");
+        let summary_path = root.path().join("summary.json");
+        let writer = writer().await;
+        let user = Message::User("Keep the original file.".into());
+        let output = Output {
+            context_path: None,
+            journal_path: Some(journal_path.clone()),
+            summary_path: Some(summary_path.clone()),
+            original_messages: vec![user.clone()],
+            source_message: Some("fixture-user".into()),
+            usage_path: None,
+            writer: &writer,
+            message: "fixture",
+            text: Default::default(),
+            timeline: None,
+        };
+        let mut call = fiote::provider::ToolCall {
+            id: "finished".into(),
+            name: "write_file".into(),
+            arguments: serde_json::json!({}),
+            signatures: None,
+        };
+        let original = vec![
+            user,
+            Message::Assistant {
+                text: String::new(),
+                calls: vec![call.clone()],
+            },
+            Message::Tool {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                result: serde_json::json!({"ok":true,"receipt":"kept"}),
+            },
+        ];
+        output.context(&original).await.unwrap();
+        let mut input = vec![Message::Replay {
+            provider: "chatgpt".into(),
+            items: vec![
+                serde_json::json!({"type":"compaction","encrypted_content":"x".repeat(12_288)}),
+            ],
+        }];
+        output.compacted(&original, &input).await.unwrap();
+        let previous = std::fs::read(&summary_path).unwrap();
+        let mut journal = history::load(&journal_path).unwrap().unwrap();
+        call.id = "pending".into();
+        journal.pending = Some(call);
+        save(&journal_path, &journal).unwrap();
+        let pinned = "Parent\n\nChild";
+        let refused = fiote::conversation::prepare(&SmallWindow, pinned, &mut input, &output).await;
+        assert!(
+            refused
+                .unwrap_err()
+                .contains("original receipts are preserved")
+        );
+        assert_eq!(std::fs::read(&summary_path).unwrap(), previous);
+        assert_eq!(input, journal.context);
+        assert_eq!(
+            history::load(&journal_path)
+                .unwrap()
+                .unwrap()
+                .pending
+                .unwrap()
+                .id,
+            "pending"
+        );
+        journal.pending = None;
+        save(&journal_path, &journal).unwrap();
+        fiote::conversation::prepare(&SmallWindow, pinned, &mut input, &output)
+            .await
+            .unwrap();
+        assert_eq!(input, original);
+        let journal = history::load(&journal_path).unwrap().unwrap();
+        assert_eq!(
+            history::frames(&journal_path, &journal).unwrap(),
+            original[1..]
+        );
+        let saved: fiote::conversation::Checkpoint =
+            serde_json::from_slice(&std::fs::read(&summary_path).unwrap()).unwrap();
+        assert_eq!(saved.apply(&original).unwrap().unwrap(), original);
+    }
+
     #[tokio::test]
     async fn active_turn_checkpoint_restores_archived_context_without_losing_receipts() {
         let root = tempfile::tempdir().unwrap();
@@ -397,7 +502,7 @@ mod tests {
             name: "write_file".into(),
             result: serde_json::json!({"ok":true,"receipt":"saved"}),
         });
-        let tools = Registry::default();
+        let writer = writer().await;
         let output = Output {
             context_path: None,
             journal_path: Some(journal_path.clone()),
@@ -405,7 +510,7 @@ mod tests {
             original_messages: original.clone(),
             source_message: Some("fixture-user".into()),
             usage_path: None,
-            tools: &tools,
+            writer: &writer,
             message: "fixture",
             text: Default::default(),
             timeline: None,

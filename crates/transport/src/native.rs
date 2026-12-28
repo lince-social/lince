@@ -219,13 +219,44 @@ impl NativeTools {
                 let mut state = self.state.lock().await;
                 state.closed = true;
                 state.geist_reply = None;
-                state.interrupt_messages().await.map_err(Consequence)
+                state
+                    .interrupt_messages(&self.engine)
+                    .await
+                    .map_err(Consequence)
             }),
         )
         .await;
         if let Err(error) = result {
             tracing::error!(%error, "Could not interrupt agent messages");
         }
+    }
+
+    pub async fn write_reply(
+        &self,
+        uid: &str,
+        text: &str,
+        status: nucleus::MessageState,
+    ) -> Result<(), String> {
+        self.origin(self.engine.access_scope(true, async {
+            let mut state = self.state.lock().await;
+            if self.client.is_some() || !state.session.local_authority() {
+                return Err(Forbidden(
+                    "Only the local host may write a Fiote reply.".into(),
+                ));
+            }
+            if state.closed || self.closed.load(Ordering::Acquire) {
+                return Err(Forbidden("This agent connection is closed.".into()));
+            }
+            if !state.session.subject_may_act().await {
+                return Err(Forbidden("Session access was removed.".into()));
+            }
+            state
+                .write_reply(&self.engine, uid, text, status)
+                .await
+                .map_err(Consequence)
+        }))
+        .await
+        .map_err(error)
     }
 
     pub async fn attach_message(&self, uid: &str) -> Result<(), String> {

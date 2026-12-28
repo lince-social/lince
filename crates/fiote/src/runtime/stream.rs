@@ -103,7 +103,7 @@ pub(super) async fn receive(
             (reply, flushed)
         });
         drop(stream);
-        Ok::<_, String>((result, elapsed(start)))
+        Ok::<_, (String, String)>((result, elapsed(start)))
     };
     let write = async {
         let mut first = None;
@@ -124,7 +124,9 @@ pub(super) async fn receive(
             let text = updates.borrow_and_update().clone();
             ready = tokio::time::Instant::now() + Duration::from_millis(160);
             let saving = Instant::now();
-            output.update(&text).await?;
+            if let Err(error) = output.update(&text).await {
+                return Err((error, text));
+            }
             busy += elapsed(saving);
             first.get_or_insert(elapsed(start));
             count += 1;
@@ -134,7 +136,17 @@ pub(super) async fn receive(
         }
         Ok((first, count, busy))
     };
-    let ((reply, provider_ms), (first_save_ms, saves, save_ms)) = tokio::try_join!(read, write)?;
+    let joined = tokio::try_join!(read, write);
+    let ((reply, provider_ms), (first_save_ms, saves, save_ms)) = match joined {
+        Ok(result) => result,
+        Err((error, attempted)) => {
+            let pending = updates.borrow().clone();
+            if pending != attempted {
+                let _ = output.update(&pending).await;
+            }
+            return Err(error);
+        }
+    };
     let reports = reports.into_inner().expect("stream reports");
     for mut usage in reports.usage {
         usage.timing = Some(RequestTiming {

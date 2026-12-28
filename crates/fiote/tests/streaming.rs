@@ -12,11 +12,17 @@ use tokio::{
 
 struct Output {
     text: Mutex<Vec<String>>,
+    deltas: Mutex<Vec<String>>,
     seen: Arc<Notify>,
 }
 
 #[async_trait]
 impl TextOutput for Output {
+    async fn append(&self, text: &str, delta: &str) -> Result<(), String> {
+        self.deltas.lock().unwrap().push(delta.to_owned());
+        self.update(text).await
+    }
+
     async fn update(&self, text: &str) -> Result<(), String> {
         self.text.lock().unwrap().push(text.into());
         self.seen.notify_one();
@@ -80,7 +86,9 @@ async fn streaming_reply(adapter: &str, model: &'static str) {
             Value::Null,
         );
         let rest = format!(
-            "{}{}{}data: [DONE]\n\n",
+            "{}{}{}{}{}data: [DONE]\n\n",
+            event(json!({"content":" café"}), Value::Null),
+            event(json!({"content":"…"}), Value::Null),
             event(
                 json!({"tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"create_file","arguments":"{\"path\":"}}]}),
                 Value::Null
@@ -119,6 +127,7 @@ async fn streaming_reply(adapter: &str, model: &'static str) {
             .unwrap();
     let output = Output {
         text: Default::default(),
+        deltas: Default::default(),
         seen,
     };
     let reply = tokio::time::timeout(
@@ -133,7 +142,8 @@ async fn streaming_reply(adapter: &str, model: &'static str) {
     .await
     .unwrap()
     .unwrap();
-    assert_eq!(reply.text, "Hello 👋");
+    assert_eq!(reply.text, "Hello 👋 café…");
+    assert_eq!(*output.deltas.lock().unwrap(), ["Hello 👋", " café", "…"]);
     assert_eq!(reply.calls[0].id, "call-1");
     assert_eq!(
         reply.calls[0].arguments,

@@ -2277,6 +2277,149 @@ async fn ordinary_conversation_can_record_a_fact_then_discuss_without_recording(
     assert_eq!(original.body, "Record 42 reais for lunch");
 }
 
+struct LargeReply {
+    text: String,
+    interrupt: bool,
+}
+
+#[async_trait::async_trait]
+impl Provider for LargeReply {
+    async fn complete(
+        &self,
+        _: &str,
+        _: &[Message],
+        _: &[ToolDefinition],
+    ) -> Result<Reply, String> {
+        unreachable!()
+    }
+
+    async fn stream(
+        &self,
+        _: &str,
+        _: &[Message],
+        _: &[ToolDefinition],
+        output: &dyn fiote::provider::TextOutput,
+    ) -> Result<Reply, String> {
+        output.update(&self.text).await?;
+        if self.interrupt {
+            return Err("fixture interrupted".into());
+        }
+        Ok(Reply {
+            text: self.text.clone(),
+            ..Default::default()
+        })
+    }
+}
+
+#[tokio::test]
+async fn streamed_replies_preserve_large_escaped_text_on_completion_and_interruption() {
+    let text = "語🪴\\\"\n".repeat(30_000);
+    for interrupt in [false, true] {
+        let (mut host, _, _root, _, thread) = fixture(false).await;
+        Arc::get_mut(&mut host).unwrap().provider = Some(Arc::new(LargeReply {
+            text: text.clone(),
+            interrupt,
+        }));
+        host.send(&thread, "long response").await.unwrap().unwrap();
+        wait(&host).await;
+        let reply = rows(&host, &thread)
+            .await
+            .into_iter()
+            .find(|row| row.body != "long response")
+            .unwrap();
+        assert!(
+            reply.body.starts_with(&text),
+            "Retained {} of {} bytes",
+            reply.body.len(),
+            text.len()
+        );
+        assert_eq!(
+            &reply.body[text.len()..],
+            if interrupt {
+                "\n\nFiote stopped: fixture interrupted"
+            } else {
+                ""
+            }
+        );
+        let metadata =
+            store::records::get_extension(&host.engine.store.pool, &reply.uid, "lince.message")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(
+            metadata["state"],
+            if interrupt { "interrupted" } else { "finished" }
+        );
+        let journal = history::load(&history::path(&host.directory, &reply.uid))
+            .unwrap()
+            .unwrap();
+        assert!(journal.body.as_deref() == Some(reply.body.as_str()));
+    }
+}
+
+#[tokio::test]
+async fn model_message_tools_keep_their_limits_and_cannot_grant_themselves_a_host_stream() {
+    let (host, _, _root, record, thread) = fixture(false).await;
+    let context = transport::native::Context {
+        agent: record.clone(),
+        record,
+        thread,
+    };
+    let native = Session::local(
+        host.engine.clone(),
+        Arc::new(LaneHub::new()),
+        "public-tools",
+    )
+    .into_native_tools(context.clone());
+    let mut exposed = Registry::default();
+    native.register(&mut exposed);
+    for (text, limit) in [
+        ("x".repeat(65_537), "64 KiB"),
+        ("\\\"".repeat(40_000), "128 KiB"),
+    ] {
+        let result = exposed
+            .run(
+                "lince_message",
+                json!({"operation":"start","request_id":nucleus::new_uid("test"),"text":text}),
+            )
+            .await;
+        assert_eq!(result["ok"], false);
+        assert!(
+            result["error"].as_str().unwrap().contains(limit),
+            "{result}"
+        );
+    }
+    let opened = exposed
+        .run(
+            "lince_message",
+            json!({"operation":"start","request_id":"valid-message","text":"Hi"}),
+        )
+        .await;
+    let uid = opened["result"]["message_uid"].as_str().unwrap();
+    assert!(
+        native
+            .write_reply(uid, "Attempt", MessageState::Finished)
+            .await
+            .is_err()
+    );
+    let remote = Session::new(
+        host.engine.clone(),
+        Arc::new(LaneHub::new()),
+        "remote-tools",
+        None,
+    )
+    .into_native_tools(context);
+    assert!(
+        remote
+            .write_reply(uid, "Attempt", MessageState::Finished)
+            .await
+            .unwrap_err()
+            .contains("local host")
+    );
+    native.close().await;
+    assert_eq!(host.record(uid).await.unwrap().body, "Hi");
+}
+
 struct StreamingScript {
     ready: tokio::sync::Notify,
     begin: tokio::sync::Notify,

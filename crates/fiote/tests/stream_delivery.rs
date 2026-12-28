@@ -14,7 +14,7 @@ use std::{
     },
     time::Duration,
 };
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 #[path = "support/native_connection.rs"]
 mod native_connection;
@@ -62,7 +62,7 @@ impl Provider for Burst {
         let mut text = String::new();
         for _ in 0..1000 {
             text.push('ç');
-            output.update(&text).await?;
+            output.append(&text, "ç").await?;
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
         if let Some(stop) = &self.0 {
@@ -236,6 +236,98 @@ async fn interruption_drains_unicode_text_before_reporting_the_error() {
         .unwrap_err();
     assert!(error.contains("interrupted stream"));
     assert_eq!(sink.values.lock().unwrap().last().unwrap(), "Test…");
+}
+
+struct SavingRace {
+    writing: Notify,
+    queued: Notify,
+    attempts: Mutex<Vec<String>>,
+    stop: Option<watch::Sender<bool>>,
+    persistent: bool,
+}
+
+#[async_trait::async_trait]
+impl TextOutput for SavingRace {
+    async fn update(&self, text: &str) -> Result<(), String> {
+        self.attempts.lock().unwrap().push(text.into());
+        if text == "A" {
+            self.writing.notify_one();
+            self.queued.notified().await;
+            return Err("First prefix failed".into());
+        }
+        if self.persistent {
+            return Err("Still unavailable".into());
+        }
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl Provider for SavingRace {
+    async fn complete(
+        &self,
+        _: &str,
+        _: &[Message],
+        _: &[ToolDefinition],
+    ) -> Result<Reply, String> {
+        unreachable!()
+    }
+    async fn stream(
+        &self,
+        _: &str,
+        _: &[Message],
+        _: &[ToolDefinition],
+        output: &dyn TextOutput,
+    ) -> Result<Reply, String> {
+        output.update("A").await?;
+        self.writing.notified().await;
+        output.append("AB", "B").await?;
+        output.append("ABC…", "C…").await?;
+        self.queued.notify_one();
+        if let Some(stop) = &self.stop {
+            stop.send_replace(true);
+            std::future::pending::<()>().await;
+        }
+        Ok(Reply {
+            text: "ABC…".into(),
+            calls: vec![fiote::provider::ToolCall {
+                id: "blocked".into(),
+                name: "lookup_test_code".into(),
+                arguments: json!({}),
+                signatures: None,
+            }],
+            ..Default::default()
+        })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn failed_prefix_saves_keep_the_latest_text_for_interruption_and_never_run_tools() {
+    for cancel in [false, true] {
+        for persistent in [false, true] {
+            let (tx, rx) = watch::channel(false);
+            let race = SavingRace {
+                writing: Notify::new(),
+                queued: Notify::new(),
+                attempts: Mutex::default(),
+                stop: cancel.then(|| tx.clone()),
+                persistent,
+            };
+            let calls = Arc::new(AtomicUsize::new(0));
+            let mut tools = Registry::default();
+            tools.register(Lookup(calls.clone()));
+            let error = tokio::time::timeout(
+                Duration::from_secs(2),
+                run_streamed(&race, "", vec![], &tools, rx, &race),
+            )
+            .await
+            .unwrap()
+            .unwrap_err();
+            assert_eq!(error, "First prefix failed");
+            assert_eq!(*race.attempts.lock().unwrap(), ["A", "ABC…"]);
+            assert_eq!(calls.load(Ordering::Relaxed), 0);
+        }
+    }
 }
 
 struct Interleaved;

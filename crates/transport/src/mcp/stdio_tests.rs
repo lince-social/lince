@@ -26,6 +26,32 @@ async fn native_tools() -> NativeTools {
     )
 }
 
+#[test]
+fn server_guidance_only_names_tools_in_the_visible_grant() {
+    let guidance = |names: &[&str]| {
+        let tools: Vec<_> = names
+            .iter()
+            .map(|name| rmcp::model::Tool::new(name.to_string(), "", Map::new()))
+            .collect();
+        super::server_info(&tools).instructions.unwrap_or_default()
+    };
+    assert!(guidance(&[]).is_empty());
+    assert!(guidance(&["read_file", "run_command"]).is_empty());
+    let skills = guidance(&["fiote_skills"]);
+    assert!(skills.contains("fiote_skills"));
+    assert!(!skills.to_lowercase().contains("lince"));
+    let limited = guidance(&["lince_action", "lince_query"]);
+    assert!(!limited.contains("lince_describe"));
+    assert!(!limited.contains("lince_instructions"));
+    assert!(limited.contains("receipts"));
+    let paired = guidance(&["lince_describe", "lince_action"]);
+    assert!(paired.contains("lince_describe"));
+    assert!(!paired.contains("lince_instructions"));
+    let pinned = guidance(&["lince_instructions"]);
+    assert!(pinned.contains("lince_instructions"));
+    assert!(!pinned.contains("lince_describe"));
+}
+
 fn describe() -> CallToolRequestParams {
     CallToolRequestParams::new("lince_describe").with_arguments(Map::new())
 }

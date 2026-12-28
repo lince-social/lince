@@ -70,6 +70,22 @@ impl Connection {
         })).collect()
     }
 
+    pub fn prompt_capacity(text: &str, parts: &[MessagePart]) -> Result<(usize, usize), String> {
+        if text.len() > 512 * 1024 {
+            return Err(
+                "This conversation exceeds the agent text limit. Start a new thread.".into(),
+            );
+        }
+        let bytes = nucleus::json::encoded_len(parts).map_err(failure)? + text.len();
+        match (
+            256usize.checked_sub(parts.len()),
+            (8 * 1024 * 1024usize).checked_sub(bytes),
+        ) {
+            (Some(slots), Some(remaining)) => Ok((slots, remaining)),
+            _ => Err("The agent request exceeds its content limit. Start a new thread.".into()),
+        }
+    }
+
     pub async fn prompt_content(
         &self,
         session: &str,
@@ -78,16 +94,7 @@ impl Connection {
         output: &dyn Output,
         mut stop: watch::Receiver<bool>,
     ) -> Result<String, String> {
-        if text.len() > 512 * 1024 {
-            return Err(
-                "This conversation exceeds the agent text limit. Start a new thread.".into(),
-            );
-        }
-        if parts.len() > 256
-            || nucleus::json::encoded_len(parts).map_err(failure)? + text.len() > 8 * 1024 * 1024
-        {
-            return Err("The agent request exceeds its content limit. Start a new thread.".into());
-        }
+        Self::prompt_capacity(&text, parts)?;
         let mut blocks = Vec::with_capacity(parts.len() + 1);
         if !text.is_empty() || parts.is_empty() {
             blocks.push(ContentBlock::Text(TextContent::new(text)));

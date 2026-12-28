@@ -162,11 +162,69 @@ impl Output for Compact {
 }
 
 #[derive(Default)]
-struct Buffer {
+struct Buffer<'a> {
+    pending: Option<futures::future::BoxFuture<'a, Result<(), String>>>,
     text: String,
     dirty: bool,
     message_id: Option<String>,
     denied: bool,
+}
+
+impl<'a> Buffer<'a> {
+    fn schedule(&mut self, output: &'a dyn Output) {
+        let text = self.text.clone();
+        self.dirty = false;
+        self.pending = Some(Box::pin(async move { output.update(&text).await }));
+    }
+
+    async fn saved(&mut self) -> Result<(), String> {
+        let Some(write) = self.pending.as_mut() else {
+            return Ok(());
+        };
+        let result = write.await;
+        self.pending = None;
+        result
+    }
+
+    async fn flush(&mut self, output: &dyn Output) -> Result<(), String> {
+        let previous = self.saved().await;
+        if !self.dirty {
+            return previous;
+        }
+        self.dirty = false;
+        previous.and(output.update(&self.text).await)
+    }
+
+    async fn collect(
+        &mut self,
+        session: &str,
+        events: &mut mpsc::Receiver<Event>,
+        output: &'a dyn Output,
+        stop: &mut watch::Receiver<bool>,
+        response: impl Future<Output = Result<StopReason, String>>,
+    ) -> Result<Option<StopReason>, String> {
+        tokio::pin!(response);
+        let mut flush = tokio::time::interval(Duration::from_millis(60));
+        flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                biased;
+                _ = cancelled(stop) => return Ok(None),
+                saved = self.saved(), if self.pending.is_some() => saved?,
+                _ = flush.tick(), if self.dirty && self.pending.is_none() => self.schedule(output),
+                event = events.recv() => {
+                    let event = event.ok_or("The agent connection closed.")?;
+                    Connection::apply(event, session, self, output, stop).await?;
+                }
+                result = &mut response => {
+                    while let Ok(event) = events.try_recv() {
+                        Connection::apply(event, session, self, output, stop).await?;
+                    }
+                    return result.map(Some);
+                }
+            }
+        }
+    }
 }
 
 fn permission_details(mut details: Value) -> String {
@@ -591,57 +649,56 @@ impl Connection {
             .block_task();
         tokio::pin!(response);
         let mut buffer = Buffer::default();
-        let mut flush = tokio::time::interval(Duration::from_millis(60));
-        flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            tokio::select! {
-                biased;
-                _ = cancelled(stop) => {
-                    let _ = self.peer.send_notification(CancelNotification::new(session.to_string()));
-                    if tokio::time::timeout(Duration::from_secs(5), &mut response).await.is_err() {
-                        self.close();
-                    }
-                    if buffer.dirty { output.update(&buffer.text).await?; }
-                    return Err("Stopped by you. Completed tool operations remain saved.".into());
+        let result = buffer
+            .collect(session, &mut events, output, stop, async {
+                response
+                    .as_mut()
+                    .await
+                    .map(|reply| reply.stop_reason)
+                    .map_err(failure)
+            })
+            .await;
+        let reason = match result {
+            Ok(Some(reason)) => reason,
+            Ok(None) => {
+                let _ = self
+                    .peer
+                    .send_notification(CancelNotification::new(session.to_string()));
+                let (saved, stopped) = tokio::join!(
+                    buffer.flush(output),
+                    tokio::time::timeout(Duration::from_secs(5), &mut response)
+                );
+                if stopped.is_err() {
+                    self.close();
                 }
-                event = events.recv() => {
-                    let Some(event) = event else { return Err("The agent connection closed.".into()) };
-                    if let Err(error) = self.apply(event, session, &mut buffer, output, stop).await {
-                        if buffer.dirty { output.update(&buffer.text).await?; }
-                        return Err(error);
-                    }
-                }
-                _ = flush.tick(), if buffer.dirty => {
-                    output.update(&buffer.text).await?;
-                    buffer.dirty = false;
-                }
-                result = &mut response => {
-                    while let Ok(event) = events.try_recv() {
-                        self.apply(event, session, &mut buffer, output, stop).await?;
-                    }
-                    if buffer.dirty { output.update(&buffer.text).await?; }
-                    let reply = result.map_err(failure)?;
-                    return match reply.stop_reason {
-                        StopReason::EndTurn => Ok(buffer.text),
-                        StopReason::Cancelled if buffer.denied => {
-                            Err("Stopped by you. You denied the agent's request.".into())
-                        }
-                        StopReason::Cancelled => Err("The agent cancelled this reply.".into()),
-                        StopReason::Refusal => Err("The agent declined this request.".into()),
-                        StopReason::MaxTokens => Err("The agent reached its reply length limit.".into()),
-                        StopReason::MaxTurnRequests => Err("The agent reached its request limit for this turn.".into()),
-                        _ => Err("The agent stopped before finishing the reply.".into()),
-                    };
-                }
+                saved?;
+                return Err("Stopped by you. Completed tool operations remain saved.".into());
             }
+            Err(error) => {
+                let _ = buffer.flush(output).await;
+                return Err(error);
+            }
+        };
+        buffer.flush(output).await?;
+        match reason {
+            StopReason::EndTurn => Ok(buffer.text),
+            StopReason::Cancelled if buffer.denied => {
+                Err("Stopped by you. You denied the agent's request.".into())
+            }
+            StopReason::Cancelled => Err("The agent cancelled this reply.".into()),
+            StopReason::Refusal => Err("The agent declined this request.".into()),
+            StopReason::MaxTokens => Err("The agent reached its reply length limit.".into()),
+            StopReason::MaxTurnRequests => {
+                Err("The agent reached its request limit for this turn.".into())
+            }
+            _ => Err("The agent stopped before finishing the reply.".into()),
         }
     }
 
     async fn apply(
-        &self,
         event: Event,
         session: &str,
-        buffer: &mut Buffer,
+        buffer: &mut Buffer<'_>,
         output: &dyn Output,
         stop: &mut watch::Receiver<bool>,
     ) -> Result<(), String> {
@@ -652,16 +709,12 @@ impl Connection {
                         if chunk.message_id.as_ref().is_some_and(|id| {
                             buffer.message_id.as_deref() != Some(id.to_string().as_str())
                         }) {
-                            if buffer.dirty {
-                                output.update(&buffer.text).await?;
-                                buffer.dirty = false;
-                            }
+                            buffer.flush(output).await?;
                             buffer.message_id = chunk.message_id.as_ref().map(ToString::to_string);
                             output.activity(json!({"sessionUpdate":"message_boundary","messageId":chunk.message_id})).await?;
                         }
                         if let ContentBlock::Text(chunk) = chunk.content {
                             if buffer.text.len() + chunk.text.len() > 60_000 {
-                                self.close();
                                 return Err(
                                     "The agent reply reached Lince's message size limit.".into()
                                 );
@@ -669,14 +722,12 @@ impl Connection {
                             buffer.text.push_str(&chunk.text);
                             buffer.dirty = true;
                         } else {
+                            buffer.flush(output).await?;
                             output.content(content::from_agent(chunk.content)?).await?;
                         }
                     }
                     update => {
-                        if buffer.dirty {
-                            output.update(&buffer.text).await?;
-                            buffer.dirty = false;
-                        }
+                        buffer.flush(output).await?;
                         output
                             .activity(serde_json::to_value(update).map_err(failure)?)
                             .await?
@@ -688,11 +739,9 @@ impl Connection {
                     let _ = reply.send(CreateElicitationResponse::new(ElicitationAction::Cancel));
                     return Ok(());
                 }
-                if buffer.dirty {
-                    output.update(&buffer.text).await?;
-                    buffer.dirty = false;
-                }
+                buffer.flush(output).await?;
                 let answer = tokio::select! {
+                    biased;
                     _ = cancelled(stop) => Answer::Cancel,
                     result = output.question(request.clone()) => result?,
                 };
@@ -705,27 +754,39 @@ impl Connection {
                     ));
                     return Ok(());
                 }
+                buffer.flush(output).await?;
                 let permission = Permission {
                     id: request.tool_call.tool_call_id.to_string(),
-                    title: request.tool_call.fields.title.clone().unwrap_or_else(|| "Agent tool request".into()),
+                    title: request
+                        .tool_call
+                        .fields
+                        .title
+                        .clone()
+                        .unwrap_or_else(|| "Agent tool request".into()),
                     details: permission_details(json!({
                         "input":request.tool_call.fields.raw_input,
                         "locations":request.tool_call.fields.locations,
                         "content":request.tool_call.fields.content,
                     })),
-                    options: request.options.iter().map(|choice| Choice {
-                        id: choice.option_id.to_string(),
-                        label: choice.name.clone(),
-                        kind: match choice.kind {
-                            PermissionOptionKind::AllowOnce => "allow_once",
-                            PermissionOptionKind::AllowAlways => "allow_always",
-                            PermissionOptionKind::RejectOnce => "reject_once",
-                            PermissionOptionKind::RejectAlways => "reject_always",
-                            _ => "",
-                        }.into(),
-                    }).collect(),
+                    options: request
+                        .options
+                        .iter()
+                        .map(|choice| Choice {
+                            id: choice.option_id.to_string(),
+                            label: choice.name.clone(),
+                            kind: match choice.kind {
+                                PermissionOptionKind::AllowOnce => "allow_once",
+                                PermissionOptionKind::AllowAlways => "allow_always",
+                                PermissionOptionKind::RejectOnce => "reject_once",
+                                PermissionOptionKind::RejectAlways => "reject_always",
+                                _ => "",
+                            }
+                            .into(),
+                        })
+                        .collect(),
                 };
                 let chosen = tokio::select! {
+                    biased;
                     _ = cancelled(stop) => None,
                     result = output.permission(permission) => result?,
                 };
@@ -752,5 +813,167 @@ impl Connection {
             _ => {}
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod delivery_tests {
+    use super::*;
+    use tokio::sync::Notify;
+
+    #[derive(Default)]
+    struct SlowOutput {
+        started: Notify,
+        release: Notify,
+        delivered: Mutex<Vec<String>>,
+        fail: bool,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::provider::TextOutput for SlowOutput {
+        async fn update(&self, text: &str) -> Result<(), String> {
+            if text == "A" {
+                self.started.notify_one();
+                self.release.notified().await;
+                if self.fail {
+                    return Err("prefix failed".into());
+                }
+            }
+            self.delivered.lock().await.push(text.into());
+            Ok(())
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Output for SlowOutput {
+        async fn activity(&self, value: Value) -> Result<(), String> {
+            let name = value["sessionUpdate"].as_str().unwrap().to_owned();
+            self.delivered.lock().await.push(name);
+            Ok(())
+        }
+        async fn permission(&self, _: Permission) -> Result<Option<String>, String> {
+            self.delivered.lock().await.push("permission".into());
+            Ok(None)
+        }
+    }
+
+    fn notice(update: Value) -> Event {
+        Event::Update(serde_json::from_value(json!({"sessionId":"s","update":update})).unwrap())
+    }
+
+    fn chunk(text: &str) -> Event {
+        notice(json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_save_does_not_block_text_and_all_exits_drain_the_latest_snapshot() {
+        for ending in [
+            "complete",
+            "stop",
+            "disconnect",
+            "provider failure",
+            "prefix failed",
+        ] {
+            let output = SlowOutput {
+                fail: ending == "prefix failed",
+                ..Default::default()
+            };
+            let (sender, mut events) = mpsc::channel(1);
+            let mut sender = Some(sender);
+            let (stop, mut cancelled) = watch::channel(false);
+            let (done, reply) = oneshot::channel();
+            let mut done = Some(done);
+            let mut buffer = Buffer::default();
+            let reader = async {
+                let result = buffer
+                    .collect("s", &mut events, &output, &mut cancelled, async {
+                        reply.await.unwrap()
+                    })
+                    .await;
+                buffer.flush(&output).await.unwrap();
+                result
+            };
+            let producer = async {
+                let tx = sender.as_ref().unwrap();
+                tx.send(chunk("A")).await.unwrap();
+                output.started.notified().await;
+                for text in ["B", "C", "…"] {
+                    tx.send(chunk(text)).await.unwrap();
+                }
+                drop(tx.reserve().await.unwrap());
+                match ending {
+                    "complete" => done.take().unwrap().send(Ok(StopReason::EndTurn)).unwrap(),
+                    "provider failure" => done.take().unwrap().send(Err(ending.into())).unwrap(),
+                    "stop" => stop.send(true).unwrap(),
+                    "disconnect" => drop(sender.take()),
+                    _ => {}
+                }
+                output.release.notify_one();
+            };
+            let (result, ()) = tokio::time::timeout(Duration::from_secs(2), async {
+                tokio::join!(reader, producer)
+            })
+            .await
+            .unwrap();
+            match ending {
+                "complete" => assert!(matches!(result, Ok(Some(StopReason::EndTurn)))),
+                "stop" => assert!(matches!(result, Ok(None))),
+                "disconnect" => assert!(result.unwrap_err().contains("closed")),
+                _ => assert_eq!(result.unwrap_err(), ending),
+            }
+            let saved = output.delivered.lock().await;
+            if output.fail {
+                assert_eq!(*saved, ["ABC…"]);
+            } else {
+                assert_eq!(*saved, ["A", "ABC…"]);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn boundary_activity_and_permission_follow_their_own_text() {
+        let output = SlowOutput::default();
+        let mut buffer = Buffer::default();
+        let (_tx, mut stop) = watch::channel(false);
+        Connection::apply(chunk("A"), "s", &mut buffer, &output, &mut stop)
+            .await
+            .unwrap();
+        buffer.schedule(&output);
+        output.release.notify_one();
+        let (respond, response) = oneshot::channel();
+        let permission = serde_json::from_value(json!({
+            "sessionId":"s",
+            "toolCall":{"toolCallId":"one","title":"Read","kind":"read"},
+            "options":[{"optionId":"yes","name":"Yes","kind":"allow_once"}]
+        }))
+        .unwrap();
+        for event in [
+            chunk("B"),
+            notice(
+                json!({"sessionUpdate":"agent_message_chunk","messageId":"second","content":{"type":"text","text":"C"}}),
+            ),
+            notice(
+                json!({"sessionUpdate":"tool_call","toolCallId":"one","title":"Read","status":"pending"}),
+            ),
+            chunk("D"),
+            Event::Permission(permission, respond),
+        ] {
+            Connection::apply(event, "s", &mut buffer, &output, &mut stop)
+                .await
+                .unwrap();
+        }
+        response.await.unwrap();
+        assert_eq!(
+            *output.delivered.lock().await,
+            [
+                "A",
+                "AB",
+                "message_boundary",
+                "ABC",
+                "tool_call",
+                "ABCD",
+                "permission"
+            ]
+        );
     }
 }

@@ -8,6 +8,7 @@ mod live;
 pub(super) mod login;
 mod options;
 pub(super) mod questions;
+mod replay;
 
 struct Runtime {
     record: String,
@@ -589,19 +590,10 @@ impl Host {
             None
         };
         let fresh = runtime.fresh.load(Ordering::Acquire);
-        let compact = !fresh
-            && command.is_none()
-            && runtime
-                .connection
-                .state(&runtime.session)
-                .await
-                .should_compact(context_limit);
+        let state = runtime.connection.state(&runtime.session).await;
+        let compact = !fresh && command.is_none() && state.should_compact(context_limit);
         let history = if fresh && command.is_none() {
-            self.history_excluding(thread, &author, &posted)
-                .await?
-                .into_iter()
-                .filter(|message| !matches!(message, Message::Tool { .. } | Message::Replay { .. }))
-                .collect::<Vec<_>>()
+            self.history_excluding(thread, &author, &posted).await?
         } else {
             Vec::new()
         };
@@ -610,36 +602,37 @@ impl Host {
         } else {
             (String::new(), Vec::new())
         };
-        let mut supplied = history.clone();
-        supplied.push(if let Some(command) = &command {
-            Message::User(command.clone())
-        } else if content.is_empty() {
-            Message::User(body.into())
-        } else {
-            Message::RichUser {
-                text: body.into(),
-                content: content.to_vec(),
-            }
+        let capacity = state.usage.as_ref().and_then(|usage| {
+            usize::try_from(usage.size)
+                .ok()
+                .filter(|size| *size > 0)
+                .map(|size| size.saturating_mul(3))
         });
+        let replay::Prompt {
+            text: prompt,
+            parts,
+            supplied,
+            notice,
+        } = replay::prepare(
+            &system,
+            &startup,
+            history,
+            command.as_deref().unwrap_or(body),
+            content,
+            context_limit.into_iter().chain(capacity).min(),
+            |parts| runtime.connection.content(parts).is_ok(),
+        )?;
         let mut available = Registry::default();
         library.register(&runtime.tools, &mut available);
-        available.startup = startup.clone();
-        fiote::runtime::validate_context(
-            &format!(
-                "{system}{}",
-                startup
-                    .iter()
-                    .map(|(_, body)| body.as_str())
-                    .collect::<String>()
-            ),
-            &supplied,
-        )?;
+        available.startup = startup;
         self.context_preview(thread, &record.uid)?.agent(
             &system,
             &supplied,
             &available,
             context_limit,
+            notice.as_deref(),
         )?;
+        drop(supplied);
         let forecast = self.engine.defer_projection();
         let mut outcome = match input {
             Input::Create => self
@@ -666,6 +659,9 @@ impl Host {
                 ..Default::default()
             },
         };
+        if let Some(notice) = notice {
+            outcome.warnings.push(notice);
+        }
         let reply = match self
             .engine
             .act(
@@ -737,7 +733,7 @@ impl Host {
                 context_path: None,
                 source_message: None,
                 usage_path: None,
-                tools: &tools,
+                writer: &native,
                 message: &reply,
                 text: Default::default(),
                 timeline: None,
@@ -767,8 +763,6 @@ impl Host {
         );
         self.changes.bump();
         let thread = thread.to_string();
-        let body = body.to_string();
-        let content = content.to_vec();
 
         let engine = self.engine.clone();
         let host = self.clone();
@@ -798,7 +792,11 @@ impl Host {
             };
             let mut cancellation = receiver.clone();
             let operation = async {
-                live::apply_pending(&runtime, &settings_path, &saved_session).await?;
+                tokio::select! {
+                    biased;
+                    _ = acp::cancelled(&mut cancellation) => return Err("Stopped by you.".into()),
+                    result = live::apply_pending(&runtime, &settings_path, &saved_session) => result?,
+                }
                 if let Some(command) = command {
                     return runtime
                         .connection
@@ -811,50 +809,6 @@ impl Host {
                         .compact(&runtime.session, receiver.clone())
                         .await?;
                 }
-                let mut parts = startup
-                    .iter()
-                    .map(|(label, body)| nucleus::message::MessagePart::Text {
-                        text: format!("{label}\n{body}"),
-                    })
-                    .collect::<Vec<_>>();
-                if fresh {
-                    for message in &history {
-                        match message {
-                            Message::User(text) | Message::Summary { text, .. } => {
-                                parts.push(nucleus::message::MessagePart::Text {
-                                    text: format!("Earlier user message:\n{text}"),
-                                })
-                            }
-                            Message::RichUser { text, content } => {
-                                parts.push(nucleus::message::MessagePart::Text {
-                                    text: format!("Earlier user message:\n{text}"),
-                                });
-                                parts.extend(content.clone());
-                            }
-                            Message::RichAssistant { text, content } => {
-                                parts.push(nucleus::message::MessagePart::Text {
-                                    text: format!("Earlier assistant reply:\n{text}"),
-                                });
-                                parts.extend(content.clone());
-                            }
-                            Message::Assistant { text, .. } => {
-                                parts.push(nucleus::message::MessagePart::Text {
-                                    text: format!("Earlier assistant reply:\n{text}"),
-                                })
-                            }
-                            Message::Tool { .. } | Message::Replay { .. } => {}
-                        }
-                    }
-                }
-                let prompt = if system.is_empty() && parts.is_empty() {
-                    body.clone()
-                } else {
-                    parts.push(nucleus::message::MessagePart::Text {
-                        text: format!("Current user message:\n{body}"),
-                    });
-                    system
-                };
-                parts.extend(content);
                 let result = runtime
                     .connection
                     .prompt_content(&runtime.session, prompt, &parts, &output, receiver)
@@ -873,11 +827,7 @@ impl Host {
                 }
                 result
             };
-            let result = tokio::select! {
-                biased;
-                _ = acp::cancelled(&mut cancellation) => Err("Stopped by you. Completed tool operations remain saved.".into()),
-                result = operation => result,
-            };
+            let result = operation.await;
             let runtime = sessions.lock().await.get(&key).cloned();
             if let Some(runtime) = runtime {
                 let state = runtime.connection.state(&runtime.session).await;

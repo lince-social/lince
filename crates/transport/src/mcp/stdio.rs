@@ -6,7 +6,7 @@ use rmcp::{
     ErrorData, Peer, RoleClient, RoleServer, ServerHandler, ServiceExt,
     model::{
         CallToolRequestParams, CallToolResponse, ListToolsResult, PaginatedRequestParams,
-        ServerCapabilities, ServerConfig, Tool,
+        ServerConfig, Tool,
     },
     service::RequestContext,
     transport::{
@@ -29,8 +29,7 @@ struct Proxy {
 
 impl ServerHandler for Proxy {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_instructions("This stdio connection forwards authorized Lince tools to the running Cell. Use lince_describe first. Connection scope, permissions, receipts and revocation remain owned by that Cell.")
+        super::server_info(&self.tools)
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {

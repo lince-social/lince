@@ -2263,7 +2263,7 @@ impl Host {
                 context_path: Some(context_path),
                 source_message,
                 usage_path: Some(usage_path),
-                tools: &tools,
+                writer: &native,
                 message: &reply,
                 text: Default::default(),
                 timeline: in_thread.then(|| timeline::Timeline {

@@ -129,6 +129,48 @@ pub(crate) async fn prepare_with_overhead(
     .await
 }
 
+fn complete_batches(messages: &[Message]) -> Result<(), String> {
+    let results: std::collections::HashSet<_> = messages
+        .iter()
+        .filter_map(|m| match m {
+            Message::Tool { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    if messages.iter().any(|m| {
+        matches!(m, Message::Assistant { calls, .. }
+        if calls.iter().any(|call| !results.contains(call.id.as_str())))
+    }) {
+        return Err(
+            "Cannot compact an unfinished tool batch; original history is preserved.".into(),
+        );
+    }
+    Ok(())
+}
+
+fn is_compaction(message: &Message) -> bool {
+    matches!(message, Message::Replay { items, .. } if items.iter().any(|item| item["type"] == "compaction"))
+}
+
+fn replay_and_latest_request(messages: &[Message]) -> Result<Option<usize>, String> {
+    let mut bytes = 0usize;
+    for message in messages.iter().filter(|message| is_compaction(message)) {
+        bytes = bytes.saturating_add(crate::runtime::context_bytes(std::slice::from_ref(
+            message,
+        ))?);
+    }
+    if bytes == 0 {
+        return Ok(None);
+    }
+    if let Some(user) = messages
+        .iter()
+        .rfind(|message| matches!(message, Message::User(_) | Message::RichUser { .. }))
+    {
+        bytes = bytes.saturating_add(crate::runtime::context_bytes(std::slice::from_ref(user))?);
+    }
+    Ok(Some(bytes))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn prepare_context(
     provider: &dyn Provider,
@@ -166,23 +208,29 @@ pub(crate) async fn prepare_context(
     {
         return Ok(());
     }
-    let results: std::collections::HashSet<_> = messages
-        .iter()
-        .filter_map(|m| match m {
-            Message::Tool { id, .. } => Some(id.as_str()),
-            _ => None,
-        })
-        .collect();
-    if messages.iter().any(|m| {
-        matches!(m, Message::Assistant { calls, .. }
-        if calls.iter().any(|call| !results.contains(call.id.as_str())))
-    }) {
-        return Err(
-            "Cannot compact an unfinished tool batch; original history is preserved.".into(),
-        );
-    }
-    let bounded = project_tool_results(messages, receipts)?;
-    let bounded_size = crate::runtime::context_bytes(&bounded)? + system.len();
+    complete_batches(messages)?;
+    let projected = project_tool_results(messages, receipts)?;
+    let projected_size = crate::runtime::context_bytes(&projected)? + system.len();
+    let restored = if needs_compaction(projected_size)
+        && replay_and_latest_request(&projected)?.is_some_and(|bytes| {
+            projected_size >= budget
+                || should_compact(
+                    bytes.saturating_add(system.len()).saturating_add(overhead) as u64,
+                    model_budget as u64,
+                )
+        }) {
+        output.uncompacted_history(messages)?
+    } else {
+        None
+    };
+    let (bounded, bounded_size) = if let Some(original) = &restored {
+        complete_batches(original)?;
+        let bounded = project_tool_results(original, receipts)?;
+        let size = crate::runtime::context_bytes(&bounded)? + system.len();
+        (bounded, size)
+    } else {
+        (projected, projected_size)
+    };
     let native = if needs_compaction(bounded_size) && bounded_size < model_budget {
         turn.summary_request()?;
         match provider
@@ -510,9 +558,11 @@ async fn summarize_window(
     if text.len() > summary_limit {
         text = summarize(provider, system, &text, output, turn).await?;
     }
-    let mut prepared: Vec<_> = messages[..split].iter().filter(|message| {
-        matches!(message, Message::Replay { items, .. } if items.iter().any(|item| item["type"] == "compaction"))
-    }).cloned().collect();
+    let mut prepared: Vec<_> = messages[..split]
+        .iter()
+        .filter(|message| is_compaction(message))
+        .cloned()
+        .collect();
     let summary = prepared.len();
     prepared.push(Message::Summary {
         covered,

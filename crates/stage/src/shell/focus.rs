@@ -148,7 +148,7 @@ impl<H: Host> Stage<H> {
 
     fn focus_pick(&self, ws: u8, view: u32) -> Option<Row> {
         let pl = &self.shell.placements;
-        let ok = |r: Row| pl.workspace.get(r as usize) == Some(&ws) && self.switch_target(r);
+        let ok = |r| self.switch_entry(r).is_some_and(|e| e.workspace == ws);
         if let Some(r) = self.seat.selection.rows().iter().copied().find(|&r| ok(r)) {
             return Some(r);
         }
@@ -176,9 +176,8 @@ impl<H: Host> Stage<H> {
         let last = match self.active_workspace() {
             Some(ws) if self.key_owner().is_none() => {
                 self.shell.recent.order.iter().copied().find(|&r| {
-                    pl.workspace.get(r as usize) == Some(&ws)
+                    self.switch_entry(r).is_some_and(|e| e.workspace == ws)
                         && !pl.hidden(r)
-                        && self.switch_target(r)
                         && self.row_shown(r)
                 })
             }
@@ -202,7 +201,7 @@ impl<H: Host> Stage<H> {
             || self.seat.gesture.is_some()
             || self.seat.program_drag
             || self.seat.keyboard.any_held()
-            || !self.switch_target(row)
+            || self.switch_entry(row).is_none()
             || self.shell.placements.hidden(row)
         {
             return;

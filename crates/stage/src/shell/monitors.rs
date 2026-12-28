@@ -80,7 +80,9 @@ impl<H: Host> Stage<H> {
                 if self.key_owner().is_none()
                     && let Some(Hit::Window { row, .. } | Hit::Item { row, .. }) =
                         self.hit_displayed(to, self.seat.pos)
-                    && self.switch_target(row)
+                    && self
+                        .switch_entry(row)
+                        .is_some_and(|e| e.workspace == ws_there)
                     && !self.shell.placements.hidden(row)
                     && let Some(target) = self.target_of(row)
                 {
@@ -240,6 +242,108 @@ mod tests {
             s.host_output_changed(1);
             assert_eq!(s.active_output(), 0);
             assert_eq!(s.active_workspace(), Some(a));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn monitor_shortcuts_send_the_next_key_to_maximised_and_fullscreen_apps() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::input::route::Target;
+        use crate::shell::placements::Pose;
+        use crate::shell::view::{Lod, VisRow};
+        use crate::stage::ProgramEv;
+        use lince_wire::Mods;
+        use lince_wire::screen::{CoverRect, layer};
+
+        let mut cfg = NullStageConfig::default();
+        let mut external = cfg.outputs[0].clone();
+        external.name = "External".into();
+        cfg.outputs.push(external);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b) = (s.add_workspace(), s.add_workspace());
+            s.add_view(0, a);
+            s.add_view(1, b);
+            let left = s.map_window(a, Pose::flat(0., 0.), [200.; 2], &[]).unwrap();
+            let right = s.map_window(b, Pose::flat(0., 0.), [200.; 2], &[]).unwrap();
+            assert!(s.program_maximise(left, true));
+            s.fill_row_on(
+                s.window_row(right).unwrap(),
+                Some(CoverRect::Output),
+                Some(1),
+            );
+            for (output, id) in [(0, left), (1, right)] {
+                let row = s.window_row(id).unwrap();
+                let view = s.view_of_row(output, row).unwrap() as usize;
+                assert!(s.shell.views[view].is_overlay());
+                s.shell.views[view].visible = vec![VisRow {
+                    row,
+                    lod: Lod::Live,
+                    occluded: false,
+                }];
+            }
+            s.seat.held.clear();
+            s.seat.keyboard.set_names("us", "", "").unwrap();
+            let mods = Mods(Mods::SUPER);
+            s.set_binding(mods, 0x6f, Some(command::FOCUS_MONITOR_RIGHT));
+            s.set_binding(mods, 0x79, Some(command::FOCUS_MONITOR_LEFT));
+            s.set_focus(Target::Program(left), false);
+            for (from, to, workspace, direction, key) in
+                [(left, right, b, 24, 57), (right, left, a, 21, 32)]
+            {
+                s.seat.program.clear();
+                for (code, pressed) in [
+                    (125, true),
+                    (direction, true),
+                    (direction, false),
+                    (125, false),
+                    (key, true),
+                    (key, false),
+                ] {
+                    s.raw_key(code, pressed, crate::time::now_ns());
+                }
+                assert_eq!(s.active_workspace(), Some(workspace));
+                assert_eq!(s.keyboard_target(), Target::Program(to));
+                let events: Vec<_> = s
+                    .seat
+                    .program
+                    .iter()
+                    .filter_map(|i| match i.ev {
+                        ProgramEv::Focus { gained, .. } => Some((i.window, "focus", gained)),
+                        ProgramEv::Key {
+                            code,
+                            pressed,
+                            mods: Mods(0),
+                            ..
+                        } if code == key => Some((i.window, "key", pressed)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(
+                    events,
+                    [
+                        (from, "focus", false),
+                        (to, "focus", true),
+                        (to, "key", true),
+                        (to, "key", false)
+                    ]
+                );
+            }
+            let overlay = s.panel_workspace(1).unwrap();
+            let panel = s
+                .map_window(overlay, Pose::flat(0., 0.), [40.; 2], &[])
+                .unwrap();
+            s.place_panel(panel, overlay, [20., 20.], layer::PANEL, true);
+            s.set_focus(Target::Program(panel), false);
+            s.activate_output(1);
+            s.focus_remembered();
+            assert_eq!(s.keyboard_target(), Target::Program(right));
+            s.focus_toggle();
+            s.focus_toggle();
+            assert_eq!(s.keyboard_target(), Target::Program(right));
         })
         .unwrap();
         stage.stop().unwrap();

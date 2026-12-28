@@ -1,5 +1,5 @@
 use crate::host::Host;
-use crate::shell::placements::{Authority, ContentRef, Row, pl_flags};
+use crate::shell::placements::{Authority, Row, pl_flags};
 use crate::stage::Stage;
 use lince_scene::PlacementFlags;
 use lince_wire::{Keysym, Mods, Placed, SwitchEntry, SwitcherEvent, UiEvent};
@@ -67,74 +67,62 @@ fn stepped(at: usize, n: usize, back: bool) -> usize {
 }
 
 impl<H: Host> Stage<H> {
-    pub(crate) fn switch_target(&self, row: Row) -> bool {
+    pub(crate) fn switch_entry(&self, row: Row) -> Option<SwitchEntry> {
         let pl = &self.shell.placements;
         let i = row as usize;
-        if i >= pl.flags.len()
-            || pl.flags[i] & pl_flags::REMOVED != 0
+        let ws = *pl.workspace.get(i)?;
+        if pl.flags[i] & pl_flags::REMOVED != 0
             || self.workspace_control(row)
             || (pl.authority[i] == Authority::Physics
                 && !self.shell.area_bodies.rows.contains_key(&row))
-            || self.is_screen_workspace(pl.workspace[i])
         {
-            return false;
+            return None;
         }
         let bits = self.shell.tiling.bits(row);
         if bits & PlacementFlags::NON_INTERACTIVE != 0
             || self.shell.tiling.strip_rows.contains(&row)
         {
-            return false;
+            return None;
         }
         if pl.flags[i] & pl_flags::HIDDEN != 0
             && bits & PlacementFlags::MINIMISED == 0
             && !self.held_hidden(row)
         {
-            return false;
+            return None;
         }
-        match pl.content[i] {
-            ContentRef::Window(_) => true,
-            ContentRef::Native(item) => !self.cards.is_card(item),
-            ContentRef::None => false,
-        }
-    }
-
-    fn switch_entries(&self) -> Vec<Row> {
-        let mut seen: HashSet<Row> = HashSet::new();
-        let mut out: Vec<Row> = Vec::new();
-        for &r in &self.shell.recent.order {
-            if self.switch_target(r) && seen.insert(r) {
-                out.push(r);
+        let target = self.placed(row)?;
+        match target {
+            Placed::Window(id) if self.panel_focus(id).is_some() => return None,
+            Placed::Item(id) if self.is_screen_workspace(ws) || self.cards.is_card(id) => {
+                return None;
             }
+            _ => {}
         }
-        for (ws, w) in self.shell.workspaces.iter().enumerate() {
-            if self.is_screen_workspace(ws as u8) {
-                continue;
-            }
-            for &r in w.z_list.iter().rev() {
-                if !seen.contains(&r) && self.switch_target(r) {
-                    seen.insert(r);
-                    out.push(r);
-                }
-            }
-        }
-        out
-    }
-
-    fn switch_entry(&self, row: Row) -> Option<SwitchEntry> {
-        let ws = *self.shell.placements.workspace.get(row as usize)?;
         Some(SwitchEntry {
-            target: self.placed(row)?,
+            target,
             workspace: self.screen_canvas(ws).unwrap_or(ws),
         })
     }
 
+    fn switch_entries(&self) -> Vec<Row> {
+        let mut seen = HashSet::new();
+        let all = self
+            .shell
+            .workspaces
+            .iter()
+            .flat_map(|w| w.z_list.iter().rev());
+        self.shell
+            .recent
+            .order
+            .iter()
+            .chain(all)
+            .copied()
+            .filter(|&r| self.switch_entry(r).is_some() && seen.insert(r))
+            .collect()
+    }
+
     pub(crate) fn recent_used(&mut self, to: crate::input::route::Target) {
-        let row = match to {
-            crate::input::route::Target::Native(item) => self.item_row(item),
-            crate::input::route::Target::Program(window) => self.window_row(window),
-            crate::input::route::Target::None => None,
-        };
-        if let Some(row) = row {
+        if let Some(row) = self.target_row(to) {
             self.shell.recent.used(row);
         }
     }
@@ -189,7 +177,11 @@ impl<H: Host> Stage<H> {
         let Some(s) = &self.shell.recent.session else {
             return;
         };
-        let keep: Vec<bool> = s.entries.iter().map(|&r| self.switch_target(r)).collect();
+        let keep: Vec<bool> = s
+            .entries
+            .iter()
+            .map(|&r| self.switch_entry(r).is_some())
+            .collect();
         let changed = std::mem::take(&mut self.shell.recent.changed);
         if !changed && keep.iter().all(|&k| k) {
             return;
@@ -231,11 +223,10 @@ impl<H: Host> Stage<H> {
         let chosen = s
             .entries
             .get(s.selected)
-            .copied()
-            .filter(|&r| commit && self.switch_target(r));
-        let entry = chosen.and_then(|r| self.switch_entry(r));
-        self.send_ui(UiEvent::Switcher(SwitcherEvent::Closed { chosen: entry }));
-        if let Some(row) = chosen {
+            .filter(|_| commit)
+            .and_then(|&r| self.switch_entry(r));
+        self.send_ui(UiEvent::Switcher(SwitcherEvent::Closed { chosen }));
+        if let Some(row) = chosen.and_then(|entry| self.placed_row(entry.target)) {
             self.focus_by_key(row);
         }
     }

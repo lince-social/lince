@@ -1399,6 +1399,9 @@ impl Editor {
             }
             return;
         }
+        if self.p == Prop::Slug && crate::create::search_slug(w, self.input, self.record, text) {
+            return;
+        }
         self.refused.set(false);
         let value = match parse(self.p, text) {
             Ok(v) => v,

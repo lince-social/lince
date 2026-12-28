@@ -6,7 +6,7 @@ use crate::view::{self, ViewDef, ViewStore};
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId};
 use lince_content::list::ListDef;
 use lince_content::reactive::{Memo, RtExt, Signal};
-use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{Live, NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::store::ReceiptState;
 use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
@@ -46,7 +46,7 @@ pub const NO_COMMANDS: &str = "No matches. Create a Command with these values.";
 pub const OPENING_COMMAND: &str = "Opening the Command…";
 pub const TO_COMMAND: &str = "Find or create a Command instead";
 pub const TO_RECORD: &str = "Find or create a Record instead";
-pub const FIND_ANOTHER: &str = "Find another Record";
+pub const NEW_RECORD: &str = "New Record";
 pub const SCRIPT_MIN: f32 = 140.0;
 
 pub const COMMAND_CHOSEN: &str = "command-chosen";
@@ -145,12 +145,64 @@ pub struct CastleState {
     texts: RefCell<FxHashMap<Slot, String>>,
     rows: Signal<Vec<RowKey>>,
     next_row: Cell<u32>,
-    identity: Arc<str>,
+    identity: RefCell<Arc<str>>,
     pending: Signal<bool>,
     message: Signal<Option<Arc<str>>>,
     hidden: Signal<bool>,
     highlight: Signal<u32>,
     opened: Cell<bool>,
+    slug_caret: Cell<Option<usize>>,
+}
+
+impl CastleState {
+    fn can_change(&self, w: &mut World) -> bool {
+        if w.peek(self.pending).unwrap_or(true) {
+            return false;
+        }
+        if let Some(record) = w.peek(self.record).flatten()
+            && ["head", "body"]
+                .iter()
+                .filter_map(|key| w.schema.id(key))
+                .any(|field| {
+                    w.save_status(record, field) != lince_content::text::session::SaveStatus::Clean
+                })
+        {
+            w.notices
+                .push("Save the current Record before opening another.".into());
+            return false;
+        }
+        true
+    }
+
+    pub fn select(&self, w: &mut World, record: RecordId) -> bool {
+        if w.peek(self.record) == Some(Some(record)) {
+            return true;
+        }
+        if !self.can_change(w) {
+            return false;
+        }
+        self.original.set(None);
+        self.texts.borrow_mut().clear();
+        w.set(self.rows, Vec::new());
+        w.set(self.message, None);
+        w.set(self.mode, Mode::Record);
+        w.set(self.record, Some(record));
+        true
+    }
+
+    fn new_record(&self, w: &mut World, record: RecordId, slug: Option<(&str, usize)>) {
+        self.original.set(Some(record));
+        self.opened.set(false);
+        *self.identity.borrow_mut() = identity();
+        if let Some((text, caret)) = slug {
+            self.texts
+                .borrow_mut()
+                .insert(Slot::Field(Input::Slug), text.to_owned());
+            self.slug_caret.set(Some(caret));
+        }
+        w.set(self.mode, Mode::Record);
+        w.set(self.record, None);
+    }
 }
 
 #[derive(Default)]
@@ -160,7 +212,7 @@ pub struct CastleStore {
 }
 
 impl CastleStore {
-    fn state(&self, w: &mut World, item: ItemId, def: &CastleDef) -> Rc<CastleState> {
+    pub(crate) fn state(&self, w: &mut World, item: ItemId, def: &CastleDef) -> Rc<CastleState> {
         self.defs.borrow_mut().insert(item, def.clone());
         let (record, mode) = (def.record, def.mode);
         self.items.get_or_make(w, item, |w| CastleState {
@@ -170,12 +222,13 @@ impl CastleStore {
             texts: RefCell::default(),
             rows: w.signal(Vec::new()),
             next_row: Cell::new(1),
-            identity: identity(),
+            identity: RefCell::new(identity()),
             pending: w.signal(false),
             message: w.signal(None),
             hidden: w.signal(false),
             highlight: w.signal(0),
             opened: Cell::new(false),
+            slug_caret: Cell::new(None),
         })
     }
 
@@ -184,8 +237,8 @@ impl CastleStore {
         let state = self.items.get(w, item);
         let record = state
             .as_ref()
-            .and_then(|s| w.peek(s.record).flatten())
-            .or(def.record);
+            .and_then(|s| w.peek(s.record))
+            .unwrap_or(def.record);
         let mode = state
             .as_ref()
             .and_then(|s| w.peek(s.mode))
@@ -212,30 +265,49 @@ pub fn castle(def: CastleDef, store: Rc<CastleStore>, views: Rc<ViewStore>) -> B
         let st = store.state(w, item, &def);
         let (sub, find) = (def.sub, def.find);
         let views = views.clone();
-        let st2 = st.clone();
         w.effect(move |w| {
-            let record = w.get(st2.record);
-            let mode = w.get(st2.mode);
-            w.untrack(|w| match record {
-                Some(r) => {
-                    another(w, root, &st2, r);
-                    view::view(ViewDef::new(r, sub), views.clone())(w, item, root)
+            let record = w.get(st.record);
+            let mode = w.get(st.mode);
+            w.untrack(|w| {
+                if views.def(item).is_some_and(|d| Some(d.record) != record) {
+                    w.unsubscribe(sub);
+                    views.forget(w, item);
                 }
-                None => form(w, item, root, &st2, find, mode),
+                w.item_record(item, record);
+                if let Some(r) = record {
+                    w.unsubscribe(find);
+                    let bar = kit::row(w, root, 8.0);
+                    let s = st.clone();
+                    kit::form_button(w, bar, NEW_RECORD, move |w| {
+                        if s.can_change(w) {
+                            s.new_record(w, r, None);
+                        }
+                    });
+                    view::view(ViewDef::new(r, sub), views.clone())(w, item, root);
+                } else {
+                    form(w, item, root, &st, find, mode);
+                }
             });
         });
     })
 }
 
-fn another(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, record: RecordId) {
-    let bar = kit::row(w, root, 8.0);
-    let s = st.clone();
-    kit::form_button(w, bar, FIND_ANOTHER, move |w| {
-        s.original.set(Some(record));
-        w.set(s.mode, Mode::Record);
-        w.set(s.message, None);
-        w.set(s.record, None);
-    });
+pub(crate) fn search_slug(w: &mut World, input: NodeIdx, record: RecordId, text: &str) -> bool {
+    let item = w.rows.item[input as usize];
+    let Some(st) = w.ext::<CastleStore>().and_then(|s| s.items.get(w, item)) else {
+        return false;
+    };
+    if let Some(field) = w.fields.get(&input)
+        && !field.field.is_composing()
+    {
+        let caret = field.field.selection_bytes().0;
+        if st.can_change(w) {
+            st.new_record(w, record, Some((text, caret)));
+        } else if let Some(slug) = w.schema.id("slug") {
+            w.set_field_text(input, &w.store.peek(record, slug).display());
+        }
+    }
+    true
 }
 
 struct Form {
@@ -391,17 +463,20 @@ fn input(
 fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: SubId, mode: Mode) {
     let command = mode == Mode::Command;
     let heading = if command { COMMAND_HEADING } else { HEADING };
-    let free = w.items.get(&item).is_none_or(|it| it.owner.is_none());
-    w.effect(move |w| {
-        let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit);
-        l.min[1] = MIN_HEIGHT;
-        l.max[1] = if free {
-            MAX_HEIGHT.min(w.item_size(item)[1]).max(MIN_HEIGHT)
-        } else {
-            MAX_HEIGHT
-        };
-        w.untrack(|w| w.set_layout(root, l));
-    });
+    let embedded = w.rows.parent[root as usize] != NIL;
+    if !embedded {
+        let free = w.items.get(&item).is_none_or(|it| it.owner.is_none());
+        w.effect(move |w| {
+            let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit);
+            l.min[1] = MIN_HEIGHT;
+            l.max[1] = if free {
+                MAX_HEIGHT.min(w.item_size(item)[1]).max(MIN_HEIGHT)
+            } else {
+                MAX_HEIGHT
+            };
+            w.untrack(|w| w.set_layout(root, l));
+        });
+    }
     let frame = w.node(
         root,
         NodeKind::Box,
@@ -593,16 +668,18 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
         look::ActionStyle::Primary,
         move |w| create(w, &s, &f),
     );
-    let (s, f) = (st.clone(), fm.clone());
-    kit::form_button(w, buttons, kit::tr(kit::Tr::Cancel), move |w| {
-        if w.peek(s.pending).unwrap_or(false) {
-            return;
-        }
-        match s.original.get() {
-            Some(record) => show(w, &s, &f, record),
-            None => w.remove(&[item]),
-        }
-    });
+    if !embedded || st.original.get().is_some() {
+        let (s, f) = (st.clone(), fm.clone());
+        kit::form_button(w, buttons, kit::tr(kit::Tr::Cancel), move |w| {
+            if w.peek(s.pending).unwrap_or(false) {
+                return;
+            }
+            match s.original.get() {
+                Some(record) => show(w, &s, &f, record),
+                None => w.remove(&[item]),
+            }
+        });
+    }
     let (pending, f2) = (st.pending, fm.clone());
     w.effect(move |w| {
         let on = w.get(pending);
@@ -614,10 +691,21 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
 
     matches(w, st, &fm);
     keep_texts(w, st, &fm);
-    if !st.opened.replace(true)
-        && let Some(t) = fm.node(Slot::Field(Input::Title))
-    {
-        w.set_focus(Some(t));
+    if !st.opened.replace(true) && (!embedded || st.original.get().is_some()) {
+        let caret = st.slug_caret.take();
+        let input = if caret.is_some() {
+            Input::Slug
+        } else {
+            Input::Title
+        };
+        if let Some(n) = fm.node(Slot::Field(input)) {
+            w.focus_field(n);
+            if let Some(at) = caret
+                && let Some(field) = w.fields.get_mut(&n)
+            {
+                field.field.area_mut().caret_to_byte(at);
+            }
+        }
     }
 }
 
@@ -810,6 +898,9 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
                 demand.clone(),
             );
             set_highlight(w, &s, &f, 0);
+            if let Some(list) = f.list.get() {
+                w.list_scroll_to(list, 0);
+            }
             w.set(hidden, false);
         });
     });
@@ -926,14 +1017,17 @@ fn list_key(
             true
         }
         keysym::RETURN | KP_ENTER => {
-            w.set(st.hidden, false);
+            if hidden {
+                w.set(st.hidden, false);
+                return true;
+            }
             let h = w.peek(st.highlight).unwrap_or(0);
             let record = w
                 .sub_keys(fm.find)
                 .get(h as usize)
                 .map(|k| w.sub_record(fm.find, *k).unwrap_or(*k));
             if let Some(r) = record {
-                chosen(w, st, fm, r);
+                choose_match(w, st, fm, r);
             }
             true
         }
@@ -1035,7 +1129,7 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
                 label,
                 move |w| {
                     if let Some(rec) = w.untrack(|w| w.read(record)) {
-                        chosen(w, &s2, &f2, rec);
+                        choose_match(w, &s2, &f2, rec);
                     }
                 },
             );
@@ -1100,7 +1194,7 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
             let n = w.sub_keys(find).len();
             match w.store.subs.get(&find) {
                 Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_else(|| Arc::from("")),
-                Some(s) if s.rev == 0 => Arc::from(LOADING),
+                Some(s) if s.rev == 0 || s.reissued => Arc::from(LOADING),
                 Some(_) if n == 0 => Arc::from(none),
                 Some(_) if n > FIND as usize => Arc::from(format!(
                     "{FIND} of {n} matches shown. Keep typing to narrow the list."
@@ -1125,14 +1219,22 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
 }
 
 fn show(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, record: RecordId) {
-    fm.close_popup(w);
-    w.unsubscribe(fm.find);
-    st.original.set(None);
-    st.texts.borrow_mut().clear();
-    w.set(st.rows, Vec::new());
-    w.set(st.message, None);
-    w.set_focus(None);
-    w.set(st.record, Some(record));
+    if st.select(w, record) {
+        fm.close_popup(w);
+        if w.focus.is_some_and(|(item, _)| item == fm.item) {
+            w.set_focus(None);
+        }
+    }
+}
+
+fn choose_match(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, record: RecordId) {
+    if w.store
+        .subs
+        .get(&fm.find)
+        .is_some_and(|s| !s.reissued && s.closed.is_none())
+    {
+        chosen(w, st, fm, record);
+    }
 }
 
 fn chosen(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, record: RecordId) {
@@ -1219,8 +1321,9 @@ fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         },
         None => Vec::new(),
     };
+    let identity = st.identity.borrow().clone();
     if let Some(defaults) = w.ext::<lince_component_hosts::CreationDefaults>() {
-        match (defaults.0)(w, fm.item, &st.identity) {
+        match (defaults.0)(w, fm.item, &identity) {
             Ok(entries) => {
                 for a in entries.iter().filter_map(|e| DraftAssertion::from_entry(e)) {
                     if !assertions.contains(&a) {
@@ -1253,7 +1356,7 @@ fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         })
         .collect();
     let action = RecordAction::Create {
-        identity: st.identity.clone(),
+        identity,
         head: Arc::from(text(Input::Title)),
         body: Arc::from(text(Input::Description)),
         slug: given(text(Input::Slug)),

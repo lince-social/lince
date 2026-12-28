@@ -24,12 +24,16 @@ fn pump(d: &mut StageDouble) {
 }
 
 fn opened() -> (StageDouble, Records) {
+    opened_with(None)
+}
+
+fn opened_with(record: Option<u64>) -> (StageDouble, Records) {
     let (mut d, r) = setup();
     d.w().add_item(
         CASTLE,
         "Record Castle",
         r.builder(Kind::Castle(CastleDef {
-            record: None,
+            record,
             sub: VIEW_SUB,
             find: FIND,
             mode: Default::default(),
@@ -269,6 +273,101 @@ fn a_press_on_a_match_opens_it() {
             .any(|(s, q)| *s == VIEW_SUB && q == &format!("record {MILK}"))
     );
     assert!(d.find(Role::Label, create::HEADING).is_none());
+}
+
+#[test]
+fn typing_a_slug_selects_the_first_current_match_and_never_opens_a_stale_one() {
+    let (mut d, r) = matched();
+    d.press(keysym::TAB);
+    pump(&mut d);
+    d.press(keysym::DOWN);
+    d.text("mi");
+    pump(&mut d);
+    assert_eq!(finds(&d).last(), Some(&vec![pair("slug", "mi")]));
+    assert!(d.find(Role::Button, "Buy milk  @milk").is_some());
+    assert_eq!(label_text(&d, "Matches status").as_deref(), Some(create::LOADING));
+    d.press(keysym::RETURN);
+    pump(&mut d);
+    assert!(r.views().def(CASTLE).is_none());
+    snapshot(
+        &mut d,
+        FIND,
+        2,
+        vec![
+            row(MILK, &[("head", text("Buy milk")), ("slug", text("milk"))]),
+            row(
+                BREAD,
+                &[("head", text("Milk bread")), ("slug", text("milk-bread"))],
+            ),
+        ],
+    );
+    pump(&mut d);
+    d.press(keysym::RETURN);
+    pump(&mut d);
+    assert_eq!(r.views().def(CASTLE).unwrap().record, MILK);
+    assert!(actions(&d).is_empty());
+}
+
+#[test]
+fn a_changed_slug_searches_without_renaming_the_loaded_record_and_cancel_restores_it() {
+    let (mut d, r) = opened_with(Some(MILK));
+    snapshot(
+        &mut d,
+        VIEW_SUB,
+        1,
+        vec![row(MILK, &[("head", text("Milk")), ("slug", text("milk"))])],
+    );
+    pump(&mut d);
+    let slug = d.find(Role::TextInput, "Slug").unwrap();
+    d.w().set_focus(Some(slug));
+    d.text("-shake");
+    pump(&mut d);
+    assert!(mutations(&d).is_empty());
+    assert_eq!(finds(&d).last(), Some(&vec![pair("slug", "milk-shake")]));
+    assert_eq!(focused(&d), d.find(Role::TextInput, "Slug"));
+    assert_eq!(field_text(&d, Role::TextInput, "Title").as_deref(), Some(""));
+    assert!(matches!(
+        r.settings(d.w(), CASTLE),
+        Some(Kind::Castle(CastleDef { record: None, .. }))
+    ));
+    assert!(r.views().def(CASTLE).is_none());
+    snapshot(&mut d, FIND, 2, vec![]);
+    pump(&mut d);
+    d.press(keysym::RETURN);
+    pump(&mut d);
+    assert!(actions(&d).is_empty());
+    d.click(Role::Button, "Cancel").unwrap();
+    pump(&mut d);
+    assert_eq!(r.views().def(CASTLE).unwrap().record, MILK);
+    assert!(mutations(&d).is_empty());
+}
+
+#[test]
+fn new_record_clears_the_form_and_creates_a_distinct_record_each_time() {
+    let (mut d, r) = opened();
+    let mut previous = None;
+    for (id, title) in [(MILK, "Milk"), (BREAD, "Bread")] {
+        assert_eq!(focused(&d), d.find(Role::TextInput, "Title"));
+        assert_eq!(field_text(&d, Role::TextInput, "Title").as_deref(), Some(""));
+        d.text(title);
+        pump(&mut d);
+        d.click(Role::Button, "Create").unwrap();
+        pump(&mut d);
+        let (request, action) = actions(&d).pop().unwrap();
+        let RecordAction::Create { identity, head, .. } = action else {
+            panic!("expected a new Record")
+        };
+        assert_eq!(&*head, title);
+        assert_ne!(previous.as_ref(), Some(&identity));
+        previous = Some(identity);
+        created(&mut d, id, request, id);
+        pump(&mut d);
+        assert_eq!(r.views().def(CASTLE).unwrap().record, id);
+        d.click(Role::Button, create::NEW_RECORD).unwrap();
+        pump(&mut d);
+        assert!(r.views().def(CASTLE).is_none());
+    }
+    assert_eq!(actions(&d).len(), 2);
 }
 
 #[test]

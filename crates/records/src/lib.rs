@@ -65,12 +65,14 @@ impl Records {
     pub fn install(w: &mut World) -> Records {
         let views = Rc::new(view::ViewStore::new(w));
         let bodies = body::install(w);
+        let castles = Rc::new(create::CastleStore::default());
+        w.set_ext(castles.clone());
         Records {
             shared: Rc::new(Shared {
                 views,
                 bodies,
                 extensions: Rc::default(),
-                castles: Rc::default(),
+                castles,
                 proteins: Rc::default(),
                 relations: Rc::default(),
                 columns: Rc::default(),
@@ -82,6 +84,15 @@ impl Records {
 
     pub fn views(&self) -> Rc<view::ViewStore> {
         self.shared.views.clone()
+    }
+
+    pub fn castle_state(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        def: &create::CastleDef,
+    ) -> Rc<create::CastleState> {
+        self.shared.castles.state(w, item, def)
     }
 
     pub fn proteins(&self) -> Rc<protein::ProteinStore> {

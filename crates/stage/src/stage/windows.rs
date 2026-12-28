@@ -2963,6 +2963,9 @@ fn room_density(camera: &lince_world::camera::Camera, height: f32, pose: &Pose) 
 }
 
 #[cfg(all(test, target_os = "linux"))]
+mod spatial_gpu;
+
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use crate::harness::{NullStageConfig, spawn_null};
@@ -3149,6 +3152,50 @@ mod tests {
             s.pointer(1, [400., 16.], PointerCtl::Motion, 8);
             s.flush_motion();
             assert_eq!(s.seat.pointer_focus, Some(shield));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[test]
+    fn damage_on_a_mounted_window_follows_the_surface_and_stays_local() {
+        use crate::geom::IRect;
+        use lince_world::camera::Camera;
+        use lince_world::math::DVec3;
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            s.set_camera(view, [-2000.0, 1000.0], 0.5);
+            let world = s.add_world(Default::default(), Default::default());
+            let camera = Camera::from_yaw_pitch(
+                DVec3::new(0.0, 240.0, 100.0),
+                0.0,
+                0.0,
+                std::f32::consts::FRAC_PI_2,
+                0.5,
+                800.0 / 480.0,
+            );
+            s.set_spatial(view, world, camera);
+            let pose = Pose {
+                pos: [0.0, 0.0, 100.0],
+                rot: camera.orient.to_array(),
+                scale: 1.0,
+            };
+            let w = s.map_window(ws, pose, [200.0, 100.0], &[]).unwrap();
+            let row = s.window_row(w).unwrap();
+            let surface = Rect::from_xywh(0., 0., 200., 100.);
+            s.outputs[0].damage.current.clear();
+            s.damage_in_window(row, true, &surface, &Rect::from_xywh(20., 70., 10., 15.));
+            let damage = &s.outputs[0].damage;
+            let r = damage.current.bounding_box(damage.bounds());
+            assert!(r.contains_rect(&IRect::new(320, 260, 330, 275)), "{r:?}");
+            assert!(r.width() <= 16 && r.height() <= 21, "{r:?}");
+            s.damage_row(row, &surface);
+            let damage = &s.outputs[0].damage;
+            let r = damage.current.bounding_box(damage.bounds());
+            assert!(r.contains_rect(&IRect::new(300, 190, 500, 290)), "{r:?}");
         })
         .unwrap();
         stage.stop().unwrap();

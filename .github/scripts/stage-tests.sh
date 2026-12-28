@@ -20,6 +20,13 @@ for package in "${selected[@]}"; do
   fi
 done
 if [[ -n $FEATURES ]]; then args+=(--features "$FEATURES"); fi
+run_tests() {
+  if [[ " $PACKAGES " == *" lince-stage "* ]]; then
+    cargo "$@" --message-format=json-render-diagnostics 2>&1 | tee "$log" | sed -u '/^{"reason":/d'
+  else
+    cargo "$@" 2>&1 | tee "$log"
+  fi
+}
 failures=0
 count=$(jq -e 'length | select(. > 0)' <<< "$COMMANDS")
 for ((i=0; i<count; i++)); do
@@ -27,7 +34,7 @@ for ((i=0; i<count; i++)); do
   if [[ ${command[0]} == test ]]; then command+=(--no-fail-fast); fi
   echo "::group::cargo ${command[*]} ${args[*]}"
   log=$scratch/test-$i.log
-  if ! cargo "${command[@]}" "${args[@]}" 2>&1 | tee "$log"; then
+  if ! run_tests "${command[@]}" "${args[@]}"; then
     failed=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" | awk '
       /^error: [0-9]+ targets? failed:/ { listing = 1; next }
       listing && /^[[:space:]]+`/ { sub(/^[[:space:]]+`/, ""); sub(/`[[:space:]]*$/, ""); print; next }
@@ -39,3 +46,6 @@ for ((i=0; i<count; i++)); do
   echo "::endgroup::"
 done
 ((failures == 0))
+if [[ " $PACKAGES " == *" lince-stage "* || " $PACKAGES " == *" lince-interface "* ]]; then
+  bash .github/scripts/stage-3d.sh "$scratch"
+fi

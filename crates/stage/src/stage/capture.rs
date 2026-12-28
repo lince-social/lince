@@ -410,9 +410,9 @@ pub(super) fn record_captures(
     o: usize,
     current: &Region,
     views: &[Option<ViewFrame>],
-    overlays: &[bool],
+    spatial: &super::spatial::Spatial,
     lists: &[DrawList],
-    owners: &[crate::shell::placements::ContentRef],
+    shell: &crate::shell::Shell,
     screen: &crate::shell::screen::Screen,
     time_ns: Ns,
 ) -> GpuResult<()> {
@@ -458,12 +458,20 @@ pub(super) fn record_captures(
                     &image,
                     [0.0, 0.0, 0.0, if r.sketch.is_some() { 0.0 } else { 1.0 }],
                 )?;
-                for (k, vf) in views
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(k, v)| v.as_ref().map(|v| (k, v)))
-                {
+                for vf in views.iter().flatten() {
+                    let vp = IRect::new(
+                        vf.target.x0 - area.x0,
+                        vf.target.y0 - area.y0,
+                        vf.target.x1 - area.x0,
+                        vf.target.y1 - area.y0,
+                    );
+                    let clip = vp.intersect(&full);
+                    if clip.is_empty() {
+                        continue;
+                    }
                     let mut gpu = vf.gpu;
+                    gpu.viewport[0] = vp.x0 as f32;
+                    gpu.viewport[1] = vp.y0 as f32;
                     if r.sketch.is_none() && !r.screenshot {
                         gpu.flags |= view_flags::CAPTURE;
                     }
@@ -471,6 +479,7 @@ pub(super) fn record_captures(
                     let list = &lists[vf.id as usize];
                     let filtered: Vec<_>;
                     let commands = if let Some(ids) = &r.sketch {
+                        let owners = &shell.placements.content;
                         filtered = list
                             .cmds
                             .iter()
@@ -493,24 +502,22 @@ pub(super) fn record_captures(
                     } else {
                         enc.staging().push_pod(commands, 16)?
                     };
-                    let vp = IRect::new(
-                        vf.target.x0 - area.x0,
-                        vf.target.y0 - area.y0,
-                        vf.target.x1 - area.x0,
-                        vf.target.y1 - area.y0,
-                    );
-                    let clip = vp.intersect(&full);
-                    if clip.is_empty() {
-                        continue;
-                    }
                     enc.set_scissor(clip);
                     enc.set_view(view_off, vp);
-                    let mut grid = vf.grid;
-                    grid.centre = [
-                        grid.centre[0] - area.x0 as f32,
-                        grid.centre[1] - area.y0 as f32,
-                    ];
-                    if r.sketch.is_none() && !overlays[k] {
+                    if gpu.flags & view_flags::SPATIAL != 0 {
+                        vf.draw_spatial(
+                            enc,
+                            r.screenshot.then_some(spatial),
+                            vp,
+                            cmd_off,
+                            commands.len() as u32,
+                        );
+                        continue;
+                    }
+                    if r.sketch.is_none() && !shell.views[vf.id as usize].is_overlay() {
+                        let mut grid = vf.grid;
+                        grid.centre[0] -= area.x0 as f32;
+                        grid.centre[1] -= area.y0 as f32;
                         enc.draw_grid(&grid);
                     }
                     enc.draw_prims_classed(cmd_off, commands);

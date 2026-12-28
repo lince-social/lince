@@ -51,6 +51,25 @@ pub(super) struct ViewFrame {
     pub(super) target: IRect,
 }
 
+impl ViewFrame {
+    pub(super) fn draw_spatial(
+        &self,
+        enc: &mut FrameEncoder<'_>,
+        world: Option<&super::spatial::Spatial>,
+        viewport: IRect,
+        offset: u32,
+        count: u32,
+    ) {
+        if let Some((tex, s)) = world.and_then(|w| super::spatial::layer_blit(w, self.id)) {
+            enc.blit(tex, viewport, [s, s]);
+        }
+        enc.draw_prims_spatial(offset, count);
+        if let Some((tex, uv)) = world.and_then(|w| super::spatial::over_blit(w, self.id)) {
+            enc.blit(tex, viewport, uv);
+        }
+    }
+}
+
 struct Recorded {
     item_table_bytes: u64,
     surface_table_bytes: u64,
@@ -3476,13 +3495,7 @@ impl<H: Host> Stage<H> {
                     continue;
                 }
                 if vf.gpu.flags & view_flags::SPATIAL != 0 {
-                    if let Some((tex, s)) = super::spatial::layer_blit(spatial, vf.id) {
-                        enc.blit(tex, vf.target, [s, s]);
-                    }
-                    enc.draw_prims_spatial(staged[k].1, staged[k].2);
-                    if let Some((tex, uv)) = super::spatial::over_blit(spatial, vf.id) {
-                        enc.blit(tex, vf.target, uv);
-                    }
+                    vf.draw_spatial(&mut enc, Some(spatial), vf.target, staged[k].1, staged[k].2);
                 } else {
                     if shell.views[vf.id as usize].is_hole() {
                         enc.draw_grid(&vf.grid);
@@ -3553,9 +3566,6 @@ impl<H: Host> Stage<H> {
             }
         }
         enc.end_pass();
-        let overlays: [bool; MAX_VIEWS_PER_OUTPUT] = std::array::from_fn(|k| {
-            views[k].is_some_and(|vf| shell.views[vf.id as usize].is_overlay())
-        });
         let captured = super::capture::record_captures(
             &mut enc,
             &mut surfaces.captures,
@@ -3563,9 +3573,9 @@ impl<H: Host> Stage<H> {
             o,
             &current,
             views,
-            &overlays,
+            spatial,
             lists,
-            &shell.placements.content,
+            shell,
             &self.screen,
             t_present,
         );

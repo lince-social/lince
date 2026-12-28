@@ -129,11 +129,18 @@ fn dim_boxes(hole: [f32; 4], area: [f32; 4]) -> [[f32; 4]; 4] {
 }
 
 impl Screen {
+    fn reveal_target(&self, item: ItemId) -> ItemId {
+        self.popups
+            .iter()
+            .find(|p| p.popup == item)
+            .map_or(item, |p| p.anchor)
+    }
+
     fn layer_of(&self, row: Row) -> u8 {
         match self.controls.get(&row) {
             Some(WorkspaceControl::Drawer) => layer::PANEL,
             Some(WorkspaceControl::Toolbar) => layer::CORNER + 1,
-            Some(WorkspaceControl::Corner) => layer::CORNER,
+            Some(WorkspaceControl::Corner | WorkspaceControl::DrawerCorner) => layer::CORNER,
             Some(_) => layer::CORNER - 1,
             None => self.layers.get(&row).copied().unwrap_or(0),
         }
@@ -816,21 +823,20 @@ impl<H: Host> Stage<H> {
         if self.shell.placements.hidden(row) == shown {
             self.set_hidden(row, !shown);
         }
-        self.sync_strip(row);
+        self.sync_corner(row);
     }
 
-    fn sync_strip(&mut self, row: Row) {
-        if !matches!(
-            self.screen.controls.get(&row),
-            Some(WorkspaceControl::Corner | WorkspaceControl::Toolbar | WorkspaceControl::Button)
-        ) {
-            return;
-        }
+    fn sync_corner(&mut self, row: Row) {
+        use WorkspaceControl::{Button, Corner, Drawer, DrawerCorner, Toolbar};
+        let (panel, mark) = match self.screen.controls.get(&row) {
+            Some(Corner | Toolbar | Button) => (Toolbar, Corner),
+            Some(Drawer | DrawerCorner) => (Drawer, DrawerCorner),
+            _ => return,
+        };
         let pl = &self.shell.placements;
         let ws = pl.workspace[row as usize];
         let Some(shown) = self.screen.controls.iter().find_map(|(&r, &c)| {
-            (c == WorkspaceControl::Toolbar && pl.workspace[r as usize] == ws)
-                .then(|| !pl.hidden(r))
+            (c == panel && pl.workspace[r as usize] == ws).then(|| !pl.hidden(r))
         }) else {
             return;
         };
@@ -840,8 +846,8 @@ impl<H: Host> Stage<H> {
             .iter()
             .filter_map(|(&r, &c)| {
                 let hidden = match c {
-                    WorkspaceControl::Corner => shown,
-                    WorkspaceControl::Button => !shown,
+                    c if c == mark => shown,
+                    Button if panel == Toolbar => !shown,
                     _ => return None,
                 };
                 (pl.workspace[r as usize] == ws && pl.hidden(r) != hidden).then_some((r, hidden))
@@ -898,6 +904,7 @@ impl<H: Host> Stage<H> {
         if self.screen.reveals.is_empty() {
             return;
         }
+        let hit = hit.map(|i| self.screen.reveal_target(i));
         let sibling = self.reveal_trigger_of(hit);
         let rows: Vec<Row> = self.screen.reveals.keys().copied().collect();
         for row in rows {
@@ -915,11 +922,12 @@ impl<H: Host> Stage<H> {
                     x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1
                 })
             };
-            let corner = self
-                .item_row(self.screen.reveals[&row].trigger)
-                .is_some_and(|r| {
-                    self.screen.controls.get(&r) == Some(&WorkspaceControl::Corner) && inside(r)
-                });
+            let corner = self.item_row(self.screen.reveals[&row].trigger).filter(|r| {
+                matches!(
+                    self.screen.controls.get(r),
+                    Some(WorkspaceControl::Corner | WorkspaceControl::DrawerCorner)
+                )
+            });
             let button = self.screen.controls.get(&row) == Some(&WorkspaceControl::Toolbar)
                 && self.screen.controls.iter().any(|(&r, &role)| {
                     let pl = &self.shell.placements;
@@ -928,13 +936,18 @@ impl<H: Host> Stage<H> {
                         && !pl.hidden(r)
                         && inside(r)
                 });
-            let over = corner || button || (!self.shell.placements.hidden(row) && inside(row));
+            let over = corner.is_some_and(inside)
+                || button
+                || (!self.shell.placements.hidden(row) && inside(row));
             let Some(r) = self.screen.reveals.get_mut(&row) else {
                 continue;
             };
             let over = over
                 || hit.is_some()
                     && (hit == item || hit == Some(r.trigger) || sibling == Some(r.trigger));
+            if over && corner.is_some() {
+                r.hovered = true;
+            }
             if over == r.hovered {
                 r.until = None;
             } else {
@@ -950,7 +963,7 @@ impl<H: Host> Stage<H> {
             return;
         }
         let focus = match self.seat.router.focus() {
-            Target::Native(i) => Some(i),
+            Target::Native(i) => Some(self.screen.reveal_target(i)),
             _ => None,
         };
         let sibling = self.reveal_trigger_of(focus);
@@ -967,18 +980,23 @@ impl<H: Host> Stage<H> {
                 r.until = None;
                 self.screen.reveals.insert(row, r);
             }
-            let keyboard = self.screen.controls.get(&row) != Some(&WorkspaceControl::Toolbar)
-                && focus.is_some()
-                && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger));
-            let drawer = self.screen.controls.get(&row) == Some(&WorkspaceControl::Drawer);
-            let shown = ((!drawer && (self.screen.edit || keyboard)) || r.hovered)
+            let held = match self.screen.controls.get(&row) {
+                Some(WorkspaceControl::Drawer) => focus.is_some() && focus == item,
+                Some(WorkspaceControl::Toolbar) => self.screen.edit,
+                _ => {
+                    self.screen.edit
+                        || focus.is_some()
+                            && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger))
+                }
+            };
+            let shown = (held || r.hovered)
                 && !self.hidden_with_window(row)
                 && !self.held_hidden(row);
             if (row as usize) < self.shell.placements.flags.len()
                 && self.shell.placements.hidden(row) == shown
             {
                 self.set_hidden(row, !shown);
-                self.sync_strip(row);
+                self.sync_corner(row);
                 changed = true;
             }
         }
@@ -994,7 +1012,7 @@ impl<H: Host> Stage<H> {
     pub fn set_workspace_control(&mut self, item: ItemId, control: WorkspaceControl) {
         if let Some(row) = self.item_row(item) {
             if self.screen.controls.insert(row, control) != Some(control) {
-                self.sync_strip(row);
+                self.sync_corner(row);
                 if matches!(
                     control,
                     WorkspaceControl::Panel { .. } | WorkspaceControl::Drawer
@@ -1037,7 +1055,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn control_minimum(&self, row: Row) -> Option<[f32; 2]> {
         self.screen.controls.get(&row).map(|control| match control {
             WorkspaceControl::Panel { .. } => [240.0, 200.0],
-            WorkspaceControl::Corner => [40.0, 40.0],
+            WorkspaceControl::Corner | WorkspaceControl::DrawerCorner => [40.0, 40.0],
             _ => [48.0, 48.0],
         })
     }
@@ -2147,7 +2165,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn hovering_the_usable_corner_switches_the_entire_strip_after_200ms() {
+    fn hovering_the_usable_corner_shows_the_strip_immediately_and_hides_after_200ms() {
         use crate::harness::{NullStageConfig, spawn_null};
         let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
         let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
@@ -2178,16 +2196,15 @@ mod tests {
             let start = now_ns();
             s.reveal_hover(None, Some((0, [11., 459.])), start);
             assert!(s.reveal_deadline().is_none());
-            s.reveal_hover(None, Some((0, [12., 459.])), start);
-            s.reveal_hover(None, Some((0, [26., 455.])), start + 150_000_000);
-            s.update_reveals(start + 199_999_999);
             assert!(!s.shell.placements.hidden(mark));
             assert!(s.shell.placements.hidden(entry));
             assert!(s.shell.placements.hidden(button));
-            s.update_reveals(start + 200_000_000);
+            s.reveal_hover(None, Some((0, [12., 459.])), start);
+            assert!(s.reveal_deadline().is_none());
             assert!(s.shell.placements.hidden(mark));
             assert!(!s.shell.placements.hidden(entry));
             assert!(!s.shell.placements.hidden(button));
+            s.reveal_hover(None, None, start + 150_000_000);
             s.reveal_hover(None, Some((0, [80., 435.])), start + 250_000_000);
             assert!(s.reveal_deadline().is_none());
             s.reveal_hover(None, None, start + 300_000_000);
@@ -2208,49 +2225,78 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn a_drawer_follows_the_right_edge_and_closes_even_when_focused() {
+    fn the_bottom_right_corner_opens_immediately_and_the_drawer_stays_while_typing() {
         use crate::harness::{NullStageConfig, spawn_null};
         let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
         let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
             let ws = s.add_workspace();
             s.add_view(0, ws);
             s.set_usable(0, Some([0., 0., 800., 470.]));
-            let mut add = || {
+            let mut add = |size: [f32; 2]| {
                 s.add_item(
                     ws,
                     Pose::flat(0., 0.),
-                    [225., 320., 0.],
+                    [size[0] * 0.5, size[1] * 0.5, 0.],
                     0,
                     Authority::Authored,
                 )
                 .unwrap()
             };
-            let handle = add();
-            let panel = add();
+            let handle = add([24., 24.]);
+            let panel = add([450., 640.]);
+            let popup = add([360., 120.]);
             let mut pin = ScreenPin::at([0., 0.]);
+            pin.anchor = [1., 1.];
+            s.set_item_pin(handle, Some(pin));
+            s.set_workspace_control(handle, WorkspaceControl::DrawerCorner);
+            let mark = s.item_row(handle).unwrap();
             pin.anchor = [1., 0.];
             s.set_item_pin(panel, Some(pin));
             s.set_workspace_control(panel, WorkspaceControl::Drawer);
             s.set_reveal(panel, handle, 100);
             let row = s.item_row(panel).unwrap();
             assert!(s.shell.placements.hidden(row));
+            assert!(!s.shell.placements.hidden(mark));
             let start = now_ns();
-            s.reveal_hover(Some(handle), None, start);
-            s.update_reveals(start + 110_000_000);
+            s.reveal_hover(None, Some((0, [799., 469.])), start);
+            assert!(s.shell.placements.hidden(mark));
+            assert!(!s.shell.placements.hidden(row));
+            s.reveal_hover(None, Some((0, [680., 200.])), start + 100_000_000);
             assert!(!s.shell.placements.hidden(row));
             s.reveal_hover(None, None, start + 120_000_000);
+            s.update_reveals(start + 219_999_999);
+            assert!(!s.shell.placements.hidden(row));
             s.update_reveals(start + 230_000_000);
             assert!(s.shell.placements.hidden(row));
-            s.set_visible(panel, Visible::Shown(true));
+            assert!(!s.shell.placements.hidden(mark));
             s.set_usable(0, Some([0., 0., 900., 750.]));
             let bounds = s.shell.placements.bounds(row);
             assert_eq!(
                 (bounds.x0, bounds.x1, bounds.y0, bounds.y1),
                 (450., 900., 0., 750.)
             );
-            s.set_focus(Target::Native(panel), true);
+            s.reveal_hover(None, Some((0, [899., 749.])), start + 240_000_000);
+            assert!(!s.shell.placements.hidden(row));
+            s.open_popup(
+                popup,
+                panel,
+                0,
+                [8., 12., 80., 30.],
+                [360., 120.],
+                PopupSide::Below,
+                layer::MENU,
+            );
+            s.reveal_hover(Some(popup), None, start + 250_000_000);
+            assert!(s.reveal_deadline().is_none());
+            s.close_popup(popup);
+            s.set_focus(Target::Native(panel), false);
+            s.reveal_hover(None, None, start + 250_000_000);
+            s.update_reveals(start + 400_000_000);
+            assert!(!s.shell.placements.hidden(row));
+            s.dismiss(panel);
             s.set_reveal(panel, handle, 100);
             assert!(s.shell.placements.hidden(row));
+            assert!(!s.shell.placements.hidden(mark));
         })
         .unwrap();
         stage.stop().unwrap();

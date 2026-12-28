@@ -410,6 +410,17 @@ pub const FLOOR: &str =
     "Edit floor topology: hills, valleys, slopes and other ground-height effects.";
 
 pub fn corner(colour: u32) -> Builder {
+    corner_button(Align::Start, colour, "Show controls", |w| {
+        w.set_edit_mode(true)
+    })
+}
+
+pub fn corner_button(
+    side: Align,
+    colour: u32,
+    name: &'static str,
+    click: impl Fn(&mut World) + Copy + 'static,
+) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
@@ -419,7 +430,7 @@ pub fn corner(colour: u32) -> Builder {
             LayoutStyle::column()
                 .w(Sizing::Fill(1.0))
                 .h(Sizing::Fill(1.0))
-                .align(Align::Start, Align::End),
+                .align(side, Align::End),
         );
         let glyph = w.node(
             root,
@@ -427,7 +438,7 @@ pub fn corner(colour: u32) -> Builder {
             LayoutStyle::default().fixed(GLYPH, GLYPH),
             Visual::NONE,
         );
-        w.set_strokes(glyph, triangle(colour));
+        w.set_strokes(glyph, triangle(colour, side));
         if lince_content::theme::is_reference(colour) {
             w.effect(move |w| {
                 let transparency = lince_controls::theme::number(
@@ -436,22 +447,24 @@ pub fn corner(colour: u32) -> Builder {
                 )
                 .clamp(0.0, 100.0);
                 let alpha = (255.0 * (1.0 - transparency / 100.0)).round() as u8;
-                w.untrack(|w| w.set_strokes(glyph, triangle(look::faded(colour, alpha))));
+                w.untrack(|w| w.set_strokes(glyph, triangle(look::faded(colour, alpha), side)));
             });
         }
-        look::make_button(w, root, Some("Show controls".into()), |w| {
-            w.set_edit_mode(true)
-        });
+        look::make_button(w, root, Some(name.into()), click);
     })
 }
 
 pub const GLYPH: f32 = 18.0;
 
-fn triangle(colour: u32) -> Rc<[Stroke]> {
+fn triangle(colour: u32, side: Align) -> Rc<[Stroke]> {
+    let x = |distance| match side {
+        Align::End => GLYPH - distance,
+        _ => distance,
+    };
     (0..GLYPH as u32)
         .map(|y| Stroke {
-            a: [0.0, y as f32 + 0.5],
-            b: [y as f32 + 1.0, y as f32 + 0.5],
+            a: [x(0.0), y as f32 + 0.5],
+            b: [x(y as f32 + 1.0), y as f32 + 0.5],
             width: 1.0,
             colour,
         })

@@ -213,15 +213,34 @@ fn screen_pin(p: Pin) -> ScreenPin {
 }
 
 pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
-    use lince_workspace::toolbar::{PAD, REVEAL_MS, SIZE};
+    use lince_workspace::toolbar::{CORNER, PAD, REVEAL_MS, SIZE};
 
     let mut ops = Vec::new();
     for workspace in scene.workspaces_in_order() {
-        if let Some(panel) = workspace
-            .z_order
-            .iter()
-            .filter_map(|pid| scene.placements.get(pid))
-            .find(|p| matches!(&p.content, Content::Native { kind } if &**kind == kind_name(Kind::EditPanel)))
+        let placed = |name: &str| {
+            workspace
+                .z_order
+                .iter()
+                .filter_map(|pid| scene.placements.get(pid))
+                .find(|p| matches!(&p.content, Content::Native { kind } if &**kind == name))
+        };
+        if let Some(handle) = placed(crate::records::drawer::HANDLE)
+            && handle.natural == [32.0, 48.0]
+            && let Some(mut pin) = handle.pin
+            && pin.anchor == [1.0, 0.5]
+            && pin.offset == [0.0; 2]
+            && pin.scale == 1.0
+        {
+            pin.anchor = [1.0, 1.0];
+            for value in [
+                PlacementValue::Pin(Some(pin)),
+                PlacementValue::Natural([CORNER; 2]),
+                PlacementValue::Layer(lince_wire::screen::layer::CORNER),
+            ] {
+                ops.push(SceneOp::SetPlacement { pid: handle.pid, value });
+            }
+        }
+        if let Some(panel) = placed(kind_name(Kind::EditPanel))
             && panel.natural == FILL_NATURAL
             && panel.flags == PlacementFlags::default().with(PlacementFlags::MAXIMISED, true)
             && panel.pin == Some(scene_pin(ScreenPin::at([0.0, 0.0])))
@@ -233,12 +252,7 @@ pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
                 ops.push(SceneOp::SetPlacement { pid: panel.pid, value });
             }
         }
-        let Some(bar) = workspace
-            .z_order
-            .iter()
-            .filter_map(|pid| scene.placements.get(pid))
-            .find(|p| matches!(&p.content, Content::Native { kind } if &**kind == kind_name(Kind::Toolbar)))
-        else {
+        let Some(bar) = placed(kind_name(Kind::Toolbar)) else {
             continue;
         };
         if let Visibility::Reveal {
@@ -736,6 +750,32 @@ mod tests {
         let e = &saved(&s, ws)[0];
         assert_eq!(e.pin, Some(screen_pin(moved)));
         assert_eq!(e.layer, 3);
+    }
+
+    #[test]
+    fn the_original_record_handle_moves_to_the_same_corner_as_a_new_handle() {
+        let (mut s, ws) = scene_with_workspace();
+        apply(&mut s, &crate::records::seed_ops(ws, None));
+        let pid = s.workspaces[&ws].z_order[0];
+        let handle = &s.placements[&pid];
+        let target = (handle.pin, handle.natural, handle.layer);
+        let mut pin = handle.pin.unwrap();
+        assert_eq!(pin.anchor, [1.0, 1.0]);
+        assert_eq!(handle.natural, [lince_workspace::toolbar::CORNER; 2]);
+        pin.anchor[1] = 0.5;
+        for value in [
+            PlacementValue::Pin(Some(pin)),
+            PlacementValue::Natural([32.0, 48.0]),
+            PlacementValue::Layer(lince_wire::screen::layer::MENU),
+        ] {
+            apply(&mut s, &[SceneOp::SetPlacement { pid, value }]);
+        }
+        let ops = upgrade_corner_controls(&s);
+        apply(&mut s, &ops);
+        let handle = &s.placements[&pid];
+        assert_eq!((handle.pin, handle.natural, handle.layer), target);
+        assert!(upgrade_corner_controls(&s).is_empty());
+        s.check().unwrap();
     }
 
     #[test]

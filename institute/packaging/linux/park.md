@@ -94,7 +94,9 @@ Park copies the PNG to the clipboard and saves it in Pictures by default. Paste 
 
 ## Customize the workspace controls
 
-Hover over the bottom-left triangle for 200 ms to reveal the controls. Click the paintbrush or press **Alt + E** to edit the workspace.
+Hover over the bottom-left triangle to reveal the controls immediately. They hide 200 ms after you move away. Click the paintbrush or press **Alt + E** to edit the workspace.
+
+Hover over the bottom-right triangle to open the Record Castle. Type a slug and press **Enter** to open the highlighted match, or click a suggestion. The first match is highlighted by default. Choose **New Record** to clear a filled form. For a new slug, fill in the details and click **Create**.
 
 The toolbar and edit panel stay usable while you edit other items. To move or resize them, open **Customization → Unlock workspace controls**. Right-drag to move, or drag a border to resize. **Ungroup toolbar buttons** lets you position the buttons separately. **Regroup toolbar buttons** puts them back together. The paintbrush stays available, and the controls lock again when you leave edit mode.
 

@@ -1,4 +1,4 @@
-mod drawer;
+pub(crate) mod drawer;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

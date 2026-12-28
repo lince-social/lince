@@ -98,7 +98,7 @@
     }
   },
   "sources": [
-    {"source":"e7a70b411cca8b4fd63443aeedcf819f7428cfb6a70db7a214596081640ce192","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+    {"source":"dc9dcaf48a731d509e3524e72f3f17980937d98cfb18c06f115a68822474ec8f","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
   ],
   "supporting_types": [
     {
@@ -389,7 +389,7 @@
       "parents": []
     },
     {
-      "source": "f7e69e3ee32f04dc63bb611d89e955d4a8c53ed585b8a539c47732756e0e9d52",
+      "source": "d1111e03dc55fabdba2bd0b2b99df88eaf713a7e3561d3aa55290d67c324e236",
       "at": "wire/src/screen.rs::WorkspaceControl",
       "role": "payload",
       "members": [
@@ -397,15 +397,17 @@
         "Toolbar",
         "Panel",
         "Drawer",
+        "DrawerCorner",
         "Button"
       ],
       "via": [
         "workspace/src/lib.rs::declare_with",
         "interface/src/records/drawer.rs::declare",
         "stage/src/shell/screen.rs::set_workspace_control",
+        "stage/src/shell/screen.rs::sync_corner",
         "stage/src/shell/screen.rs::workspace_control_locked"
       ],
-      "reason": "The workspace supplies each screen control’s role when declaring it. Stage uses the role to gate selection and keep the edit button reachable.",
+      "reason": "Each workspace control declares its role. Stage uses it to pair each corner with its panel, gate selection and keep the edit button reachable.",
       "parents": []
     }
   ]

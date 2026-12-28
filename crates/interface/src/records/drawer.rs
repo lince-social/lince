@@ -1,34 +1,41 @@
-use super::{Installed, RECORD_VIEW, add, view};
+use super::{Installed, RECORD_VIEW, add, create, view};
 use lince_components::protein::{Areas, RECORD_SELECTED, View};
-use lince_content::reactive::RtExt;
+use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeKind;
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{ItemId, WorkspaceControl};
 use lince_content::world::{Builder, World};
 use lince_controls::look;
-use lince_records::kit;
+use lince_records::{Kind, kit};
 use lince_scene::{
     Content, NewPlacement, Pid, Pin, Placement, SceneOp, Text, Value, Visibility, WorldPos, ZAt,
 };
 use lince_wire::screen::{Visible, layer};
+use lince_workspace::toolbar;
 use std::rc::Rc;
 use std::sync::PoisonError;
 
-pub(super) const HANDLE: &str = "records.drawer-handle";
+pub(crate) const HANDLE: &str = "records.drawer-handle";
 pub(super) const PANEL: &str = "records.drawer";
 const DELAY: u32 = 180;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone)]
+struct Panel {
+    item: ItemId,
+    state: Rc<create::CastleState>,
+    origin: Signal<Option<(ItemId, u64)>>,
+}
+
+#[derive(Default)]
 pub(super) struct Drawer {
     handle: Option<ItemId>,
-    panel: Option<ItemId>,
-    picked: Option<(ItemId, u64)>,
+    panel: Option<Panel>,
 }
 
 impl Drawer {
     pub(super) fn forget(&mut self, item: ItemId) -> bool {
         self.handle = self.handle.filter(|id| *id != item);
-        self.panel = self.panel.filter(|id| *id != item);
+        self.panel.take_if(|p| p.item == item);
         self.handle.is_some() || self.panel.is_some()
     }
 }
@@ -55,14 +62,14 @@ pub(super) fn seed(workspace: Pid) -> Vec<SceneOp> {
     };
     let handle = make(
         HANDLE,
-        "Show selected Record",
-        [32.0, 48.0],
-        [1.0, 0.5],
-        layer::MENU,
+        "Show Record",
+        [toolbar::CORNER; 2],
+        [1.0, 1.0],
+        layer::CORNER,
     );
     let mut panel = make(
         PANEL,
-        "Selected Record",
+        "Record",
         [450.0, 640.0],
         [1.0, 0.0],
         layer::PANEL,
@@ -94,100 +101,84 @@ fn show(w: &mut World, ws: u8, pin: bool) {
     let Some(i) = w.ext::<Installed>() else {
         return;
     };
-    let Some(drawer) = i.drawers.borrow().get(&ws).copied() else {
+    let drawers = i.drawers.borrow();
+    let Some(drawer) = drawers.get(&ws) else {
         return;
     };
-    let Some(panel) = drawer.panel else { return };
-    if let Some(handle) = drawer.handle {
-        w.set_visible(handle, Visible::Shown(!pin));
-        if !pin {
-            w.reveal(panel, handle, DELAY);
-            return;
+    let Some(panel) = &drawer.panel else { return };
+    if pin {
+        w.set_visible(panel.item, Visible::Shown(true));
+    } else {
+        w.dismiss(panel.item);
+        if let Some(handle) = drawer.handle {
+            w.reveal(panel.item, handle, DELAY);
         }
     }
-    w.set_visible(panel, Visible::Shown(pin));
 }
 
 pub(super) fn declare(w: &mut World, i: &Installed, ws: u8, item: ItemId, kind: &str, title: &str) {
     let builder: Builder = if kind == HANDLE {
         i.drawers.borrow_mut().entry(ws).or_default().handle = Some(item);
-        Rc::new(move |w, _, root| {
-            let b = look::named_button(w, root, "◀", "Show selected Record", move |w| {
-                show(w, ws, true)
-            });
-            w.set_layout(
-                b,
-                LayoutStyle::row()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fill(1.0))
-                    .align(
-                        lince_content::style::Align::Centre,
-                        lince_content::style::Align::Centre,
-                    ),
-            );
+        w.workspace_control(item, WorkspaceControl::DrawerCorner);
+        toolbar::corner_button(Align::End, toolbar::CORNER_COLOUR, "Show Record", move |w| {
+            show(w, ws, true)
         })
     } else {
-        i.drawers.borrow_mut().entry(ws).or_default().panel = Some(item);
         w.workspace_control(item, WorkspaceControl::Drawer);
-        panel_builder(ws, None)
+        let def = create::CastleDef {
+            record: None,
+            mode: create::Mode::Record,
+            sub: w.own_sub(),
+            find: w.own_sub(),
+        };
+        let state = i.records.castle_state(w, item, &def);
+        let record = state.record;
+        let scope = w.kept_scope(item);
+        let origin = w.within(scope, |w| w.signal(None));
+        i.drawers.borrow_mut().entry(ws).or_default().panel = Some(Panel { item, state, origin });
+        panel_builder(ws, record, origin, i.records.builder(Kind::Castle(def)))
     };
     w.add_item(item, title, builder);
 }
 
-fn panel_builder(ws: u8, selected: Option<(ItemId, view::ViewDef)>) -> Builder {
+fn panel_builder(
+    ws: u8,
+    record: Signal<Option<u64>>,
+    origin: Signal<Option<(ItemId, u64)>>,
+    castle: Builder,
+) -> Builder {
     Rc::new(move |w, item, root| {
         let frame = kit::frame(w, root);
         let bar = kit::row(w, frame, 8.0);
-        kit::title(w, bar, "Record");
-        w.node(
-            bar,
-            NodeKind::Box,
-            LayoutStyle::default().w(Sizing::Fill(1.0)),
-            Visual::NONE,
-        );
-        kit::named_button(w, bar, "×", "Hide selected Record", move |w| {
-            show(w, ws, false)
-        });
-        if let Some((owner, def)) = &selected {
-            let bar = look::wrap_row(w, frame);
-            let (area, record) = (*owner, def.record);
-            if Areas::def(w, area)
-                .and_then(|s| w.peek(s))
-                .is_some_and(|d| d.view == View::Relation)
+        let actions = look::wrap_row(w, bar);
+        w.effect(move |w| {
+            let Some(record) = w.get(record) else { return };
+            if let Some((area, selected)) = w.get(origin)
+                && selected == record
+                && let Some(def) = Areas::def(w, area)
+                && w.get(def).view == View::Relation
             {
-                kit::button(w, bar, "Use as trail root", move |w| {
+                kit::button(w, actions, "Use as trail root", move |w| {
                     travel(w, area, record)
                 });
             }
-            kit::button(w, bar, "Send selection", move |w| {
+            kit::button(w, actions, "Send selection", move |w| {
                 let event = w.rt.event_name(RECORD_SELECTED);
                 let scope = w.kept_scope(item);
                 w.emit(scope, event, Rc::new(record));
             });
-        }
-        if let Some((_, def)) = &selected {
-            let Some(i) = w.ext::<Installed>() else {
-                return;
-            };
-            let body = w.node(
-                frame,
-                NodeKind::Box,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fill(1.0))
-                    .clip(),
-                Visual::NONE,
-            );
-            view::view(def.clone(), i.records.views())(w, item, body);
-        } else {
-            look::paragraph(
-                w,
-                frame,
-                look::BODY,
-                look::MUTED,
-                "Select a Record in a Relation Castle or open a Kanban card.",
-            );
-        }
+        });
+        kit::named_button(w, bar, "×", "Hide Record", move |w| show(w, ws, false));
+        let body = w.node(
+            frame,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .clip(),
+            Visual::NONE,
+        );
+        castle(w, item, body);
     })
 }
 
@@ -241,46 +232,24 @@ pub(super) fn pick(w: &mut World, area: ItemId, record: u64) {
         .ext::<lince_workspace::areas::Areas>()
         .and_then(|areas| areas.entry(area))
         .map_or(w.location.workspace, |e| e.workspace);
-    let drawer = i.drawers.borrow().get(&ws).copied().unwrap_or_default();
+    let panel = i.drawers.borrow().get(&ws).and_then(|d| d.panel.clone());
     let remote = i
         .uids
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .source(record)
         .is_some();
-    let Some(panel) = drawer.panel.filter(|_| !remote) else {
+    let Some(panel) = panel.filter(|_| !remote) else {
         travel(w, area, record);
         return add(w, RECORD_VIEW, record, view::SIZE, "Record");
     };
-    if let Some((_, old)) = drawer.picked
-        && old != record
-        && ["head", "body"]
-            .iter()
-            .filter_map(|key| w.schema.id(key))
-            .any(|field| {
-                w.save_status(old, field) != lince_content::text::session::SaveStatus::Clean
-            })
-    {
-        show(w, ws, true);
-        w.notices
-            .push("Save the current Record before opening another.".into());
-        return;
-    }
-    if drawer.picked != Some((area, record)) {
-        i.drawers.borrow_mut().entry(ws).or_default().picked = Some((area, record));
-        let views = i.records.views();
-        if let Some(old) = views.def(panel) {
-            w.unsubscribe(old.sub);
-        }
-        views.forget(w, panel);
-        let state = views.record(w, record);
-        w.set(state.title_only, false);
-        w.item_record(panel, Some(record));
-        let def = view::ViewDef::new(record, w.own_sub());
-        w.set_builder(panel, panel_builder(ws, Some((area, def))));
-    }
     show(w, ws, true);
-    travel(w, area, record);
+    if panel.state.select(w, record) {
+        w.set(panel.origin, Some((area, record)));
+        let state = i.records.views().record(w, record);
+        w.set(state.title_only, false);
+        travel(w, area, record);
+    }
 }
 
 #[cfg(test)]
@@ -288,6 +257,7 @@ mod tests {
     use super::*;
     use lince_content::bus::FieldCatalogue;
     use lince_content::harness::{StageDouble, headless_content};
+    use lince_content::rows::Role;
     use lince_content::vocab::Lod;
     use std::sync::{Arc, Mutex};
 
@@ -305,8 +275,8 @@ mod tests {
         let next = ids.lock().unwrap().id("r_next");
         let i = super::super::install(d.w(), ids);
         let _components = lince_components::Components::install(d.w());
-        declare(d.w(), &i, 0, 2, HANDLE, "Show selected Record");
-        declare(d.w(), &i, 0, 3, PANEL, "Selected Record");
+        declare(d.w(), &i, 0, 2, HANDLE, "Show Record");
+        declare(d.w(), &i, 0, 3, PANEL, "Record");
         let mut relation = super::super::relation_area();
         let query = serde_json::json!({"source":"record","where":[{"file_origin_eq":"institute"}],"include":{"links":{"kinds":["*"],"direction":"both","depth":1},"trail_root":"philosophy"},"limit":100});
         relation.settings[0].1 = Value::Text(query.to_string().as_str().into());
@@ -328,6 +298,9 @@ mod tests {
         d.place(1, [0., 0.], [1000., 800.], Lod::Live);
         d.place(3, [1100., 0.], [450., 900.], Lod::Live);
         d.pump();
+        assert!(d.find(Role::TextInput, "Slug").is_some());
+        assert!(d.find(Role::Button, "Create").is_some());
+        assert!(d.c.w.focus.is_none_or(|(item, _)| item != 3));
         for (id, uid) in [(first, "r_first"), (next, "r_next")] {
             lince_components::protein::pick_record(d.w(), 1, id);
             d.pump();
@@ -348,8 +321,19 @@ mod tests {
         d.pump();
         let live: serde_json::Value = serde_json::from_str(&d.c.w.store.subs[&sub].query).unwrap();
         assert_eq!(live["include"]["trail_root"], "r_first");
-        show(d.w(), 0, false);
+        d.click(Role::Button, "Hide Record").unwrap();
         d.pump();
         assert_eq!(i.records.views().def(3).unwrap().record, next);
+        show(d.w(), 0, true);
+        d.pump();
+        d.click(Role::Button, create::NEW_RECORD).unwrap();
+        d.pump();
+        assert!(d.find(Role::TextInput, "Slug").is_some());
+        assert!(d.find(Role::Button, "Send selection").is_none());
+        assert!(i.records.views().def(3).is_none());
+        lince_components::protein::pick_record(d.w(), 1, next);
+        d.pump();
+        assert_eq!(i.records.views().def(3).unwrap().record, next);
+        assert!(d.find(Role::Button, "Send selection").is_some());
     }
 }

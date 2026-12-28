@@ -67,11 +67,7 @@ impl<H: Host> Stage<H> {
             if self.seat.hover.is_some_and(|(x, _)| x == item) {
                 self.seat.hover = None;
             }
-            for s in self.seat.slides.iter_mut() {
-                if s.as_ref().is_some_and(|(_, r)| *r == row) {
-                    *s = None;
-                }
-            }
+            self.stop_following(row);
             self.gliding.retain(|&r| r != row);
             if self.shell.forget_edges_of(row) {
                 let w = self.shell.placements.workspace[i];

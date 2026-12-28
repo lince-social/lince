@@ -1,5 +1,4 @@
 use crate::host::Host;
-use crate::shell::placements::Row;
 use crate::stage::Stage;
 use crate::stage::input::Hit;
 use lince_scene::TileMode;
@@ -92,17 +91,16 @@ impl<H: Host> Stage<H> {
                 }
             }
             1 | 2 => {
-                let mut rows: Vec<Row> = self.seat.selection.rows().to_vec();
-                if rows.is_empty() {
-                    rows.extend(self.acted_row());
-                }
+                let mut rows = self
+                    .acted_row()
+                    .map_or_else(|| self.active_selection().to_vec(), |row| vec![row]);
                 if cmd >= command::COLUMN_MONITOR_LEFT
-                    && let Some(row) = self.acted_row()
+                    && let [row] = *rows
                     && let Some(s) = self
                         .shell
                         .tiling
                         .strips
-                        .get(&self.shell.placements.workspace[row as usize])
+                        .get(&ws_here)
                         .filter(|s| s.mode == TileMode::Columns)
                     && let Some((c, _)) = s.find(row)
                 {
@@ -150,6 +148,106 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    fn answer_configures<H: Host>(s: &mut Stage<H>) {
+        for input in std::mem::take(&mut s.seat.program) {
+            if let crate::stage::ProgramEv::Configure { serial, size, .. } = input.ev {
+                s.set_window_tree(input.window, size, &[]);
+                s.window_configured(input.window, serial);
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn moving_a_window_keeps_maximise_and_tiling_on_its_destination() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::input::route::Target;
+        use crate::shell::placements::Pose;
+        use crate::stage::PointerCtl;
+        use lince_scene::PlacementFlags;
+        use lince_wire::Mods;
+
+        let mut cfg = NullStageConfig::default();
+        let mut external = cfg.outputs[0].clone();
+        external.name = "External".into();
+        external.width = 1920;
+        external.height = 1080;
+        cfg.outputs.push(external);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b) = (s.add_workspace(), s.add_workspace());
+            let left = s.add_view(0, a);
+            s.add_view(1, b);
+            let other = s
+                .map_window(a, Pose::flat(-140., 0.), [200.; 2], &[])
+                .unwrap();
+            let app = s
+                .map_window(a, Pose::flat(140., 0.), [200.; 2], &[])
+                .unwrap();
+            let row = s.window_row(app).unwrap();
+            let second = s.window_row(other).unwrap();
+            s.set_selected(&[second]);
+            s.set_focus(Target::Program(app), false);
+            s.seat.keyboard.set_names("br", "", "").unwrap();
+            let shift = Mods(Mods::SUPER | Mods::SHIFT);
+            let mods = Mods(Mods::SUPER);
+            s.set_binding(shift, 0x4f, Some(command::ITEM_MONITOR_RIGHT));
+            s.set_binding(shift, 0x59, Some(command::ITEM_MONITOR_LEFT));
+            s.set_binding(mods, 0x66, Some(command::TOGGLE_MAXIMISED));
+            s.set_binding(mods, 0x74, Some(command::TOGGLE_TILING));
+            s.raw_key(125, true, crate::time::now_ns());
+            s.raw_key(20, true, crate::time::now_ns());
+            s.raw_key(20, false, crate::time::now_ns());
+            answer_configures(s);
+            assert!(s.tiled_member(row));
+            for (key, output, from, to) in [(24, 1, a, b), (21, 0, b, a)] {
+                let tiled = s.workspace_tiled(to);
+                for (code, down) in [(42, true), (key, true), (key, false), (42, false)] {
+                    s.raw_key(code, down, crate::time::now_ns());
+                }
+                let moves = s.take_workspace_moves();
+                assert_eq!(moves.len(), 1);
+                assert_eq!(moves[0].to, to);
+                s.carry_out_workspace_move(&moves[0]);
+                assert!(s.shell.tiling.strips[&from].find(row).is_none());
+                assert_eq!(s.keyboard_target(), Target::Program(app));
+                assert_eq!(s.output_for_row(row, None), Some(output));
+                assert_eq!(s.output_for_row(second, None), Some(0));
+                let before = s.shell.tiling.bits(row);
+                s.raw_key(33, true, crate::time::now_ns());
+                s.raw_key(33, false, crate::time::now_ns());
+                s.tiling_tick();
+                answer_configures(s);
+                assert_eq!(s.shell.tiling.bits(row), before ^ PlacementFlags::MAXIMISED);
+                assert_eq!(s.active_workspace(), Some(to));
+                s.raw_key(20, true, crate::time::now_ns());
+                s.raw_key(20, false, crate::time::now_ns());
+                assert_eq!(s.workspace_tiled(to), !tiled);
+                assert!(s.workspace_tiled(from));
+                answer_configures(s);
+                if from == a {
+                    let now = crate::time::now_ns();
+                    for time in [now, now + 2_000_000_000] {
+                        if let Some(centre) = s.slide_centre(left, time) {
+                            s.set_camera(left, centre, s.view_camera(left).unwrap().1);
+                        }
+                    }
+                    let [x, y, _] = s.shell.placements.resolved[second as usize].pos;
+                    let [x, y] = s.world_to_device(left, [x, y]);
+                    assert!((0.0..800.0).contains(&x) && (0.0..480.0).contains(&y));
+                }
+                let p = [80., 80.];
+                s.pointer(1 - output, p, PointerCtl::Motion, 1);
+                s.pointer(1 - output, p, PointerCtl::Wheel { steps: [0., 1.] }, 2);
+                assert_eq!(s.active_workspace(), Some(to));
+            }
+            s.raw_key(125, false, crate::time::now_ns());
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
@@ -275,12 +373,7 @@ mod tests {
                 Some(CoverRect::Output),
                 Some(1),
             );
-            for input in std::mem::take(&mut s.seat.program) {
-                if let ProgramEv::Configure { serial, size, .. } = input.ev {
-                    s.set_window_tree(input.window, size, &[]);
-                    s.window_configured(input.window, serial);
-                }
-            }
+            answer_configures(s);
             s.seat.held.clear();
             for (output, id) in [(0, left), (1, right)] {
                 let row = s.window_row(id).unwrap();

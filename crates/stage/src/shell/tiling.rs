@@ -772,9 +772,17 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn leave_tiles(&mut self, row: Row) {
-        if self.tiled_member(row) {
-            let ws = self.shell.placements.workspace[row as usize];
-            self.untile_row(ws, row, true);
+        let placed = self.shell.placements.workspace[row as usize];
+        let ws = self.screen_canvas(placed).unwrap_or(placed);
+        if self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .is_some_and(|s| s.contains(row))
+        {
+            self.untile_row(ws, row, ws == placed);
+            self.shell.tiling.touch(ws);
         }
     }
 

@@ -144,6 +144,7 @@ impl<H: Host> Stage<H> {
         let from = self.shell.placements.workspace[row as usize];
         self.damage_row(row, &b);
         if self.shell.move_to_workspace(row, workspace) {
+            self.stop_following(row);
             self.damage_row(row, &b);
             self.shell.area_bodies.touch(from);
             if let ContentRef::Window(window) = self.shell.placements.content[row as usize]

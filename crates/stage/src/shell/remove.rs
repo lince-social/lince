@@ -92,11 +92,7 @@ impl<H: Host> Stage<H> {
         if matches!(self.seat.value_move, Some((i, ..)) if i == item) {
             self.seat.value_move = None;
         }
-        for s in self.seat.slides.iter_mut() {
-            if s.as_ref().is_some_and(|(_, r)| *r == row) {
-                *s = None;
-            }
-        }
+        self.stop_following(row);
         self.unselect_row(row);
         if self.shell.groups.leave(row).is_some() {
             self.set_body_group(row, None);

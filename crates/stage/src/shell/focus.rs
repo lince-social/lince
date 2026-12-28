@@ -146,6 +146,14 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub(crate) fn stop_following(&mut self, row: Row) {
+        for slide in &mut self.seat.slides {
+            if slide.is_some_and(|(_, target)| target == row) {
+                *slide = None;
+            }
+        }
+    }
+
     fn focus_pick(&self, ws: u8, view: u32) -> Option<Row> {
         let pl = &self.shell.placements;
         let ok = |r| self.switch_entry(r).is_some_and(|e| e.workspace == ws);

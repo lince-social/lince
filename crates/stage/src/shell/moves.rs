@@ -172,6 +172,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             selection_moved |= self.seat.selection.contains(row);
+            self.leave_tiles(row);
             self.move_row_to_workspace(row, dest);
             if pinned {
                 self.place_pinned(row);

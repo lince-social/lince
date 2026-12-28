@@ -3538,6 +3538,7 @@ mod tests {
                 assert_eq!(p.keyboard_leaves, 0, "{action:?}");
                 assert_eq!(p.sizes.last(), Some(&size), "{action:?}");
                 if size == full {
+                    assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(5)));
                     for (x, y) in [(10., 8.), (1270., 712.)] {
                         p.at = None;
                         stage.send(StageCtl::Pointer {
@@ -3547,7 +3548,8 @@ mod tests {
                         });
                         assert!(
                             until(&mut queue, &mut p, |p| p.at == Some((x, y))),
-                            "{action:?} missed {x}, {y}"
+                            "{action:?} missed {x}, {y}, got {:?}",
+                            p.at
                         );
                     }
                 }
@@ -3559,6 +3561,7 @@ mod tests {
                 centre: [0., 0.],
                 zoom: 1.,
             });
+            assert_eq!(stage.probe(0).unwrap().centre, [0., 0.]);
             assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(5)));
             assert!(p.pressed.is_empty());
             click_at(&mut stage, [350., 230.]);
@@ -3623,6 +3626,7 @@ mod tests {
                 queue.roundtrip(&mut p).unwrap();
                 assert!(p.configure.is_none(), "respect the second answer");
             }
+            assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(5)));
             click_at(&mut stage, [640., 360.]);
             assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()));
             assert_eq!(p.pressed[0].1, (406., 271.));

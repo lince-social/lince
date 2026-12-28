@@ -3436,12 +3436,22 @@ mod tests {
                 output: 0,
                 rect: Some([0., 0., 1280., 680.]),
             });
+            let panned = [4_100., -3_200.];
+            stage.send(StageCtl::Camera {
+                view: 0,
+                centre: panned,
+                zoom: 0.58,
+            });
             let free = (900, 600);
             let tiled = (640, 680);
             let limited = (705, 540);
             let maximised = (1280, 680);
             let full = (1280, 720);
             for (action, size) in [
+                (Tile, tiled),
+                (Client(true), full),
+                (Client(false), tiled),
+                (Tile, free),
                 (Client(true), full),
                 (Fullscreen, free),
                 (Maximise, maximised),
@@ -3496,7 +3506,29 @@ mod tests {
                 assert_eq!(p.keyboard_focus.as_ref(), Some(&surface), "{action:?}");
                 assert_eq!(p.keyboard_leaves, 0, "{action:?}");
                 assert_eq!(p.sizes.last(), Some(&size), "{action:?}");
+                if size == full {
+                    for (x, y) in [(10., 8.), (1270., 712.)] {
+                        p.at = None;
+                        stage.send(StageCtl::Pointer {
+                            output: 0,
+                            pos: [x, y],
+                            kind: PointerCtl::Motion,
+                        });
+                        assert!(
+                            until(&mut queue, &mut p, |p| p.at == Some((x, y))),
+                            "{action:?} missed {x}, {y}"
+                        );
+                    }
+                }
             }
+            let restored = stage.probe(0).unwrap();
+            assert_eq!((restored.centre, restored.zoom), (panned, 0.58));
+            stage.send(StageCtl::Camera {
+                view: 0,
+                centre: [0., 0.],
+                zoom: 1.,
+            });
+            assert!(stage.settle(Duration::from_millis(30), Duration::from_secs(5)));
             assert!(p.pressed.is_empty());
             click_at(&mut stage, [350., 230.]);
             click_at(&mut stage, [400., 250.]);

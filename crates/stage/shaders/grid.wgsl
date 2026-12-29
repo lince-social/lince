@@ -33,14 +33,23 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         return grid.bg;
     }
     // Position in cells, then distance in device px to the nearest line on each axis.
-    let p = (frag.xy - grid.centre) / grid.spacing_px + grid.phase;
-    let d = abs(fract(p + vec2<f32>(0.5, 0.5)) - vec2<f32>(0.5, 0.5)) * grid.spacing_px;
+    let local = frag.xy - grid.centre;
+    let cell = floor(local / grid.spacing_px + grid.phase + 0.5);
+    var crossing = (cell - grid.phase) * grid.spacing_px;
+    let half_w = grid.thickness_px * 0.5;
+    if grid.thickness_px >= 1.0 {
+        let edge = fract(grid.centre) - half_w;
+        crossing = floor(crossing + edge + 0.5) - edge;
+    }
+    let d = abs(local - crossing);
     // The old canvas pattern: each line drawn only `reach` cells either side of a crossing, with
     // round ends. Past each arm's end, the distance along the line counts too; at a reach of half
     // a cell or more nothing is past an end and this is the distance to the nearest line.
-    let past = max(d - vec2<f32>(grid.reach * grid.spacing_px), vec2<f32>(0.0, 0.0));
-    let dist = min(length(vec2<f32>(past.x, d.y)), length(vec2<f32>(d.x, past.y)));
-    let half_w = grid.thickness_px * 0.5;
+    var dist = min(d.x, d.y);
+    if grid.reach < 0.5 {
+        let past = max(d - grid.reach * grid.spacing_px, vec2<f32>(0.0));
+        dist = min(length(vec2<f32>(past.x, d.y)), length(vec2<f32>(d.x, past.y)));
+    }
     let cov = clamp(half_w + 0.5 - dist, 0.0, 1.0) * grid.strength;
     return grid.bg * (1.0 - cov * grid.line.a) + grid.line * cov;
 }

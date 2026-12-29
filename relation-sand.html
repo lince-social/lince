@@ -1487,7 +1487,8 @@ function zoom(v, factor, x=v.canvas.clientWidth/2, y=v.canvas.clientHeight/2) {
 }
 const looks = [];
 const offset = {};
-const dotColor = "#b5b5bc";
+const dotColor = "#626268";
+const dotTitle = "#fff";
 let previewSide = 0;
 function nodeStyle(v) {
   return looks[$("circles").checked ? 0 : v.k];
@@ -1532,7 +1533,7 @@ function insideTitle(c, text, x, y, a, b, shape, light) {
   c.font = (shape==="card" ? "500 " : "600 ")+size+"px system-ui";
   c.textAlign = "center";
   c.textBaseline = "middle";
-  c.fillStyle = light ? "#0e2431" : "#e2edf6";
+  c.fillStyle = shape==="dot" ? dotTitle : light ? "#0e2431" : "#e2edf6";
   const half = b ? a : Math.sqrt(a*a-(size*.62)**2);
   const label = ellipsis(c,text,2*(half-Math.max(1,size*.55)));
   const m = c.measureText(label);
@@ -1544,6 +1545,21 @@ function titleOffset(a, b, width, size) {
   const scale = Math.max(Math.abs(offset.x),Math.abs(offset.y));
   const gap = 20*Math.hypot(offset.x,offset.y);
   return [(a+gap+width/2)*offset.x/scale, ((b||a)+gap+size/2)*offset.y/scale];
+}
+function titlesAtZoom(v, c, positions, extents, size) {
+  const key = [v.z,symbolZoom(v),offset.x,offset.y].join("/");
+  if (v.titles?.nodes===nodes && v.titles.key===key) return v.titles.visible;
+  const visible = new Set(), placed = [];
+  for (const n of nodes.slice().sort((a,b) => b.degree-a.degree)) {
+    const width = c.measureText(n.head).width;
+    const [dx,dy] = titleOffset(...extents[n.i],width,size);
+    const x = positions[2*n.i]*v.z+dx, y = positions[2*n.i+1]*v.z+dy;
+    if (placed.some(([px,py,pw]) => Math.abs(px-x)<(width+pw)/2+5 && Math.abs(py-y)<size+4)) continue;
+    placed.push([x,y,width]);
+    visible.add(n.i);
+  }
+  v.titles = {nodes,key,visible};
+  return visible;
 }
 function arrowhead(c, x, y, ux, uy, size) {
   c.moveTo(x-size*(ux-uy*.5),y-size*(uy+ux*.5));
@@ -1664,7 +1680,7 @@ function draw(v, frame, elapsed) {
     const chosen = selected === i, hot = hover === i, marked = target === i;
     if (dot) {
       outline(c,shape,cx,cy,a,b);
-      c.fillStyle = hot || chosen || (marked && elapsed<0) ? "#b9a1ff" : dotColor;
+      c.fillStyle = hot || chosen || (marked && elapsed<0) ? "#737379" : dotColor;
       c.fill();
       if (inside) insideTitle(c,n.head,cx,cy,a,b,shape,true);
       continue;
@@ -1689,24 +1705,15 @@ function draw(v, frame, elapsed) {
     const size = dot ? clamp(10+2*s,10,14) : clamp(11+(s-1)*2.4,11,16);
     c.font=(dot ? "400 " : "600 ")+size+"px system-ui";
     c.textAlign="center";
-    const placed = [];
-    const priority = n => n.i===focus ? 1000 : n.i===selected ? 900 : n.i===target ? 800 : n.degree;
-    const order = dot && fade ? nodes.slice().sort((a,b) => priority(b)-priority(a)) : nodes;
-    for (const n of order) {
+    c.fillStyle=dot ? dotTitle : "#e6edf3";
+    const visible = dot && fade ? titlesAtZoom(v,c,p,extents,size) : null;
+    for (const n of nodes) {
       const pinned = n.i===selected || (dot && n.i===focus);
-      const alpha = pinned ? 1 : labelFade;
-      if (alpha <= .01) continue;
+      if (!pinned && (labelFade<=.01 || (visible && !visible.has(n.i)))) continue;
       const width = c.measureText(n.head).width;
       const [dx,dy] = titleOffset(...extents[n.i],width,size);
       const tx=x(n.i)+dx, ty=y(n.i)+dy;
-      if (dot && fade) {
-        if (!pinned && placed.some(([px,py,pw]) => Math.abs(px-tx)<(width+pw)/2+5 && Math.abs(py-ty)<size+4)) continue;
-        if (!pinned && nodes.some(({i}) => i!==n.i && Math.abs(x(i)-tx)<width/2+extents[i][0]+2 &&
-          Math.abs(y(i)-ty)<size/2+extents[i][0]+2)) continue;
-        placed.push([tx,ty,width]);
-      }
-      c.globalAlpha=alpha;
-      c.fillStyle=dot && !pinned ? "#c3c3ca" : "#e6edf3";
+      c.globalAlpha = pinned ? 1 : labelFade;
       c.fillText(n.head,tx,ty);
     }
     c.globalAlpha=1;
@@ -1905,7 +1912,7 @@ function previewStyle() {
   }
   if (inside) insideTitle(c,text,x,y,a,b,shape,dot);
   else {
-    c.fillStyle=dot ? "#c3c3ca" : "#e6edf3";
+    c.fillStyle=dot ? dotTitle : "#e6edf3";
     c.fillText(text,x+dx,y+dy);
   }
   $("previewName").textContent = (previewSide ? "Current sand" : "Classic web") + " · Preview";

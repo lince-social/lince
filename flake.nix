@@ -158,6 +158,16 @@
           --replace-fail "Exec=dbus-run-session -- lince --park" "Exec=$out/bin/lince-park-session"
       '';
 
+      binaryLibraries = pkgs:
+        linuxRuntimeLibraries pkgs
+        ++ pkgs.lib.optional (pkgs ? ffmpeg_6) (pkgs.lib.getLib pkgs.ffmpeg_6);
+
+      binaryWrapperArgs = pkgs: pkgs.lib.escapeShellArgs (
+        graphicsWrapperArgs pkgs (binaryLibraries pkgs) ++ [
+          "--prefix" "PATH" ":" (pkgs.lib.makeBinPath (parkRuntimeTools pkgs))
+        ]
+      );
+
       mkBinaryPackage =
         {
           pkgs,
@@ -167,8 +177,7 @@
         let
           # The published Ubuntu 24.04 camera adapter loads FFmpeg 6 by SONAME.
           # Source builds and the command-line tools use the native FFmpeg.
-          libraries = linuxRuntimeLibraries pkgs
-            ++ pkgs.lib.optional (pkgs ? ffmpeg_6) (pkgs.lib.getLib pkgs.ffmpeg_6);
+          libraries = binaryLibraries pkgs;
         in
         pkgs.stdenvNoCC.mkDerivation {
           pname = "lince";
@@ -204,11 +213,7 @@
             runHook postInstall
           '';
           postFixup = ''
-            wrapProgram "$out/bin/lince" ${pkgs.lib.escapeShellArgs (
-              graphicsWrapperArgs pkgs libraries ++ [
-                "--prefix" "PATH" ":" (pkgs.lib.makeBinPath (parkRuntimeTools pkgs))
-              ]
-            )}
+            wrapProgram "$out/bin/lince" ${binaryWrapperArgs pkgs}
             wrapProgram "$out/bin/lince-park-session" --prefix PATH : "${pkgs.lib.makeBinPath (parkRuntimeTools pkgs)}"
           '';
           doInstallCheck = true;
@@ -1115,6 +1120,33 @@
               };
             };
 
+          devRunner = pkgs.runCommand "lince-dev-run" {
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            meta.mainProgram = "lince-dev-run";
+          } ''
+            mkdir -p "$out/bin"
+            cat > "$out/bin/lince-dev-run" <<'RUN'
+            #!${pkgs.runtimeShell}
+            if [ "$#" -eq 0 ]; then
+              echo 'Usage: lince-dev-run BINARY [ARGS...]' >&2
+              exit 2
+            fi
+            exec -- "$@"
+            RUN
+            chmod +x "$out/bin/lince-dev-run"
+            wrapProgram "$out/bin/lince-dev-run" ${binaryWrapperArgs pkgs}
+          '';
+
+          fetchDesktop = pkgs.writeShellApplication {
+            name = "lince-fetch";
+            runtimeInputs = with pkgs; [
+              coreutils github-cli gnutar gzip jq unzip util-linux devRunner
+            ];
+            text = ''
+              identity=${./institute/packaging/linux}
+            '' + builtins.readFile ./institute/packaging/linux/fetch-desktop.sh;
+          };
+
           contentPackage = pkgs.runCommand "lince-content-${version}" { } ''
             mkdir -p "$out/content"
             cp -r ${./institute/trails}/. "$out/content/"
@@ -1141,7 +1173,9 @@
             inherit lince;
           } // lib.optionalAttrs (system == "x86_64-linux") {
             ailuros-silicon = import ./institute/packaging/linux/ailuros-silicon.nix { inherit pkgs; };
+            lince-fetch = fetchDesktop;
           } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            lince-dev = devRunner;
             # The Park session: its launcher starts `lince --park`, the one interface on the
             # displays themselves (institute/packaging/linux/park.md).
             lince-park = lince;
@@ -1164,7 +1198,18 @@
                 meta.description = "Lince desktop";
               };
 
+          } // lib.optionalAttrs (system == "x86_64-linux") {
+            lince-fetch = {
+              type = "app";
+              program = lib.getExe fetchDesktop;
+              meta.description = "Download a verified Linux desktop build from main";
+            };
           } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            lince-dev = {
+              type = "app";
+              program = lib.getExe devRunner;
+              meta.description = "Run a standalone Linux desktop build with Lince's graphics libraries";
+            };
             park = { type = "app"; program = "${lince}/bin/lince-park-session"; };
           };
 
@@ -1296,7 +1341,10 @@
                   lib.any (package: toString package == toString pkgs.hello) config.environment.systemPackages;
               in
               {
-                park-launch = import ./institute/packaging/linux/launch-checks.nix { inherit pkgs graphicsWrapperArgs installGraphicsRuntime parkLauncher; };
+                park-launch = import ./institute/packaging/linux/launch-checks.nix {
+                  inherit pkgs graphicsWrapperArgs installGraphicsRuntime parkLauncher devRunner;
+                  libraries = binaryLibraries pkgs;
+                };
                 park-session = import ./institute/packaging/linux/park-checks.nix { inherit self nixpkgs pkgs system; };
                 park-source-install = pkgs.runCommand "park-source-install-contract" { nativeBuildInputs = [ pkgs.jq ]; } ''
                   mkdir -p "$out/bin"
@@ -1394,6 +1442,9 @@
             )
             // lib.optionalAttrs (system == "x86_64-linux") {
               binary = lince;
+              desktop-download = pkgs.runCommandCC "lince-desktop-download" {
+                nativeBuildInputs = [ fetchDesktop pkgs.jq pkgs.zip ];
+              } (builtins.readFile ./institute/packaging/linux/fetch-checks.sh);
               institute-host =
                 let
                   config = self.nixosConfigurations.institute-organ.config;

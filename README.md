@@ -73,6 +73,19 @@ target/debug/lince
 
 Pass `--server` to the same executable to run without a window. Add `--facade` to serve the HTTP API. On Linux, `--park` starts a Wayland session. To exercise the renderer independently on Windows or macOS, run `cargo run --locked -p lince-stage --example desktop-smoke`. It creates a window, draws a scene and exits after Stage reports a presented frame. Use `-- --window-only` to check window creation on a host without a Vulkan GPU. On Linux the same example supports Wayland or `-- --headless` with a Vulkan device.
 
+## Linux development binaries
+
+On x86-64 Linux, sign in with `gh auth login` using an account with read access to Actions artifacts. From a checkout, download the latest successful, unexpired debug desktop from `main` and check its identity with the same Nix runtime used by the published desktop.
+
+```sh
+nix run .#lince-fetch -- debug
+nix run .#lince-dev -- "$HOME/.local/bin/lince-dev" --build-info
+```
+
+Omit `--build-info` to open the desktop. On NixOS the downloaded Ubuntu executable requires `programs.nix-ld.enable = true;`. The launcher also accepts a local build such as `nix run .#lince-dev -- ./target/debug/lince`.
+
+Use `debug --current` to require the current revision of `main`. Use `release` to save the verified release archive for that revision in `~/Downloads`. The downloader checks the workflow or release, SHA-256 digest and build identity before replacing a file. It reports pending builds. With `--current --if-missing /path/to/command`, an absent build invokes that command with the checked revision as its only argument. Fetching alone never starts a workflow.
+
 ## GitHub Actions
 
 All workflows are manual. Pushing to `main` starts no jobs.

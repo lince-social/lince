@@ -1,4 +1,4 @@
-{ pkgs, graphicsWrapperArgs, installGraphicsRuntime, parkLauncher }:
+{ pkgs, graphicsWrapperArgs, installGraphicsRuntime, parkLauncher, devRunner, libraries }:
 let
   launcher = pkgs.runCommand "park-launch-fixture" {
     nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -49,7 +49,27 @@ in pkgs.runCommand "park-launch-contracts" {
     ${launcher}/bin/lince --graphics > normalized-overrides
   printf '%s\n' '${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ]}:host-original' "" 'host egl' > expected
   cmp normalized-overrides expected
+  cat > 'test desktop' <<'PROGRAM'
+  #!${pkgs.runtimeShell}
+  printf '%s\n' "$LINCE_HOST_LD_LIBRARY_PATH" "$LINCE_HOST_GBM_BACKENDS_PATH" "$LINCE_HOST___EGL_VENDOR_LIBRARY_DIRS"
+  printf '%s\n' "$LD_LIBRARY_PATH" "$GBM_BACKENDS_PATH" "$__EGL_VENDOR_LIBRARY_DIRS" "$@"
+  command -v Xwayland >/dev/null
+  PROGRAM
+  chmod +x 'test desktop'
+  env -u LD_LIBRARY_PATH -u GBM_BACKENDS_PATH -u __EGL_VENDOR_LIBRARY_DIRS \
+    ${pkgs.lib.getExe devRunner} "$PWD/test desktop" --build-info > dev
+  printf '%s\n' 0 0 0 '${pkgs.lib.makeLibraryPath libraries}' '${pkgs.mesa}/lib/gbm' \
+    '${pkgs.mesa}/share/glvnd/egl_vendor.d' --build-info > expected
+  cmp dev expected
+  env LD_LIBRARY_PATH=/host GBM_BACKENDS_PATH= __EGL_VENDOR_LIBRARY_DIRS='host egl' \
+    ${pkgs.lib.getExe devRunner} ${pkgs.lib.getExe devRunner} "$PWD/test desktop" 'literal $(touch unexpected)' > nested
+  printf '%s\n' 1/host 1 '1host egl' '${pkgs.lib.makeLibraryPath libraries}:/host' "" 'host egl' \
+    'literal $(touch unexpected)' > expected
+  cmp nested expected
+  status=0
+  ${pkgs.lib.getExe devRunner} ${pkgs.runtimeShell} -c 'exit 17' || status=$?
+  test "$status" = 17
   test ! -e unexpected
   mkdir -p "$out"
-  cp unset overridden normalized-unset normalized-overrides "$out/"
+  cp unset overridden normalized-unset normalized-overrides dev nested "$out/"
 ''

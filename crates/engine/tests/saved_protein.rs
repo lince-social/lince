@@ -17,6 +17,32 @@ async fn ast(e: &Engine, uid: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn orbit_can_save_and_reload_all_links_without_bypassing_explicit_kinds() {
+    let e = engine().await;
+    let save = |kinds| Action::SaveProtein {
+        slug: "views.orbit".into(),
+        head: "Orbit".into(),
+        ast: json!({
+            "source": "record",
+            "fields": ["uid", "head", "links"],
+            "include": {"links": {"kinds": kinds, "direction": "both", "depth": 1}}
+        }),
+    };
+    let id = e
+        .act(save(json!(["*"])), None)
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let reloaded = ast(&e, &id).await;
+    assert_eq!(reloaded["include"]["links"]["kinds"], json!(["*"]));
+    for kinds in [json!(["missing-kind"]), json!(["*", "missing-kind"])] {
+        assert!(e.act(save(kinds), None).await.is_err());
+    }
+    assert_eq!(ast(&e, &id).await, reloaded);
+}
+
+#[tokio::test]
 async fn save_protein_creates_updates_deletes_and_reactivates() {
     let e = engine().await;
 

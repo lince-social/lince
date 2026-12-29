@@ -86,7 +86,14 @@ pub async fn bind_meanings(
         }
     }
     if let Some(links) = &mut query.include.links {
-        links.kinds = bind_families(pool, &links.kinds, person).await?;
+        let mut all = false;
+        links.kinds.retain(|kind| {
+            let wildcard = kind.trim() == "*";
+            all |= wildcard;
+            !wildcard
+        });
+        let resolved = bind_families(pool, &links.kinds, person).await?;
+        links.kinds = if all { vec!["*".to_owned()] } else { resolved };
     }
     if let Some(context) = &mut query.include.relation_context {
         context.families = bind_families(pool, &context.families, person).await?;

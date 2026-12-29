@@ -82,6 +82,8 @@ async fn record_link_queries_share_and_refresh_the_graph() {
         "fields": ["uid", "head", "links"],
         "include": {"links": {"kinds": ["*"], "direction": "both", "depth": 4}}
     })).unwrap();
+    query = protein::bind_meanings(&store, &query, None).await.unwrap();
+    assert_eq!(query.include.links.as_ref().unwrap().kinds, ["*"]);
     GRAPH_LOADS.store(0, Relaxed);
     BODY_BYTES.store(0, Relaxed);
     let rows = protein::execute(&store, &query).await.unwrap();

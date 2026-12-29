@@ -550,13 +550,16 @@ fn selections(predicate: &mut Value, expand: bool) {
     }
     if expand
         && let Some(path) = selection_path(predicate)
-        && let Some(values) = predicate.pointer(path).and_then(Value::as_array)
+        && let Some(slot) = predicate.pointer_mut(path).filter(|value| value.is_array())
     {
+        let Value::Array(values) = slot.take() else {
+            unreachable!()
+        };
         let alternatives: Vec<Value> = values
-            .iter()
+            .into_iter()
             .map(|v| {
                 let mut leaf = predicate.clone();
-                *leaf.pointer_mut(path).unwrap() = v.clone();
+                *leaf.pointer_mut(path).unwrap() = v;
                 leaf
             })
             .collect();
@@ -650,8 +653,10 @@ pub fn shaped(mut q: Value) -> Value {
     let filters: Vec<Value> = q["where"].as_array().cloned().unwrap_or_default();
     let windows: Vec<Value> = filters.iter().filter(|f| window(f)).cloned().collect();
     let mut rest: Vec<Value> = filters.into_iter().filter(|f| !window(f)).collect();
-    for predicate in &mut rest {
-        selections(predicate, false);
+    if q["source"] == "record" {
+        for predicate in &mut rest {
+            selections(predicate, false);
+        }
     }
     if rest.len() != 1 || (rest[0].get("all").is_none() && rest[0].get("any").is_none()) {
         rest = vec![json!({ "all": rest })];

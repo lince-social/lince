@@ -71,6 +71,7 @@ pub enum PopupSide {
     BelowCentred,
     AboveCentred,
     ItemActions,
+    Beside,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -276,6 +277,21 @@ pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: Popup
     let (left, right) = (area[0] + POPUP_MARGIN, area[0] + area[2] - POPUP_MARGIN);
     let below = (bottom - (ay + ah + POPUP_GAP)).max(0.0);
     let above = ((ay - POPUP_GAP) - top).max(0.0);
+    if side == PopupSide::Beside {
+        let w = size[0].min((right - left).max(0.));
+        let h = size[1].min((bottom - top).max(0.));
+        let x = if ax + aw + POPUP_GAP + w <= right || right - ax - aw >= ax - left {
+            ax + aw + POPUP_GAP
+        } else {
+            ax - POPUP_GAP - w
+        };
+        return [
+            x.clamp(left, (right - w).max(left)),
+            (ay + (ah - h) * 0.5).clamp(top, (bottom - h).max(top)),
+            w,
+            h,
+        ];
+    }
     if side == PopupSide::ItemActions {
         let w = size[0].min((right - left).max(0.0));
         let h = size[1].min((bottom - top).max(0.0));
@@ -402,6 +418,20 @@ mod tests {
             place_tooltip([0.0, 300.0, 20.0, 20.0], [100.0, 30.0], out, false)[0],
             4.0
         );
+    }
+
+    #[test]
+    fn beside_centers_a_tall_panel_and_flips_it_near_the_edge() {
+        let at = |x| {
+            place_popup(
+                [x, 380., 100., 40.],
+                [340., 600.],
+                [0., 0., 1200., 800.],
+                PopupSide::Beside,
+            )
+        };
+        assert_eq!(at(550.), [654., 100., 340., 600.]);
+        assert_eq!(at(1000.), [656., 100., 340., 600.]);
     }
 
     #[test]

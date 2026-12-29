@@ -1522,11 +1522,11 @@ fn orbit_physics_edits_the_same_area_without_entering_edit_mode() {
         [300., 300.],
         std::rc::Rc::new(move |w, _, root| {
             let a = a.clone();
-            lince_controls::popup::panel_button(
+            lince_controls::popup::side_panel_button(
                 w,
                 root,
                 "Physics",
-                [344., 584.],
+                [344., 596.],
                 std::rc::Rc::new(move |w, _, body| page::graph_controls(w, body, &a, 102)),
             );
         }),

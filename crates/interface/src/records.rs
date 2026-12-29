@@ -810,11 +810,11 @@ fn relation_controls(
     });
     let mut buttons = vec![protein];
     if orbit {
-        let physics = popup::panel_button(
+        let physics = popup::side_panel_button(
             w,
             controls,
             "Physics",
-            [344., 584.],
+            [344., 596.],
             Rc::new(move |w, _, parent| {
                 if let Some(a) = w.ext::<lince_workspace::areas::Areas>() {
                     lince_workspace::areas::page::graph_controls(w, parent, &a, area);
@@ -835,7 +835,15 @@ fn relation_controls(
                 .w(Sizing::Fixed(114.))
                 .pad_xy(12., 7.),
         );
-        look::hover_visual(w, button, look::control_visual(), look::option_visual(true));
+        look::flat_button(
+            w,
+            button,
+            if button != protein && button != style {
+                look::TINT
+            } else {
+                look::SUBTLE
+            },
+        );
     }
 }
 

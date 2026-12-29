@@ -459,3 +459,46 @@ fn alternatives_preserve_negation_and_shared_link_options_on_reload() {
     mixed["where"][0]["all"][0]["not"]["any"][0]["relation"]["direction"] = json!("both");
     assert_eq!(query::shaped(mixed.clone()), mixed);
 }
+
+#[test]
+fn orbit_link_choices_replace_the_wildcard_and_can_return_to_all_links() {
+    let (mut d, r) = setup();
+    choices(&mut d);
+    let mut def = ProteinDef::new(SAVED);
+    let mut query = lince_records::query::default_query();
+    query["include"]["links"] = json!({"kinds":["*"],"depth":1,"direction":"both"});
+    def.query = query.to_string().into();
+    d.w()
+        .add_item(CASTLE, "Protein Castle", r.builder(Kind::Protein(def)));
+    d.place(CASTLE, [0., 0.], [790., 860.], Lod::Live);
+    pump(&mut d);
+    d.attach();
+    assert!(d.find(Role::TextInput, "Link types").is_none());
+    d.click(Role::Button, "Include").unwrap();
+    pump(&mut d);
+    assert!(subscriptions(&d).is_empty());
+    d.click(Role::TextInput, "Link types").unwrap();
+    pump(&mut d);
+    let (sub, _) = subscriptions(&d).pop().unwrap();
+    snapshot(
+        &mut d,
+        sub,
+        1,
+        vec![
+            row(53, &[("name", text("Parent"))]),
+            row(65, &[("name", text("Sibling"))]),
+        ],
+    );
+    pump(&mut d);
+    for title in ["Parent", "Sibling"] {
+        d.click(Role::Button, title).unwrap();
+        pump(&mut d);
+    }
+    assert_eq!(
+        draft(&d, &r)["include"]["links"]["kinds"],
+        json!(["c_53", "c_65"])
+    );
+    d.click(Role::Button, "All links").unwrap();
+    pump(&mut d);
+    assert_eq!(draft(&d, &r)["include"]["links"], query["include"]["links"]);
+}

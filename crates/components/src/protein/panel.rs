@@ -382,7 +382,7 @@ fn relation_display(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) 
             );
             w.set_layout(b, ui::button_layout());
             let selected = def.title_limit == limit;
-            ui::bind_button_selection(w, b, move |_| selected);
+            ui::flat_choice(w, b, move |_| selected);
         }
     }
     ui::section_heading(w, col, "Link labels");
@@ -398,7 +398,7 @@ fn relation_display(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) 
         );
         w.set_layout(b, ui::button_layout());
         let selected = def.link_names == show;
-        ui::bind_button_selection(w, b, move |_| selected);
+        ui::flat_choice(w, b, move |_| selected);
     }
     ui::section_heading(w, col, "Data");
     let choices = ui::wrap_row(w, col);
@@ -420,7 +420,7 @@ fn relation_display(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) 
     );
     w.set_layout(b, ui::button_layout());
     let listen = def.listen_record_selection;
-    ui::bind_button_selection(w, b, move |_| listen);
+    ui::flat_choice(w, b, move |_| listen);
     let b = set_button(
         w,
         choices,
@@ -431,8 +431,8 @@ fn relation_display(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) 
     );
     w.set_layout(b, ui::button_layout());
     let nearest = def.closest_date;
-    ui::bind_button_selection(w, b, move |_| nearest);
-    presentation(w, col, cx);
+    ui::flat_choice(w, b, move |_| nearest);
+    presentation(w, col, cx, true);
     message_line(w, col, cx);
 }
 
@@ -570,7 +570,7 @@ fn bound(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef, drawn: bool
         "Include a delete Record button in every row Castle",
         |d| d.card.delete = !d.card.delete,
     );
-    presentation(w, col, cx);
+    presentation(w, col, cx, false);
     message_line(w, col, cx);
 }
 
@@ -858,21 +858,37 @@ fn preview_card(w: &mut World, parent: NodeIdx, record: u64, p: &Presentation) {
     }
 }
 
-fn presentation(w: &mut World, col: NodeIdx, cx: &Rc<Cx>) {
+fn presentation(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, compact: bool) {
     let area = cx.area;
-    heading(w, col, "Change presentation");
-    caption(w, col, "Present as");
     let chosen = w.signal(None::<usize>);
-    let offered = column(w, col, 0.0);
-    for (i, p) in super::presets().iter().enumerate() {
-        button(
+    if compact {
+        use lince_controls::dropdown::{DropdownDef, dropdown};
+        lince_controls::look::section_heading(w, col, "Change presentation");
+        dropdown(
             w,
-            offered,
-            cx,
-            &p.name,
-            &format!("Present as {}", p.name),
-            move |w, _, _| w.set(chosen, Some(i)),
+            col,
+            DropdownDef {
+                name: "Present as",
+                placeholder: "Choose a presentation…",
+            },
+            |_| super::presets().into_iter().map(|p| p.name).collect(),
+            move |w| w.get(chosen),
+            move |w, i| w.set(chosen, Some(i)),
         );
+    } else {
+        heading(w, col, "Change presentation");
+        caption(w, col, "Present as");
+        let offered = column(w, col, 0.0);
+        for (i, p) in super::presets().iter().enumerate() {
+            button(
+                w,
+                offered,
+                cx,
+                &p.name,
+                &format!("Present as {}", p.name),
+                move |w, _, _| w.set(chosen, Some(i)),
+            );
+        }
     }
     let preview = column(w, col, 4.0);
     w.effect(move |w| {

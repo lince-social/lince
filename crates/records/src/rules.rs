@@ -22,7 +22,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const SIZE: [f32; 2] = [460.0, 640.0];
+pub const SIZE: [f32; 2] = [460.0, 478.0];
 
 pub const EDIT_RULES: &str = "edit-relation-rules";
 pub const RULES_APPLIED: &str = "relation-rules-applied";
@@ -584,14 +584,19 @@ fn closed(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>) {
         kit::label(w, parent, kit::SMALL, kit::INK, &line);
     }
     let s = st.clone();
-    kit::boxed_button(w, parent, CONFIGURE, move |w| {
-        let copy = s.saved.borrow().clone();
-        *s.draft.borrow_mut() = copy;
-        w.set(s.refused, false);
-        w.set(s.open, true);
-        bump(w, s.list);
-        bump(w, s.check);
-    });
+    let b = kit::boxed_button(w, parent, CONFIGURE, move |w| start_editing(w, &s));
+    look::flat_button(w, b, look::TINT);
+}
+
+fn start_editing(w: &mut World, st: &RuleState) {
+    if w.peek(st.open) == Some(true) {
+        return;
+    }
+    *st.draft.borrow_mut() = st.saved.borrow().clone();
+    w.set(st.refused, false);
+    w.set(st.open, true);
+    bump(w, st.list);
+    bump(w, st.check);
 }
 
 fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
@@ -601,7 +606,7 @@ fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
         ("Add link rule", Target::Link),
     ] {
         let s = st.clone();
-        kit::boxed_button(w, adds, name, move |w| {
+        let add = kit::boxed_button(w, adds, name, move |w| {
             if s.draft.borrow().len() < relation::RULES_MAX {
                 edit_list(w, &s, |rules| {
                     rules.push(if target == Target::Card {
@@ -612,6 +617,7 @@ fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
                 });
             }
         });
+        look::flat_button(w, add, look::TINT);
     }
     let count = st.draft.borrow().len();
     for i in 0..count {
@@ -1320,7 +1326,7 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
             7.,
             move |w| w.remove(&[item]),
         );
-        look::hover_visual(w, close, Visual::NONE, look::option_visual(true));
+        look::flat_button(w, close, 0);
         let tabs = look::wrap_row(w, frame);
         let body = w.node(
             frame,
@@ -1334,20 +1340,24 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
         );
         match def.owner.filter(|o| w.items.contains_key(o)) {
             Some(owner) => {
+                let config = store.state(w, owner);
+                if config.saved.borrow().is_empty() {
+                    start_editing(w, &config);
+                }
                 let tab = w.signal(0);
-                for (index, title) in ["Colors", "Presentation", "Columns"]
+                for (index, title) in ["Presentation", "Colors", "Columns"]
                     .into_iter()
                     .enumerate()
                 {
                     let b = look::button(w, tabs, title, move |w| w.set(tab, index));
-                    look::bind_button_selection(w, b, move |w| w.get(tab) == index);
+                    look::flat_choice(w, b, move |w| w.get(tab) == index);
                 }
                 let store = store.clone();
                 w.effect(move |w| {
                     let selected = w.get(tab);
                     w.untrack(|w| match selected {
-                        0 => section(w, body, &store, owner),
-                        1 => {
+                        1 => section(w, body, &store, owner),
+                        0 => {
                             if let Some(controls) =
                                 w.ext::<lince_component_hosts::ProteinControls>()
                             {

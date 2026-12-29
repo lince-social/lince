@@ -23,7 +23,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const SIZE: [f32; 2] = [790., 520.];
+pub const SIZE: [f32; 2] = [790., 462.];
 pub const NAME_MAX: usize = 256;
 pub const VALUE_MAX: usize = 4_096;
 pub const STORED_MAX: usize = 1_024;
@@ -533,7 +533,7 @@ fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
         NodeKind::Box,
         look::column_layout().pad(8.).gap(6.),
         Visual {
-            fill: kit::CODE_FILL,
+            fill: look::SUBTLE,
             radius: look::RADIUS,
             ..Visual::NONE
         },
@@ -548,7 +548,7 @@ fn compact_icon(
     action: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
     let b = lince_controls::icon::icon_button_sized(w, parent, icon, name, 14., 7., action);
-    look::hover_visual(w, b, Visual::NONE, look::option_visual(true));
+    look::flat_button(w, b, 0);
     b
 }
 
@@ -584,6 +584,16 @@ fn build(
     );
     use lince_controls::icon::Icon;
     let header = line_row(w, frame);
+    w.node(
+        header,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(3., 18.),
+        Visual {
+            fill: look::ACCENT,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
+    );
     let title = caption(w, header, "Protein", look::TITLE);
     w.set_layout(title, LayoutStyle::default().w(Sizing::Fill(1.)).min_w(80.));
     w.rows.handlers.entry(title).or_default().drag = true;
@@ -591,16 +601,11 @@ fn build(
     let saved_button =
         look::named_button(w, header, "Library", SAVED, move |w| library(w, &s, saved));
     let library_open = st.library;
-    look::bind_button_selection(w, saved_button, move |w| w.get(library_open));
+    look::flat_choice(w, saved_button, move |w| w.get(library_open));
     let s = st.clone();
     let save_button = look::named_button(w, header, "Save", SAVE, move |w| save(w, &s));
     look::tip(w, save_button, SAVE, false);
-    look::hover_visual(
-        w,
-        save_button,
-        look::option_visual(false),
-        look::option_visual(true),
-    );
+    look::flat_button(w, save_button, look::TINT);
     let stop_slot = w.node(header, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     let s = st.clone();
     w.effect(move |w| {
@@ -609,6 +614,8 @@ fn build(
             w.untrack(|w| compact_icon(w, stop_slot, Icon::Stop, STOP, move |w| stop(w, &s)));
         }
     });
+    use lince_controls::theme::Token;
+    let fill = look::mixed(Token::Accent, Token::Surface, 3);
     let b = w.node(
         header,
         NodeKind::Box,
@@ -617,12 +624,12 @@ fn build(
             .min_h(32.)
             .align(Align::Centre, Align::Centre),
         Visual {
-            fill: look::ACCENT,
+            fill,
             radius: look::RADIUS,
             ..Visual::NONE
         },
     );
-    let ink = w.theme_of(item).readable_text_on(look::INK, look::ACCENT);
+    let ink = w.theme_of(item).readable_text_on(look::INK, fill);
     w.label(
         b,
         LayoutStyle::default(),
@@ -670,7 +677,7 @@ fn build(
                 NodeKind::Box,
                 result_layout,
                 Visual {
-                    fill: kit::CODE_FILL,
+                    fill: look::SUBTLE,
                     radius: look::RADIUS,
                     ..Visual::NONE
                 },
@@ -751,7 +758,18 @@ fn form(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>) {
     let advanced = w.signal("");
     for section in [TOP, FILTERS, REST] {
         let holder = kit::column(w, parent, 8.);
-        let tabs = (section == REST).then(|| line_row(w, holder));
+        let tabs = (section == REST).then(|| {
+            let row = line_row(w, holder);
+            w.set_visual(
+                row,
+                Visual {
+                    fill: look::SUBTLE,
+                    radius: look::RADIUS,
+                    ..Visual::NONE
+                },
+            );
+            row
+        });
         let panel = kit::column(w, holder, 6.);
         let s = st.clone();
         w.effect(move |w| {
@@ -821,7 +839,7 @@ fn form(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>) {
                                 w.set(advanced, if active { "" } else { name });
                                 *st.refocus.borrow_mut() = Some((String::new(), name.to_owned()));
                             });
-                            look::bind_button_selection(w, b, move |_| active);
+                            look::flat_choice(w, b, move |_| active);
                             cx.note("", name, b);
                         }
                         if shows {
@@ -943,6 +961,13 @@ fn select(
                 }
                 Ok(())
             });
+        },
+    );
+    w.set_visual(
+        toggle,
+        Visual {
+            border_colour: look::DIVIDER,
+            ..look::control_visual()
         },
     );
     kit::tip(w, toggle, name);
@@ -1234,7 +1259,15 @@ fn filter(
         return;
     }
     let group = parent;
-    let line = line_row(w, group);
+    let line = w.node(
+        group,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.))
+            .gaps(6., 4.)
+            .align(Align::Start, Align::Start),
+        Visual::NONE,
+    );
     let Some((key, value)) = first(predicate) else {
         return;
     };
@@ -1291,7 +1324,7 @@ fn filter(
                         Ok(())
                     });
                     let active = any == (key == "any");
-                    look::bind_button_selection(w, b, move |_| active);
+                    look::flat_choice(w, b, move |_| active);
                 }
             }
             for (index, child) in value.as_array().into_iter().flatten().enumerate() {
@@ -1305,7 +1338,7 @@ fn filter(
                         .align(Align::Start, Align::Start),
                     Visual {
                         fill: if depth % 2 == 0 {
-                            kit::CODE_FILL
+                            look::SUBTLE
                         } else {
                             look::PANEL
                         },
@@ -1342,16 +1375,7 @@ fn filter(
                     Press::labelled("+ Filter", "Add a condition"),
                     move |q| query::append(q, &c, query::condition(start)),
                 );
-                look::hover_visual(
-                    w,
-                    b,
-                    Visual {
-                        fill: look::SELECTED,
-                        radius: look::RADIUS,
-                        ..Visual::NONE
-                    },
-                    look::option_visual(true),
-                );
+                look::flat_button(w, b, look::TINT);
             }
             if depth < query::NEST_OFFERED && query::nested(source) {
                 let c = children.clone();
@@ -1363,7 +1387,7 @@ fn filter(
                     Press::labelled("+ Group", "Add a nested group"),
                     move |q| query::append(q, &c, json!({"all":[] })),
                 );
-                look::hover_visual(w, b, Visual::NONE, look::option_visual(true));
+                look::flat_button(w, b, 0);
             }
         }
         _ => {
@@ -1419,7 +1443,7 @@ fn filter(
                         Ok(())
                     },
                 );
-                look::bind_button_selection(w, b, move |_| negative);
+                look::flat_choice(w, b, move |_| negative);
             }
             let target = if value.is_object() {
                 group
@@ -1731,7 +1755,7 @@ fn fields(w: &mut World, parent: NodeIdx, cx: &Cx, value: &Value) {
             Ok(())
         },
     );
-    look::bind_button_selection(w, b, move |_| all);
+    look::flat_choice(w, b, move |_| all);
     for field in query::FIELDS {
         let selected = value
             .as_array()
@@ -1759,7 +1783,7 @@ fn fields(w: &mut World, parent: NodeIdx, cx: &Cx, value: &Value) {
                 }
             },
         );
-        look::bind_button_selection(w, b, move |_| selected);
+        look::flat_choice(w, b, move |_| selected);
     }
 }
 
@@ -2042,7 +2066,7 @@ fn row_height(reply: Option<&Reply>, i: u32) -> f32 {
         .and_then(Value::as_object)
         .map_or(1, |o| o.len().min(query::COLUMNS));
     let lines = properties as f32 + 1.0;
-    LINE * lines + 4.0 * (lines - 1.0)
+    LINE * lines + 4.0 * (lines - 1.0) + 12.
 }
 
 fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) {
@@ -2078,12 +2102,12 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
         "Change presentation…",
         move |w| present(w, &s, item),
     );
-    look::hover_visual(w, b, look::control_visual(), look::option_visual(true));
+    look::flat_button(w, b, look::TINT);
     let s = st.clone();
     let b = look::named_button(w, buttons, "Undo", "Undo presentation", move |w| {
         undo_presentation(w, &s, item)
     });
-    look::hover_visual(w, b, Visual::NONE, look::option_visual(true));
+    look::flat_button(w, b, 0);
 
     let rows: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
         let line = w.owner_node(
@@ -2123,7 +2147,14 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
                 let p = w.label(
                     row,
                     LayoutStyle::default(),
-                    kit::text(look::SMALL, look::MUTED),
+                    kit::text(
+                        look::SMALL,
+                        look::mixed(
+                            lince_controls::theme::Token::Ink,
+                            lince_controls::theme::Token::Accent,
+                            6,
+                        ),
+                    ),
                     &format!("Row {position}"),
                 );
                 w.semantics(
@@ -2292,7 +2323,7 @@ mod tests {
         assert_eq!((second.position, second.lines.len()), (2, 1));
         assert_eq!((&*second.lines[0].0, &*second.lines[0].1), ("Value", "8"));
         assert!(shown(Some(&reply), 2).is_none() && shown(None, 0).is_none());
-        assert_eq!(row_height(Some(&reply), 0), LINE * 4.0 + 4.0 * 3.0);
+        assert_eq!(row_height(Some(&reply), 0), LINE * 4.0 + 4.0 * 3.0 + 12.);
     }
 
     #[test]

@@ -1,0 +1,43 @@
+case orbit_hud
+tags interface protein park
+output 1440x900
+record plain "A title that demonstrates truncation in the Orbit graph"
+record rule "Rule"
+record decision "Decision"
+record plain "Another record"
+place "Relation Orbit"
+wait for button "Physics"
+settle 8
+snapshot "orbit"
+click button "Physics"
+wait for field "Charge value"
+settle 3
+snapshot "physics"
+click field "Charge value"
+key Ctrl+A
+type "-483.5"
+key Enter
+expect field "Charge value" value "-483.5"
+key Escape
+settle 3
+click button "Configure Protein"
+wait for button "Add a condition" in "Protein Castle"
+snapshot "query"
+camera -1000 -500 zoom 0.5
+settle 3
+snapshot "pinned"
+click button "Add a condition" in "Protein Castle"
+choose combo "Condition" in "Protein Castle" "Kind"
+click field "Record kind" in "Protein Castle"
+wait for button "Plain"
+snapshot "kinds"
+click button "Plain"
+click button "Rule"
+click button "Run this query and keep results live" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Live"
+snapshot "selected"
+click field "Slug" in "Protein Castle"
+type "orbit-work"
+click button "Save this query as a named Protein*" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Saved*"
+snapshot "saved"

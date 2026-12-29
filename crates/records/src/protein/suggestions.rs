@@ -211,7 +211,7 @@ impl Picker {
                     let b = look::button(w, list, &title, move |w| p.pick(w, choice.clone()));
                     w.set_layout(b, LayoutStyle::default().w(Sizing::Fill(1.)).pad_xy(8., 6.));
                     let selected = picker.selected;
-                    look::bind_button_selection(w, b, move |w| {
+                    look::flat_choice(w, b, move |w| {
                         w.with(selected, |v| v.iter().any(|c| c.0 == key))
                     });
                 }
@@ -269,7 +269,7 @@ pub(super) fn picker(
     let show = look::named_button(w, bar, "▾", &format!("Find {name}"), move |w| {
         w.set_focus(Some(field))
     });
-    look::hover_visual(w, show, Visual::NONE, look::option_visual(true));
+    look::flat_button(w, show, 0);
     cx.note(path, name, field);
     kit::tip(
         w,
@@ -297,7 +297,7 @@ pub(super) fn picker(
             let b =
                 look::named_button(w, chips, &title, &label, move |w| p.pick(w, choice.clone()));
             w.set_layout(b, LayoutStyle::default().pad_xy(7., 4.));
-            look::hover_visual(w, b, look::option_visual(true), look::option_visual(false));
+            look::flat_button(w, b, look::TINT);
         }
     });
     let p = picker.clone();

@@ -546,6 +546,58 @@ pub fn hover_visual(w: &mut World, n: NodeIdx, rest: Visual, hovered: Visual) {
     });
 }
 
+pub const TINT: u32 = mixed(Token::Surface, Token::Accent, 3);
+pub const SUBTLE: u32 = mixed(Token::Surface, Token::Ink, 1);
+
+pub fn flat_button(w: &mut World, n: NodeIdx, fill: u32) {
+    let rest = Visual {
+        fill,
+        radius: RADIUS,
+        ..Visual::NONE
+    };
+    w.set_visual(n, rest);
+    hover_visual(
+        w,
+        n,
+        rest,
+        Visual {
+            fill: mixed(Token::Surface, Token::Accent, 5),
+            ..rest
+        },
+    );
+}
+
+pub fn flat_choice(w: &mut World, n: NodeIdx, selected: impl Fn(&mut World) -> bool + 'static) {
+    let hover = w.signal(false);
+    w.on_hover(n, move |w, _, over| w.set(hover, over));
+    w.effect(move |w| {
+        let chosen = selected(w);
+        let over = w.get(hover);
+        w.set_visual(
+            n,
+            Visual {
+                fill: if chosen {
+                    TINT
+                } else if over {
+                    SELECTED
+                } else {
+                    0
+                },
+                radius: RADIUS,
+                border: if chosen { EDGE } else { 0. },
+                border_colour: ACCENT,
+                ..Visual::NONE
+            },
+        );
+        if let Some(sem) = w.rows.semantics.get_mut(&n)
+            && sem.selected != Some(chosen)
+        {
+            sem.selected = Some(chosen);
+            w.sem_dirty.insert(n);
+        }
+    });
+}
+
 pub const fn choice_fill(chosen: bool, hovered: bool) -> u32 {
     match (chosen, hovered) {
         (true, true) => mixed(Token::Surface, Token::Ink, 4),

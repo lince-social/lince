@@ -220,6 +220,36 @@ pub fn panel_with_setup(
     setup: impl Fn(&mut World, ItemId) + 'static,
     build: Builder,
 ) -> NodeIdx {
+    panel_at(
+        w,
+        parent,
+        title,
+        size,
+        PopupSide::BelowCentred,
+        setup,
+        build,
+    )
+}
+
+pub fn side_panel_button(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    size: [f32; 2],
+    build: Builder,
+) -> NodeIdx {
+    panel_at(w, parent, title, size, PopupSide::Beside, |_, _| {}, build)
+}
+
+fn panel_at(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    size: [f32; 2],
+    side: PopupSide,
+    setup: impl Fn(&mut World, ItemId) + 'static,
+    build: Builder,
+) -> NodeIdx {
     use crate::{icon, look};
     use lince_content::rows::{NodeKind, Role, Semantics};
     use lince_content::style::{LayoutStyle, Sizing};
@@ -262,13 +292,16 @@ pub fn panel_with_setup(
                 &title,
             );
             let dismiss = move |w: &mut World| close(w, item);
-            let x = icon::icon_button(
+            let x = icon::icon_button_sized(
                 w,
                 head,
                 icon::Icon::Close,
                 &format!("Close {}", title.to_lowercase()),
+                14.,
+                7.,
                 dismiss,
             );
+            look::flat_button(w, x, 0);
             let body = look::form_body(w, frame);
             build(w, item, body);
             escape_closes(w, frame, Rc::new(dismiss));
@@ -284,7 +317,7 @@ pub fn panel_with_setup(
             PopupDef {
                 title: title.clone(),
                 size,
-                side: PopupSide::BelowCentred,
+                side,
                 layer: lince_content::vocab::layer::MENU,
             },
             content.clone(),

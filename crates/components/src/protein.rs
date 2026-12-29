@@ -618,7 +618,16 @@ fn area_parts(
             && let Some(editing) = editing
         {
             w.effect(move |w| {
-                let visual = if w.get(editing) {
+                use lince_content::world::BodyHit;
+                let edit = w.get(editing);
+                let body = if edit { BodyHit::Whole } else { BodyHit::None };
+                if let Some(it) = w.items.get_mut(&item)
+                    && it.body != body
+                {
+                    it.body = body;
+                    w.hit_dirty.insert(item);
+                }
+                let visual = if edit {
                     let [x, y] = w.item_size(item);
                     Visual {
                         radius: x.min(y) * 0.5,

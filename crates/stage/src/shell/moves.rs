@@ -92,6 +92,9 @@ impl<H: Host> Stage<H> {
             return false;
         }
         rows.sort_by_key(|&r| (self.row_workspace(r), pl.z_rank[r as usize]));
+        if let Some(row) = self.focus_row().filter(|row| rows.contains(row)) {
+            self.shell.focus.follow_transfer = Some((row, to));
+        }
         let placements = rows
             .iter()
             .filter_map(|&r| {
@@ -180,6 +183,9 @@ impl<H: Host> Stage<H> {
             if self.shell.placements.workspace[row as usize] == dest {
                 continue;
             }
+            if self.area_row_in_hand(row) {
+                self.cancel_manipulation();
+            }
             selection_moved |= self.seat.selection.contains(row);
             if self.focus_row() == Some(row) {
                 focused = Some(row);
@@ -192,6 +198,7 @@ impl<H: Host> Stage<H> {
             self.restack(row);
         }
         if let Some(row) = focused
+            && self.shell.focus.follow_transfer.take() == Some((row, m.to))
             && self.output_of_workspace(m.to).is_some()
         {
             self.activate_row(row);

@@ -68,6 +68,7 @@ pub(crate) struct Saved {
     row_pids: Vec<Pid>,
     placements: HashMap<Pid, BoundPlacement>,
     drag: HashMap<Pid, BoundPlacement>,
+    deferred: Vec<SceneOp>,
     ws_pids: Vec<Pid>,
     next_group: UndoGroup,
     pub pushed: u64,
@@ -95,6 +96,7 @@ impl Default for Saved {
             row_pids: Vec::new(),
             placements: HashMap::new(),
             drag: HashMap::new(),
+            deferred: Vec::new(),
             ws_pids: Vec::new(),
             next_group: (ms << 16).max(1),
             pushed: 0,
@@ -352,6 +354,32 @@ impl<H: Host> Stage<H> {
     pub(crate) fn finish_placement_drag(&mut self, rows: &[Origin]) {
         let drag = std::mem::take(&mut self.saved.drag);
         self.save_placements(rows, &drag);
+        self.replay_after_drag();
+    }
+
+    pub(crate) fn defer_geometry(&mut self, pid: Pid, value: &PlacementValue) {
+        let queued = &mut self.saved.deferred;
+        if let Some(SceneOp::SetPlacement {
+            value: previous, ..
+        }) = queued.iter_mut().find(|op| {
+            matches!(op, SceneOp::SetPlacement {pid: other, value: old}
+                if *other == pid && std::mem::discriminant(old) == std::mem::discriminant(value))
+        }) {
+            previous.clone_from(value);
+        } else {
+            queued.push(SceneOp::SetPlacement {
+                pid,
+                value: value.clone(),
+            });
+        }
+    }
+
+    pub(crate) fn replay_after_drag(&mut self) {
+        self.saved.drag.clear();
+        if !self.saved.deferred.is_empty() {
+            let deferred = std::mem::take(&mut self.saved.deferred);
+            self.replay(&deferred);
+        }
     }
 
     pub(crate) fn placements_changed_by_user(&mut self, rows: &[Origin]) {
@@ -380,17 +408,29 @@ impl<H: Host> Stage<H> {
                     };
                     self.pinned_moved(row).map(|to| (pin(from), pin(to)))
                 });
-                boxes.push(BoxEdit {
-                    pid,
-                    workspace,
-                    row,
-                    record: self.held_record(row),
-                    dynamic: self.is_graph_body(row),
-                    start: origin.position,
-                    position,
-                    resize: size.map(|_| (origin.natural, natural)),
-                    pin,
-                });
+                let record = self.held_record(row);
+                let dynamic = self.is_graph_body(row);
+                let stored = |[x, y]: [f64; 2]| WorldPos::from_units([x, y, 0.]);
+                if record.is_some()
+                    || dynamic
+                    || pin.map_or_else(
+                        || stored(origin.position) != stored(position),
+                        |(from, to)| from != to,
+                    )
+                    || size.is_some() && origin.natural != natural
+                {
+                    boxes.push(BoxEdit {
+                        pid,
+                        workspace,
+                        row,
+                        record,
+                        dynamic,
+                        start: origin.position,
+                        position,
+                        resize: size.map(|_| (origin.natural, natural)),
+                        pin,
+                    });
+                }
             } else {
                 self.change_ops(row, size.is_some(), &mut ops);
             }
@@ -783,6 +823,36 @@ mod tests {
             }
         });
         receive
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_late_layout_restore_does_not_move_a_window_being_dragged() {
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let app = s
+                .map_window(ws, Pose::flat(0., 0.), [400., 200.], &[])
+                .unwrap();
+            s.set_saved_window(app, Pid(2), [0.; 2], [400., 200.]);
+            let row = s.window_row(app).unwrap();
+            let edits = edit(s, ws, view, row);
+            let button = lince_wire::button::LEFT;
+            s.pointer(0, [400., 240.], PointerCtl::Press { button }, 1);
+            s.pointer(0, [458., 240.], PointerCtl::Motion, 2);
+            let at = s.wanted_box(row);
+            assert_ne!(at.0, [0., 0.]);
+            s.replay(&[SceneOp::SetPlacement {
+                pid: Pid(2),
+                value: PlacementValue::Pos(WorldPos::from_units([0.; 3])),
+            }]);
+            assert_eq!(s.wanted_box(row), at);
+            s.pointer(0, [458., 240.], PointerCtl::Release { button }, 3);
+            assert_eq!(edits.try_recv().unwrap()[0].position, at.0);
+        })
+        .unwrap();
+        stage.stop().unwrap();
     }
 
     #[cfg(target_os = "linux")]

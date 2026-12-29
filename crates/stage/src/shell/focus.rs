@@ -13,6 +13,7 @@ pub(crate) struct FocusRules {
     pub policy: FocusPolicy,
     pub over: Option<Row>,
     pub warp: Option<Row>,
+    pub follow_transfer: Option<(Row, u8)>,
     active: Option<(usize, u8)>,
 }
 

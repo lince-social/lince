@@ -3034,6 +3034,7 @@ impl<H: Host> Stage<H> {
                 self.seat.react(true);
             }
             Grab::Pan { view, anchor } => {
+                let (_, pos) = self.grab_point(o, pos);
                 let world = self.view_point(view, pos);
                 let v = &self.shell.views[view as usize];
                 let centre = [
@@ -3053,6 +3054,7 @@ impl<H: Host> Stage<H> {
                     return;
                 }
                 self.stop_drag_follow(view, row);
+                let (_, pos) = self.grab_point(o, pos);
                 let world = self.view_point(view, pos);
                 self.move_row(row, world[0] - offset[0], world[1] - offset[1]);
                 self.hold_moved(row);
@@ -3071,6 +3073,7 @@ impl<H: Host> Stage<H> {
                 size,
                 pos: p0,
             } => {
+                let (_, pos) = self.grab_point(o, pos);
                 let world = self.view_point(view, pos);
                 let s = self.shell.placements.resolved[row as usize].scale.max(1e-6) as f64;
                 let d = [
@@ -3346,7 +3349,10 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_press(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
-        if matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
+        if matches!(
+            self.seat.grab,
+            Grab::Move { .. } | Grab::Resize { .. } | Grab::Pan { .. }
+        ) {
             return;
         }
         self.activate_output(o);
@@ -3581,9 +3587,11 @@ impl<H: Host> Stage<H> {
                 self.camera_looking(view, true);
             }
             (Gesture::Pan, _) => {
+                self.seat.drag_button = btn;
+                self.stop_camera_follow(view);
                 self.seat.grab = Grab::Pan {
                     view,
-                    anchor: hit.world(),
+                    anchor: self.view_point(view, pos),
                 };
             }
             (Gesture::Move, _) => self.begin_item_move(o, hit, btn),
@@ -3689,7 +3697,10 @@ impl<H: Host> Stage<H> {
         if btn != 0
             && self.seat.drag_button != 0
             && btn != self.seat.drag_button
-            && matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. })
+            && matches!(
+                self.seat.grab,
+                Grab::Move { .. } | Grab::Resize { .. } | Grab::Pan { .. }
+            )
         {
             return;
         }
@@ -3981,7 +3992,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    fn cancel_manipulation(&mut self) {
+    pub(crate) fn cancel_manipulation(&mut self) {
         self.cancel_kanban_drag();
         self.seat.hand_cursor = None;
         self.seat.hand_owner = None;
@@ -4051,6 +4062,7 @@ impl<H: Host> Stage<H> {
             self.release_body(r);
         }
         self.tiles_disturbed(&rows);
+        self.replay_after_drag();
         self.drop_result_rows();
     }
 
@@ -4411,15 +4423,27 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    fn stop_camera_follow(&mut self, view: u32) {
+        if let Some(s) = self.seat.slides.get_mut(view as usize) {
+            *s = None;
+        }
+        if self
+            .shell
+            .focus
+            .follow_transfer
+            .is_some_and(|(_, to)| self.shell.views[view as usize].workspace == to)
+        {
+            self.shell.focus.follow_transfer = None;
+        }
+    }
+
     fn user_camera(&mut self, view: u32, centre: [f64; 2], zoom: f64) {
         if self.shell.views[view as usize].is_overlay() {
             return;
         }
         self.hold_back_camera(view);
         self.seat.react(true);
-        if let Some(s) = self.seat.slides.get_mut(view as usize) {
-            *s = None;
-        }
+        self.stop_camera_follow(view);
         let (centre, zoom) = self.tile_constrain(view, centre).unwrap_or((centre, zoom));
         let now = now_ns();
         let v = &mut self.shell.views[view as usize];
@@ -4809,6 +4833,7 @@ impl<H: Host> Stage<H> {
             self.camera_keys_released();
         }
         if old != to {
+            self.shell.focus.follow_transfer = None;
             if matches!(to, Target::Program(_)) {
                 self.cancel_kanban_drag();
             }
@@ -4863,7 +4888,9 @@ impl<H: Host> Stage<H> {
         };
         for k in 0..w.shown_by.len() {
             let v = self.shell.workspaces[ws].shown_by[k];
-            if self.shell.views[v as usize].is_overlay() {
+            if self.shell.views[v as usize].is_overlay()
+                || matches!(self.seat.grab, Grab::Pan { view, .. } if view == v)
+            {
                 continue;
             }
             if self.is_spatial(v) {
@@ -6746,6 +6773,111 @@ pub fn native_scroll(frame: &AxisFrame, shift: bool) -> [f32; 2] {
 #[cfg(test)]
 mod tests {
     use super::figure_scaling;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn canvas_pan_starts_from_the_current_camera_before_the_previous_frame_flips() {
+        use super::PointerCtl;
+        use crate::harness::{NullStageConfig, spawn_null};
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            s.set_camera(view, [700., -120.], 2.);
+            let button = lince_wire::button::LEFT;
+            s.pointer(0, [400., 240.], PointerCtl::Press { button }, 1);
+            s.pointer(0, [440., 260.], PointerCtl::Motion, 2);
+            s.pointer(0, [440., 260.], PointerCtl::Release { button }, 3);
+            assert_eq!(s.view_camera(view), Some(([680., -130.], 2.)));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn canvas_pan_across_outputs_uses_the_original_monitor_coordinates() {
+        use super::PointerCtl;
+        use crate::harness::{NullStageConfig, spawn_null};
+
+        let mut cfg = NullStageConfig::default();
+        let mut second = cfg.outputs[0].clone();
+        second.name = "External".into();
+        second.scale = 2.;
+        cfg.outputs.push(second);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b) = (s.add_workspace(), s.add_workspace());
+            let view = s.add_view(0, a);
+            s.add_view(1, b);
+            s.set_camera(view, [0., 0.], 1.);
+            s.held_back_flipped(0, u64::MAX);
+            let button = lince_wire::button::LEFT;
+            s.pointer(0, [780., 100.], PointerCtl::Press { button }, 1);
+            s.pointer(0, [799., 100.], PointerCtl::Motion, 2);
+            s.pointer(1, [20., 200.], PointerCtl::Motion, 3);
+            s.pointer(1, [20., 200.], PointerCtl::Release { button }, 4);
+            assert_eq!(s.view_camera(view), Some(([-30., 0.], 1.)));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn canvas_pan_supersedes_a_delayed_workspace_transfer_but_keeps_explicit_focus() {
+        use super::{PointerCtl, Target};
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::Pose;
+        use lince_scene::{Pid, SceneOp, ZAt};
+
+        let mut cfg = NullStageConfig::default();
+        let mut second = cfg.outputs[0].clone();
+        second.name = "External".into();
+        cfg.outputs.push(second);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b) = (s.add_workspace(), s.add_workspace());
+            s.add_view(0, a);
+            let view = s.add_view(1, b);
+            s.set_workspace_pid(a, Pid(1));
+            s.set_workspace_pid(b, Pid(2));
+            let window = s
+                .map_window(a, Pose::flat(600., 70.), [120., 80.], &[])
+                .unwrap();
+            s.set_window_pid(window, Pid(3));
+            s.set_focus(Target::Program(window), false);
+            assert!(s.ask_window_move(0, window, b));
+            let movement = s.take_workspace_moves().pop().unwrap();
+            s.set_gesture_sink(|_| {});
+            assert!(s.submit_workspace_move(&movement));
+            let button = lince_wire::button::LEFT;
+            s.pointer(1, [400., 240.], PointerCtl::Press { button }, 1);
+            s.pointer(1, [460., 250.], PointerCtl::Motion, 2);
+            s.pointer(1, [460., 250.], PointerCtl::Release { button }, 3);
+            let camera = s.view_camera(view);
+            s.replay(&[SceneOp::Stack {
+                pid: Pid(3),
+                workspace: Pid(2),
+                at: ZAt::Top,
+            }]);
+            assert_eq!(s.row_workspace(s.window_row(window).unwrap()), b);
+            assert_eq!(s.keyboard_target(), Target::Program(window));
+            assert!(
+                s.slide_centre(view, crate::time::now_ns() + 1_000_000_000)
+                    .is_none()
+            );
+            assert_eq!(s.view_camera(view), camera);
+            s.set_focus(Target::Program(window), true);
+            assert!(
+                s.slide_centre(view, crate::time::now_ns() + 1_000_000_000)
+                    .is_some()
+            );
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
 
     #[test]
     fn pressing_a_completion_keeps_its_query_even_under_click_to_focus() {

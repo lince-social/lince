@@ -79,6 +79,7 @@ pub struct Tick {
 struct PendingSync {
     id: u64,
     since: Nanos,
+    through: u64,
     #[cfg(feature = "measure")]
     sent: Nanos,
 }
@@ -140,6 +141,9 @@ pub struct JournalCore<S: Storage> {
     pending: Option<Pending>,
     unwritten: Vec<u8>,
     retry_at: Option<Nanos>,
+    retry_delay: Duration,
+    rotate_after: Nanos,
+    needs_snapshot: Option<u64>,
     clock: Nanos,
     recent_sync_ns: [u64; 16],
     recent_at: usize,
@@ -201,6 +205,9 @@ impl<S: Storage> JournalCore<S> {
             pending: None,
             unwritten: Vec::new(),
             retry_at: None,
+            retry_delay: RETRY,
+            rotate_after: 0,
+            needs_snapshot: None,
             clock: now,
             recent_sync_ns: [0; 16],
             recent_at: 0,
@@ -267,7 +274,10 @@ impl<S: Storage> JournalCore<S> {
     }
 
     pub fn is_synced(&self) -> bool {
-        self.unsynced_since.is_none() && self.unwritten.is_empty() && self.syncing.is_empty()
+        self.unsynced_since.is_none()
+            && self.unwritten.is_empty()
+            && self.syncing.is_empty()
+            && self.needs_snapshot.is_none()
     }
 
     pub fn last_sync_in_flight(&self) -> Option<u64> {
@@ -283,7 +293,8 @@ impl<S: Storage> JournalCore<S> {
     }
 
     fn disk_error(&mut self, e: io::Error) -> io::Error {
-        self.retry_at = Some(self.clock + ns(RETRY));
+        self.retry_at = Some(self.clock + ns(self.retry_delay));
+        self.retry_delay = (self.retry_delay * 2).min(Duration::from_secs(5));
         e
     }
 
@@ -476,7 +487,11 @@ impl<S: Storage> JournalCore<S> {
         if self.pending.is_none()
             && let Some(d) = self.dirty_since
         {
-            consider((d + ns(self.config.autosave)).max(floor));
+            consider(
+                (d + ns(self.config.autosave))
+                    .max(floor)
+                    .max(self.rotate_after),
+            );
         }
         if let Some(p) = &self.pending
             && !p.warned
@@ -519,6 +534,7 @@ impl<S: Storage> JournalCore<S> {
         self.write_out(self.clock)?;
         if self.pending.is_none()
             && let Some(d) = self.dirty_since
+            && now >= self.rotate_after
             && now >= d + ns(self.config.autosave)
         {
             let (sync, job) = self.start_snapshot(now, wall_ms)?;
@@ -552,8 +568,14 @@ impl<S: Storage> JournalCore<S> {
                 .storage
                 .begin_segment(base, &frame::segment_header(base))
             {
-                return Err(self.disk_error(e));
+                self.rotate_after = self.clock + ns(self.retry_delay);
+                if self.unsynced_since.is_some() {
+                    self.retry_at = Some(self.clock + ns(RETRY));
+                }
+                self.retry_delay = (self.retry_delay * 2).min(Duration::from_secs(5));
+                return Err(e);
             }
+            self.rotate_after = 0;
             if !self.segments.contains(&base) {
                 self.segments.push(base);
             }
@@ -567,6 +589,7 @@ impl<S: Storage> JournalCore<S> {
         self.syncing.push_back(PendingSync {
             id,
             since,
+            through: self.next_seq - 1,
             #[cfg(feature = "measure")]
             sent: self.clock,
         });
@@ -598,8 +621,25 @@ impl<S: Storage> JournalCore<S> {
         #[cfg(feature = "measure")]
         let previous = std::mem::replace(&mut self.last_sync_ended, now);
         if let Err(e) = result {
+            if self
+                .segments
+                .last()
+                .is_some_and(|base| *base > task.through)
+            {
+                if self.snapshots.last().is_none_or(|seq| *seq < task.through) {
+                    self.needs_snapshot = Some(self.needs_snapshot.unwrap_or(0).max(task.through));
+                    self.dirty_since.get_or_insert(now);
+                }
+                return Err(self.disk_error(e));
+            }
             self.unsynced_since = Some(self.unsynced_since.map_or(since, |u| u.min(since)));
             return Err(self.disk_error(e));
+        }
+        if self.unsynced_since.is_none() && self.unwritten.is_empty() {
+            self.retry_at = None;
+            if self.rotate_after == 0 {
+                self.retry_delay = RETRY;
+            }
         }
         let took = ns(took);
         self.recent_sync_ns[self.recent_at] = took;
@@ -695,6 +735,10 @@ impl<S: Storage> JournalCore<S> {
             return Err(e);
         }
         self.stats.snapshots += 1;
+        if self.needs_snapshot.is_some_and(|needed| seq >= needed) {
+            self.needs_snapshot = None;
+        }
+        self.retry_delay = RETRY;
         if !self.snapshots.contains(&seq) {
             self.snapshots.push(seq);
             self.snapshots.sort_unstable();

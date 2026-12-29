@@ -57,7 +57,7 @@ enum Msg {
         version: u64,
         live: Box<dyn FnOnce() -> bool + Send>,
         batch: Batch,
-        reply: Box<dyn FnOnce(Result<bool, String>) + Send>,
+        reply: Box<dyn FnOnce(Result<bool, CommitError>) + Send>,
     },
     Undo {
         redo: bool,
@@ -97,9 +97,31 @@ pub enum FlushError {
     SaveFailed,
 }
 
+#[derive(Debug)]
+pub enum CommitError {
+    Changed,
+    Refused(String),
+}
+
+impl From<String> for CommitError {
+    fn from(message: String) -> Self {
+        Self::Refused(message)
+    }
+}
+
+impl From<CommitError> for String {
+    fn from(error: CommitError) -> Self {
+        match error {
+            CommitError::Changed => "The scene changed. Inspect it before editing again.".into(),
+            CommitError::Refused(message) => message,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Shared {
     sequence: AtomicU64,
+    durable: AtomicU64,
     workspace_sequence: AtomicU64,
     workspace_created: AtomicU64,
     placement_settled: AtomicU64,
@@ -162,6 +184,13 @@ impl Shared {
         self.failed.store(true, Ordering::Release);
         let _ = events.push(Event::SaveFailed(e.to_string()));
     }
+
+    fn confirm<S: Storage>(&self, core: &JournalCore<S>) {
+        if core.is_synced() {
+            self.durable.store(core.version(), Ordering::Release);
+            self.failed.store(false, Ordering::Release);
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -199,6 +228,14 @@ impl std::fmt::Debug for Sender {
 }
 
 impl Sender {
+    pub fn save_failed(&self) -> bool {
+        self.shared.failed.load(Ordering::Acquire)
+    }
+
+    pub fn durable(&self, version: u64) -> bool {
+        self.shared.durable.load(Ordering::Acquire) >= version && !self.save_failed()
+    }
+
     pub fn workspace_sequence(&self) -> u64 {
         self.shared.workspace_sequence.load(Ordering::Acquire)
     }
@@ -368,7 +405,7 @@ impl Sender {
             live,
             batch,
             reply: Box::new(move |result| {
-                let _ = reply.send(result.map(|_| ()));
+                let _ = reply.send(result.map(|_| ()).map_err(String::from));
             }),
         });
         answer
@@ -379,7 +416,7 @@ impl Sender {
         version: u64,
         live: Box<dyn FnOnce() -> bool + Send>,
         batch: Batch,
-    ) -> mpsc::Receiver<Result<bool, String>> {
+    ) -> mpsc::Receiver<Result<bool, CommitError>> {
         let (reply, answer) = mpsc::channel();
         self.send(Msg::Commit {
             version,
@@ -784,6 +821,7 @@ fn run<S: Storage>(
             if let Err(e) = core.finish_sync(done.id, done.result, done.took, done.ended) {
                 shared.fail(events, &e);
             }
+            shared.confirm(core);
             while let Some((_, lane, token, waiter)) = waiting.pop_front_if(|w| w.0 <= done.id) {
                 ack(lanes, lane, token, waiter);
             }
@@ -858,7 +896,10 @@ fn run<S: Storage>(
                     };
                     match covering {
                         Some(id) => waiting.push_back((id, lane, token, waiter)),
-                        None => ack(&lanes, lane, token, waiter),
+                        None => {
+                            shared.confirm(&core);
+                            ack(&lanes, lane, token, waiter);
+                        }
                     }
                 }
                 Msg::Snapshot => want_snapshot = true,
@@ -897,9 +938,7 @@ fn run<S: Storage>(
                 } => {
                     let result = (|| {
                         if core.version() != version {
-                            return Err(
-                                "The scene changed. Inspect it before editing again.".into()
-                            );
+                            return Err(CommitError::Changed);
                         }
                         SCENE_COPIES.fetch_add(1, Ordering::Relaxed);
                         lanes[lane].copies.fetch_add(1, Ordering::Relaxed);
@@ -909,11 +948,13 @@ fn run<S: Storage>(
                         }
                         before_work(&mut core, &mut events, &mut waiting);
                         if !live() {
-                            return Err("The scene request was cancelled.".into());
+                            return Err(CommitError::Refused(
+                                "The scene request was cancelled.".into(),
+                            ));
                         }
                         let (pushed, disk) = core.push(t, wall, &batch);
                         if let Some((_, error)) = pushed.rejected.first() {
-                            return Err(error.to_string());
+                            return Err(error.to_string().into());
                         }
                         if pushed.persisted > 0 {
                             shared.changed(core.version(), core.scene(), &batch.ops);
@@ -965,6 +1006,7 @@ fn run<S: Storage>(
             retire(Some(candidates));
         }
         shared.sequence.store(core.version(), Ordering::Release);
+        shared.confirm(&core);
         SCENE_COPIES.fetch_add((versions.len() + reads.len()) as u64, Ordering::Relaxed);
         for (lane, persistent, reply) in versions {
             before_work(&mut core, &mut events, &mut waiting);
@@ -1042,13 +1084,14 @@ fn run<S: Storage>(
                                 let _ = snap_tx.send(WriterJob::Remove(cleanup));
                             }
                         }
-                        Err(e) => shared.fail(&mut events, &e),
+                        Err(e) => emit(&mut events, Event::SaveFailed(e.to_string())),
                     }
                 }
-                Written::Removed(Err(e)) => shared.fail(&mut events, &e),
+                Written::Removed(Err(e)) => emit(&mut events, Event::SaveFailed(e.to_string())),
                 Written::Removed(Ok(())) => {}
             }
         }
+        shared.confirm(&core);
         if lanes.iter().any(|l| !l.rx.is_empty()) {
             continue;
         }

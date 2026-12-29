@@ -412,6 +412,29 @@ fn failed_segment_rotation_keeps_the_old_segment_due_for_sync() {
 }
 
 #[test]
+fn blocked_snapshot_rotation_does_not_delay_new_edits_to_the_open_segment() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = crate::storage::DirStorage::open(dir.path()).unwrap();
+    let (mut core, _) = JournalCore::open(storage, config(), 0).unwrap();
+    let mut scene = Scene::new();
+    core.push(0, 0, &first_batch(&mut scene)).1.unwrap();
+    core.sync_now(&|| 1).unwrap();
+    let blocked = dir
+        .path()
+        .join(format!("journal-{:020}.log", core.next_seq()));
+    std::fs::create_dir(&blocked).unwrap();
+    let at = 2_000 * MS;
+    assert!(core.tick(at, 0).is_err());
+    assert!(core.is_synced());
+    assert_eq!(core.due(), Some(at + ns(RETRY)));
+    std::fs::remove_dir(&blocked).unwrap();
+    core.push(at + MS, 0, &first_batch(&mut scene)).1.unwrap();
+    assert_eq!(core.due(), Some(at + 21 * MS));
+    core.sync_now(&|| at + 21 * MS).unwrap();
+    assert_eq!(recover(core.storage()).unwrap().scene, scene);
+}
+
+#[test]
 fn a_failed_snapshot_is_retried_and_loses_nothing() {
     let mut rng = Rng::new(9);
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);

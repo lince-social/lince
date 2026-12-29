@@ -104,6 +104,98 @@ fn shutdown_reports_a_failed_sync_even_when_the_retry_succeeds() {
     assert!(shared.failed.load(Ordering::Acquire));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn emfile_recovers_on_all_lanes_without_reopening() {
+    const CHILD: &str = "LINCE_TEST_JOURNAL_EMFILE";
+    if std::env::var_os(CHILD).is_none() {
+        let status = Command::new("sh")
+            .args(["-c", r#"ulimit -n 64 && exec "$@""#, "journal-test"])
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "service::tests::emfile_recovers_on_all_lanes_without_reopening",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("scene");
+    let (journal, _, mut senders) = Journal::open(&dir, Options::default()).unwrap();
+    let timeout = Duration::from_secs(5);
+    senders[0].flush_blocking(timeout).unwrap();
+    let mut files = Vec::new();
+    loop {
+        assert!(files.len() < 64);
+        match std::fs::File::open("/dev/null") {
+            Ok(file) => files.push(file),
+            Err(e) if e.raw_os_error() == Some(24) => break,
+            Err(e) => panic!("{e}"),
+        }
+    }
+    senders[0].push(canvas_with_card(Pid(100)));
+    assert_eq!(
+        senders[0].flush_blocking(timeout),
+        Err(FlushError::SaveFailed)
+    );
+    let (first, _) = senders[1].read_version().recv_timeout(timeout).unwrap();
+    assert!(senders[1].save_failed());
+    assert!(!senders[1].durable(first));
+    senders[0].push(moved(Pid(100), 55., 1));
+    let (version, live) = senders[0].read_version().recv_timeout(timeout).unwrap();
+    assert!(version > first);
+    drop(files);
+    let deadline = Instant::now() + timeout;
+    while !senders[1].durable(version) {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!journal.has_failed());
+    senders[1].flush_blocking(timeout).unwrap();
+    drop(senders);
+    journal.close_for_exchange().unwrap();
+    assert_eq!(recover_dir(&dir).scene, live);
+}
+
+#[test]
+fn syncing_a_new_segment_cannot_clear_a_failed_older_segment() {
+    let mut core = journal_with_edit();
+    let shared = Shared::default();
+    let (mut events, _) = rtrb::RingBuffer::new(2);
+    let (sync, job) = core.start_snapshot(1, 0).unwrap();
+    let error = core
+        .finish_sync(
+            sync.unwrap().id,
+            Err(io::Error::from_raw_os_error(24)),
+            Duration::ZERO,
+            2,
+        )
+        .unwrap_err();
+    shared.fail(&mut events, &error);
+    let job = job.unwrap();
+    core.finish_snapshot(job.seq, Err(io::Error::other("offline")), 3)
+        .unwrap_err();
+    core.push(4, 0, &canvas_with_card(Pid(100))).1.unwrap();
+    core.sync_now(&|| 5).unwrap();
+    shared.confirm(&core);
+    assert!(shared.failed.load(Ordering::Acquire));
+    let (_, job) = core.start_snapshot(6, 0).unwrap();
+    let job = job.unwrap();
+    let result = core
+        .storage()
+        .snapshot_writer()
+        .write(job.seq, &job.encode());
+    core.finish_snapshot(job.seq, result, 7).unwrap();
+    shared.confirm(&core);
+    assert!(!shared.failed.load(Ordering::Acquire));
+    assert_eq!(shared.durable.load(Ordering::Acquire), core.version());
+    assert_eq!(recover(core.storage()).unwrap().scene, *core.scene());
+}
+
 #[cfg(feature = "measure")]
 #[test]
 #[should_panic(expected = "journal I/O failed")]

@@ -366,3 +366,96 @@ fn a_castle_opened_on_a_selector_hands_its_record_query_back() {
         (json!("record"), json!([{"all": [{"kind_eq": "plain"}]}]))
     );
 }
+
+fn choices(d: &mut StageDouble) {
+    d.w().set_ext(std::rc::Rc::new(protein::FilterChoices {
+        kinds: vec!["plain", "rule", "command"],
+        identity: std::rc::Rc::new(|id| Some(format!("c_{id}").into())),
+    }));
+}
+
+#[test]
+fn kinds_filter_as_you_type_and_combine_as_alternatives() {
+    let (mut d, _) = opened();
+    choices(&mut d);
+    d.click(Role::Button, "Add a condition").unwrap();
+    pump(&mut d);
+    d.click(Role::ComboBox, "Condition").unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Kind").unwrap();
+    pump(&mut d);
+    d.click(Role::TextInput, "Record kind").unwrap();
+    pump(&mut d);
+    let field = d.find(Role::TextInput, "Record kind").unwrap();
+    let option = d.find(Role::Button, "Plain").unwrap();
+    assert!(d.node_rect(option).unwrap()[1] > d.node_rect(field).unwrap()[1]);
+    d.text("lai");
+    pump(&mut d);
+    assert!(d.find(Role::Button, "Rule").is_none());
+    d.click(Role::Button, "Plain").unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Rule").unwrap();
+    pump(&mut d);
+    d.click(Role::Button, protein::RUN).unwrap();
+    pump(&mut d);
+    assert_eq!(
+        runs_sent(&d).pop().unwrap().1["where"][0]["all"],
+        json!([{"any":[{"kind_eq":"plain"},{"kind_eq":"rule"}]}])
+    );
+}
+
+#[test]
+fn assertion_choices_are_lazy_and_keep_identities() {
+    let (mut d, _) = opened();
+    choices(&mut d);
+    d.click(Role::Button, "Add a condition").unwrap();
+    pump(&mut d);
+    d.click(Role::ComboBox, "Condition").unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Assertion").unwrap();
+    pump(&mut d);
+    assert!(subscriptions(&d).is_empty());
+    d.click(Role::TextInput, "Assertion").unwrap();
+    pump(&mut d);
+    let (sub, _) = subscriptions(&d).pop().unwrap();
+    snapshot(
+        &mut d,
+        sub,
+        1,
+        vec![
+            row(43, &[("name", text("Owner"))]),
+            row(81, &[("name", text("Buyer"))]),
+        ],
+    );
+    pump(&mut d);
+    d.click(Role::Button, "Owner").unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Buyer").unwrap();
+    pump(&mut d);
+    d.click(Role::Button, protein::RUN).unwrap();
+    pump(&mut d);
+    assert_eq!(
+        runs_sent(&d).pop().unwrap().1["where"][0]["all"],
+        json!([{"any":[{"concept_in":"c_43"},{"concept_in":"c_81"}]}])
+    );
+}
+
+#[test]
+fn alternatives_preserve_negation_and_shared_link_options_on_reload() {
+    use lince_records::query;
+    let mut q = query::default_query();
+    q["where"][0]["all"] =
+        json!([{"not":{"relation":{"kind":["one","two"],"direction":"in","other":"r"}}}]);
+    let wire = query::compile(&q).unwrap();
+    assert_eq!(
+        wire["where"][0]["all"][0]["not"],
+        json!({"any":[
+            {"relation":{"kind":"one","direction":"in","other":"r"}},
+            {"relation":{"kind":"two","direction":"in","other":"r"}}
+        ]})
+    );
+    assert_eq!(query::shaped(wire.clone()), q);
+    let mut mixed = wire;
+    mixed["where"][0]["all"][0]["not"]["any"][0]["relation"]["direction"] = json!("both");
+    assert_eq!(query::shaped(mixed.clone()), mixed);
+}

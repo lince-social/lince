@@ -34,6 +34,8 @@ pub struct ProteinDef {
     pub spawn: SpawnMode,
     pub view: View,
     pub orbit: bool,
+    pub title_limit: usize,
+    pub link_names: bool,
     pub arrows: bool,
     pub listen_record_selection: bool,
     pub record_cards: bool,
@@ -68,6 +70,8 @@ impl ProteinDef {
             spawn: SpawnMode::AtSource,
             view: View::Cards,
             orbit: false,
+            title_limit: 28,
+            link_names: true,
             arrows: false,
             listen_record_selection: false,
             record_cards: false,
@@ -218,6 +222,8 @@ pub fn to_json(def: &ProteinDef) -> String {
         "group": [def.group_x.as_deref(), def.group_y.as_deref()],
         "record": def.record_cards,
         "nearest": def.closest_date,
+        "title_limit": def.title_limit,
+        "link_names": def.link_names,
         "effects": def.effects,
         "enabled": def.enabled,
         "width": def.card.width,
@@ -271,6 +277,7 @@ pub fn apply_json(def: &mut ProteinDef, saved: &str) -> bool {
     }
     for (key, slot) in [
         ("arrows", &mut def.arrows),
+        ("link_names", &mut def.link_names),
         ("listen", &mut def.listen_record_selection),
         ("record", &mut def.record_cards),
         ("nearest", &mut def.closest_date),
@@ -281,6 +288,9 @@ pub fn apply_json(def: &mut ProteinDef, saved: &str) -> bool {
         if let Some(b) = v[key].as_bool() {
             *slot = b;
         }
+    }
+    if let Some(n @ (0 | 16 | 28 | 48)) = v["title_limit"].as_u64() {
+        def.title_limit = n as usize;
     }
     if let Some(n) = v["columns"].as_f64() {
         def.columns = (n as f32).clamp(COLUMNS.0, COLUMNS.1) as u16;
@@ -558,25 +568,68 @@ pub fn protein_area(def: ProteinDef) -> Builder {
 }
 
 pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Binder) {
+    area_parts(def, None)
+}
+
+pub fn relation_area(def: ProteinDef, editing: Signal<bool>) -> Builder {
+    area_parts(def, Some(editing)).0
+}
+
+fn orbit_title(text: Arc<str>, limit: usize) -> Arc<str> {
+    let end = text.char_indices().nth(limit).map(|(i, _)| i);
+    let line = text.find(['\n', '\r']);
+    if let Some(i) = end.into_iter().chain(line).min() {
+        format!("{}…", text[..i].trim_end()).into()
+    } else {
+        text
+    }
+}
+
+fn area_parts(
+    def: ProteinDef,
+    editing: Option<Signal<bool>>,
+) -> (Builder, lince_content::world::Binder) {
     let d2 = def.clone();
     let binder: lince_content::world::Binder =
         Rc::new(move |w: &mut World, item| Areas::bind(w, item, &d2));
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
         let (fill, edge) = def.colour.map_or((AREA_FILL, AREA_EDGE), |c| (c, half(c)));
+        let surface = Visual {
+            fill,
+            border: 1.,
+            border_colour: edge,
+            ..Visual::NONE
+        };
+        let layout = LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.))
+            .gap(4.);
         let col = w.node(
             root,
             NodeKind::Box,
-            LayoutStyle::column()
-                .w(Sizing::Fill(1.0))
-                .h(Sizing::Fill(1.0))
-                .gap(4.0),
-            Visual {
-                fill,
-                border: 1.0,
-                border_colour: edge,
-                ..Visual::NONE
+            if def.orbit {
+                layout.align(Align::Centre, Align::Centre)
+            } else {
+                layout
             },
+            if def.orbit { Visual::NONE } else { surface },
         );
+        if def.orbit
+            && let Some(editing) = editing
+        {
+            w.effect(move |w| {
+                let visual = if w.get(editing) {
+                    let [x, y] = w.item_size(item);
+                    Visual {
+                        radius: x.min(y) * 0.5,
+                        ..surface
+                    }
+                } else {
+                    Visual::NONE
+                };
+                w.set_visual(col, visual);
+            });
+        }
         let t = w.label(
             col,
             LayoutStyle::default().pad_xy(2.0, 1.0),
@@ -602,7 +655,11 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
             },
         );
         if let Some(it) = w.items.get_mut(&item) {
-            it.body = lince_content::world::BodyHit::Band(12.0);
+            it.body = if def.orbit {
+                lince_content::world::BodyHit::None
+            } else {
+                lince_content::world::BodyHit::Band(12.0)
+            };
         }
         w.rows.handlers.entry(t).or_default().drag = true;
         Areas::bind(w, item, &def);
@@ -612,13 +669,24 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
         let inner = w.node(
             col,
             NodeKind::Box,
-            LayoutStyle::column()
-                .w(Sizing::Fill(1.0))
-                .pad(card::CARD_PAD)
-                .gap(4.0),
+            if def.orbit {
+                LayoutStyle::column()
+                    .gap(4.)
+                    .align(Align::Centre, Align::Start)
+            } else {
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .pad(card::CARD_PAD)
+                    .gap(4.)
+            },
             Visual::NONE,
         );
-        let controls = w.node(inner, NodeKind::Box, LayoutStyle::column(), Visual::NONE);
+        let controls = w.node(
+            inner,
+            NodeKind::Box,
+            LayoutStyle::column().gap(4.),
+            Visual::NONE,
+        );
         let arrows = w.memo(move |w| w.with(live, |d| d.arrows || d.view == View::Relation));
         w.effect(move |w| {
             let arrows = w.read(arrows);
@@ -674,8 +742,14 @@ fn bind(
     let undoable = w.signal(0u32);
     let placed = Rc::new(RefCell::new(Placed::default()));
     let p = placed.clone();
+    let layout = w.memo(move |w| {
+        let mut def = w.get(live);
+        def.title_limit = 28;
+        def.link_names = true;
+        def
+    });
     w.effect(move |w| {
-        let def = w.get(live);
+        let def = w.read(layout);
         w.untrack(|w| {
             let gone: Vec<RowKey> = {
                 let mut p = p.borrow_mut();
@@ -1202,7 +1276,7 @@ fn run(
                             group,
                             size: if orbit {
                                 let degree = degrees.get(&r).copied().unwrap_or_default();
-                                [lince_content::vocab::OrbitForces::radius(degree) as f32 * 0.84; 2]
+                                [lince_content::vocab::OrbitForces::radius(degree) as f32 * 1.6; 2]
                             } else {
                                 card_size
                             },
@@ -1242,7 +1316,9 @@ fn run(
     });
     if def.arrows || def.view == View::Relation {
         let p3 = placed.clone();
+        let live = Areas::def(w, item);
         w.effect(move |w| {
+            let title_limit = live.map_or(28, |s| w.with(s, |d| d.title_limit));
             let keys = w.sub_keys(sub);
             let _ = w.placed_signal();
             let Some(lf) = links else { return };
@@ -1252,7 +1328,10 @@ fn run(
             for &key in &keys {
                 let record = w.sub_record(sub, key).unwrap_or(key);
                 let _ = w.cell(record, lf);
-                if orbit && let Some(f) = head {
+                if orbit
+                    && title_limit > 0
+                    && let Some(f) = head
+                {
                     let _ = w.cell(record, f);
                 }
             }
@@ -1272,10 +1351,13 @@ fn run(
                 let mut labels = Vec::new();
                 for &k in &keys {
                     let r = records.get(&k).copied().unwrap_or(k);
-                    if orbit && let (Some(node), Some(f)) = (w.item_of_row(item, k), head) {
+                    if orbit
+                        && title_limit > 0
+                        && let (Some(node), Some(f)) = (w.item_of_row(item, k), head)
+                    {
                         labels.push(lince_content::vocab::OverlayShape::OrbitTitle {
                             item: node,
-                            text: w.store.peek(r, f).display(),
+                            text: orbit_title(w.store.peek(r, f).display(), title_limit),
                             colour: tints
                                 .cards
                                 .get(&r)
@@ -1320,6 +1402,17 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orbit_titles_fit_one_line_and_end_on_a_character_boundary() {
+        let short = Arc::<str>::from("Short title");
+        assert!(Arc::ptr_eq(&short, &orbit_title(short.clone(), 28)));
+        assert_eq!(&*orbit_title("First\nSecond".into(), 28), "First…");
+        assert_eq!(
+            &*orbit_title("漢".repeat(29).into(), 28),
+            format!("{}…", "漢".repeat(28))
+        );
+    }
 
     #[test]
     fn the_nearest_date_comes_first_and_undated_rows_last() {

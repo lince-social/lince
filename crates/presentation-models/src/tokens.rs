@@ -126,7 +126,7 @@ tokens! {
     FontSize, "Text size", Number(16.0), Number(16.0), Some((8.0,32.0));
     IconSize, "Icon size", Number(24.0), Number(24.0), Some((12.0,48.0));
     IconPadding, "Icon padding", Number(7.0), Number(7.0), Some((0.0,24.0));
-    ControlRoundness, "Button roundness", Number(0.0), Number(0.0), Some((0.0,32.0));
+    ControlRoundness, "Button roundness", Number(2.0), Number(2.0), Some((0.0,32.0));
     ControlBorder, "Control border thickness", Number(1.0), Number(1.0), Some((0.0,8.0));
     PanelWidth, "Panel width", Number(420.0), Number(420.0), Some((280.0,1200.0));
     CustomizationWidth, "Customization width", Number(720.0), Number(720.0), Some((360.0,1600.0));

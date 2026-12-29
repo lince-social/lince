@@ -1233,6 +1233,12 @@ fn graph_write(s: &mut Spec, text: &str, k: usize) -> bool {
     }
 }
 
+pub fn graph_controls(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, item: ItemId) {
+    if let Some(e) = areas.entry(item) {
+        graph(w, col, areas, &e);
+    }
+}
+
 fn orbit(
     w: &mut World,
     col: NodeIdx,
@@ -1242,13 +1248,7 @@ fn orbit(
 ) {
     use lince_content::vocab::OrbitForces;
     let (item, spec) = (e.item, e.spec);
-    look::paragraph(
-        w,
-        col,
-        BODY,
-        INK,
-        "Drag a Record to wake the graph. Changes apply in place while workspace physics is running.",
-    );
+
     let controls = [
         (
             "Charge",
@@ -1284,10 +1284,14 @@ fn orbit(
     ];
     for (k, (title, decimals, tip)) in controls.into_iter().enumerate() {
         let [start, end, step] = OrbitForces::RANGES[k];
-        look::label(w, col, BODY, INK, title);
+        if k == 0 || k == 4 {
+            look::section_heading(w, col, if k == 0 { "Forces" } else { "Motion" });
+        }
+        let row = look::column(w, col, 2.);
+        look::label(w, row, BODY, INK, title);
         let value = w.signal(initial.values()[k]);
         let def = SliderDef::new(start, end, step, decimals, if k == 5 { "%" } else { "" });
-        if let Some(track) = slider::slider(w, col, title, def, value) {
+        if let Some(track) = slider::editable_slider(w, row, title, def, value) {
             look::tip(w, track, tip, false);
         }
         w.effect(move |w| {

@@ -985,6 +985,21 @@ fn hand_over(
             }
         }
     }
+    for n in &mut items {
+        if let Content::Native { kind } = &n.placement.content
+            && matches!(
+                kind.as_ref(),
+                crate::records::PROTEIN | crate::records::RULES
+            )
+        {
+            n.placement.pin = Some(lince_scene::Pin {
+                anchor: [0.5, 0.5],
+                offset: [0., 0.],
+                scale: 1.,
+            });
+            n.placement.layer = lince_wire::screen::layer::FULLSCREEN;
+        }
+    }
     let kept = items.clone();
     how(
         &adder,
@@ -1001,7 +1016,9 @@ fn hand_over(
                         match &n.placement.content {
                             Content::Area => w.report_operation(item, "place an Area"),
                             Content::Native { kind } if KINDS.iter().any(|e| e.kind == &**kind) => {
-                                show = Some(item);
+                                if n.placement.pin.is_none() {
+                                    show = Some(item);
+                                }
                                 w.report_operation(item, "place a Sand")
                             }
                             _ => {}

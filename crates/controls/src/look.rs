@@ -143,10 +143,7 @@ pub fn bind_button_selection(
 }
 
 pub const fn field_visual() -> Visual {
-    Visual {
-        radius: 0.0,
-        ..button_visual()
-    }
+    button_visual()
 }
 
 pub const fn control_visual() -> Visual {

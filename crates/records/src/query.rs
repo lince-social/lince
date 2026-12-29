@@ -537,11 +537,78 @@ fn options(q: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn selection_path(predicate: &Value) -> Option<&'static str> {
+    ["/kind_eq", "/concept_in", "/relation/kind", "/under/kind"]
+        .into_iter()
+        .find(|path| predicate.pointer(path).is_some())
+}
+
+fn selections(predicate: &mut Value, expand: bool) {
+    if let Some(child) = predicate.get_mut("not") {
+        selections(child, expand);
+        return;
+    }
+    if expand
+        && let Some(path) = selection_path(predicate)
+        && let Some(values) = predicate.pointer(path).and_then(Value::as_array)
+    {
+        let alternatives: Vec<Value> = values
+            .iter()
+            .map(|v| {
+                let mut leaf = predicate.clone();
+                *leaf.pointer_mut(path).unwrap() = v.clone();
+                leaf
+            })
+            .collect();
+        *predicate = json!({"any": alternatives});
+        return;
+    }
+    if !expand
+        && let Some(children) = predicate["any"].as_array()
+        && children.len() > 1
+        && let Some(path) = selection_path(&children[0])
+    {
+        let mut result = children[0].clone();
+        let mut values = Vec::new();
+        for child in children {
+            let Some(token) = child.pointer(path).and_then(Value::as_str) else {
+                return;
+            };
+            *result.pointer_mut(path).unwrap() = json!(token);
+            if result != *child {
+                return;
+            }
+            values.push(token);
+        }
+        *result.pointer_mut(path).unwrap() = json!(values);
+        *predicate = result;
+        return;
+    }
+    for key in ["all", "any"] {
+        if let Some(children) = predicate.get_mut(key).and_then(Value::as_array_mut) {
+            for child in children {
+                selections(child, expand);
+            }
+        }
+    }
+}
+
 pub fn compile(q: &Value) -> Result<Value, String> {
     if !storable(q) {
         return Err(MALFORMED.into());
     }
     let mut q = q.clone();
+    for predicate in q
+        .get_mut("where")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        selections(predicate, true);
+    }
+    if !storable(&q) {
+        return Err(TOO_LARGE.into());
+    }
     normalize(&mut q, "")?;
     if let Some(root) = q["include"]["trail_root"].as_str() {
         if root.trim().is_empty() {
@@ -583,6 +650,9 @@ pub fn shaped(mut q: Value) -> Value {
     let filters: Vec<Value> = q["where"].as_array().cloned().unwrap_or_default();
     let windows: Vec<Value> = filters.iter().filter(|f| window(f)).cloned().collect();
     let mut rest: Vec<Value> = filters.into_iter().filter(|f| !window(f)).collect();
+    for predicate in &mut rest {
+        selections(predicate, false);
+    }
     if rest.len() != 1 || (rest[0].get("all").is_none() && rest[0].get("any").is_none()) {
         rest = vec![json!({ "all": rest })];
     }

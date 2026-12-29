@@ -133,6 +133,38 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
 
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
+    let ids = uids.clone();
+    use nucleus::RecordKind::*;
+    let kinds = [
+        Plain,
+        Command,
+        Rule,
+        Signal,
+        Transfer,
+        Decision,
+        Device,
+        Organ,
+        Person,
+        Protein,
+        Sand,
+        Conversation,
+        Thread,
+        Message,
+        MessageDraft,
+        ThreadInvite,
+        Program,
+        Frequency,
+        CallSession,
+    ];
+    w.set_ext(Rc::new(protein::FilterChoices {
+        kinds: kinds.into_iter().map(nucleus::RecordKind::as_str).collect(),
+        identity: Rc::new(move |record| {
+            ids.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .uid(record)
+                .cloned()
+        }),
+    }));
     let installed = Rc::new(Installed {
         records,
         uids,
@@ -151,7 +183,14 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     w.set_ext(installed.clone());
     w.set_ext(Rc::new(lince_component_hosts::AreaControls(Rc::new(
         |w: &mut World, parent: lince_content::rows::NodeIdx, area: ItemId, arrows: bool| {
-            rules::area_controls(w, parent, area, arrows)
+            let relation = lince_components::protein::Areas::def(w, area)
+                .and_then(|sig| w.peek(sig))
+                .filter(|def| def.view == lince_components::protein::View::Relation);
+            if let Some(def) = relation {
+                relation_controls(w, parent, area, def.orbit);
+            } else {
+                rules::area_controls(w, parent, area, arrows);
+            }
         },
     ))));
     let relations = installed.records.relations();
@@ -753,6 +792,53 @@ pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
     follow_area(w, item, false);
 }
 
+fn relation_controls(
+    w: &mut World,
+    parent: lince_content::rows::NodeIdx,
+    area: ItemId,
+    orbit: bool,
+) {
+    use lince_content::style::{LayoutStyle, Sizing};
+    use lince_controls::{look, popup};
+    let controls = if orbit {
+        parent
+    } else {
+        look::wrap_row(w, parent)
+    };
+    let protein = look::named_button(w, controls, "Protein", rules::CONFIGURE_PROTEIN, move |w| {
+        edit_query(w, area);
+    });
+    let mut buttons = vec![protein];
+    if orbit {
+        let physics = popup::panel_button(
+            w,
+            controls,
+            "Physics",
+            [344., 584.],
+            Rc::new(move |w, _, parent| {
+                if let Some(a) = w.ext::<lince_workspace::areas::Areas>() {
+                    lince_workspace::areas::page::graph_controls(w, parent, &a, area);
+                }
+            }),
+        );
+        look::tip(w, physics, "Adjust forces, cooling and wake reach", false);
+        buttons.push(physics);
+    }
+    let style = look::named_button(w, controls, "Appearance", rules::AREA_SETTINGS, move |w| {
+        edit_rules_of(w, area);
+    });
+    buttons.push(style);
+    for button in buttons {
+        w.set_layout(
+            button,
+            LayoutStyle::default()
+                .w(Sizing::Fixed(114.))
+                .pad_xy(12., 7.),
+        );
+        look::hover_visual(w, button, look::control_visual(), look::option_visual(true));
+    }
+}
+
 fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId) {
     if crate::canvas_host::kanban::source_section(w, section, area) {
         return;
@@ -763,11 +849,7 @@ fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: Item
     let relation = lince_components::protein::Areas::def(w, area)
         .and_then(|sig| w.peek(sig))
         .is_some_and(|def| def.view == lince_components::protein::View::Relation);
-    if relation {
-        lince_controls::look::button(w, section, rules::CONFIGURE_PROTEIN, move |w| {
-            edit_query(w, area)
-        });
-    }
+
     lince_components::protein::panel::section(w, section, area, drawn && !relation);
     if drawn && !relation {
         lince_controls::look::button(w, section, FILTER_EDITOR, move |w| {
@@ -796,6 +878,15 @@ fn follow_area(w: &mut World, item: ItemId, fresh: bool) {
         w.peek(def).map(|d| (d.query.clone(), area::to_json(&d)))
     };
     area::Areas::within(w, item, |w| {
+        let relations = i.records.relations();
+        w.effect(move |w| {
+            let names = w.with(def, |d| {
+                (d.view == area::View::Relation).then_some(d.link_names)
+            });
+            if let Some(show) = names {
+                w.untrack(|w| relations.link_names(w, item, show));
+            }
+        });
         let selected = w.rt.event_name(area::RECORD_SELECTED);
         w.listen(selected, move |w, msg| {
             if let Some(&record) = msg.payload.downcast_ref::<u64>()
@@ -886,7 +977,16 @@ pub fn declare_drawn_protein(
     crate::areas::declare(w, item, n, ws);
     if relation {
         crate::boards::note_area(w, ws, item, n.placement.pid, &title, &def.query);
-        w.set_builder(item, lince_components::protein::protein_area(def.clone()));
+        let areas = lince_workspace::areas::Areas::of(w);
+        w.set_builder(
+            item,
+            lince_components::protein::relation_area(def.clone(), areas.edit),
+        );
+        if !def.link_names
+            && let Some(i) = w.ext::<Installed>()
+        {
+            i.records.relations().link_names(w, item, false);
+        }
     }
     lince_components::protein::Areas::bind(w, item, &def);
     area_declared(w, item, &n.settings);

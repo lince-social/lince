@@ -366,7 +366,80 @@ fn on_off(on: bool) -> &'static str {
     if on { "on" } else { "off" }
 }
 
+fn relation_display(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) {
+    use lince_controls::look as ui;
+    if def.orbit {
+        ui::section_heading(w, col, "Record titles");
+        let choices = ui::wrap_row(w, col);
+        for (label, limit) in [("Off", 0), ("Short", 16), ("Medium", 28), ("Long", 48)] {
+            let b = set_button(
+                w,
+                choices,
+                cx,
+                label,
+                &format!("Record titles · {label}"),
+                move |d| d.title_limit = limit,
+            );
+            w.set_layout(b, ui::button_layout());
+            let selected = def.title_limit == limit;
+            ui::bind_button_selection(w, b, move |_| selected);
+        }
+    }
+    ui::section_heading(w, col, "Link labels");
+    let choices = ui::wrap_row(w, col);
+    for (label, show) in [("Hide", false), ("Show", true)] {
+        let b = set_button(
+            w,
+            choices,
+            cx,
+            label,
+            &format!("{label} link labels"),
+            move |d| d.link_names = show,
+        );
+        w.set_layout(b, ui::button_layout());
+        let selected = def.link_names == show;
+        ui::bind_button_selection(w, b, move |_| selected);
+    }
+    ui::section_heading(w, col, "Data");
+    let choices = ui::wrap_row(w, col);
+    let (label, name) = if def.enabled {
+        ("Pause", STOP)
+    } else {
+        ("Resume", START)
+    };
+    let b = set_button(w, choices, cx, label, name, |d| d.enabled = !d.enabled);
+    w.set_layout(b, ui::button_layout());
+    ui::bind_action_style(w, b, ui::ActionStyle::Normal, |_| false);
+    let b = set_button(
+        w,
+        choices,
+        cx,
+        "Follow selection",
+        "Record selected listener",
+        |d| d.listen_record_selection = !d.listen_record_selection,
+    );
+    w.set_layout(b, ui::button_layout());
+    let listen = def.listen_record_selection;
+    ui::bind_button_selection(w, b, move |_| listen);
+    let b = set_button(
+        w,
+        choices,
+        cx,
+        "Nearest date first",
+        "End date order",
+        |d| d.closest_date = !d.closest_date,
+    );
+    w.set_layout(b, ui::button_layout());
+    let nearest = def.closest_date;
+    ui::bind_button_selection(w, b, move |_| nearest);
+    presentation(w, col, cx);
+    message_line(w, col, cx);
+}
+
 fn bound(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef, drawn: bool) {
+    if def.view == View::Relation {
+        return relation_display(w, col, cx, def);
+    }
     let area = cx.area;
     let matching = def.view == View::MatchOnly;
     heading(w, col, if matching { MATCH_HEADING } else { HEADING });

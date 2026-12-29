@@ -1213,3 +1213,32 @@ fn se_a_records_date_is_an_edit_confirmed_or_refused_by_the_backend() {
     rig.pump();
     assert!(rig.popups().is_empty());
 }
+
+#[test]
+fn editable_sliders_allow_finer_values_than_the_track_and_reject_invalid_text() {
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let v = signal(&mut rig, -507.0);
+    host(&mut rig, 400., move |w, col| {
+        controls::slider::editable_slider(
+            w,
+            col,
+            "Charge",
+            SliderDef::new(-600., -20., 10., 0, ""),
+            v,
+        )
+        .unwrap();
+    });
+    assert_eq!(rig.w().peek(v), Some(-507.));
+    rig.click(Role::TextInput, "Charge value");
+    rig.set_value(Role::TextInput, "Charge value", "-496.25");
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.w().peek(v), Some(-496.25));
+    rig.click(Role::TextInput, "Charge value");
+    rig.set_value(Role::TextInput, "Charge value", "NaN");
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.w().peek(v), Some(-496.25));
+    let track = rig.find(Role::Slider, "Charge");
+    rig.focus(track);
+    rig.press(keysym::END);
+    assert_eq!(rig.value(Role::TextInput, "Charge value"), "-20");
+}

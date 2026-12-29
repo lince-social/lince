@@ -62,6 +62,17 @@ impl SliderDef {
         Some((((self.start + steps * self.step) * f).round() / f).clamp(self.start, self.end))
     }
 
+    fn parse(&self, text: &str) -> Option<f64> {
+        let input = text.trim();
+        let v = input
+            .strip_suffix(self.suffix.as_ref())
+            .unwrap_or(input)
+            .trim()
+            .parse()
+            .ok()?;
+        (self.start..=self.end).contains(&v).then_some(v)
+    }
+
     pub fn format(&self, v: f64) -> String {
         format!("{:.*}{}", usize::from(self.decimals), v, self.suffix)
     }
@@ -95,9 +106,30 @@ pub fn slider(
     def: SliderDef,
     value: Signal<f64>,
 ) -> Option<NodeIdx> {
+    build(w, parent, title, def, value, false)
+}
+
+pub fn editable_slider(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    def: SliderDef,
+    value: Signal<f64>,
+) -> Option<NodeIdx> {
+    build(w, parent, title, def, value, true)
+}
+
+fn build(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    def: SliderDef,
+    value: Signal<f64>,
+    editable: bool,
+) -> Option<NodeIdx> {
     let first = w.untrack(|w| w.get(value));
     let snapped = def.snap(first).or_else(|| def.snap(def.start))?;
-    if snapped != first {
+    if snapped != first && !(editable && (def.start..=def.end).contains(&first)) {
         w.set(value, snapped);
     }
     let def = Rc::new(def);
@@ -117,7 +149,12 @@ pub fn slider(
     .w(Sizing::Fill(1.0))
     .h(Sizing::Fixed(HEIGHT + 2.0 * look::LINE));
     tl.min[0] = 80.0 + 2.0 * look::LINE;
-    let track = w.node(row, NodeKind::Box, tl, OUTLINE);
+    let track = w.node(
+        row,
+        NodeKind::Box,
+        tl,
+        if editable { Visual::NONE } else { OUTLINE },
+    );
     let line = w.node(
         track,
         NodeKind::Box,
@@ -272,6 +309,42 @@ pub fn slider(
         });
     }
     w.hit_dirty.insert(item);
+    if editable {
+        let field = look::local_input(
+            w,
+            row,
+            LayoutStyle::default().w(Sizing::Fixed(92.0)),
+            &format!("{title} value"),
+        );
+        look::tip(
+            w,
+            field,
+            &format!("{} to {} · Enter to apply", def.start, def.end),
+            false,
+        );
+        let d = def.clone();
+        w.effect(move |w| {
+            let v = w.get(value);
+            w.untrack(|w| look::sync_field(w, field, &format!("{v}{}", d.suffix)));
+        });
+        let commit = move |w: &mut World| {
+            let text = look::field_text(w, field);
+            let v = def
+                .parse(&text)
+                .unwrap_or_else(|| w.untrack(|w| w.get(value)));
+            w.set(value, v);
+            look::sync_field(w, field, &format!("{v}{}", def.suffix));
+        };
+        look::on_submit(w, field, commit.clone());
+        let was_focused = std::cell::Cell::new(false);
+        w.effect(move |w| {
+            let focused = w.focus_tracked() == Some(field);
+            if was_focused.replace(focused) && !focused {
+                w.untrack(|w| commit(w));
+            }
+        });
+        return Some(track);
+    }
     let outline = w.node(
         row,
         NodeKind::Box,

@@ -1,3 +1,6 @@
+mod suggestions;
+pub use suggestions::FilterChoices;
+
 use crate::actions::RecordAction;
 use crate::kit;
 use crate::query;
@@ -20,7 +23,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const SIZE: [f32; 2] = [720.0, 680.0];
+pub const SIZE: [f32; 2] = [790., 520.];
 pub const NAME_MAX: usize = 256;
 pub const VALUE_MAX: usize = 4_096;
 pub const STORED_MAX: usize = 1_024;
@@ -100,9 +103,8 @@ impl ProteinDef {
 
 const TOP: usize = 0;
 const FILTERS: usize = 1;
-const SORTING: usize = 2;
-const REST: usize = 3;
-static ALL: [usize; 4] = [TOP, FILTERS, SORTING, REST];
+const REST: usize = 2;
+static ALL: [usize; 3] = [TOP, FILTERS, REST];
 
 type Control = (String, String);
 
@@ -111,7 +113,8 @@ pub struct ProteinState {
     pub slug: Signal<Arc<str>>,
     draft: RefCell<Value>,
     text: RefCell<Option<Arc<str>>>,
-    shape: [Signal<u32>; 4],
+    shape: [Signal<u32>; 3],
+    labels: RefCell<FxHashMap<Arc<str>, Arc<str>>>,
     status: Signal<Arc<str>>,
     run: Signal<Option<MutationId>>,
     asked: RefCell<Option<Value>>,
@@ -148,7 +151,8 @@ impl ProteinState {
             slug: w.signal(bounded(&def.slug)),
             draft: RefCell::new(draft),
             text: RefCell::new(None),
-            shape: [w.signal(0), w.signal(0), w.signal(0), w.signal(0)],
+            shape: [w.signal(0), w.signal(0), w.signal(0)],
+            labels: RefCell::default(),
             status: w.signal(Arc::from(DRAFT)),
             run: w.signal(None),
             asked: RefCell::new(None),
@@ -524,33 +528,28 @@ fn line_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
 }
 
 fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    let line = w.node(
+    w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.0))
-            .gap(8.0)
-            .align(Align::Start, Align::Stretch),
-        Visual::NONE,
-    );
-    w.node(
-        line,
-        NodeKind::Box,
-        LayoutStyle::default().w(Sizing::Fixed(1.0)),
+        look::column_layout().pad(8.).gap(6.),
         Visual {
-            fill: kit::EDGE,
+            fill: kit::CODE_FILL,
+            radius: look::RADIUS,
             ..Visual::NONE
         },
-    );
-    w.node(
-        line,
-        NodeKind::Box,
-        LayoutStyle::column()
-            .w(Sizing::Fill(1.0))
-            .gap(4.0)
-            .align(Align::Stretch, Align::Start),
-        Visual::NONE,
     )
+}
+
+fn compact_icon(
+    w: &mut World,
+    parent: NodeIdx,
+    icon: lince_controls::icon::Icon,
+    name: &str,
+    action: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = lince_controls::icon::icon_button_sized(w, parent, icon, name, 14., 7., action);
+    look::hover_visual(w, b, Visual::NONE, look::option_visual(true));
+    b
 }
 
 fn build(
@@ -567,10 +566,13 @@ fn build(
         LayoutStyle::column()
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0))
-            .pad(12.0)
-            .gap(8.0)
+            .pad(16.0)
+            .gap(12.0)
             .clip(),
-        kit::castle_visual(),
+        Visual {
+            radius: look::RADIUS,
+            ..look::floating_visual()
+        },
     );
     w.semantics(
         frame,
@@ -580,48 +582,63 @@ fn build(
             ..Default::default()
         },
     );
+    use lince_controls::icon::Icon;
     let header = line_row(w, frame);
-    let title = w.label(
-        header,
-        LayoutStyle::default(),
-        kit::text(look::TITLE, kit::INK),
-        "Protein",
+    let title = caption(w, header, "Protein", look::TITLE);
+    w.set_layout(title, LayoutStyle::default().w(Sizing::Fill(1.)).min_w(80.));
+    w.rows.handlers.entry(title).or_default().drag = true;
+    let s = st.clone();
+    let saved_button =
+        look::named_button(w, header, "Library", SAVED, move |w| library(w, &s, saved));
+    let library_open = st.library;
+    look::bind_button_selection(w, saved_button, move |w| w.get(library_open));
+    let s = st.clone();
+    let save_button = look::named_button(w, header, "Save", SAVE, move |w| save(w, &s));
+    look::tip(w, save_button, SAVE, false);
+    look::hover_visual(
+        w,
+        save_button,
+        look::option_visual(false),
+        look::option_visual(true),
     );
-    w.semantics(
-        title,
-        Semantics {
-            role: Role::Label,
-            name: Some("Protein".into()),
-            ..Default::default()
+    let stop_slot = w.node(header, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        if w.get(s.run).is_some() {
+            let s = s.clone();
+            w.untrack(|w| compact_icon(w, stop_slot, Icon::Stop, STOP, move |w| stop(w, &s)));
+        }
+    });
+    let b = w.node(
+        header,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .pad_xy(16., 7.)
+            .min_h(32.)
+            .align(Align::Centre, Align::Centre),
+        Visual {
+            fill: look::ACCENT,
+            radius: look::RADIUS,
+            ..Visual::NONE
         },
     );
-    use lince_controls::icon::{Icon, icon_button};
+    let ink = w.theme_of(item).readable_text_on(look::INK, look::ACCENT);
+    w.label(
+        b,
+        LayoutStyle::default(),
+        kit::text(look::BODY, ink),
+        "Run query",
+    );
     let s = st.clone();
-    let b = look::named_button(w, header, "Run query", RUN, move |w| {
-        run(w, &s, item, false)
-    });
-    w.set_layout(b, look::button_layout().h(Sizing::Fill(1.)));
-    look::bind_action_style(w, b, look::ActionStyle::Primary, |_| false);
+    look::make_button(w, b, Some(RUN.into()), move |w| run(w, &s, item, false));
     kit::tip(w, b, RUN);
-    let s = st.clone();
-    let b = icon_button(w, header, Icon::Stop, STOP, move |w| stop(w, &s));
-    kit::tip(w, b, STOP);
-    let s = st.clone();
-    let b = icon_button(w, header, Icon::Store, SAVED, move |w| {
-        library(w, &s, saved)
-    });
-    kit::tip(w, b, SAVED);
-    let s = st.clone();
-    let b = icon_button(w, header, Icon::Save, SAVE, move |w| save(w, &s));
-    kit::tip(w, b, SAVE);
-    let b = icon_button(w, header, Icon::Close, REMOVE, move |w| w.remove(&[item]));
-    kit::tip(w, b, REMOVE);
+    compact_icon(w, header, Icon::Close, REMOVE, move |w| w.remove(&[item]));
 
     let body = look::stack(w, frame);
     let query_layout = look::column_layout()
-        .w(Sizing::Fill(0.55))
+        .w(Sizing::Fill(0.57))
         .h(Sizing::Fill(1.))
-        .gap(look::COLUMN_GAP)
+        .gap(14.)
         .scroll_y();
     let left = w.node(body, NodeKind::Scroll, query_layout, Visual::NONE);
     w.semantics(
@@ -632,22 +649,56 @@ fn build(
             ..Default::default()
         },
     );
-    let result_layout = look::column_layout()
-        .w(Sizing::Fill(0.45))
-        .h(Sizing::Fill(1.))
-        .gap(look::CASTLE_GAP);
-    let right = w.node(body, NodeKind::Box, result_layout, Visual::NONE);
-    look::split_view(w, body, (left, query_layout), (right, result_layout), 610.);
-    look::section_heading(w, right, "Results");
-    w.semantics(
-        right,
-        Semantics {
-            role: Role::Group,
-            name: Some("Results".into()),
-            ..Default::default()
-        },
+    let result = st.result;
+    let show = w.memo(move |w| w.with(result, |reply| reply.is_some()) && !w.get(library_open));
+    let s = st.clone();
+    w.effect(move |w| {
+        let show = w.read(show);
+        w.untrack(|w| {
+            if !show {
+                w.set_layout(body, look::column_layout().h(Sizing::Fill(1.)).clip());
+                w.set_layout(left, query_layout.w(Sizing::Fill(1.)));
+                return;
+            }
+            let result_layout = look::column_layout()
+                .w(Sizing::Fill(0.43))
+                .h(Sizing::Fill(1.))
+                .pad(10.)
+                .gap(8.);
+            let right = w.node(
+                body,
+                NodeKind::Box,
+                result_layout,
+                Visual {
+                    fill: kit::CODE_FILL,
+                    radius: look::RADIUS,
+                    ..Visual::NONE
+                },
+            );
+            look::split_view(w, body, (left, query_layout), (right, result_layout), 680.);
+            w.semantics(
+                right,
+                Semantics {
+                    role: Role::Group,
+                    name: Some("Results".into()),
+                    ..Default::default()
+                },
+            );
+            results(w, right, &s, item);
+        });
+    });
+    let status = st.status;
+    let line = look::live_output(
+        w,
+        frame,
+        "status",
+        kit::text(look::BODY, look::MUTED),
+        move |w| w.get(status),
     );
-
+    w.effect(move |w| {
+        let text = w.get(status);
+        w.untrack(|w| kit::tip(w, line, &text));
+    });
     let s = st.clone();
     w.effect(move |w| {
         let open = w.get(s.library);
@@ -655,12 +706,10 @@ fn build(
             if open {
                 saved_list(w, left, &s, item, saved)
             } else {
-                look::section_heading(w, left, "Query");
                 form(w, left, &s)
             }
         });
     });
-    results(w, right, st, item);
     if let Some(a) = accept {
         let (s, label) = (st.clone(), a.label.clone());
         kit::plain_button(w, frame, &label, 16.0, &label, move |w| {
@@ -699,11 +748,15 @@ impl Cx {
 }
 
 fn form(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>) {
-    for section in ALL {
-        let holder = kit::column(w, parent, 6.0);
+    let advanced = w.signal("");
+    for section in [TOP, FILTERS, REST] {
+        let holder = kit::column(w, parent, 8.);
+        let tabs = (section == REST).then(|| line_row(w, holder));
+        let panel = kit::column(w, holder, 6.);
         let s = st.clone();
         w.effect(move |w| {
             let _ = w.get(s.shape[section]);
+            let opened = if section == REST { w.get(advanced) } else { "" };
             w.untrack(|w| {
                 let cx = Cx {
                     st: s.clone(),
@@ -716,10 +769,71 @@ fn form(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>) {
                 };
                 let draft = s.draft.borrow().clone();
                 match section {
-                    TOP => top(w, holder, &cx, &draft),
-                    FILTERS => filters(w, holder, &cx, &draft),
-                    SORTING => sorting(w, holder, &cx, &draft),
-                    _ => rest(w, holder, &cx, &draft),
+                    TOP => top(w, panel, &cx, &draft),
+                    FILTERS => filters(w, panel, &cx, &draft),
+                    _ => {
+                        let source = draft["source"].as_str().unwrap_or("record");
+                        let full = cx.st.scope == Scope::Full;
+                        let mut shows = false;
+                        for (name, enabled) in [
+                            ("Sorting", !query::sorts(source).is_empty()),
+                            ("Fields", full && source == "record"),
+                            ("Include", full && source == "record"),
+                            ("Aggregate", full && !query::groups(source).is_empty()),
+                            (
+                                "More",
+                                full && (source == "record"
+                                    || w.ext::<lince_component_hosts::RemoteProtein>().is_some()),
+                            ),
+                        ] {
+                            if !enabled {
+                                continue;
+                            }
+                            let active = opened == name;
+                            shows |= active;
+                            let b = w.node(
+                                tabs.unwrap(),
+                                NodeKind::Box,
+                                LayoutStyle::row()
+                                    .pad_xy(10., 6.)
+                                    .gap(5.)
+                                    .align(Align::Centre, Align::Centre),
+                                Visual::NONE,
+                            );
+                            caption(w, b, name, look::BODY);
+                            let n = match name {
+                                "Sorting" => draft["order"].as_array().map(Vec::len),
+                                "Fields" => draft["fields"].as_array().map(Vec::len),
+                                "Include" => Some(
+                                    query::includes()
+                                        .into_iter()
+                                        .filter(|(k, _)| query::included(&draft, k))
+                                        .count(),
+                                ),
+                                "Aggregate" => Some(usize::from(!draft["aggregate"].is_null())),
+                                _ => None,
+                            };
+                            if let Some(n) = n.filter(|n| *n > 0) {
+                                look::label(w, b, look::SMALL, look::MUTED, &n.to_string());
+                            }
+                            let st = s.clone();
+                            look::make_button(w, b, Some(name.into()), move |w| {
+                                w.set(advanced, if active { "" } else { name });
+                                *st.refocus.borrow_mut() = Some((String::new(), name.to_owned()));
+                            });
+                            look::bind_button_selection(w, b, move |_| active);
+                            cx.note("", name, b);
+                        }
+                        if shows {
+                            let body = boxed(w, panel);
+                            match opened {
+                                "Sorting" => sorting(w, body, &cx, &draft),
+                                "Fields" => fields(w, body, &cx, &draft["fields"]),
+                                "More" => more(w, body, &cx, &draft),
+                                _ => rest(w, body, &cx, &draft, opened),
+                            }
+                        }
+                    }
                 }
                 let wanted = s.refocus.borrow().clone();
                 if let Some(n) = wanted.and_then(|key| cx.controls.borrow().get(&key).copied()) {
@@ -781,13 +895,9 @@ fn button(
         .focus
         .or_else(|| Some((path.to_string(), press.name.to_string())));
     let n = match icon_of(press.name) {
-        Some(icon) => {
-            let n = lince_controls::icon::icon_button(w, parent, icon, press.name, move |w| {
-                act(w, &st, sections, focus.clone(), &edit)
-            });
-            kit::tip(w, n, press.name);
-            n
-        }
+        Some(icon) => compact_icon(w, parent, icon, press.name, move |w| {
+            act(w, &st, sections, focus.clone(), &edit)
+        }),
         None => kit::surface_button(w, parent, press.label, press.name, move |w| {
             act(w, &st, sections, focus.clone(), &edit)
         }),
@@ -873,8 +983,12 @@ fn input(
             .w(Sizing::Fill(1.0))
             .pad(4.0)
             .min_w(80.0),
-        kit::editor_visual(),
-        kit::text(kit::LEAD, kit::SAND_INK),
+        Visual {
+            fill: look::SURFACE,
+            border_colour: look::DIVIDER,
+            ..look::field_visual()
+        },
+        kit::text(look::INPUT, look::INK),
         FieldBinding::Local,
         false,
     );
@@ -964,19 +1078,18 @@ fn top(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
         w.peek(cx.st.name).unwrap_or_default(),
         w.peek(cx.st.slug).unwrap_or_default(),
     );
+    let row = line_row(w, parent);
     for (title, path, value) in [("Name", "$name", name), ("Slug", "$slug", slug)] {
-        caption(w, parent, title, 14.0);
-        input(w, parent, cx, path, &value, false, title);
+        let field = look::form_column(w, row, 140.);
+        look::label(w, field, look::SMALL, look::MUTED, title);
+        input(w, field, cx, path, &value, false, title);
     }
-    caption(w, parent, "Source", 18.0);
     let source = draft["source"].as_str().unwrap_or("record");
     if cx.st.scope != Scope::Full {
-        caption(w, parent, "Record", 14.0);
         return;
     }
-    if let Some(remote) = w.ext::<lince_component_hosts::RemoteProtein>() {
-        (remote.0)(w, parent, draft);
-    }
+    let field = look::form_column(w, row, 148.);
+    look::label(w, field, look::SMALL, look::MUTED, "Source");
     let options = query::SOURCES
         .iter()
         .copied()
@@ -987,13 +1100,33 @@ fn top(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
         .collect();
     select(
         w,
-        parent,
+        field,
         cx,
         "/source",
         "Changing source resets query options",
         &query::title(source),
         options,
     );
+    if query::has_limit(source) {
+        let field = w.node(
+            row,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fixed(82.))
+                .gap(look::COLUMN_GAP),
+            Visual::NONE,
+        );
+        look::label(w, field, look::SMALL, look::MUTED, "Limit");
+        input(
+            w,
+            field,
+            cx,
+            "/limit",
+            &query::text(&draft["limit"]),
+            false,
+            "Maximum rows; blank means unlimited. Aggregate behavior is defined by the source.",
+        );
+    }
 }
 
 fn ordering(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, index: usize) {
@@ -1002,6 +1135,16 @@ fn ordering(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, index: usize) {
         ("Earlier", "Move earlier", false),
         ("Later", "Move later", true),
     ] {
+        let len = cx
+            .st
+            .draft
+            .borrow()
+            .pointer(path)
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        if (forward && index + 1 >= len) || (!forward && index == 0) {
+            continue;
+        }
         let p = path.to_string();
         let to = if forward {
             index + 1
@@ -1043,7 +1186,10 @@ fn ordering(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, index: usize) {
     );
 }
 
-fn filters(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
+fn more(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
+    if let Some(remote) = w.ext::<lince_component_hosts::RemoteProtein>() {
+        (remote.0)(w, parent, draft);
+    }
     if draft["source"] == "record" && cx.st.scope == Scope::Full {
         caption(w, parent, "Trail root (slug or UID)", 14.0);
         input(
@@ -1056,7 +1202,10 @@ fn filters(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
             "Trail root",
         );
     }
-    caption(w, parent, "Filters", 18.0);
+}
+
+fn filters(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
+    look::section_heading(w, parent, "Filters");
     let source = draft["source"].as_str().unwrap_or("record");
     for (index, predicate) in draft["where"].as_array().into_iter().flatten().enumerate() {
         filter(
@@ -1084,7 +1233,7 @@ fn filter(
         caption(w, parent, "Maximum group depth", 14.0);
         return;
     }
-    let group = boxed(w, parent);
+    let group = parent;
     let line = line_row(w, group);
     let Some((key, value)) = first(predicate) else {
         return;
@@ -1131,98 +1280,94 @@ fn filter(
             );
         }
         "all" | "any" => {
-            if query::nested(source) {
-                let all: Edit = {
-                    let p = path.to_string();
-                    Box::new(move |q: &mut Value| query::regroup(q, &p, false))
-                };
-                let any: Edit = {
-                    let p = path.to_string();
-                    Box::new(move |q: &mut Value| query::regroup(q, &p, true))
-                };
-                let slot = w.node(
-                    line,
-                    NodeKind::Box,
-                    LayoutStyle::column().w(Sizing::Fill(1.0)),
-                    Visual::NONE,
-                );
-                select(
-                    w,
-                    slot,
-                    cx,
-                    path,
-                    "Match conditions",
-                    &query::title(key),
-                    vec![("All".into(), all), ("Any".into(), any)],
-                );
-            } else {
-                caption(w, line, "All", 14.0);
-            }
             let children = format!("{path}/{key}");
-            let adds = line_row(w, group);
-            if let Some(start) = query::filters(source).first() {
-                let c = children.clone();
-                button(
-                    w,
-                    adds,
-                    cx,
-                    &children,
-                    Press::labelled("+ Condition", "Add a condition"),
-                    move |q| query::append(q, &c, query::condition(start)),
-                );
-            }
-            if depth < query::NEST_OFFERED && query::nested(source) {
-                let c = children.clone();
-                button(
-                    w,
-                    adds,
-                    cx,
-                    &children,
-                    Press::labelled("+ Group", "Add a nested group"),
-                    move |q| query::append(q, &c, json!({"all": []})),
-                );
+            let count = value.as_array().map_or(0, Vec::len);
+            if query::nested(source) && (count > 1 || key == "any" || depth > 0) {
+                caption(w, line, "Match", look::SMALL);
+                for (title, any) in [("All", false), ("Any", true)] {
+                    let p = path.to_owned();
+                    let b = button(w, line, cx, path, Press::named(title), move |q| {
+                        query::regroup(q, &p, any);
+                        Ok(())
+                    });
+                    let active = any == (key == "any");
+                    look::bind_button_selection(w, b, move |_| active);
+                }
             }
             for (index, child) in value.as_array().into_iter().flatten().enumerate() {
-                let item = boxed(w, group);
-                let controls = line_row(w, item);
-                ordering(w, controls, cx, &children, index);
+                let item = w.node(
+                    group,
+                    NodeKind::Box,
+                    LayoutStyle::row()
+                        .w(Sizing::Fill(1.))
+                        .gap(4.)
+                        .pad(6.)
+                        .align(Align::Start, Align::Start),
+                    Visual {
+                        fill: if depth % 2 == 0 {
+                            kit::CODE_FILL
+                        } else {
+                            look::PANEL
+                        },
+                        radius: look::RADIUS,
+                        ..Visual::NONE
+                    },
+                );
+                let fields = look::column(w, item, 6.);
                 filter(
                     w,
-                    item,
+                    fields,
                     cx,
                     &format!("{children}/{index}"),
                     child,
                     source,
                     depth + 1,
                 );
+                let controls = w.node(
+                    item,
+                    NodeKind::Box,
+                    LayoutStyle::row().gap(2.),
+                    Visual::NONE,
+                );
+                ordering(w, controls, cx, &children, index);
+            }
+            let adds = line_row(w, group);
+            if let Some(start) = query::filters(source).first() {
+                let c = children.clone();
+                let b = button(
+                    w,
+                    adds,
+                    cx,
+                    &children,
+                    Press::labelled("+ Filter", "Add a condition"),
+                    move |q| query::append(q, &c, query::condition(start)),
+                );
+                look::hover_visual(
+                    w,
+                    b,
+                    Visual {
+                        fill: look::SELECTED,
+                        radius: look::RADIUS,
+                        ..Visual::NONE
+                    },
+                    look::option_visual(true),
+                );
+            }
+            if depth < query::NEST_OFFERED && query::nested(source) {
+                let c = children.clone();
+                let b = button(
+                    w,
+                    adds,
+                    cx,
+                    &children,
+                    Press::labelled("+ Group", "Add a nested group"),
+                    move |q| query::append(q, &c, json!({"all":[] })),
+                );
+                look::hover_visual(w, b, Visual::NONE, look::option_visual(true));
             }
         }
         _ => {
             let negative = key == "not";
-            if query::nested(source) || negative {
-                let p = path.to_string();
-                let label = if negative { "Not" } else { "Is" };
-                let focus = Some((
-                    path.to_string(),
-                    (if negative { "Is" } else { "Not" }).to_string(),
-                ));
-                button(
-                    w,
-                    line,
-                    cx,
-                    path,
-                    Press {
-                        label,
-                        name: label,
-                        tip: Some("Negate this condition"),
-                        focus,
-                    },
-                    move |q| {
-                        query::negate(q, &p);
-                        Ok(())
-                    },
-                );
-            }
             let leaf_path = if negative {
                 format!("{path}/not")
             } else {
@@ -1236,8 +1381,52 @@ fn filter(
                 .iter()
                 .map(|k| (query::title(k), set(&leaf_path, query::condition(k))))
                 .collect();
-            select(w, group, cx, path, "Condition", &query::title(key), options);
-            properties(w, group, cx, &format!("{leaf_path}/{key}"), value);
+            let column = w.node(
+                line,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fixed(152.)),
+                Visual::NONE,
+            );
+            select(
+                w,
+                column,
+                cx,
+                path,
+                "Condition",
+                &query::title(key),
+                options,
+            );
+            if query::nested(source) || negative {
+                let p = path.to_string();
+                let (label, next) = if negative {
+                    ("Not", "Is")
+                } else {
+                    ("Is", "Not")
+                };
+                let b = button(
+                    w,
+                    line,
+                    cx,
+                    path,
+                    Press {
+                        label,
+                        name: label,
+                        tip: Some("Negate this condition"),
+                        focus: Some((path.to_string(), next.to_string())),
+                    },
+                    move |q| {
+                        query::negate(q, &p);
+                        Ok(())
+                    },
+                );
+                look::bind_button_selection(w, b, move |_| negative);
+            }
+            let target = if value.is_object() {
+                group
+            } else {
+                look::form_column(w, line, 118.)
+            };
+            properties(w, target, cx, &format!("{leaf_path}/{key}"), value);
         }
     }
 }
@@ -1251,6 +1440,10 @@ fn properties(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, value: &Value
         return;
     }
     let key = path.rsplit('/').next().unwrap_or_default();
+    if let Some(choices) = suggestions::Source::for_path(path, &cx.st.draft.borrow()["source"]) {
+        suggestions::picker(w, parent, cx, path, value, choices);
+        return;
+    }
     let dated = path.contains("/work_date/");
     let enums: &[&str] = match key {
         "direction" => &["out", "in", "both"],
@@ -1345,11 +1538,7 @@ fn properties(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, value: &Value
         );
     } else {
         let help = match key {
-            "concept_in" => {
-                "Concept name or UID; descendants and counts-as membership are included"
-            }
             "value" if dated => "Date: YYYY-MM-DD; ignored for Exists",
-            "kind" if path.contains("/relation/") => "Relation name, such as assigned-to",
             "kind_eq" => "Record kind",
             _ => "Property value",
         };
@@ -1363,7 +1552,6 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     if offered.is_empty() {
         return;
     }
-    caption(w, parent, "Sorting", 18.0);
     let head = line_row(w, parent);
     let clock = cx.st.scope == Scope::Clock;
     if !clock {
@@ -1433,15 +1621,14 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
         let path = format!("{rule}/{key}");
         let field = value.as_str().unwrap_or_default();
         if field.starts_with('#') {
-            caption(w, group, "Assertion (#name)", 14.0);
-            input(
+            caption(w, group, "Assertion", 14.0);
+            suggestions::picker(
                 w,
                 group,
                 cx,
                 &path,
-                field,
-                false,
-                "Numeric assertion, for example #task. Missing values follow numbered tasks.",
+                value,
+                suggestions::Source::AssertionSort,
             );
         } else {
             choices(w, group, cx, &path, field, offered);
@@ -1449,14 +1636,13 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     }
 }
 
-fn rest(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
+fn rest(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value, opened: &str) {
     if cx.st.scope != Scope::Full {
         return;
     }
     let source = draft["source"].as_str().unwrap_or("record");
     let groups = query::groups(source);
-    if !groups.is_empty() {
-        caption(w, parent, "Aggregate", 18.0);
+    if opened == "Aggregate" && !groups.is_empty() {
         let aggregate = &draft["aggregate"];
         let start = groups[0];
         let mut options = vec![
@@ -1492,10 +1678,7 @@ fn rest(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
             );
         }
     }
-    if source == "record" {
-        caption(w, parent, "Fields", 18.0);
-        fields(w, parent, cx, &draft["fields"]);
-        caption(w, parent, "Include", 18.0);
+    if opened == "Include" && source == "record" {
         for (key, template) in query::includes() {
             let value = &draft["include"][key];
             let on = query::included(draft, key);
@@ -1528,108 +1711,56 @@ fn rest(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
             }
         }
     }
-    if query::has_limit(source) {
-        caption(w, parent, "Limit", 18.0);
-        input(
-            w,
-            parent,
-            cx,
-            "/limit",
-            &query::text(&draft["limit"]),
-            false,
-            "Maximum rows; blank means unlimited. Aggregate behavior is defined by the source.",
-        );
-    }
 }
 
 fn fields(w: &mut World, parent: NodeIdx, cx: &Cx, value: &Value) {
-    let line = line_row(w, parent);
+    let row = line_row(w, parent);
     let all = value.is_null();
-    let label = if all {
-        "All properties"
-    } else {
-        "Selected properties"
-    };
-    let focus = Some((
-        "/fields".to_string(),
-        (if all {
-            "Selected properties"
-        } else {
-            "All properties"
-        })
-        .to_string(),
-    ));
-    let f = set(
-        "/fields",
-        if all {
-            json!(["head", "quantity"])
-        } else {
-            Value::Null
-        },
-    );
-    button(
+    let b = button(
         w,
-        line,
+        row,
         cx,
         "/fields",
-        Press {
-            label,
-            name: label,
-            tip: Some("Choose returned properties. Identity and Kind are always included."),
-            focus,
-        },
+        Press::named("All properties"),
         move |q| {
-            f(q);
+            q["fields"] = if all {
+                json!(["head", "quantity"])
+            } else {
+                Value::Null
+            };
             Ok(())
         },
     );
-    let Some(values) = value.as_array() else {
-        return;
-    };
-    for (index, value) in values.iter().enumerate() {
-        let line = line_row(w, parent);
-        caption(
+    look::bind_button_selection(w, b, move |_| all);
+    for field in query::FIELDS {
+        let selected = value
+            .as_array()
+            .is_some_and(|v| v.iter().any(|x| x == field));
+        let b = button(
             w,
-            line,
-            &query::title(value.as_str().unwrap_or_default()),
-            14.0,
-        );
-        button(
-            w,
-            line,
+            row,
             cx,
-            &format!("/fields/{index}"),
-            Press {
-                label: "Remove",
-                focus: Some(("/fields".to_string(), "Add an output property".to_string())),
-                ..Press::named("Remove this property from the results")
-            },
+            "/fields",
+            Press::named(&query::title(field)),
             move |q| {
-                query::remove(q, "/fields", index);
-                Ok(())
+                if q["fields"].is_null() {
+                    q["fields"] = json!([]);
+                }
+                if selected {
+                    if let Some(fields) = q["fields"].as_array_mut() {
+                        fields.retain(|x| x != field);
+                        if fields.is_empty() {
+                            q["fields"] = Value::Null;
+                        }
+                    }
+                    Ok(())
+                } else {
+                    query::append(q, "/fields", json!(field))
+                }
             },
         );
+        look::bind_button_selection(w, b, move |_| selected);
     }
-    let options = query::FIELDS
-        .iter()
-        .copied()
-        .filter(|f| !values.iter().any(|v| v.as_str() == Some(*f)))
-        .map(|f| {
-            let add: Edit = Box::new(move |q: &mut Value| {
-                let _ = query::append(q, "/fields", json!(f));
-            });
-            (query::title(f), add)
-        })
-        .collect();
-    select(
-        w,
-        parent,
-        cx,
-        "/fields",
-        "Add an output property",
-        "+",
-        options,
-    );
 }
 
 pub fn saved_query() -> Arc<str> {
@@ -1910,23 +2041,11 @@ fn row_height(reply: Option<&Reply>, i: u32) -> f32 {
         .and_then(|r| r.rows.get(i as usize))
         .and_then(Value::as_object)
         .map_or(1, |o| o.len().min(query::COLUMNS));
-    let lines = 2.0 * properties as f32 + 1.0;
+    let lines = properties as f32 + 1.0;
     LINE * lines + 4.0 * (lines - 1.0)
 }
 
 fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) {
-    let status = st.status;
-    let line = look::live_output(
-        w,
-        parent,
-        "status",
-        kit::text(look::BODY, kit::SAND_INK),
-        move |w| w.get(status),
-    );
-    w.effect(move |w| {
-        let text = w.get(status);
-        w.untrack(|w| kit::tip(w, line, &text));
-    });
     let result = st.result;
     let count = w.bound_label(
         parent,
@@ -1950,19 +2069,21 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
         },
     );
     look::copyable_output(w, count);
-    let buttons = kit::column(w, parent, look::COLUMN_GAP);
+    let buttons = look::wrap_row(w, parent);
     let s = st.clone();
-    let b = kit::boxed_button(w, buttons, "Change presentation…", move |w| {
-        present(w, &s, item)
-    });
-    let full = lince_controls::look::button_size(LayoutStyle::row().w(Sizing::Fill(1.0)))
-        .align(Align::Start, Align::Centre);
-    w.set_layout(b, full);
+    let b = look::named_button(
+        w,
+        buttons,
+        "Present…",
+        "Change presentation…",
+        move |w| present(w, &s, item),
+    );
+    look::hover_visual(w, b, look::control_visual(), look::option_visual(true));
     let s = st.clone();
-    let b = kit::boxed_button(w, buttons, "Undo presentation", move |w| {
+    let b = look::named_button(w, buttons, "Undo", "Undo presentation", move |w| {
         undo_presentation(w, &s, item)
     });
-    w.set_layout(b, full);
+    look::hover_visual(w, b, Visual::NONE, look::option_visual(true));
 
     let rows: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
         let line = w.owner_node(
@@ -2002,8 +2123,8 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
                 let p = w.label(
                     row,
                     LayoutStyle::default(),
-                    kit::text(kit::LEAD, kit::SAND_INK),
-                    &position,
+                    kit::text(look::SMALL, look::MUTED),
+                    &format!("Row {position}"),
                 );
                 w.semantics(
                     p,
@@ -2014,15 +2135,27 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
                     },
                 );
                 for (title, text, full) in &content.lines {
-                    w.label(
+                    let pair = w.node(
                         row,
-                        LayoutStyle::default().w(Sizing::Fill(1.0)),
-                        kit::text(kit::BODY, kit::SAND_INK),
+                        NodeKind::Box,
+                        LayoutStyle::row()
+                            .w(Sizing::Fill(1.))
+                            .h(Sizing::Fixed(LINE))
+                            .gap(8.)
+                            .align(Align::Start, Align::Centre)
+                            .clip(),
+                        Visual::NONE,
+                    );
+                    let key = w.label(
+                        pair,
+                        LayoutStyle::default().w(Sizing::Fill(0.32)).clip(),
+                        kit::text(look::SMALL, look::MUTED),
                         title,
                     );
+                    kit::tip(w, key, title);
                     let v = w.label(
-                        row,
-                        LayoutStyle::default().w(Sizing::Fill(1.0)),
+                        pair,
+                        LayoutStyle::default().w(Sizing::Fill(0.68)).clip(),
                         kit::text(kit::BODY, kit::SAND_INK),
                         text,
                     );
@@ -2035,9 +2168,7 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
                             ..Default::default()
                         },
                     );
-                    if let Some(full) = full {
-                        kit::tip(w, v, full);
-                    }
+                    kit::tip(w, v, full.as_deref().unwrap_or(text));
                 }
             });
         });
@@ -2161,7 +2292,7 @@ mod tests {
         assert_eq!((second.position, second.lines.len()), (2, 1));
         assert_eq!((&*second.lines[0].0, &*second.lines[0].1), ("Value", "8"));
         assert!(shown(Some(&reply), 2).is_none() && shown(None, 0).is_none());
-        assert_eq!(row_height(Some(&reply), 0), LINE * 7.0 + 4.0 * 6.0);
+        assert_eq!(row_height(Some(&reply), 0), LINE * 4.0 + 4.0 * 3.0);
     }
 
     #[test]

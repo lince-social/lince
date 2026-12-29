@@ -15,6 +15,7 @@ use lince_content::tint::{AreaTints, Tints};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::dropdown::{DropdownDef, dropdown};
+use lince_controls::look;
 use rustc_hash::FxHashMap;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -83,6 +84,7 @@ pub fn literal(c: Colour) -> u32 {
 
 pub struct RuleState {
     scope: ScopeId,
+    show_link_names: Cell<bool>,
     saved: RefCell<Vec<Rule>>,
     draft: RefCell<Vec<Rule>>,
     open: Signal<bool>,
@@ -134,6 +136,7 @@ impl RelationStore {
         let st = w.within(scope, |w| {
             Rc::new(RuleState {
                 scope,
+                show_link_names: Cell::new(true),
                 saved: RefCell::default(),
                 draft: RefCell::default(),
                 open: w.signal(false),
@@ -152,6 +155,13 @@ impl RelationStore {
         w.within(scope, |w| follow(w, area, s));
         self.areas.borrow_mut().insert(area, st.clone());
         st
+    }
+
+    pub fn link_names(&self, w: &mut World, area: ItemId, show: bool) {
+        let st = self.state(w, area);
+        if st.show_link_names.replace(show) != show {
+            colour(w, &st, area);
+        }
     }
 
     pub fn restore(&self, w: &mut World, area: ItemId, rules: &str) {
@@ -264,6 +274,10 @@ fn colour(w: &mut World, st: &RuleState, area: ItemId) {
     end_run(w, st);
     let rules = st.saved.borrow().clone();
     let any = rules.iter().any(|r| r.enabled);
+    if !any && !st.show_link_names.get() {
+        w.set(st.notice, Arc::from(""));
+        return Tints::set(w, area, AreaTints::default());
+    }
     let Some(query) = protein::owner_query(w, area).and_then(|(_, q, _)| colour_query(&q, &rules))
     else {
         w.set(st.notice, Arc::from(if any { NO_QUERY } else { "" }));
@@ -293,7 +307,10 @@ fn follow(w: &mut World, area: ItemId, st: Rc<RuleState>) {
                 }
                 *st.seen.borrow_mut() = Some(reply.clone());
                 if let Some(rows) = reply.get::<RelationRows>() {
-                    let tints = tints(&st.saved.borrow(), &rows);
+                    let mut tints = tints(&st.saved.borrow(), &rows);
+                    if !st.show_link_names.get() {
+                        tints.names.clear();
+                    }
                     Tints::set(w, area, tints);
                 }
             }
@@ -485,8 +502,12 @@ fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
-        Visual::NONE,
+        look::column_layout().gap(8.0).pad(10.),
+        Visual {
+            fill: kit::CODE_FILL,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
     )
 }
 
@@ -516,20 +537,8 @@ pub fn section(w: &mut World, parent: NodeIdx, store: &Rc<RelationStore>, owner:
             ..Default::default()
         },
     );
-    kit::label(w, col, kit::SECTION, kit::INK, HEADING);
-    let note = w.label(
-        col,
-        LayoutStyle::default().w(Sizing::Fill(1.0)),
-        kit::text(kit::SMALL, kit::SAND_INK),
-        relation::ORDER_NOTE,
-    );
-    w.semantics(
-        note,
-        Semantics {
-            role: Role::Label,
-            ..Default::default()
-        },
-    );
+    let heading = look::label(w, col, look::BODY, look::MUTED, HEADING);
+    kit::tip(w, heading, relation::ORDER_NOTE);
     let s = st.clone();
     kit::value_label(
         w,
@@ -1273,7 +1282,10 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
                 .pad(12.0)
                 .gap(8.0)
                 .clip(),
-            kit::castle_visual(),
+            Visual {
+                radius: look::RADIUS,
+                ..look::floating_visual()
+            },
         );
         w.semantics(
             frame,
@@ -1287,8 +1299,8 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
         let title = w.label(
             header,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            kit::text(22.0, kit::INK),
-            "Relation Castle",
+            kit::text(look::TITLE, look::INK),
+            "Appearance",
         );
         w.semantics(
             title,
@@ -1299,13 +1311,17 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
             },
         );
         w.rows.handlers.entry(title).or_default().drag = true;
-        kit::named_button(
+        let close = lince_controls::icon::icon_button_sized(
             w,
             header,
-            kit::tr(kit::Tr::Remove),
+            lince_controls::icon::Icon::Close,
             "Remove this Castle from the workspace",
+            14.,
+            7.,
             move |w| w.remove(&[item]),
         );
+        look::hover_visual(w, close, Visual::NONE, look::option_visual(true));
+        let tabs = look::wrap_row(w, frame);
         let body = w.node(
             frame,
             NodeKind::Scroll,
@@ -1318,15 +1334,31 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
         );
         match def.owner.filter(|o| w.items.contains_key(o)) {
             Some(owner) => {
-                kit::named_button(w, header, "Protein", CONFIGURE_PROTEIN, move |w| {
-                    let (name, scope) = (w.rt.event_name(protein::EDIT_QUERY), w.rt.root());
-                    w.emit(scope, name, Rc::new(owner));
-                });
-                if let Some(controls) = w.ext::<lince_component_hosts::ProteinControls>() {
-                    let part = kit::column(w, body, 4.0);
-                    (controls.0)(w, part, owner);
+                let tab = w.signal(0);
+                for (index, title) in ["Colors", "Presentation", "Columns"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let b = look::button(w, tabs, title, move |w| w.set(tab, index));
+                    look::bind_button_selection(w, b, move |w| w.get(tab) == index);
                 }
-                section(w, body, &store, owner);
+                let store = store.clone();
+                w.effect(move |w| {
+                    let selected = w.get(tab);
+                    w.untrack(|w| match selected {
+                        0 => section(w, body, &store, owner),
+                        1 => {
+                            if let Some(controls) =
+                                w.ext::<lince_component_hosts::ProteinControls>()
+                            {
+                                (controls.0)(w, body, owner);
+                            }
+                        }
+                        _ => {
+                            crate::columns::add_button(w, body, owner);
+                        }
+                    });
+                });
             }
             None => {
                 kit::label(w, body, kit::SMALL, kit::MUTED, NO_AREA);

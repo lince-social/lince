@@ -1501,3 +1501,69 @@ fn cc_the_focus_control_says_unfocus_while_the_keyboard_is_held() {
     rig.focus(focus);
     assert_eq!(rig.focused(), Some(focus));
 }
+
+#[test]
+fn orbit_physics_edits_the_same_area_without_entering_edit_mode() {
+    use lince_content::vocab::{GraphLayout, OrbitForces};
+    use lince_workspace::areas::{Areas, Outline, Spec, page};
+    let (mut rig, _, _) = start([1280., 900.], 1.);
+    let areas = Areas::of(rig.w());
+    let mut spec = Spec::new(Outline::Circle);
+    spec.graph = Some(GraphLayout {
+        orbit: Some(OrbitForces::default()),
+        ..Default::default()
+    });
+    let entry = areas.insert(rig.w(), 102, 0, spec);
+    let a = areas.clone();
+    rig.item(
+        102,
+        "Orbit",
+        [400., 200.],
+        [300., 300.],
+        std::rc::Rc::new(move |w, _, root| {
+            let a = a.clone();
+            lince_controls::popup::panel_button(
+                w,
+                root,
+                "Physics",
+                [344., 584.],
+                std::rc::Rc::new(move |w, _, body| page::graph_controls(w, body, &a, 102)),
+            );
+        }),
+    );
+    rig.click(Role::Button, "Physics");
+    rig.click(Role::TextInput, "Charge value");
+    rig.set_value(Role::TextInput, "Charge value", "-483.5");
+    rig.press(keysym::RETURN);
+    assert_eq!(
+        rig.w()
+            .peek(entry.spec)
+            .unwrap()
+            .graph
+            .unwrap()
+            .orbit
+            .unwrap()
+            .charge,
+        -483.5
+    );
+    assert_eq!(rig.w().peek(areas.edit), Some(false));
+    let slider = rig.find(Role::Slider, "Link distance");
+    rig.focus(slider);
+    rig.press(keysym::END);
+    let graph = rig
+        .w()
+        .peek(entry.spec)
+        .unwrap()
+        .graph
+        .unwrap()
+        .orbit
+        .unwrap();
+    assert_eq!(graph.link_distance, 240.);
+    assert_eq!(graph.charge, -483.5);
+    assert_eq!(rig.value(Role::TextInput, "Link distance value"), "240");
+    rig.click(Role::Button, page::GRAPH_RESTORE);
+    assert_eq!(
+        rig.w().peek(entry.spec).unwrap().graph.unwrap().orbit,
+        Some(OrbitForces::default())
+    );
+}

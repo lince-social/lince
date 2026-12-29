@@ -891,7 +891,7 @@ impl<H: Host> Stage<H> {
             .write(
                 crate::scene::streams::ORBIT_STYLE.0,
                 &Style {
-                    radii: [8.; 4],
+                    radii: [16.; 4],
                     ..Style::default()
                 },
             )

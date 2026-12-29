@@ -50,7 +50,7 @@ This checklist covers the Fiote Development conversation with TAK, both screensh
 - [ ] Compare the same prompts, model, reasoning and tier across native chat, tool-only, mixed text and tools, and an external agent. Check cold and warm connections and prompt cache hits. Measure optimized builds.
 - [x] Verify a fresh install, an existing pinned thread, offline use, disabled skills, a project without Lince, a long tool conversation, concurrent typing, cancellation, restart and a failed compaction.
 - [x] Check the real signed-in ChatGPT adapter and an isolated Ollama server with small synthetic requests and one read-only tool. Exercise the full native service against a temporary project as a separate check.
-- [ ] Include the regression suites in manual CI. Record the result of each suite and any unresolved issues here.
+- [x] Include the regression suites in manual CI. Record the result of each suite and any unresolved issues here.
 - [x] Exercise the repaired connection with a configured startup skill and exactly one user question. Check the toolbar trigger, message focus, save feedback and both context-meter walkthroughs.
 - [x] Restore an Ollama sketch offline and verify it can be saved and copied when Edit covers the left side of the canvas.
 
@@ -58,7 +58,7 @@ This checklist covers the Fiote Development conversation with TAK, both screensh
 
 Open **Settings → Fiotes → the Fiote → Context for this Fiote**. Select a skill for startup when its instructions should always be present. Leave it available for occasional tasks. Exclude it to hide it from discovery. The short `using-skills` guide is the default startup selection. Lince reference material is available on demand. Tool selections and working directory permissions are separate. Making a command visible in the settings cannot grant permission to run it.
 
-For a project-only Fiote, turn off Lince tools, select the project folder and access level, and choose whether to load the project's `AGENTS.md`. Check the ancestor descriptions as well. Existing descriptions are user data. Editing the default on a new installation does not shorten an old description. A pinned thread keeps its original prompt sources until you refresh its instructions.
+For a project-only Fiote, turn off Lince tools, select the project folder and access level, and choose whether to load the project's `AGENTS.md`. Check the ancestor descriptions as well. Existing descriptions are user data. Editing the default on a new installation does not shorten an old description. A thread keeps the prompt sources from its first response. For a named Fiote with changed instructions, open **Thread details → Instructions → Use the new instructions** to refresh them.
 
 Under the active Lince data directory, the layout is as follows.
 
@@ -70,6 +70,23 @@ Under the active Lince data directory, the layout is as follows.
 | `fiote/context/<record>/<name>/SKILL.md` | Private skills the owner allows this Fiote to manage. |
 
 Changing a startup selection leaves every file in place. Additional skill folders are read-only through the skill tool. Enable private skill management only when you want the Fiote to create, edit or remove its own instructions or change which allowed skills it loads. File and shell access have their own scope. Granting commands in a home directory is much broader than granting project tools in a single repository.
+
+### Editing the local defaults
+
+The settings panel shows the active file path. To change what new Fiotes receive, edit the shared file. A per-Fiote file stores a complete selection. Choose **Use shared defaults** and save to follow the shared file again. This keeps private skills on disk.
+
+| Setting | Fresh installation | Effect |
+| --- | --- | --- |
+| `skills` and `manage` | Enabled and disabled, respectively | A Fiote can list and read skills. Enable management for private edits and changes to startup selections. |
+| `startup` and `excluded` | Only `using-skills` at startup, no exclusions | Use skill folder names. Excluded skills are skipped even if they appear in the startup list. |
+| `directories` | Empty | Add absolute paths to libraries. A shared skill takes priority over a matching name in an extra library, followed by private skills. |
+| `lince_tools` and `workspace` | Both enabled | Allow Lince tools and, when available, the canvas. Disabling Lince tools also hides guides named `lince-*`. |
+| `project_guidance` | Enabled | Include the attached project's `AGENTS.md` in native requests when available. |
+| `disabled_tools` | Empty | Omit specific tool names. An external agent's separately configured tools remain under its control. |
+
+In the native chat, **Chat only** removes tools and startup skills. An investigation restricted to reading project files also skips startup skills. If a skill is missing, check the selected mode, exclusions, folder name and path before adding more instructions to the system prompt.
+
+### Reading the meter
 
 The meter shows a byte estimate of the last input Lince prepared plus the current draft. Click it to inspect the breakdown. In an Automatic conversation the last reply identifies whose context you see. Before the first request the estimate covers only the selected system instructions and the draft. A dash means there is no reliable estimate yet. The draft byte count stays visible as you type.
 
@@ -100,4 +117,19 @@ The first screenshot job hit its time limit. The old build reproduced a moving q
 
 The [second Actions run](https://github.com/lince-social/lince/actions/runs/52413766752) passed the same five jobs, including 177 service tests, six external-agent integration tests and 108 interface tests. The walkthrough passed 35 of 36 cases. After a successful offline reopen the last case clicked under the Edit panel. The revised test moves the view after opening Edit and checks the panel and note are side by side before selecting the note. On the same CI binary, the Ollama and offline reopen pair passed all 181 steps, including editing the copy independently of the original.
 
-Reviewing those screenshots exposed two issues the original checks missed. An Automatic thread displayed zero despite having a saved request, and expanded workspace steps could appear below the answer. The new checks cover both issues. The [third Actions run](https://github.com/lince-social/lince/actions/runs/52418834311) verified the earlier Edit panel correction with all 36 walkthroughs passing on the host without rendering.
+The [third Actions run](https://github.com/lince-social/lince/actions/runs/52418834311) verified the Edit panel correction. All six jobs passed, including 36 walkthroughs without rendering and 74 rendered scenarios.
+
+Reviewing the screenshots exposed two issues the original checks missed. An Automatic thread displayed zero despite having a saved request, and expanded workspace steps could appear below the answer. The [follow-up run](https://github.com/lince-social/lince/actions/runs/52423693277) covers both fixes at [3014f651b](https://github.com/lince-social/lince/commit/3014f651b4f16c81c1e438f1225846021267843a).
+
+| Job | Verification |
+| --- | --- |
+| Check | Both compilation checks passed, including the test targets. |
+| Cell | 178 Fiote service tests passed, plus a turn test and six external-agent tests. |
+| Coverage | Three coverage checks passed. Both MCP pairing tests passed at each of three socket path lengths. |
+| Castle | The Fiote library passed 116 tests. Other passing suites included streaming and compaction, 25 thread tests, 57 Fiote interface tests and six external-agent protocol tests. |
+| Interface | 108 selected interface tests passed, plus the media and loopback checks. |
+| Cases | All 36 walkthroughs without rendering passed in 3,136 steps. The scripted Ollama and offline reopen cases account for 198 steps. All 74 rendered scenarios passed in 7,406 steps. |
+
+In the rendered examples the 63-byte draft showed `<1%` and `+63 B`. Reopening the Automatic thread offline showed 3% usage. The inspector attributed 245 B to skills, 14.5 KiB to tool definitions, 627 B to calls and 3.4 KiB to results. Those numbers apply to the scripted example. The collapsed and expanded screenshots both kept the answer below the activity. The separate Demeter walkthrough opened the activity, its three calls and a failed tool's transcript, then closed the activity and verified the transcript disappeared.
+
+All six jobs passed on the follow-up run. The optional optimized desktop trial was outside this debug run. The like-for-like performance comparison remains open.

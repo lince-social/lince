@@ -143,6 +143,63 @@ summary .sub { margin-left:12px }
   padding:6px 10px; border-radius:7px; pointer-events:none; box-shadow:0 5px 18px #0005; font-size:13px;
 }
 #failure { padding:20px; color:var(--sand) }
+#nodeTools {
+  display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:14px;
+  padding:12px 16px; border:1px solid var(--line); border-radius:13px; background:var(--panel);
+}
+#nodeTools button { font-size:12px }
+#nodeTools .tabset button { padding:6px 8px; gap:5px }
+#nodeTools .tabset svg { width:13px; height:13px }
+.shapeRow { display:grid; grid-template-columns:120px auto auto; align-items:center; gap:10px; font-size:13px; white-space:nowrap }
+.shapeRow + .shapeRow { margin-top:8px; --tone:var(--sand) }
+#shapes { --tone:var(--web) }
+#placement { display:flex; gap:14px; align-items:center; min-width:245px }
+#placement h3 { margin-bottom:2px }
+#placement .toggle { margin-top:5px; font-size:12px }
+#stick {
+  flex:none; width:82px; height:82px; border-radius:50%; position:relative;
+  padding:0; touch-action:none; cursor:grab; border-color:#476278;
+  background:radial-gradient(circle at center,#294355 0 3px,transparent 4px),
+    linear-gradient(#31465a,#31465a) center/1px 100% no-repeat,
+    linear-gradient(#31465a,#31465a) center/100% 1px no-repeat,#0b131d;
+}
+#stick:active { cursor:grabbing }
+#stick:disabled { cursor:default }
+#stick::before { content:""; position:absolute; inset:12px; border:1px dashed #334858; border-radius:50% }
+#knob { position:absolute; width:17px; height:17px; border-radius:50%; background:var(--web); box-shadow:0 0 0 4px #68e2cb24; pointer-events:none }
+#preview { width:100%; height:98px; border-radius:8px; background:#0d1117; display:block }
+.example { flex:1; max-width:390px; min-width:206px; position:relative }
+.example small { position:absolute; top:5px; left:8px; font-size:10px; color:var(--muted); pointer-events:none }
+#styleActions { display:grid; gap:7px }
+#styleActions button { padding:5px 8px }
+#nodesButton[aria-expanded="true"] { background:#21394a; color:#bdeaff; border-color:#36566d }
+@media(max-width:1220px) {
+  #nodeTools { display:grid; grid-template-columns:1fr auto auto; gap:10px 16px }
+  .example { max-width:none; grid-column:1; grid-row:2; min-width:0 }
+  #placement { grid-column:2; grid-row:1 / 3; flex-direction:column; min-width:0; text-align:center; gap:8px }
+  #placement .toggle { justify-content:center }
+  #styleActions { grid-column:3; grid-row:1 / 3 }
+  .shapeRow { grid-template-columns:120px auto 112px }
+}
+@media(max-width:930px) {
+  #nodeTools { grid-template-columns:1fr auto }
+  #placement { grid-row:1 }
+  #styleActions { grid-row:2; grid-column:2 }
+  #shapes .tabset button { flex:1 }
+  header .subtitle { display:none }
+}
+@media(max-width:800px) {
+  #nodeTools { grid-template-columns:1fr auto; padding:10px; gap:10px }
+  #shapes { grid-column:1 / -1 }
+  .shapeRow { grid-template-columns:1fr auto; gap:4px }
+  .shapeRow .tabset { grid-row:2; grid-column:1 / -1 }
+  #placement { grid-column:1; grid-row:3; text-align:left; flex-direction:row; gap:10px }
+  #placement .toggle { justify-content:start }
+  .example { grid-column:1 / -1 }
+  #styleReset { grid-row:3; grid-column:2 }
+  #nodeTools #styleActions button { white-space:normal; padding:5px 7px; max-width:78px; justify-self:end }
+  #placement .toggle { margin-right:0 }
+}
 @media(max-width:1120px) {
   .panelTitle h2 { font-size:14px }
   .panelTitle .sub, #description { display:none }
@@ -192,7 +249,9 @@ summary .sub { margin-left:12px }
   header { display:grid; grid-template-columns:1fr auto; gap:8px }
   header .row { display:contents }
   header .row label { grid-column:1; grid-row:2 }
-  #tune { grid-column:2; grid-row:1; justify-self:end }
+  #nodeButtons { grid-column:2; grid-row:1; justify-self:end; gap:5px }
+  #nodeButtons button { padding:5px 8px }
+  #nodeButtons svg { display:none }
   #count { grid-column:2; grid-row:2 }
   .tools { gap:10px; display:grid; grid-template-columns:1fr auto }
   .tools > .row { display:contents }
@@ -231,7 +290,10 @@ summary .sub { margin-left:12px }
     <select id="count" aria-label="Number of Institute records">
       <option value="25">25 records</option><option value="50">50 records</option><option value="100" selected>100 records</option>
     </select>
-    <button id="tune"><svg viewBox="0 0 20 20"><path d="M2 5h5m4 0h7M2 15h10m4 0h2"/><circle cx="9" cy="5" r="2"/><circle cx="14" cy="15" r="2"/></svg>Forces</button>
+    <div id="nodeButtons" class="line">
+      <button id="nodesButton" aria-controls="nodeTools" aria-expanded="false"><svg viewBox="0 0 20 20"><circle cx="6" cy="6" r="4"/><rect x="10" y="10" width="8" height="8" rx="1"/></svg>Nodes</button>
+      <button id="tune"><svg viewBox="0 0 20 20"><path d="M2 5h5m4 0h7M2 15h10m4 0h2"/><circle cx="9" cy="5" r="2"/><circle cx="14" cy="15" r="2"/></svg>Forces</button>
+    </div>
   </div>
 </header>
 <div class="tools">
@@ -244,11 +306,38 @@ summary .sub { margin-left:12px }
   </div>
   <div class="row">
     <label class="toggle" title="Trace every record’s path since release"><input type="checkbox" id="paths">Trails</label>
-    <label class="toggle" title="Draw circles over the current positions. Card physics stays the same."><input type="checkbox" id="circles">Same circles</label>
+    <label class="toggle" title="Use the classic view’s shape and title position in both graphs. Physics stays the same."><input type="checkbox" id="circles">Match web</label>
     <button id="fit">Fit both</button>
     <button id="reset">Reset</button>
   </div>
 </div>
+<section id="nodeTools" aria-label="Node appearance" hidden>
+  <div id="shapes"></div>
+  <div id="placement">
+    <button type="button" id="stick" aria-label="Move outside titles. Drag or use the arrow keys. Home resets the position." title="Drag to move outside titles. Home resets the position."><span id="knob"></span></button>
+    <div>
+      <h3>Title position</h3>
+      <div class="small" id="stickHint">Drag for direction and gap</div>
+      <label class="toggle"><input type="checkbox" id="fade" checked>Fade on zoom out</label>
+    </div>
+  </div>
+  <div class="example"><canvas id="preview" aria-label="Title and shape preview"></canvas><small id="previewName"></small></div>
+  <div id="styleActions">
+    <button id="readTitles" title="Zoom around the selected record in both views">Zoom to titles</button>
+    <button id="styleReset">Reset styles</button>
+  </div>
+</section>
+<template id="shapePicker">
+  <div class="shapeRow">
+    <strong class="label"><span class="dot"></span><span class="viewName"></span></strong>
+    <div class="tabset" role="group">
+      <button data-shape="circle"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>Circle</button>
+      <button data-shape="square"><svg viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="1"/></svg>Square</button>
+      <button data-shape="card"><svg viewBox="0 0 16 16"><rect x="1" y="4" width="14" height="8" rx="1"/></svg>Card</button>
+    </div>
+    <label class="toggle"><input class="within" type="checkbox">Title inside</label>
+  </div>
+</template>
 <noscript>Enable JavaScript to run this offline comparison.</noscript>
 <div id="failure" hidden role="alert"></div>
 <main id="graphs"></main>
@@ -333,7 +422,8 @@ summary .sub { margin-left:12px }
       <p>The snapshot uses titles, quantities, excerpts and typed links from the Institute trails in Lince at 819627bcc. The smaller sets use the first records of the same sample. The two solvers start from their own settled layouts. The camera fits each view independently. Expand one view for more space. Press Space to play or pause and the arrow keys to step through frames when a graph has focus.</p>
       <p>The classic side uses the old Relations HTML at 58bba6d66 with D3 7.9.0, 140 starting ticks and a fixed reference of 60 frames per second. The original browser’s actual rate could vary. Zoom in to see titles fade in from 75% to 175%. Click a node to keep its title visible.</p>
       <p>The current side runs Lince’s 2D graph, prelayout and plane code from 819627bcc in WebAssembly at 120 steps per second. It models one unpinned Relation graph, 320 × 64 cards and no outside Areas. Card graphics are simplified. The live scene may have different starting positions, sizes, other forces or release velocity. The embedded Rust adapter uses the desktop seed angles for the first 100 cards to keep the initial layout reproducible.</p>
-      <p><strong>Area filled</strong> is the sum of initial node areas divided by the rectangle enclosing the layout. Titles and links are excluded. The gap readouts measure the shortest distance from each shape’s edge to its nearest neighbor at the start, then take the median. Compare gap changes within each solver because their units differ. <strong>Same circles</strong> replaces card graphics with the web symbols at the same screen size. It leaves card collisions and measurements unchanged.</p>
+      <p><strong>Nodes</strong> changes the drawing only. Squares and cards start with a centered title. Uncheck <strong>Title inside</strong> to move titles with the joystick. <strong>Match web</strong> copies the classic appearance to the other view. Each pair shares one line, with an arrowhead at each end for two-way links. Click a record to see all link types and directions.</p>
+      <p><strong>Area filled</strong> is the sum of initial node areas divided by the rectangle enclosing the layout. Titles and links are excluded. The gap readouts measure the shortest distance from each shape’s edge to its nearest neighbor at the start, then take the median. Measurements and collisions always use the original circles and cards.</p>
     </section>
   </div>
 </details>
@@ -987,16 +1077,15 @@ function loadRecords() {
   rust.clear_edges();
   for (const [a,b,kind] of edges) {
     const key = Math.min(a,b) * count + Math.max(a,b);
-    if (!grouped.has(key)) grouped.set(key, []);
-    const group = grouped.get(key);
-    const link = {a, b, kind, source:nodes[a], target:nodes[b], offset:group.length};
-    links.push(link);
-    group.push(link);
+    if (!grouped.has(key)) grouped.set(key, {a,b,forward:[],reverse:[]});
+    const pair = grouped.get(key);
+    (pair.a === a ? pair.forward : pair.reverse).push(kind);
+    links.push({a, b, kind, source:nodes[a], target:nodes[b]});
     nodes[a].degree++;
     nodes[b].degree++;
     rust.edge(a,b);
   }
-  pairs = Array.from(grouped.values(), group => group[0]);
+  pairs = Array.from(grouped.values());
   state = { nodes, links, physics:params[0], mode:"graph" };
   applyInitialLayout(nodes);
   applySimulationForces();
@@ -1392,14 +1481,67 @@ function zoom(v, factor, x=v.canvas.clientWidth/2, y=v.canvas.clientHeight/2) {
   v.el("output").textContent = Math.round(v.z*100)+"%";
   dirty();
 }
+const looks = [{shape:"circle",inside:false},{shape:"card",inside:true}];
+const offset = {x:.5,y:0};
+let previewSide = 0;
+function nodeStyle(v) {
+  return looks[$("circles").checked ? 0 : v.k];
+}
 function isCard(v) {
-  return v.k === 1 && !$("circles").checked;
+  return nodeStyle(v).shape === "card";
 }
 function symbolZoom(v) {
   return v.k ? v.z/v.fit * (views[0].fit || .5) : v.z;
 }
 function appearance(v, i) {
-  return isCard(v) ? [160*v.z,32*v.z] : [nodeRadius(nodes[i])*symbolZoom(v),0];
+  const s = symbolZoom(v);
+  if (isCard(v)) return v.k ? [160*v.z,32*v.z] : [42*s,8.4*s];
+  if (nodeStyle(v).shape==="square") return [16.5*s,16.5*s];
+  return [nodeRadius(nodes[i])*s,0];
+}
+function outline(c, shape, x, y, a, b, margin=0) {
+  c.beginPath();
+  if (shape==="circle") c.arc(x,y,a+margin,0,Math.PI*2);
+  else c.roundRect(x-a-margin,y-b-margin,2*(a+margin),2*(b+margin),
+    shape==="square" ? 0 : Math.min(5,b*.31));
+}
+function ellipsis(c, text, width) {
+  if (c.measureText(text).width<=width) return text;
+  if (c.measureText("…").width>width) return "";
+  const letters = Array.from(text);
+  let lo=0, hi=letters.length;
+  while (hi-lo>1) {
+    const mid = (lo+hi)>>1;
+    if (c.measureText(letters.slice(0,mid).join("")+"…").width<=width) lo=mid;
+    else hi=mid;
+  }
+  return letters.slice(0,lo).join("").trimEnd()+"…";
+}
+function insideTitle(c, text, x, y, a, b, shape, light) {
+  const size = shape==="card" ? Math.min(32,b*.5625) : Math.min(18,a*.39);
+  if (size<3) return;
+  c.save();
+  c.clip();
+  c.font = (shape==="card" ? "500 " : "600 ")+size+"px system-ui";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillStyle = light ? "#0e2431" : "#e2edf6";
+  const half = b ? a : Math.sqrt(a*a-(size*.62)**2);
+  const label = ellipsis(c,text,2*(half-Math.max(1,size*.55)));
+  const m = c.measureText(label);
+  c.fillText(label,x+(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,
+    y+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
+  c.restore();
+}
+function titleOffset(a, b, width, size) {
+  const scale = Math.max(Math.abs(offset.x),Math.abs(offset.y));
+  const gap = 20*Math.hypot(offset.x,offset.y);
+  return [(a+gap+width/2)*offset.x/scale, ((b||a)+gap+size/2)*offset.y/scale];
+}
+function arrowhead(c, x, y, ux, uy, size) {
+  c.moveTo(x-size*(ux-uy*.5),y-size*(uy+ux*.5));
+  c.lineTo(x,y);
+  c.lineTo(x-size*(ux+uy*.5),y-size*(uy-ux*.5));
 }
 function line(c,x,y,u,v) {
   c.beginPath(); c.moveTo(x,y); c.lineTo(u,v); c.stroke();
@@ -1410,7 +1552,9 @@ function draw(v, frame, elapsed) {
   const p = frame.p[k];
   const x = i => p[i*2]*z+v.x, y = i => p[i*2+1]*z+v.y;
   const focus = hover >= 0 ? hover : selected;
-  const labelFade = clamp(s-.75,0,1)**1.5;
+  const {shape,inside} = nodeStyle(v);
+  const extents = nodes.map(n => appearance(v,n.i));
+  const labelFade = $("fade").checked ? clamp(s-.75,0,1)**1.5 : 1;
   const r = results[k];
   v.el(".state").textContent = tunedSide>=0 && tunedSide!==k ? "Unchanged" :
     cursor === 0 && release>0 ? "Ready" :
@@ -1418,8 +1562,8 @@ function draw(v, frame, elapsed) {
     r.rest !== null && elapsed >= r.rest ? "At rest" :
     r.cold !== null && elapsed >= r.cold ? "Coasting" :
     "Cooling · " + frame.active[k] + " warm";
-  v.el(".footnote").textContent = card ? "320 × 64 cards" :
-    (k ? "Card physics · " : "") + "Title opacity " + Math.round(labelFade*100) + "%";
+  v.el(".footnote").textContent = (k ? "320 × 64 card physics" : "Circle physics") +
+    (inside ? " · Centered titles" : " · Title opacity " + Math.round(labelFade*100) + "%");
   c.lineJoin = "round";
   if ($("paths").checked && elapsed > 0) {
     c.strokeStyle = colors[k];
@@ -1440,43 +1584,54 @@ function draw(v, frame, elapsed) {
     c.globalAlpha=1;
   }
   const labels = [];
-  for (const {a,b,kind,offset} of card ? pairs : state.links) {
+  for (const {a,b,forward,reverse} of pairs) {
     const dx=x(b)-x(a), dy=y(b)-y(a);
     const len = Math.hypot(dx,dy);
     if (len < .001) continue;
     const ux=dx/len, uy=dy/len;
-    const inset = i => card ? z*Math.min(160/Math.abs(ux),32/Math.abs(uy)) : nodeRadius(nodes[i])*s;
-    const start = inset(a)+2, end = inset(b)+(card ? 2 : 4);
-    const space = len-start-end;
-    if (space <= 0) continue;
-    const fan = card ? 0 : offset*5;
-    const ax = x(a)+ux*start-uy*fan, ay = y(a)+uy*start+ux*fan;
-    const bx = x(b)-ux*end-uy*fan, by = y(b)-uy*end+ux*fan;
+    const inset = i => {
+      const [w,h] = extents[i];
+      return h ? Math.min(w/Math.abs(ux),h/Math.abs(uy)) : w;
+    };
+    const start = inset(a), end = inset(b);
+    const gap = len-start-end;
+    if (gap<=0) continue;
+    const pad = Math.min(2,gap*.09);
+    const ax = x(a)+ux*(start+pad), ay = y(a)+uy*(start+pad);
+    const bx = x(b)-ux*(end+pad), by = y(b)-uy*(end+pad);
     const bright = focus === a || focus === b;
     c.strokeStyle = bright ? "rgba(120,215,255,.65)" : "rgba(120,215,255,.34)";
     c.lineWidth = bright ? 2.6 : card ? 1.4 : 1.8;
     line(c,ax,ay,bx,by);
-    const arrow = Math.min(8,space*.35);
-    c.lineWidth = card ? 1.35 : 2;
+    const arrow = Math.min(8,(gap-2*pad)*.33);
+    c.lineWidth = Math.min(card ? 1.35 : 2,Math.max(1,arrow*.45));
     c.beginPath();
-    c.moveTo(bx-arrow*(ux-uy*.5),by-arrow*(uy+ux*.5));
-    c.lineTo(bx,by);
-    c.lineTo(bx-arrow*(ux+uy*.5),by-arrow*(uy-ux*.5));
+    arrowhead(c,bx,by,ux,uy,arrow);
+    if (reverse.length) arrowhead(c,ax,ay,-ux,-uy,arrow);
     c.stroke();
     if (!card && (s>1.79 || (selected>=0 && (a===selected || b===selected)))) {
-      labels.push([kind,(ax+bx)/2,(ay+by)/2-6,bright ? .9 : .8*clamp((s-1.75)/1.75,0,1)]);
+      labels.push({forward,reverse,x:(ax+bx)/2,y:(ay+by)/2,angle:Math.atan2(dy,dx),
+        width:gap-2*(pad+arrow),alpha:bright ? .9 : .8*clamp((s-1.75)/1.75,0,1)});
     }
   }
   c.font="11px system-ui";
   c.textAlign="center";
   c.textBaseline="middle";
-  for (const [name,lx,ly,alpha] of labels) {
-    const width=c.measureText(name).width;
+  for (const {forward,reverse,x,y,angle,width,alpha} of labels) {
+    c.save();
+    c.translate(x,y);
+    c.rotate(Math.abs(angle)>Math.PI/2 ? angle+Math.PI : angle);
     c.globalAlpha=alpha;
-    c.fillStyle="#0d1117";
-    c.fillRect(lx-width/2-2,ly-7,width+4,14);
-    c.fillStyle="#afbdc8";
-    c.fillText(name,lx,ly);
+    for (const [kinds,dy] of [[forward,-10],[reverse,10]]) {
+      if (!kinds.length) continue;
+      const name=kinds.join(" · "), size=c.measureText(name).width;
+      if (size>width) continue;
+      c.fillStyle="#0d1117";
+      c.fillRect(-size/2-2,dy-7,size+4,14);
+      c.fillStyle="#afbdc8";
+      c.fillText(name,0,dy);
+    }
+    c.restore();
   }
   c.globalAlpha=1;
   c.textAlign="left";
@@ -1494,21 +1649,16 @@ function draw(v, frame, elapsed) {
   }
   for (const n of nodes) {
     const i = n.i, cx=x(i), cy=y(i);
-    const [a,b] = appearance(v,i);
+    const [a,b] = extents[i];
     if (cx < -a-8 || cx>w+a+8 || cy<-(b||a)-8 || cy>h+(b||a)+8) continue;
     const chosen = selected === i, hot = hover === i, marked = target === i;
-    function path(m) {
-      c.beginPath();
-      if (card) c.roundRect(cx-a-m,cy-b-m,2*(a+m),2*(b+m),Math.min(5,10*z));
-      else c.arc(cx,cy,a+m,0,Math.PI*2);
-    }
     if (marked || chosen || hot) {
       c.lineWidth = 1.4;
       c.strokeStyle = hot ? "#fff" : chosen ? "#78d7ff88" : colors[k];
-      path(card ? 3 : 4);
+      outline(c,shape,cx,cy,a,b,card ? 3 : 4);
       c.stroke();
     }
-    path(0);
+    outline(c,shape,cx,cy,a,b);
     c.fillStyle = card ? (chosen ? "#1c3e54" : "#1c2937") :
       chosen ? "#d8f5e8" : n.quantity ? "#12212a" : "#182733";
     c.fill();
@@ -1516,20 +1666,18 @@ function draw(v, frame, elapsed) {
     c.strokeStyle = chosen || hot ? "#78d7ff" : card ? "#597186" :
       n.quantity<0 ? "#f2bb78" : n.quantity>0 ? "#7ef0c6" : "rgba(120,215,255,.4)";
     c.stroke();
-    if (card && 18*z >= 3) {
-      c.save(); c.clip(); c.fillStyle="#dcE8f2";
-      c.font = 18*z+"px system-ui";
-      c.fillText(n.head,cx-a+12*z,cy);
-      c.restore();
-    }
+    if (inside) insideTitle(c,n.head,cx,cy,a,b,shape,chosen && !card);
   }
-  if (!card) {
-    c.font="600 "+clamp(11+(s-1)*2.4,11,16)+"px system-ui";
+  if (!inside) {
+    const size = clamp(11+(s-1)*2.4,11,16);
+    c.font="600 "+size+"px system-ui";
+    c.textAlign="center";
     for (const n of nodes) {
       const alpha = n.i===selected ? 1 : labelFade;
       if (alpha <= .01) continue;
+      const [dx,dy] = titleOffset(...extents[n.i],c.measureText(n.head).width,size);
       c.fillStyle="rgba(230,237,243,"+alpha+")";
-      c.fillText(n.head,x(n.i)+nodeRadius(n)*s+10,y(n.i)+1);
+      c.fillText(n.head,x(n.i)+dx,y(n.i)+dy);
     }
   }
 }
@@ -1700,13 +1848,142 @@ function panel(k,id,name) {
   return v;
 }
 const views = [panel(0,"web","Classic web"),panel(1,"sand","Current sand")];
+function previewStyle() {
+  if ($("nodeTools").hidden) return;
+  const {c,w,h} = surface($("preview"));
+  if (!w || !h) return;
+  const {shape,inside} = nodeStyle(views[previewSide]);
+  const [a,b] = shape==="circle" ? [inside ? 29 : 17,0] :
+    shape==="square" ? [inside ? 29 : 18,inside ? 29 : 18] : [inside ? 84 : 51,inside ? 17 : 10];
+  c.font="600 12px system-ui";
+  c.textAlign="center";
+  c.textBaseline="middle";
+  const text=sample.nodes[2][1], width=c.measureText(text).width;
+  const [dx,dy]=inside ? [0,0] : titleOffset(a,b,width,12);
+  const x=inside ? w/2 : (w-Math.max(a,dx+width/2)-Math.min(-a,dx-width/2))/2;
+  const y=inside ? h/2+5 : (h+10-Math.max(b||a,dy+6)-Math.min(-(b||a),dy-6))/2;
+  outline(c,shape,x,y,a,b);
+  c.fillStyle="#182733";
+  c.fill();
+  c.lineWidth=1.5;
+  c.strokeStyle=colors[previewSide];
+  c.stroke();
+  if (inside) insideTitle(c,text,x,y,a,b,shape,false);
+  else {
+    c.fillStyle="#e6edf3";
+    c.fillText(text,x+dx,y+dy);
+  }
+  $("previewName").textContent = (previewSide ? "Current sand" : "Classic web") + " · Preview";
+}
+function refreshStyle() {
+  for (const v of views) {
+    const {shape,inside} = nodeStyle(v);
+    v.picker.querySelector(".within").checked=inside;
+    for (const button of v.picker.querySelectorAll("[data-shape]")) {
+      button.setAttribute("aria-pressed",String(button.dataset.shape===shape));
+    }
+  }
+  const centered = views.every(v => nodeStyle(v).inside);
+  $("stick").disabled = $("fade").disabled = centered;
+  $("stickHint").textContent = centered ? "Uncheck Title inside to move" : "Drag for direction and gap";
+  $("knob").style.transform = "translate("+offset.x*30+"px,"+offset.y*30+"px)";
+  previewStyle();
+  dirty();
+}
+function updateStyle(v, patch) {
+  if (v.k && $("circles").checked) {
+    Object.assign(looks[1],looks[0]);
+    $("circles").checked=false;
+  }
+  Object.assign(looks[v.k],patch);
+  previewSide=v.k;
+  refreshStyle();
+}
+function setupStyles(v) {
+  const picker = $("shapePicker").content.firstElementChild.cloneNode(true);
+  const name = v.k ? "Current sand" : "Classic web";
+  picker.querySelector(".viewName").textContent=name;
+  picker.querySelector(".tabset").setAttribute("aria-label",name+" node shape");
+  for (const button of picker.querySelectorAll("[data-shape]")) {
+    const shape = button.dataset.shape;
+    button.onclick = () => updateStyle(v,{shape,inside:shape!=="circle"});
+  }
+  const within = picker.querySelector(".within");
+  within.setAttribute("aria-label",name+" title inside");
+  within.onchange = () => updateStyle(v,{inside:within.checked});
+  $("shapes").append(picker);
+  v.picker=picker;
+}
+function moveStick(x,y) {
+  const length = Math.hypot(x,y);
+  if (length<.06) return;
+  offset.x = Math.abs(x)<.06*length ? 0 : x/Math.max(1,length);
+  offset.y = Math.abs(y)<.06*length ? 0 : y/Math.max(1,length);
+  if (nodeStyle(views[previewSide]).inside) previewSide=1-previewSide;
+  refreshStyle();
+}
+function resetStyles() {
+  looks[0] = {shape:"circle",inside:false};
+  looks[1] = {shape:"card",inside:true};
+  $("circles").checked=false;
+  $("fade").checked=true;
+  previewSide=0;
+  moveStick(.5,0);
+}
+const stick = $("stick");
+function positionStick(e) {
+  const b = stick.getBoundingClientRect();
+  moveStick((e.clientX-b.left-b.width/2)/30,(e.clientY-b.top-b.height/2)/30);
+}
+stick.onpointerdown = e => {
+  if (e.button!==0 || !e.isPrimary) return;
+  stick.setPointerCapture(e.pointerId);
+  positionStick(e);
+};
+stick.onpointermove = e => {
+  if (stick.hasPointerCapture(e.pointerId)) positionStick(e);
+};
+stick.onkeydown = e => {
+  const dir = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if (dir) {
+    const x=offset.x+dir[0]*.125, y=offset.y+dir[1]*.125;
+    if (Math.hypot(x,y)<.06) moveStick(dir[0]*.125,dir[1]*.125);
+    else moveStick(x,y);
+  }
+  else if (e.key==="Home") moveStick(.5,0);
+  else return;
+  e.preventDefault();
+};
+stick.ondblclick = () => moveStick(.5,0);
+views.forEach(setupStyles);
+new ResizeObserver(previewStyle).observe($("preview"));
+$("nodesButton").onclick = () => {
+  $("nodeTools").hidden = !$("nodeTools").hidden;
+  $("nodesButton").setAttribute("aria-expanded",String(!$("nodeTools").hidden));
+  refreshStyle();
+};
+$("styleReset").onclick = resetStyles;
+$("readTitles").onclick = () => {
+  const i = selected>=0 ? selected : target>=0 ? target : 2;
+  for (const v of views) {
+    if (v.root.hidden) continue;
+    const {inside,shape} = nodeStyle(v);
+    const s = !inside ? 1.85 : shape==="circle" ? 2.35 : 2.1;
+    const factor = inside && shape==="card" ? (v.k ? .8 : 3)/v.z : s/symbolZoom(v);
+    zoom(v,factor);
+    const p = (displayed ?? footage[cursor].p)[v.k];
+    v.x = v.canvas.clientWidth/2-p[2*i]*v.z;
+    v.y = v.canvas.clientHeight/2-p[2*i+1]*v.z;
+  }
+};
+$("fade").onchange = dirty;
 addSliders("legacySliders",webControls,0);
 addSliders("currentSliders",sandControls,1);
 function reset() {
   $("settings").open = false;
   $("record").after($("settings"));
   full = false;
-  $("circles").checked = false;
+  resetStyles();
   $("paths").checked = false;
   $("speed").value = "1";
   $("count").value = "100";
@@ -1718,7 +1995,7 @@ function reset() {
 $("count").onchange = () => prepare();
 $("drag").onclick = () => { full=false; prepare(); };
 $("full").onclick = () => { full=true; prepare(); };
-$("circles").onchange = dirty;
+$("circles").onchange = refreshStyle;
 $("paths").onchange = dirty;
 $("fit").onclick = () => views.forEach(fitView);
 $("reset").onclick = reset;

@@ -38,7 +38,10 @@ click button "Toggle details"
 wait for label "Text in Sand" showing 3
 edit on
 wait for group "Edit panel"
+camera -560 0
 wait rest
+expect group "Edit panel" left-of field "Editable text in Sand"
+expect field "Editable text in Sand" inside
 click group "Editable text"
 wait rest
 key Ctrl+Shift+S

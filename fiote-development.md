@@ -2,7 +2,7 @@
 
 This checklist covers the Fiote Development conversation with TAK, both screenshots and the follow-up requests. The [speed and context report](fiote-fast-and-lean.md) follows up on TAK's interrupted investigation. Each checked item needs an implementation and a verification result.
 
-## Work in progress
+## Scope and responsibilities
 
 | Area | Responsibility | Acceptance criterion |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ This checklist covers the Fiote Development conversation with TAK, both screensh
 - [x] Keep core discovery small. Make full tool schemas available by capability and avoid repeated instructions. Distinguish context for native models and external agents.
 - [x] Record manual setup, the shared defaults and the effect of a per-Fiote override. Show how to grant self-management without granting access to other Fiotes' skills. Follow the [Agent Skills file layout](https://agentskills.io/specification) and [progressive discovery](https://developers.openai.com/codex/skills).
 - [x] Ensure a changed tool selection takes effect for external sessions. Distinguish Lince-provided MCP tools from tools configured by the external program.
-- [ ] Omit instructions about unavailable tools from the MCP handshake. Restore a long thread on a fresh external session without exceeding its input limits. Show when only part of the history was sent.
+- [x] Omit instructions about unavailable tools from the MCP handshake. Restore a long thread on a fresh external session without exceeding its input limits. Show when only part of the history was sent.
 
 ## Composer and configuration
 
@@ -36,7 +36,7 @@ This checklist covers the Fiote Development conversation with TAK, both screensh
 - [x] Expose the context limit and automatic compaction point. Use a common harness threshold for native compaction, local summaries and supported external agents. Explain any capability gaps.
 - [x] Recover from oversized summaries without silently losing the request, instructions, tool receipts or history. Distinguish context capacity from the cumulative per-turn budget.
 - [x] Recover from a saved provider checkpoint that is larger than a newly selected context limit.
-- [ ] Verify that an ordinary Relation view leaves Fiote's sketch positions alone. Keep a sketch and the conversation visible together after Show on canvas, including on a second display.
+- [x] Verify that an ordinary Relation view leaves Fiote's sketch positions alone. Keep a sketch and the conversation visible together after Show on canvas, including on a second display.
 
 ## Streaming and verification
 
@@ -46,10 +46,11 @@ This checklist covers the Fiote Development conversation with TAK, both screensh
 - [x] Measure request preparation, first and last provider text, first completed save, total save time and tool timeline time separately. Capture actual service tier, cached input and reasoning counts when reported. A completed save precedes the desktop paint.
 - [x] Investigate forecast invalidations, repeated full database copies, lock waits and transcript writes. Coalesce projection requests during writes, cancel superseded calculations, keep the existing invalidation rules and retry locked edits with the same operation ID.
 - [ ] Compare the same prompts, model, reasoning and tier across native chat, tool-only, mixed text and tools, and an external agent. Check cold and warm connections and prompt cache hits. Measure optimized builds.
-- [ ] Verify a fresh install, an existing pinned thread, offline use, disabled skills, a project without Lince, a long tool conversation, concurrent typing, cancellation, restart and a failed compaction.
+- [x] Verify a fresh install, an existing pinned thread, offline use, disabled skills, a project without Lince, a long tool conversation, concurrent typing, cancellation, restart and a failed compaction.
 - [x] Check the real signed-in ChatGPT adapter and an isolated Ollama server with small synthetic requests and one read-only tool. Exercise the full native service against a temporary project as a separate check.
 - [ ] Include the regression suites in manual CI. Record the result of each suite and any unresolved issues here.
-- [ ] Exercise the repaired connection with a configured startup skill and exactly one user question. Check the toolbar trigger, message focus, save feedback and both context-meter walkthroughs.
+- [x] Exercise the repaired connection with a configured startup skill and exactly one user question. Check the toolbar trigger, message focus, save feedback and both context-meter walkthroughs.
+- [x] Restore an Ollama sketch offline and verify it can be saved and copied when Edit covers the left side of the canvas.
 
 ## Choosing what a Fiote receives
 
@@ -89,3 +90,7 @@ An external agent controls its own private instructions, connections and history
 ## Integration history
 
 The [first Actions run](https://github.com/lince-social/lince/actions/runs/52394869574) passed the compilation, service, coverage, interface and Castle checks. The first walkthrough passed 19 of 36 cases. It caught an inaccessible part of the skills list, outdated expectations for the new meter and the repair fixture, plus moving or offscreen canvas controls. Six dependent reopen cases could not run after their setup failed. A separate run of the earlier desktop build also reproduced the moving composer and a sketch that slipped offscreen after being framed.
+
+The first screenshot job hit its time limit. The old build reproduced a moving query editor on the default Graph workspace. The same binary passed all 59 diagnostic steps on a new workspace without the graph. The fix separates the Relation view's card layout from the physics of other canvas items. An explicit sketch reveal also stops the camera from following the conversation on that display.
+
+The [second Actions run](https://github.com/lince-social/lince/actions/runs/52413766752) passed the same five jobs, including 177 service tests, six external-agent integration tests and 108 interface tests. The walkthrough passed 35 of 36 cases. After a successful offline reopen the last case clicked under the Edit panel. The revised test moves the view after opening Edit and checks the panel and note are side by side before selecting the note. On the same CI binary, the Ollama and offline reopen pair passed all 181 steps, including editing the copy independently of the original.

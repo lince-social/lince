@@ -62,6 +62,7 @@ wait for field "Message" in "Fiote Castle" value "Build a project card here with
 expect button "Connect a provider for Lince Fiote" in "Fiote Castle" absent
 wait for field "Message" in "Fiote Castle" focused
 expect button "To" in "Fiote Castle" value "Automatic"
+wait for button "Inspect context" in "Fiote Castle" value "Estimated context · * · <1% · draft 63 B · inspect"
 wait rest
 snapshot "ready"
 key Enter
@@ -74,6 +75,12 @@ wait for label "Your project card is ready*" in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait for list "Threads" in "Fiote Castle" value "2 threads"
 wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+wait for button "Inspect context" in "Fiote Castle" value "Estimated context · * KiB of *"
+click button "Inspect context" in "Fiote Castle"
+wait for button "Inspect Tool calls" in "Fiote Castle" collapsed
+expect button "Inspect Tool results" in "Fiote Castle" collapsed
+click button "Inspect context" in "Fiote Castle"
+wait gone button "Inspect Tool results" in "Fiote Castle"
 expect button "Tool transcript*" in "Fiote Castle" absent
 wait for label "1 editable note · 1 toggle button · 2 fixed labels" in "Fiote Castle"
 # The sketch starts beyond the right edge. Show it directly from the

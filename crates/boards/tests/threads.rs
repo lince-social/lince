@@ -1316,6 +1316,92 @@ fn turn_part(id: u64, body: &str, state: &str, info: serde_json::Value) -> Row {
     row(id, &fields)
 }
 
+fn assert_vertical_order(d: &StageDouble, nodes: &[(Role, &str)]) {
+    let mut bottom = f32::NEG_INFINITY;
+    for &(role, name) in nodes {
+        let node = d
+            .find(role, name)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        let [_, y, _, height] = d.node_rect(node).unwrap();
+        assert!(
+            height > 0. && y + 0.5 >= bottom,
+            "{name} at {y} with height {height} should follow the previous row ending at {bottom}"
+        );
+        bottom = y + height;
+    }
+}
+
+#[test]
+fn fiote_expanded_workspace_steps_stay_before_later_activity_and_the_answer() {
+    use serde_json::json;
+    for mixed in [false, true] {
+        let (mut d, _boards, _) = single_thread("Make a card");
+        let update = "Checking the result";
+        let reply = "Your project card is ready.";
+        let (text, offset) = if mixed {
+            (format!("{update}\n\n{reply}"), update.len())
+        } else {
+            (reply.to_owned(), 0)
+        };
+        let step = |id, name| {
+            turn_part(
+                id,
+                name,
+                "finished",
+                json!({"turn":"t","status":"completed","workspace_reply":"t","on_canvas":"1 editable note"}),
+            )
+        };
+        let mut rows = vec![
+            step(304, "Update the sketch"),
+            step(303, "Check the workspace"),
+            turn_part(
+                302,
+                &text,
+                "finished",
+                json!({"turn":"t","reply":true,"native":true,"offset":offset}),
+            ),
+            message(301, "Ana", "Make a card", "finished"),
+        ];
+        if mixed {
+            rows.insert(
+                0,
+                turn_part(
+                    305,
+                    "run_command",
+                    "finished",
+                    json!({"turn":"t","status":"completed","before":offset}),
+                ),
+            );
+        }
+        snapshot(&mut d, MESSAGES, 2, rows);
+        d.pump();
+        if mixed {
+            d.click(Role::Button, "Show Fiote activity").unwrap();
+            d.click(Role::Button, "Show 1 tool call").unwrap();
+        }
+        let mut order = vec![
+            (Role::Label, "Make a card"),
+            (Role::Button, "Hide 2 steps"),
+            (Role::Label, "Check the workspace"),
+            (Role::Label, "Update the sketch"),
+        ];
+        if mixed {
+            order.extend([
+                (Role::Label, update),
+                (Role::Button, "Hide 1 tool call"),
+                (Role::Label, "Run a command"),
+            ]);
+        }
+        order.push((Role::Label, reply));
+        for _ in 0..2 {
+            assert!(d.find(Role::Label, "Check the workspace").is_none());
+            d.click(Role::Button, "Show 2 steps").unwrap();
+            assert_vertical_order(&d, &order);
+            d.click(Role::Button, "Hide 2 steps").unwrap();
+        }
+    }
+}
+
 #[test]
 fn fiote_activity_collapses_on_completion_and_transcripts_load_only_on_demand() {
     use serde_json::json;
@@ -1377,7 +1463,15 @@ fn fiote_activity_collapses_on_completion_and_transcripts_load_only_on_demand() 
     d.click(Role::Button, "Show / hide tool transcript")
         .unwrap();
     assert!(sub_of(&d, "messages of thread 805").is_some());
-    assert!(d.find(Role::Label, "Private command output").is_some());
+    assert_vertical_order(
+        &d,
+        &[
+            (Role::Button, "Hide 1 tool call"),
+            (Role::Label, "Run a command"),
+            (Role::Label, "Private command output"),
+            (Role::Label, "All good"),
+        ],
+    );
     d.click(Role::Button, "Show / hide tool transcript")
         .unwrap();
     assert!(d.find(Role::Label, "Private command output").is_none());

@@ -346,6 +346,7 @@ pub struct Panel {
     redraw: Signal<()>,
     status: Signal<Arc<str>>,
     data: RefCell<Option<Arc<Status>>>,
+    data_thread: RefCell<String>,
     drafts: RefCell<BTreeMap<String, Edit>>,
     directory_pick: RefCell<Option<(String, String, String)>>,
     directory_grants: RefCell<BTreeMap<(String, String), String>>,
@@ -1401,6 +1402,7 @@ impl Panel {
             redraw: w.signal(()),
             status: w.signal("".into()),
             data: Default::default(),
+            data_thread: RefCell::new(thread.into()),
             drafts: Default::default(),
             directory_pick: Default::default(),
             directory_grants: Default::default(),
@@ -1759,11 +1761,18 @@ impl Panel {
         });
     }
     fn accept(self: &Rc<Self>, w: &mut World, snapshot: Arc<Status>) {
-        let visible_change = self
-            .data
-            .borrow()
-            .as_ref()
-            .is_none_or(|old| old != &snapshot);
+        let changed_thread = *self.data_thread.borrow() != *self.thread.borrow();
+        if changed_thread {
+            self.data_thread
+                .borrow_mut()
+                .clone_from(&self.thread.borrow());
+        }
+        let visible_change = changed_thread
+            || self
+                .data
+                .borrow()
+                .as_ref()
+                .is_none_or(|old| old != &snapshot);
         let record = text(&snapshot.visible, "record");
         if self.inspecting.get() && (record.is_empty() || record == *self.record.borrow()) {
             self.inspecting.set(false);
@@ -2019,7 +2028,7 @@ impl Panel {
             let (record, thread) = panel.target();
             let query = Watch {
                 record,
-                thread,
+                thread: thread.clone(),
                 full,
             };
             let Ok(query) = serde_json::to_string(&query) else {
@@ -2035,6 +2044,7 @@ impl Panel {
                             .partial
                             .as_ref()
                             .and_then(|r| r.get::<Arc<Status>>())
+                            && *p.thread.borrow() == thread
                         {
                             if p.busy.get() {
                                 p.missed_update.set(true);

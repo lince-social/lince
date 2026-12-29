@@ -47,6 +47,23 @@ fn agent_state<'a>(status: &'a Value, thread: &str) -> &'a Value {
     }
 }
 
+fn external(status: &Value, thread: &str) -> bool {
+    status["agent"].is_object() || agent_state(status, thread).is_object()
+}
+
+fn measured(status: &Value, thread: &str, counts: &[u64; 11]) -> bool {
+    context(status, thread)["bytes"].is_object() || counts[0] > 0
+}
+
+fn percentage(used: u64, limit: u64) -> String {
+    let percent = used.saturating_mul(100) / limit;
+    if used != 0 && percent == 0 {
+        "<1%".into()
+    } else {
+        format!("{percent}%")
+    }
+}
+
 fn sizes(status: &Value, thread: &str, draft: usize) -> ([u64; 11], u64) {
     let ctx = context(status, thread);
     let bytes = ctx["limit"]
@@ -191,19 +208,31 @@ pub(super) fn preview(w: &mut World, parent: NodeIdx, text: String) {
 }
 
 fn source(w: &mut World, panel: &Panel, fresh: Option<Signal<()>>) -> Option<Arc<Status>> {
-    let data = panel.data.borrow().clone()?;
+    let data = panel.data.borrow().clone();
     if let Some(changed) = fresh {
         w.get(changed);
+        let dashboard = w.get(panel.dashboards);
         let draft = panel.fresh.borrow();
-        let record = text(&data.visible, "record");
-        let matches = if draft.automatic {
-            text(&data.visible["intake"], "record") == record
-        } else {
-            draft.to.len() == 1 && draft.to[0] == record
-        };
-        if !matches {
-            return None;
-        }
+        let selected = data
+            .as_ref()
+            .and_then(|s| new_thread::recipient(&draft, &s.visible))
+            .or_else(|| new_thread::recipient(&draft, &dashboard.as_ref()?.visible))?;
+        return dashboard
+            .iter()
+            .chain(data.iter())
+            .find(|s| text(&s.visible, "record") == selected && s.visible["session"].is_null())
+            .cloned();
+    }
+    let data = data?;
+    let thread = panel.thread.borrow();
+    let status = &data.visible;
+    if thread.is_empty()
+        || *panel.data_thread.borrow() != *thread
+        || (status["session"].is_object() && text(&status["session"], "thread") != *thread)
+        || (status["agent_session"].is_object()
+            && text(&status["agent_session"], "thread") != *thread)
+    {
+        return None;
     }
     Some(data)
 }
@@ -260,18 +289,27 @@ pub(super) fn mount(
         let status = data.as_ref().map_or(&Value::Null, |s| &s.visible);
         let (counts, limit) = sizes(status, &shown, draft);
         let used = counts.iter().sum::<u64>();
-        let percent = used.saturating_mul(100) / limit;
+        let known = measured(status, &shown, &counts);
+        let percent = if known {
+            percentage(used, limit)
+        } else {
+            "—".into()
+        };
         let suffix = if draft == 0 {
             String::new()
         } else {
             format!(" +{draft} B")
         };
-        let value = format!("{} {percent}%{suffix}", if expanded { "▾" } else { "▸" });
-        let tooltip = format!(
-            "Estimated context · {} of {} · {percent}% · draft {draft} B · inspect",
-            amount(used),
-            amount(limit),
-        );
+        let value = format!("{} {percent}{suffix}", if expanded { "▾" } else { "▸" });
+        let tooltip = if known {
+            format!(
+                "Estimated context · {} of {} · {percent} · draft {draft} B · inspect",
+                amount(used),
+                amount(limit),
+            )
+        } else {
+            format!("Context unavailable · draft {draft} B · inspect")
+        };
         w.untrack(|w| {
             w.set_text(number, value.into());
             w.rows.handlers.entry(row).or_default().tooltip = Some(tooltip.clone().into());
@@ -285,6 +323,9 @@ pub(super) fn mount(
                     ..Default::default()
                 },
             );
+            if !known {
+                return;
+            }
             for (i, bytes) in counts.into_iter().enumerate() {
                 if bytes > 0 {
                     w.node(
@@ -326,7 +367,8 @@ pub(super) fn mount(
         let agent = agent_state(status, &scope);
         Some((
             status["record"].clone(),
-            status["agent"].is_object(),
+            external(status, &scope),
+            ctx["fiote"].clone(),
             ctx["saved_at"].clone(),
             ctx["supplied_at"].clone(),
             ctx["bytes"]
@@ -377,22 +419,42 @@ fn inspector(
         let height = (w.item_size(item)[1] * 0.42).clamp(100., 210.);
         w.set_layout(body, layout.h(Sizing::Fixed(height)));
     });
-    caption(
-        w,
-        body,
-        &format!(
-            "Estimated input · {} of {} before draft",
-            amount(counts.iter().sum()),
-            amount(limit)
-        ),
-    );
-    if ctx["bytes"].is_null() {
+    let known = measured(status, thread, &counts);
+    if known {
+        let id = if !text(ctx, "fiote").is_empty() {
+            text(ctx, "fiote")
+        } else {
+            text(status, "record")
+        };
+        let name = array(&status["fiotes"])
+            .iter()
+            .find(|f| text(f, "record") == id)
+            .map(|f| text(f, "title"))
+            .filter(|title| !title.is_empty())
+            .unwrap_or("Estimated input");
         caption(
             w,
             body,
-            "Preview only. The first request will reflect the selected Fiote, startup data and available tools.",
+            &format!(
+                "{name} · {} of {} before draft",
+                amount(counts.iter().sum()),
+                amount(limit)
+            ),
         );
     } else {
+        caption(
+            w,
+            body,
+            "No context estimate yet. Choose a single Fiote or wait for its first request.",
+        );
+    }
+    if known && ctx["bytes"].is_null() {
+        caption(
+            w,
+            body,
+            "Preview of system instructions and draft only. The first request includes startup data and available tools.",
+        );
+    } else if known {
         caption(
             w,
             body,
@@ -402,7 +464,7 @@ fn inspector(
             caption(w, body, text(ctx, "scope"));
         }
     }
-    if status["agent"].is_object() {
+    if external(status, thread) {
         let state = agent_state(status, thread);
         let usage = &state["usage"];
         caption(
@@ -419,7 +481,13 @@ fn inspector(
                 body,
                 &format!("Agent reports {used} of {capacity} tokens."),
             );
-            if array(&state["commands"])
+            if text(status, "record").is_empty() {
+                caption(
+                    w,
+                    body,
+                    "The next Fiote determines whether compaction is available.",
+                );
+            } else if array(&state["commands"])
                 .iter()
                 .any(|c| c["name"] == "compact" && c["input"].is_null())
             {
@@ -434,7 +502,7 @@ fn inspector(
                 "Without reported usage Lince cannot request automatic compaction.",
             );
         }
-    } else {
+    } else if known {
         caption(
             w,
             body,
@@ -487,6 +555,100 @@ fn inspector(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn status(visible: Value) -> Arc<Status> {
+        Arc::new(Status {
+            visible,
+            tokens: Default::default(),
+        })
+    }
+
+    #[test]
+    fn draft_uses_the_selected_fiote_and_never_the_last_settings_page() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage = crate::session::test_stage(
+            [360., 460.],
+            Rc::new(move |w, item, root| {
+                let panel = Panel::new(w, item, "design", "", "");
+                panel.data.replace(Some(status(json!({
+                    "record":"design","intake":{"record":"root"},
+                    "instructions":[{"body":"Design only"}]
+                }))));
+                panel.fresh.borrow_mut().automatic = true;
+                let changed = w.signal(());
+                mount(&panel, w, root, Rc::new(|_| 3), Some(changed));
+                assert!(mounted.set((panel, changed)).is_ok());
+            }),
+        );
+        let (panel, changed) = host.get().unwrap();
+        let meter = stage.find(Role::Button, "Inspect context").unwrap();
+        let hint = |w: &World| w.rows.handlers[&meter].tooltip.clone().unwrap();
+        assert!(hint(stage.w()).starts_with("Context unavailable · draft 3 B"));
+        stage.w().set(
+            panel.dashboards,
+            Some(status(json!({
+                "record":"root","instructions":[{"body":"Root"}]
+            }))),
+        );
+        stage.pump();
+        let automatic = hint(stage.w());
+        assert!(automatic.starts_with("Estimated context · 7 B of "));
+        assert!(automatic.contains("<1%"));
+        panel.fresh.borrow_mut().automatic = false;
+        panel.fresh.borrow_mut().to = vec!["design".into()];
+        stage.w().notify(changed.id);
+        stage.pump();
+        assert!(hint(stage.w()).starts_with("Estimated context · 14 B of "));
+        panel.fresh.borrow_mut().to.push("root".into());
+        stage.w().notify(changed.id);
+        stage.pump();
+        assert!(hint(stage.w()).starts_with("Context unavailable"));
+        stage.click(Role::Button, "Inspect context").unwrap();
+        assert!(
+            stage
+                .find(Role::Button, "Inspect System instructions")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn restored_automatic_session_shows_tools_without_a_settings_record() {
+        let mut stage = crate::session::test_stage(
+            [520., 530.],
+            Rc::new(|w, item, root| {
+                let panel = Panel::new(w, item, "design", "thread", "");
+                panel.data.replace(Some(status(json!({
+                    "record":"", "recipients":[{"id":"automatic"}],
+                    "session":{"thread":"thread", "context":{
+                        "fiote":"root", "limit":8192,
+                        "bytes":{"system":5,"skills":10,"tools":12,"calls":25,"results":23},
+                        "messages":[{"Tool":{"text":"Project card created"}}]
+                    }}
+                }))));
+                mount(&panel, w, root, Rc::new(|_| 0), None);
+            }),
+        );
+        let meter = stage.find(Role::Button, "Inspect context").unwrap();
+        let hint = stage.w().rows.handlers[&meter].tooltip.clone().unwrap();
+        assert!(hint.starts_with("Estimated context · 75 B of 8.0 KiB · <1%"));
+        stage.click(Role::Button, "Inspect context").unwrap();
+        assert!(stage.find(Role::Button, "Inspect Tool calls").is_some());
+        let results = stage.find(Role::Button, "Inspect Tool results").unwrap();
+        stage.w().scroll_into_view(results, 2.);
+        stage.pump();
+        stage.pump();
+        stage.click(Role::Button, "Inspect Tool results").unwrap();
+        let copy = stage.find(Role::Button, "Copy section").unwrap();
+        stage.w().scroll_into_view(copy, 2.);
+        stage.pump();
+        stage.pump();
+        let [_, y, _, height] = stage.node_rect(copy).unwrap();
+        assert!(y >= 0. && y + height <= 530.);
+        stage.click(Role::Button, "Inspect context").unwrap();
+        assert!(stage.find(Role::Button, "Copy section").is_none());
+    }
+
     #[test]
     fn the_meter_tracks_typing_and_visibly_opens_without_sending_a_message() {
         let host = Rc::new(std::cell::OnceCell::new());
@@ -494,8 +656,7 @@ mod tests {
         let mut stage = crate::session::test_stage(
             [420., 480.],
             Rc::new(move |w, item, root| {
-                let panel = Panel::new(w, item, "design", "", "");
-                panel.thread.replace("a".into());
+                let panel = Panel::new(w, item, "design", "a", "");
                 let visible = json!({"session":{"thread":"a","context":{
                     "system":"Pinned instructions","bytes":{"system":19},"limit":8192
                 }}});

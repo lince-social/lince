@@ -106,6 +106,106 @@ async fn intake_reparenting_changes_new_selection_without_changing_existing_thre
 }
 
 #[tokio::test]
+async fn automatic_inspection_reopens_the_replying_fiotes_pinned_context_without_assigning_it() {
+    let (host, _, _root, record, thread) = fixture(false).await;
+    let parent = fiote(&host, "Shared rules", None).await;
+    let edit = |body: &str| Action::EditRecordText {
+        target: parent.clone(),
+        head: None,
+        body: Some(body.into()),
+    };
+    host.engine
+        .act(edit("Keep this rule."), None)
+        .await
+        .unwrap();
+    host.handle(Request::Behavior {
+        record: record.clone(),
+        prompt_parent: Some(parent.clone()),
+        run_assigned: false,
+    })
+    .await
+    .unwrap();
+    for i in 0..3 {
+        fiote(&host, &format!("First child {i}"), Some(&record)).await;
+    }
+    assert_eq!(
+        host.intake_selection().await.unwrap().unwrap().record,
+        record
+    );
+    let before = host
+        .handle(Request::Recipients {
+            thread: thread.clone(),
+            recipients: vec![threads::always("automatic")],
+        })
+        .await
+        .unwrap();
+    assert!(before.session.is_none());
+    assert!(before.record.is_empty());
+    assert_eq!(before.instructions.last().unwrap().record, record);
+    assert!(
+        host.instruction_snapshot(&thread, &record)
+            .unwrap()
+            .is_none()
+    );
+    local(&host).handle(send(&thread, "Which rule?")).await;
+    threads::settle(&host).await;
+    let report = nucleus::operation::Usage::request("fixture".into(), Some(12), Some(4), Some(16));
+    usage::record(
+        &usage::path(&host.directory, &thread, &record),
+        report.clone(),
+    )
+    .unwrap();
+    host.engine
+        .act(edit("Use the new rule."), None)
+        .await
+        .unwrap();
+    let other = fiote(&host, "New intake", None).await;
+    for i in 0..5 {
+        fiote(&host, &format!("Next child {i}"), Some(&other)).await;
+    }
+    let opened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        opened.intake_selection().await.unwrap().unwrap().record,
+        other
+    );
+    let inspect = || Request::InspectThread {
+        thread: thread.clone(),
+    };
+    let status = opened.handle(inspect()).await.unwrap();
+    assert!(status.record.is_empty() && status.project.is_none() && status.agent.is_none());
+    assert!(status.context_settings.is_null() && !status.has_key);
+    assert_eq!(status.recipients, vec![threads::always("automatic")]);
+    assert_eq!(status.usage, vec![report]);
+    assert_eq!(opened.thread_fiote_of(&thread).await.unwrap(), None);
+    let pinned = status.session.unwrap();
+    assert!(pinned.changed);
+    assert_eq!(pinned.sources, status.instructions);
+    assert_eq!(pinned.sources[0].body, "Keep this rule.");
+    assert_eq!(pinned.sources.last().unwrap().record, record);
+    let context = pinned.context.unwrap();
+    assert_eq!(context["thread"], thread);
+    assert_eq!(context["fiote"], record);
+    assert!(
+        context["system"]
+            .as_str()
+            .unwrap()
+            .starts_with("Keep this rule.")
+    );
+    assert!(context["bytes"]["user"].as_u64().unwrap() > 0);
+    assert!(context["messages"].to_string().contains("Which rule?"));
+    let delegated = engine::operation_origin::fiote(&other, &thread, opened.handle(inspect()))
+        .await
+        .unwrap();
+    assert!(
+        delegated.instructions.is_empty()
+            && delegated.session.is_none()
+            && delegated.usage.is_empty()
+    );
+}
+
+#[tokio::test]
 async fn intake_uses_zero_child_candidates_and_reports_an_empty_hierarchy() {
     let engine = Arc::new(Engine::open_memory().await.unwrap());
     let root = tempfile::tempdir().unwrap();

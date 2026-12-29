@@ -413,6 +413,7 @@ fn steps(
 ) {
     let Some(&last) = ids.last() else { return };
     author(w, row, ids[0], above, st);
+    let row = look::column(w, row, 2.);
     let step = st.text(w, last, st.f.tool);
     let data: J = serde_json::from_str(&step).unwrap_or_default();
     let outcome = data["on_canvas"].as_str().unwrap_or("Workspace");

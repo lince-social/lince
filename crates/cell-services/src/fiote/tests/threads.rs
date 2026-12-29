@@ -1401,8 +1401,21 @@ async fn each_fiote_keeps_its_own_session_entry() {
         .unwrap();
     assert_eq!(status.record, "");
     assert!(status.recipients.is_empty());
+    assert!(status.session.is_none());
     assert!(status.fiotes.iter().any(|fiote| fiote.record == design));
     assert!(host.thread_participant(&thread, &design).await.unwrap());
+    let automatic = host
+        .handle(Request::Recipients {
+            thread: thread.clone(),
+            recipients: vec![always("automatic")],
+        })
+        .await
+        .unwrap();
+    assert!(automatic.record.is_empty());
+    let latest = automatic.session.unwrap().context.unwrap();
+    assert_eq!(latest["fiote"], design);
+    assert!(latest["messages"].to_string().contains("one more"));
+    assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
 }
 
 #[tokio::test]

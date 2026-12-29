@@ -101,12 +101,43 @@ fn ready(s: &Value, id: &str) -> Option<bool> {
         .and_then(|f| f["dashboard"]["ready"].as_bool())
 }
 
-pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
+pub(super) fn recipient<'a>(fresh: &'a Fresh, status: &'a Value) -> Option<&'a str> {
+    if fresh.automatic {
+        status["intake"]["record"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+    } else if let [id] = fresh.to.as_slice() {
+        (!id.is_empty()).then_some(id)
+    } else {
+        None
+    }
+}
+
+pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World, changed: Option<Signal<()>>) {
     let first = p.record.borrow().clone();
     let root = w.signal(first);
     let panel = p.clone();
+    let target = w.memo(move |w| {
+        if let Some(changed) = changed {
+            w.get(changed);
+            w.get(panel.redraw);
+            let current = panel.data.borrow();
+            let status = current.as_ref().map_or(&Value::Null, |s| &s.visible);
+            let fresh = panel.fresh.borrow();
+            if let Some(id) = recipient(&fresh, status)
+                && (fresh.automatic
+                    || array(&status["fiotes"])
+                        .iter()
+                        .any(|f| text(f, "record") == id))
+            {
+                return id.to_owned();
+            }
+        }
+        w.get(root)
+    });
+    let panel = p.clone();
     w.effect(move |w| {
-        let record = w.get(root);
+        let record = w.read(target);
         let (asked, dashboards) = (record.clone(), panel.dashboards);
         w.untrack(|w| {
             settings::parts::watch(&panel, w, &record, false, move |w, reply| {
@@ -126,7 +157,8 @@ pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
     fill(p, w);
     p.ask_accounts(w);
-    dashboards(p, w);
+    let changed = w.signal(());
+    dashboards(p, w, Some(changed));
     let page = scroll_page(w, body);
     let top = w.node(
         page,
@@ -147,7 +179,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     title(w, top, "New thread");
     let fields = look::stack(w, page);
     w.part_key(fields, "geist-authority");
-    let changed = w.signal(());
     within(p, w, fields, changed);
     answers(p, w, page, changed, narrow);
     let composer = w.node(

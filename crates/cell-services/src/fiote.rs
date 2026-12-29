@@ -1295,6 +1295,11 @@ impl Host {
                 None => {
                     let mut status = self.people_status(&thread).await?;
                     self.thread_requests(&thread, &mut status).await;
+                    if !engine::operation_origin::is_delegated()
+                        && status.recipients.iter().any(|r| r.id == "automatic")
+                    {
+                        self.inspect_automatic_context(&thread, &mut status).await?;
+                    }
                     return Ok(status);
                 }
             },
@@ -1684,19 +1689,7 @@ impl Host {
         if let Some(thread) = inspected {
             status.project = self.project(&record, &thread)?;
             self.thread_requests(&thread, &mut status).await;
-            status.agent_session = self.agent_session_status(&thread, &record).await?;
-            status.usage = usage::read(&usage::path(&self.directory, &thread, &record))?;
-            if let Some(snapshot) = self.instruction_snapshot(&thread, &record)? {
-                let sources: Vec<fiote::config::PromptSource> =
-                    serde_json::from_value(snapshot["sources"].clone())
-                        .map_err(|e| e.to_string())?;
-                status.session = Some(fiote::config::PromptSession {
-                    context: self.inspect_context(&thread, &record).await?,
-                    thread: thread.clone(),
-                    changed: sources != status.instructions,
-                    sources,
-                });
-            }
+            self.inspect_session(&thread, &record, &mut status).await?;
             let (recipients, choices, participants) = self.thread_people(&thread).await?;
             status.recipients = recipients;
             status.thread_choices = choices;

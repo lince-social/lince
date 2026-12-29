@@ -38,7 +38,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         return;
     }
     p.ask_accounts(w);
-    new_thread::dashboards(p, w);
+    new_thread::dashboards(p, w, None);
     let panel = p.clone();
     let id = thread.clone();
     let shown = w.memo(move |w| {

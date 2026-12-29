@@ -22,6 +22,16 @@ expect label "Your project card is ready*" in "Fiote Castle" absent
 click button "Build a project card here*" in "Fiote Castle"
 wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
 wait for label "Your project card is ready*" in "Fiote Castle"
+wait for button "Inspect context" in "Fiote Castle" value "Estimated context · * KiB of *"
+click button "Inspect context" in "Fiote Castle"
+wait for button "Inspect Tool calls" in "Fiote Castle" collapsed
+click button "Inspect Tool results" in "Fiote Castle"
+wait for button "Inspect Tool results" in "Fiote Castle" expanded
+wait for button "Copy section" in "Fiote Castle" inside
+wait rest
+snapshot "context"
+click button "Inspect context" in "Fiote Castle"
+wait gone button "Copy section" in "Fiote Castle"
 wait for button "Toggle details" inside
 click button "Toggle details"
 wait for label "Text in Sand" showing 2

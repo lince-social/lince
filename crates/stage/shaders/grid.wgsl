@@ -38,8 +38,10 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     var crossing = (cell - grid.phase) * grid.spacing_px;
     let half_w = grid.thickness_px * 0.5;
     if grid.thickness_px >= 1.0 {
-        let edge = fract(grid.centre) - half_w;
-        crossing = floor(crossing + edge + 0.5) - edge;
+        let edge_offset = fract(grid.centre) - half_w;
+        let subpixels_per_px = 256.0;
+        let edge = round((crossing + edge_offset) * subpixels_per_px) / subpixels_per_px;
+        crossing = floor(edge + 0.5) - edge_offset;
     }
     let d = abs(local - crossing);
     // The old canvas pattern: each line drawn only `reach` cells either side of a crossing, with

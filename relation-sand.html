@@ -415,11 +415,11 @@ summary .sub { margin-left:12px }
     <section>
       <h3>One pull, two solvers</h3>
       <p>Sliders and presets adjust the displayed layout in place. Only the edited graph runs, and the clock measures time since your last change. The gap and area readouts follow the moving nodes. Choose <strong>Pull &amp; release</strong> or <strong>Full reheat</strong> to run a repeatable comparison from fresh layouts with your settings.</p>
-      <p>The test moves “Lince, the tool” up and right for 0.60 s and releases it without a throw. Its displacement is 800 right and 360 up in the current layout, scaled by 110/430 on the web. These are the default horizontal link spans for the two node shapes. The same conversion applies to manual drags.</p>
+      <p>The test moves “Lince, the tool” up and right for 0.60 s and releases it without a throw. Its displacement is 800 right and 360 up in the current layout, scaled by 110/430 on the web. These original link spans stay fixed so pulls remain comparable across force settings. The same conversion applies to manual drags.</p>
       <p><strong>Pull &amp; release</strong> uses the normal drag behavior. Web heats the whole graph. Current sand heats linked and nearby cards. <strong>Full reheat</strong> sets both entire graphs to heat 1 at release. This is a separate diagnostic, independent of initial loading.</p>
       <p><strong>Cool</strong> is when D3’s alpha drops below 0.001 or every current heat drops below 0.01. <strong>At rest</strong> is when D3 stops ticking or all current bodies sleep with the forces off. A body may be moving after the forces stop. Measurements use simulation seconds, regardless of playback speed.</p>
       <p>The small cross shows where the pulled record started. <strong>Trails</strong> traces all paths from release to the current frame. When dragging by hand, you start a new run from the displayed positions at rest. Replay then starts at your release.</p>
-      <p>Both plots start at release. The heat plot divides each solver’s highest heat by its own release value. Motion is the greatest center displacement per 1/60 s, divided by the default horizontal link span and the elapsed time. The motion axis uses log(1 + 20 × speed) so slow motion stays visible. Click or drag on either plot to seek.</p>
+      <p>Both plots start at release. The heat plot divides each solver’s highest heat by its own release value. Motion is the greatest center displacement per 1/60 s, divided by the original horizontal link span and the elapsed time. The motion axis uses log(1 + 20 × speed) so slow motion stays visible. Click or drag on either plot to seek.</p>
     </section>
     <section>
       <h3>What’s reproduced</h3>
@@ -968,7 +968,7 @@ let maxSpeed, duration, heldFrame = null, waiting = false;
 let streaming = false, tunedSide = -1, previousStep = null, displayed = null;
 const params = [{}, {}];
 function requestDraw() { dirty(); }
-const DEFAULT_PHYSICS = { charge: -220, linkDistance: 110, collisionRadius: 24, centerForce: 0.04 };
+const DEFAULT_PHYSICS = { charge: -500, linkDistance: 195, collisionRadius: 20, centerForce: 0.01 };
 const INITIAL_TICKS = 140;
 function hashUid(uid) {
   let hash = 5381;

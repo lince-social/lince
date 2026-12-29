@@ -503,9 +503,8 @@ impl Provider for ChatGpt {
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default();
         if content_type.starts_with("application/json") {
-            return self
-                .completed_response(&auth::json(response).await?, output)
-                .await;
+            let body = auth::body_with_first_byte(response, || output.first_byte()).await?;
+            return self.completed_response(&body, output).await;
         }
         if !content_type.is_empty() && !content_type.starts_with("text/event-stream") {
             return Err(format!(

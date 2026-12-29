@@ -117,6 +117,84 @@ impl TextOutput for Output {
 }
 
 #[tokio::test]
+async fn first_body_byte_precedes_text_for_direct_and_harness_responses() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::sync::{Notify, watch};
+
+    #[derive(Default)]
+    struct Observed {
+        bytes: AtomicUsize,
+        started: Arc<Notify>,
+        updates: AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl TextOutput for Observed {
+        fn first_byte(&self) {
+            self.bytes.fetch_add(1, Ordering::SeqCst);
+            self.started.notify_one();
+        }
+
+        async fn update(&self, text: &str) -> Result<(), String> {
+            assert_eq!(self.bytes.load(Ordering::SeqCst), 1);
+            assert_eq!(text, "Hello");
+            self.updates.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    for direct in [false, true] {
+        for content_type in ["text/event-stream", "application/json"] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let model = provider(&format!("http://{}/v1/", listener.local_addr().unwrap()));
+            let output = Observed::default();
+            let started = output.started.clone();
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                read(&mut socket).await;
+                let response = completed("Hello", false);
+                let body = if content_type == "text/event-stream" {
+                    event(json!({"type":"response.output_text.delta","delta":"Hello"}))
+                        + &event(response)
+                } else {
+                    response["response"].to_string()
+                };
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                socket.write_all(header.as_bytes()).await.unwrap();
+                socket.write_all(&body.as_bytes()[..1]).await.unwrap();
+                tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
+                    .await
+                    .expect("first byte before a complete event");
+                socket.write_all(&body.as_bytes()[1..]).await.unwrap();
+            });
+            let input = vec![Message::User("Say hello.".into())];
+            let text = if direct {
+                model.stream("", &input, &[], &output).await.unwrap().text
+            } else {
+                let (_tx, rx) = watch::channel(false);
+                fiote::runtime::run_streamed(
+                    &model,
+                    "",
+                    input,
+                    &fiote::tools::Registry::default(),
+                    rx,
+                    &output,
+                )
+                .await
+                .unwrap()
+            };
+            server.await.unwrap();
+            assert_eq!(text, "Hello");
+            assert_eq!(output.bytes.load(Ordering::SeqCst), 1);
+            assert!(output.updates.load(Ordering::SeqCst) > 0);
+        }
+    }
+}
+
+#[tokio::test]
 async fn native_subscription_streams_validates_contract_and_replays_namespaced_tools() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}/v1/", listener.local_addr().unwrap());

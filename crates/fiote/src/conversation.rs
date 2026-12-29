@@ -69,6 +69,10 @@ impl Checkpoint {
 struct SummaryOutput<'a>(&'a dyn TextOutput, &'a crate::runtime::TurnBudget);
 #[async_trait::async_trait]
 impl TextOutput for SummaryOutput<'_> {
+    fn first_byte(&self) {
+        self.0.first_byte();
+    }
+
     async fn usage(&self, mut usage: nucleus::operation::Usage) -> Result<(), String> {
         self.1.record(&usage);
         usage.scope = "summary".into();

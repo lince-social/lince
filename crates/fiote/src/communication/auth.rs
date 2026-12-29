@@ -136,12 +136,22 @@ pub(crate) async fn json(response: reqwest::Response) -> Result<serde_json::Valu
 }
 
 pub(super) async fn body(response: reqwest::Response) -> Result<serde_json::Value, String> {
+    body_with_first_byte(response, || {}).await
+}
+
+pub(super) async fn body_with_first_byte(
+    response: reqwest::Response,
+    first_byte: impl Fn(),
+) -> Result<serde_json::Value, String> {
     use futures::StreamExt;
     let status = response.status();
     let mut bytes = Vec::new();
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|_| "The provider connection was interrupted.")?;
+        if bytes.is_empty() && !chunk.is_empty() {
+            first_byte();
+        }
         if bytes.len() + chunk.len() > 1024 * 1024 {
             return Err("The provider response exceeds 1 MiB.".into());
         }

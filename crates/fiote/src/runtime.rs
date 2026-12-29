@@ -262,6 +262,10 @@ struct Prefix<'a> {
 
 #[async_trait::async_trait]
 impl TextOutput for Prefix<'_> {
+    fn first_byte(&self) {
+        self.output.first_byte();
+    }
+
     async fn usage(&self, usage: nucleus::operation::Usage) -> Result<(), String> {
         self.output.usage(usage).await
     }

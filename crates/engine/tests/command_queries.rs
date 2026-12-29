@@ -235,6 +235,59 @@ async fn latest_reading(engine: &Engine) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn large_saved_scripts_round_trip_run_and_can_be_replaced() {
+    let engine = support::karma::engine().await;
+    let script = format!("# {}\nprintf 42", "\"".repeat(1_048_576));
+    let reader = command(&engine, &script).await;
+    let store = &engine.store.pool;
+    let fields = store::records::get_extension(store, &reader, "lince.command")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(fields["configuration"]["script"] == script);
+    assert!(
+        store::records::set_extension(store, &reader, "other", &fields)
+            .await
+            .is_err()
+    );
+    engine
+        .act(
+            Action::RunKarmaCommand {
+                command: reader.clone(),
+                request_id: "large-script".into(),
+                numeric: true,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    engine.run_due_effects().await.unwrap();
+    assert_eq!(latest_reading(&engine).await["value"], "42");
+    engine
+        .act(
+            Action::SaveKarmaCommand {
+                target: Some(reader.clone()),
+                expected_revision: Some(1),
+                slug: "reader".into(),
+                head: "Reader".into(),
+                configuration: Command::Shell {
+                    script: "printf 7".into(),
+                },
+                host: None,
+                unlimited: false,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let changed = store::records::get_extension(store, &reader, "lince.command")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(changed["configuration"]["script"], "printf 7");
+}
+
+#[tokio::test]
 async fn malformed_numeric_output_is_not_zero_and_does_not_replace_a_good_sample() {
     let engine = support::karma::engine().await;
     let reader = command(&engine, "printf 12").await;

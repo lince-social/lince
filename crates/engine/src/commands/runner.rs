@@ -1,7 +1,7 @@
 use std::{sync::OnceLock, time::Duration};
 
 use nucleus::command::{Command, CommandResponse};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 static CHILD_ENV: OnceLock<fn(&mut std::process::Command)> = OnceLock::new();
 
@@ -62,16 +62,39 @@ async fn run_with_timeout(
     run_with_input(configuration, timeout, directory, None).await
 }
 
+async fn script_file(script: &str) -> std::io::Result<tempfile::TempPath> {
+    let (file, path) = tempfile::NamedTempFile::new()?.into_parts();
+    let mut file = tokio::fs::File::from_std(file);
+    file.write_all(script.as_bytes()).await?;
+    file.flush().await?;
+    Ok(path)
+}
+
 pub(super) async fn run_with_input(
     configuration: &Command,
     timeout: Option<Duration>,
     directory: Option<&std::path::Path>,
     input: Option<&[u8]>,
 ) -> CommandResponse {
+    let failure = |stderr: String| CommandResponse {
+        command: String::new(),
+        ok: false,
+        stdout: String::new(),
+        stderr,
+    };
+    let path;
     let mut command = match configuration {
         Command::Shell { script } => {
             let mut command = tokio::process::Command::new("sh");
-            command.arg("-c").arg(script);
+            if script.len() > 64 * 1024 {
+                path = match script_file(script).await {
+                    Ok(path) => path,
+                    Err(error) => return failure(error.to_string()),
+                };
+                command.arg(path.as_os_str());
+            } else {
+                command.arg("-c").arg(script);
+            }
             command
         }
         Command::Process { program, arguments } => {
@@ -100,12 +123,6 @@ pub(super) async fn run_with_input(
         .stderr(std::process::Stdio::piped());
     #[cfg(target_os = "linux")]
     command.process_group(0);
-    let failure = |stderr: String| CommandResponse {
-        command: String::new(),
-        ok: false,
-        stdout: String::new(),
-        stderr,
-    };
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => return failure(error.to_string()),
@@ -125,7 +142,6 @@ pub(super) async fn run_with_input(
             output(stderr, timeout.is_none()),
             async { child.wait().await.map_err(|error| error.to_string()) },
             async move {
-                use tokio::io::AsyncWriteExt;
                 if let Some(input) = input {
                     let mut pipe = stdin.ok_or("Missing command input pipe")?;
                     pipe.write_all(input).await.map_err(|e| e.to_string())?;
@@ -175,6 +191,27 @@ impl Drop for CommandGroup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn large_shell_scripts_leave_stdin_free_and_remove_the_private_file() {
+        let script = format!(
+            "#{}\nread -r line\nprintf '%s' \"$line\"\nprintf '%s' \"$0\" >&2",
+            "x".repeat(256 * 1024)
+        );
+        let directory = tempfile::tempdir().unwrap();
+        let result = run_with_input(
+            &Command::Shell { script },
+            Some(Duration::from_secs(10)),
+            Some(directory.path()),
+            Some(b"input stays separate\n"),
+        )
+        .await;
+        assert!(result.ok, "{}", result.stderr);
+        assert_eq!(result.stdout, "input stays separate");
+        let path = std::path::Path::new(&result.stderr);
+        assert!(path.is_absolute());
+        assert!(!path.exists());
+    }
 
     #[tokio::test]
     async fn streams_exit_utf8_timeout_and_size_are_checked() {

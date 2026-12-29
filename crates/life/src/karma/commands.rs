@@ -15,6 +15,7 @@ use std::sync::Arc;
 pub const COMMANDS: &str = "karma.commands";
 pub const SAVE: &str = "karma.save-command";
 pub const RUN: &str = "karma.run-command";
+pub const MAX_SHELL_SCRIPT_BYTES: usize = 200 * 1024 * 1024;
 
 const NOTE: &str = "query_command(@source) runs a fresh numeric query. signal(@source) reads its saved successful sample. @target: run(@source) runs a saved command as a consequence.";
 const MODES: [&str; 2] = ["Fixed shell script", "Executable and arguments"];
@@ -293,7 +294,7 @@ fn editor(w: &mut World, parent: NodeIdx, k: &Rc<Castle>) {
                 } else {
                     "Executable"
                 },
-                16_384,
+                if mode == 0 { MAX_SHELL_SCRIPT_BYTES } else { 4096 },
                 70.0,
             );
         },

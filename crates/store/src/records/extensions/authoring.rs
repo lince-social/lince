@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json, to_value};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use super::{
-    MAX_EXTENSION_BYTES, MAX_EXTENSION_KEYS, SQLITE_BYTE_LIMIT, policy, protocol,
-    require_active_on, validate_extension_name,
+    MAX_EXTENSION_BYTES, MAX_EXTENSION_KEYS, policy, protocol, require_active_on,
+    validate_extension_name,
 };
 use crate::{
     StoreError,
@@ -14,20 +14,22 @@ use crate::{
     write_tx,
 };
 
-#[derive(Default)]
-struct BoundedWriter(Vec<u8>);
+struct BoundedWriter {
+    bytes: Vec<u8>,
+    limit: usize,
+}
 
 impl Write for BoundedWriter {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let length = self
-            .0
+            .bytes
             .len()
             .checked_add(bytes.len())
             .ok_or_else(|| io::Error::other("Record extension size overflow"))?;
-        if length > MAX_EXTENSION_BYTES {
+        if length > self.limit {
             return Err(io::Error::other("Record extension exceeds its byte limit"));
         }
-        self.0.extend_from_slice(bytes);
+        self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 
@@ -71,7 +73,10 @@ struct StoredExtension {
     version: i64,
 }
 
-fn extension_json(value: &Value) -> Result<(String, &Map<String, Value>), StoreError> {
+fn extension_json<'a>(
+    namespace: &str,
+    value: &'a Value,
+) -> Result<(String, &'a Map<String, Value>), StoreError> {
     let fields = value
         .as_object()
         .ok_or_else(|| protocol("Record extension authoring requires a JSON object"))?;
@@ -81,10 +86,24 @@ fn extension_json(value: &Value) -> Result<(String, &Map<String, Value>), StoreE
     for key in fields.keys() {
         validate_extension_name(key, "key", false)?;
     }
-    let mut writer = BoundedWriter::default();
+    let mut limit = MAX_EXTENSION_BYTES;
+    if namespace == "lince.command"
+        && value["configuration"]["kind"] == "shell"
+        && let Some(script) = value["configuration"]["script"].as_str()
+    {
+        if script.len() > nucleus::command::MAX_SHELL_SCRIPT_BYTES {
+            return Err(protocol("Shell script exceeds 200 MiB"));
+        }
+        limit += nucleus::json::encoded_len(script)
+            .map_err(|error| protocol(format!("Shell script is not serialisable: {error}")))?;
+    }
+    let mut writer = BoundedWriter {
+        bytes: Vec::new(),
+        limit,
+    };
     serde_json::to_writer(&mut writer, value)
         .map_err(|error| protocol(format!("Record extension is not serialisable: {error}")))?;
-    let encoded = String::from_utf8(writer.0)
+    let encoded = String::from_utf8(writer.bytes)
         .map_err(|error| protocol(format!("Record extension is not UTF-8: {error}")))?;
     Ok((encoded, fields))
 }
@@ -94,6 +113,11 @@ async fn stored_extension_on(
     record_uid: &str,
     namespace: &str,
 ) -> Result<Option<StoredExtension>, StoreError> {
+    let limit = if namespace == "lince.command" {
+        MAX_EXTENSION_BYTES + 6 * nucleus::command::MAX_SHELL_SCRIPT_BYTES
+    } else {
+        MAX_EXTENSION_BYTES
+    };
     let row = sqlx::query_as::<_, (String, i64, String, Option<String>, Option<i64>)>(
         "SELECT typeof(fds), length(CAST(fds AS BLOB)), typeof(version),
                 CASE
@@ -104,7 +128,7 @@ async fn stored_extension_on(
            FROM record_extension
           WHERE record_uid = ? AND namespace = ?",
     )
-    .bind(SQLITE_BYTE_LIMIT)
+    .bind(limit as i64)
     .bind(record_uid)
     .bind(namespace)
     .fetch_optional(&mut **tx)
@@ -117,7 +141,7 @@ async fn stored_extension_on(
     }
     let bytes = usize::try_from(bytes)
         .map_err(|_| protocol("Record extension has an invalid byte length"))?;
-    if bytes > MAX_EXTENSION_BYTES {
+    if bytes > limit {
         return Err(protocol("Record extension exceeds its byte limit"));
     }
     if version_type != "integer" {
@@ -226,7 +250,7 @@ async fn write_extension_on(
     namespace: &str,
     fds: &Value,
 ) -> Result<Option<i64>, StoreError> {
-    let (encoded, new_fields) = extension_json(fds)?;
+    let (encoded, new_fields) = extension_json(namespace, fds)?;
     let old = stored_extension_on(tx, record_uid, namespace).await?;
     let Some(old) = old else {
         if new_fields.is_empty() {

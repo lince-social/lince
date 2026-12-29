@@ -198,10 +198,16 @@ fn commands_are_listed_run_and_saved_by_their_own_receipts() {
     d.attach();
     let name = d.find(Role::TextInput, "Name").expect("the command's name");
     assert_eq!(d.c.w.field_text(name), Some("A fixed practice number"));
+    let field = d.find(Role::TextInput, "Fixed shell script").unwrap();
+    assert_eq!(d.c.w.fields[&field].field.max_chars, 200 * 1024 * 1024);
+    let script = format!("# {}\nprintf 7", "x".repeat(50_000));
+    d.w().set_field_text(field, &script);
+    d.pump();
     click_scrolled(&mut d, Role::Button, "Save command");
     d.pump();
     let (record, what, form, id) = changes(&d).last().cloned().expect("the save was sent");
     assert_eq!((record, what.as_str()), (Some(31), karma::commands::SAVE));
+    assert!(form["script"].as_str() == Some(script.as_str()));
     assert_eq!(
         (
             form["revision"].as_i64(),

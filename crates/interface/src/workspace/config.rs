@@ -199,17 +199,20 @@ impl Change {
 
 pub(crate) const SPLIT: &str = "workspace.checkpoint-split";
 const INTERVAL: &str = "workspace.checkpoint-seconds";
+const IDLE: &str = "workspace.checkpoint-idle-seconds";
 const SWITCH: &str = "workspace.checkpoint-on-switch";
 const MOVE: &str = "workspace.checkpoint-on-move";
 
 #[derive(Debug, Clone)]
 pub struct Files {
     seconds: Arc<AtomicU64>,
+    idle: Arc<AtomicU64>,
     switch: Arc<AtomicBool>,
     on_move: Arc<AtomicBool>,
     overrides: Arc<std::sync::Mutex<std::collections::BTreeMap<Pid, u64>>>,
     root: PathBuf,
     requested: Arc<AtomicBool>,
+    switched: Arc<AtomicBool>,
     accepted: Arc<std::sync::Mutex<std::collections::BTreeMap<Pid, Accepted>>>,
 }
 
@@ -223,10 +226,15 @@ impl Files {
     pub fn open(root: &Path, scene: &Scene) -> Self {
         let seconds = match scene.settings.get(&(Pid::NIL, INTERVAL.into())) {
             Some(Value::Int(n @ 2..=60)) => *n as u64,
-            _ => 10,
+            _ => 20,
+        };
+        let idle = match scene.settings.get(&(Pid::NIL, IDLE.into())) {
+            Some(Value::Int(n @ 1..=60)) => *n as u64,
+            _ => 2,
         };
         Self {
             seconds: Arc::new(AtomicU64::new(seconds)),
+            idle: Arc::new(AtomicU64::new(idle)),
             on_move: Arc::new(AtomicBool::new(matches!(
                 scene.settings.get(&(Pid::NIL, MOVE.into())),
                 Some(Value::Bool(true))
@@ -247,6 +255,7 @@ impl Files {
             ))),
             root: root.join("workspaces"),
             requested: Default::default(),
+            switched: Default::default(),
             accepted: Default::default(),
         }
     }
@@ -281,6 +290,10 @@ impl Files {
         self.on_move.load(Ordering::Acquire)
     }
 
+    pub fn idle_seconds(&self) -> u64 {
+        self.idle.load(Ordering::Acquire)
+    }
+
     pub fn seconds(&self, pid: Pid) -> u64 {
         self.overrides
             .lock()
@@ -292,12 +305,13 @@ impl Files {
 
     pub fn switched(&self) {
         if self.switch.load(Ordering::Acquire) {
-            self.save();
+            self.switched.store(true, Ordering::Release);
         }
     }
 
-    pub fn take_request(&self) -> bool {
-        self.requested.swap(false, Ordering::AcqRel)
+    pub fn take_request(&self, dirty: bool) -> bool {
+        let switched = self.switched.swap(false, Ordering::AcqRel);
+        self.requested.swap(false, Ordering::AcqRel) || switched && dirty
     }
 
     pub fn save(&self) {
@@ -312,8 +326,10 @@ pub(crate) fn report(
     let Some(sh) = w.ext::<Shared>() else { return };
     let mut feed = sh.feed.borrow_mut();
     for space in &mut feed.workspaces {
-        if let Some(result) = statuses.get(&space.pid) {
-            space.file_status = if result.is_ok() {
+        if let Some(result) = statuses.get(&Pid::NIL).or_else(|| statuses.get(&space.pid)) {
+            space.file_status = if statuses.contains_key(&Pid::NIL) {
+                "Workspace save pending. Retrying automatically."
+            } else if result.is_ok() {
                 "Journal and Lingua file saved."
             } else {
                 "File sync paused. The journal retains your edits."
@@ -363,7 +379,8 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
         };
         let pid = crate::workspace::active(w).unwrap_or(Pid::NIL);
         format!(
-            "{status} Save after 1 s idle or {} s of changes{on_switch}{on_move}.",
+            "{status} Save after {} s idle or {} s of changes{on_switch}{on_move}.",
+            limits.idle_seconds(),
             limits.seconds(pid)
         )
         .into()
@@ -418,27 +435,43 @@ pub(crate) fn controls(w: &mut World, parent: lince_sync::Node) {
             w.notify(version.id);
         }
     });
-    lince_sync::note(w, parent, "Default maximum interval");
-    let row = look::wrap_row(w, parent);
-    for seconds in [2, 5, 10, 30, 60] {
-        let current = files.clone();
-        let adder = sh.adder.clone();
-        look::button(w, row, &format!("{seconds} s"), move |w| {
-            if !w.gated()
-                && adder.record(vec![SceneOp::Setting {
-                    pid: Pid::NIL,
-                    key: INTERVAL.into(),
-                    value: Some(Value::Int(seconds)),
-                }])
-            {
-                current.seconds.store(seconds as u64, Ordering::Release);
-                w.notify(version.id);
-            }
-        });
+    for (label, key, limit, choices) in [
+        (
+            "Save after inactivity",
+            IDLE,
+            &files.idle,
+            [1, 2, 5, 10, 20, 30],
+        ),
+        (
+            "Default maximum interval",
+            INTERVAL,
+            &files.seconds,
+            [2, 5, 10, 20, 30, 60],
+        ),
+    ] {
+        lince_sync::note(w, parent, label);
+        let row = look::wrap_row(w, parent);
+        for seconds in choices {
+            let current = Arc::clone(limit);
+            let adder = sh.adder.clone();
+            look::button(w, row, &format!("{seconds} s"), move |w| {
+                if !w.gated()
+                    && current.load(Ordering::Acquire) != seconds as u64
+                    && adder.record(vec![SceneOp::Setting {
+                        pid: Pid::NIL,
+                        key: key.into(),
+                        value: Some(Value::Int(seconds)),
+                    }])
+                {
+                    current.store(seconds as u64, Ordering::Release);
+                    w.notify(version.id);
+                }
+            });
+        }
     }
     lince_sync::note(w, parent, "This workspace");
     let row = look::wrap_row(w, parent);
-    for seconds in [0u64, 2, 5, 10, 30, 60] {
+    for seconds in [0u64, 2, 5, 10, 20, 30, 60] {
         let current = files.clone();
         let adder = sh.adder.clone();
         let label = if seconds == 0 {
@@ -659,6 +692,39 @@ impl lince_insight::influence::Rules for Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_sync_defaults_respect_saved_intervals_and_skip_clean_switches() {
+        let mut scene = Scene::new();
+        let pid = Pid(8);
+        let files = Files::open(Path::new("."), &scene);
+        assert_eq!((files.idle_seconds(), files.seconds(pid)), (2, 20));
+        files.switched();
+        assert!(!files.take_request(false));
+        assert!(!files.take_request(true));
+        files.switched();
+        files.switched();
+        assert!(files.take_request(true));
+        assert!(!files.take_request(true));
+        files.save();
+        assert!(files.take_request(false));
+        scene
+            .settings
+            .insert((Pid::NIL, IDLE.into()), Value::Int(5));
+        scene
+            .settings
+            .insert((Pid::NIL, INTERVAL.into()), Value::Int(10));
+        scene
+            .workspaces
+            .insert(pid, lince_scene::Workspace::new(pid, "Main", 0));
+        scene
+            .settings
+            .insert((pid, INTERVAL.into()), Value::Int(30));
+        let files = Files::open(Path::new("."), &scene);
+        assert_eq!(files.idle_seconds(), 5);
+        assert_eq!(files.seconds(Pid(9)), 10);
+        assert_eq!(files.seconds(pid), 30);
+    }
 
     #[test]
     fn recover_old_limits_once_and_refuse_invalid_limits() {

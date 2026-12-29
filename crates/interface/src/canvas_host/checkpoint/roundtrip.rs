@@ -1,5 +1,69 @@
 use super::*;
 
+#[tokio::test]
+async fn saves_wait_for_idle_or_the_limit_and_skip_unchanged_positions() {
+    use lince_scene::{Batch, NewWorkspace, SceneOp, Workspace, WorkspaceValue};
+
+    let root = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Engine::open_memory().await.unwrap());
+    let home = Pid::generate();
+    let (journal, _, mut lanes) =
+        lince_journal::Journal::open(&root.path().join("journal"), Default::default()).unwrap();
+    let mut writer = lanes.pop().unwrap();
+    writer.push(Batch::one(SceneOp::AddWorkspace(Box::new(NewWorkspace {
+        workspace: Workspace::new(home, "Desk", 0),
+        settings: vec![],
+    }))));
+    writer.flush_blocking(TIMEOUT).unwrap();
+    let mut service = Service {
+        sources: crate::workspace::config::Files::open(root.path(), &Scene::new()),
+        poster: None,
+        status: Default::default(),
+        files: Files::open(root.path()).unwrap(),
+        reader: lanes.pop().unwrap(),
+        runtime: Handle::current(),
+        engine,
+        canvas: uid("canvas", home),
+    };
+    tokio::task::spawn_blocking(move || {
+        let first = service.pass(false, None).unwrap();
+        let copies = service.reader.scene_copies();
+        let stamps = service.files.cache[&home].stamps.clone();
+        let baseline = service.files.cache[&home].baseline;
+        for _ in 0..50 {
+            service.sources.switched();
+            if service
+                .sources
+                .take_request(service.reader.workspace_sequence() != first)
+            {
+                service.pass(false, Some(first)).unwrap();
+            }
+        }
+        assert_eq!(service.reader.scene_copies(), copies);
+        assert!(service.reader.durable(first));
+        let mut cameras = lince_scene::Cameras::default();
+        cameras.flat.zoom = 2.;
+        writer.push(Batch::one(SceneOp::SetWorkspace {
+            pid: home,
+            value: WorkspaceValue::Cameras(cameras),
+        }));
+        writer.flush_blocking(TIMEOUT).unwrap();
+        assert_eq!(service.reader.workspace_sequence(), first);
+        let seconds = Duration::from_secs;
+        assert!(!service.elapsed(None, seconds(1), seconds(19)));
+        assert!(service.elapsed(None, seconds(2), seconds(2)));
+        assert!(service.elapsed(None, seconds(0), seconds(20)));
+        service.pass(false, Some(first)).unwrap();
+        assert_eq!(service.files.cache[&home].stamps, stamps);
+        assert_eq!(service.files.cache[&home].baseline, baseline);
+        drop(writer);
+        drop(service);
+        journal.close_for_exchange().unwrap();
+    })
+    .await
+    .unwrap();
+}
+
 pub(crate) async fn pass(
     root: &Path,
     home: Pid,
@@ -18,7 +82,7 @@ pub(crate) async fn pass(
         canvas: uid("canvas", home),
     };
     tokio::task::spawn_blocking(move || {
-        let result = service.pass(false, None);
+        let result = service.pass(false, None).map(|_| ());
         (service.reader, result)
     })
     .await

@@ -30,7 +30,7 @@ use std::{
 };
 use tokio::runtime::Handle;
 
-const QUIET: Duration = Duration::from_secs(1);
+const WATCH: Duration = Duration::from_secs(1);
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(crate) struct Worker {
@@ -134,21 +134,31 @@ fn read(dir: &File, name: &str) -> io::Result<Option<String>> {
     Ok(Some(text))
 }
 
-type Stamp = (SystemTime, u64, u64, i64, i64);
+#[cfg(unix)]
+type Stamp = (i64, u64, i64, u64, i64, u64);
+#[cfg(unix)]
+fn stamp(dir: &File, name: &str) -> Option<Stamp> {
+    use rustix::fs::{AtFlags, FileType, statat};
+    let stat = statat(dir, name, AtFlags::SYMLINK_NOFOLLOW).ok()?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || stat.st_nlink != 1 {
+        return None;
+    }
+    Some((
+        stat.st_mtime as i64,
+        stat.st_mtime_nsec as u64,
+        stat.st_size as i64,
+        stat.st_ino as u64,
+        stat.st_ctime as i64,
+        stat.st_ctime_nsec as u64,
+    ))
+}
+
+#[cfg(not(unix))]
+type Stamp = (SystemTime, u64);
+#[cfg(not(unix))]
 fn stamp(dir: &File, name: &str) -> Option<Stamp> {
     let meta = private::read(dir, name).ok()?.metadata().ok()?;
-    #[cfg(not(unix))]
-    return Some((meta.modified().ok()?, meta.len(), 0, 0, 0));
-    #[cfg(unix)]
-    use std::os::unix::fs::MetadataExt;
-    #[cfg(unix)]
-    Some((
-        meta.modified().ok()?,
-        meta.len(),
-        meta.ino(),
-        meta.ctime(),
-        meta.ctime_nsec(),
-    ))
+    Some((meta.modified().ok()?, meta.len()))
 }
 
 fn replace(dir: &File, name: &str, expected: Option<&str>, source: &str) -> io::Result<()> {
@@ -459,6 +469,19 @@ struct Service {
     canvas: String,
 }
 
+#[derive(Default)]
+struct Retry {
+    after: Option<Instant>,
+    delay: Duration,
+}
+
+impl Retry {
+    fn failed(&mut self, now: Instant) {
+        self.delay = (self.delay * 2).clamp(Duration::from_secs(2), Duration::from_secs(30));
+        self.after = Some(now + self.delay);
+    }
+}
+
 impl Service {
     fn run(mut self, stop: mpsc::Receiver<()>) {
         let mut covered = None;
@@ -467,6 +490,8 @@ impl Service {
         let mut since = quiet;
         let mut check = quiet;
         let mut error = None;
+        let mut published = BTreeMap::new();
+        let mut retry = Retry::default();
         let mut due = true;
         loop {
             let closing = !due
@@ -474,42 +499,62 @@ impl Service {
                     stop.recv_timeout(Duration::from_millis(200)),
                     Err(mpsc::RecvTimeoutError::Timeout)
                 );
-            due |= self.sources.take_request();
             let current = self.reader.workspace_sequence();
+            let dirty = covered != Some(current);
+            let requested = self.sources.take_request(dirty && retry.after.is_none());
+            let now = Instant::now();
             if current != last {
-                due |= self.reader.checkpoint_due(last, self.sources.on_move());
+                due |= dirty && self.reader.checkpoint_due(last, self.sources.on_move());
                 if covered == Some(last) {
-                    since = Instant::now();
+                    since = now;
                 }
                 last = current;
-                quiet = Instant::now();
+                quiet = now;
             }
-            if check.elapsed() >= QUIET {
-                check = Instant::now();
-                due |= self.files.changed();
+            if !closing
+                && !requested
+                && let Some(after) = retry.after
+            {
+                if now < after {
+                    due = false;
+                    continue;
+                }
+                due = true;
+            }
+            if now.duration_since(check) >= WATCH {
+                check = now;
+                due = due || self.files.changed();
             }
             if closing
+                || requested
                 || due
-                || covered != Some(current)
-                    && (quiet.elapsed() >= QUIET
-                        || self.files.cache.keys().any(|&pid| {
-                            covered
-                                .is_none_or(|last| self.reader.workspace_changed_since(pid, last))
-                                && since.elapsed() >= Duration::from_secs(self.sources.seconds(pid))
-                        }))
+                || dirty && self.elapsed(covered, now - quiet, now - since)
             {
+                self.status.remove(&Pid::NIL);
                 match self.pass(closing, covered) {
-                    Ok(()) => {
+                    Ok(sequence) => {
                         error = None;
-                        covered = Some(current);
+                        retry = Retry::default();
+                        last = self.reader.workspace_sequence().min(sequence);
+                        covered = Some(last);
                     }
                     Err(e) => {
+                        retry.failed(Instant::now());
+                        if !self.status.values().any(Result::is_err) {
+                            self.status.insert(Pid::NIL, Err(e.to_string().into()));
+                        }
                         if error.as_ref() != Some(&e.to_string()) {
                             eprintln!("Workspace checkpoint pending: {e}");
                             error = Some(e.to_string());
                         }
-                        covered = None;
                     }
+                }
+                if self.status != published
+                    && let Some(poster) = &self.poster
+                {
+                    published.clone_from(&self.status);
+                    let status = published.clone();
+                    poster.post(move |w| crate::workspace::config::report(w, status));
                 }
                 quiet = Instant::now();
                 since = quiet;
@@ -521,15 +566,29 @@ impl Service {
         }
     }
 
-    fn pass(&mut self, closing: bool, covered: Option<u64>) -> io::Result<()> {
+    fn elapsed(&self, covered: Option<u64>, quiet: Duration, since: Duration) -> bool {
+        quiet.as_secs() >= self.sources.idle_seconds()
+            || since.as_secs() >= 2
+                && self.files.cache.keys().any(|&pid| {
+                    covered.is_none_or(|last| self.reader.workspace_changed_since(pid, last))
+                        && since.as_secs() >= self.sources.seconds(pid)
+                })
+    }
+
+    fn pass(&mut self, closing: bool, covered: Option<u64>) -> io::Result<u64> {
+        if self.reader.save_failed() {
+            return Err(io::Error::other("Waiting for journal recovery."));
+        }
         let (sequence, scene) = self
             .reader
             .read_persistent_version()
             .recv_timeout(TIMEOUT)
             .map_err(io::Error::other)?;
-        self.reader
-            .flush_blocking(TIMEOUT)
-            .map_err(|e| io::Error::other(format!("Journal flush failed: {e:?}")))?;
+        if !self.reader.durable(sequence) {
+            self.reader
+                .flush_blocking(TIMEOUT)
+                .map_err(|e| io::Error::other(format!("Journal flush failed: {e:?}")))?;
+        }
         let definitions = capture::changed(&scene, |pid| {
             covered.is_none_or(|last| self.reader.workspace_changed_since(pid, last))
                 || self
@@ -554,8 +613,8 @@ impl Service {
                 .then_some(*pid)
             })
             .collect();
-        let mut status = self.status.clone();
-        status.retain(|pid, _| self.files.cache.contains_key(pid));
+        self.status
+            .retain(|pid, _| self.files.cache.contains_key(pid));
         let mut failure = None;
         for (pid, workspace, definition) in definitions {
             let result = self
@@ -617,7 +676,7 @@ impl Service {
                 };
                 self.sources.track(pid, &cached.name, digest);
             }
-            status.insert(
+            self.status.insert(
                 pid,
                 result
                     .as_ref()
@@ -628,15 +687,9 @@ impl Service {
                 failure = Some(e);
             }
         }
-        if self.status != status {
-            self.status.clone_from(&status);
-            if let Some(poster) = &self.poster {
-                poster.post(move |w| crate::workspace::config::report(w, status));
-            }
-        }
         match failure {
             Some(e) => Err(e),
-            None => Ok(()),
+            None => Ok(sequence),
         }
     }
 }
@@ -702,6 +755,17 @@ mod tests {
         NewPlacement, NewWorkspace, Placement, SceneOp, Value, Workspace, WorldPos, ZAt,
     };
     use std::fs;
+
+    #[test]
+    fn workspace_retry_waits_longer_after_each_failure_and_recovers_promptly() {
+        let mut retry = Retry::default();
+        let mut now = Instant::now();
+        for seconds in [2, 4, 8, 16, 30, 30] {
+            retry.failed(now);
+            now += Duration::from_secs(seconds);
+            assert_eq!(retry.after, Some(now));
+        }
+    }
 
     fn desk() -> (Scene, Pid) {
         let mut scene = Scene::new();

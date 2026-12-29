@@ -29,6 +29,7 @@ pub(crate) mod topology;
 
 use crate::adding::{Adder, NewItem};
 use lince_journal::Sender;
+use lince_journal::service::CommitError;
 use lince_scene::{Batch, Pid, Scene, SceneOp, Text, Value};
 use nucleus::canvas as api;
 use std::{
@@ -237,7 +238,7 @@ impl Host {
         refresh: Vec<NewItem>,
         scene: &Scene,
         live: Box<dyn FnOnce() -> bool + Send>,
-    ) -> Result<bool, String> {
+    ) -> Result<bool, CommitError> {
         let group = (1u64 << 62) | (Pid::generate().0 as u64 & ((1u64 << 62) - 1));
         for op in &ops {
             let content = match op {
@@ -262,9 +263,9 @@ impl Host {
                     || lince_world::records::asset_source(&self.assets.join(id.as_ref()), kind)
                         .is_none())
             {
-                return Err(
+                return Err(CommitError::Refused(
                     "Choose a model or splat package imported in this installation.".into(),
-                );
+                ));
             }
         }
         let reply = self.writer.commit_status(
@@ -329,7 +330,9 @@ impl Host {
             self.adder.canvas_spaces(updates, loads);
         }
         if !self.adder.canvas_edits(ops, refresh) {
-            return Err("Scene saved while the canvas was closing.".into());
+            return Err(CommitError::Refused(
+                "Scene saved while the canvas was closing.".into(),
+            ));
         }
         Ok(persistent && self.writer.flush_blocking(Duration::from_secs(2)).is_ok())
     }
@@ -574,7 +577,15 @@ impl Host {
             }
             changes.ops.extend(history::record(&scene, &next, &index));
             let committed = version.checked_add(changes.ops.len() as u64);
-            let durable = self.commit(version, changes.ops, changes.refresh, &scene, live)?;
+            let durable = match self.commit(version, changes.ops, changes.refresh, &scene, live) {
+                Err(CommitError::Changed) => {
+                    if let Some(plan) = native {
+                        plan.scene_changed();
+                    }
+                    return Err(CommitError::Changed.into());
+                }
+                result => result?,
+            };
             let output = view.output;
             if direct && let (Some(plan), Some(stamp)) = (native, committed) {
                 plan.remember(view, stamp, index, &next);

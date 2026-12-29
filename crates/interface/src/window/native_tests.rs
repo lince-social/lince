@@ -502,6 +502,50 @@ async fn exercise_host(profile: Option<usize>) {
 pub(crate) mod roundtrips;
 
 #[test]
+fn a_workspace_switch_allows_one_recheck_without_overwriting_another_move() {
+    let (mut scene, mut view, ws, pid) = setup("todo");
+    let other = Pid::generate();
+    scene
+        .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(other, "Other", 1),
+            settings: vec![],
+        })))
+        .unwrap();
+    let queue = Queue::default();
+    queue.push(drag(ws, pid, 80., 1));
+    let mut plan = Plan {
+        previews: None,
+        request: Request::Inspect {
+            workspace: None,
+            selected_only: false,
+            offset: 0,
+            limit: 1,
+        },
+        work: queue.take().unwrap().unwrap(),
+        prepared: None,
+        recovery: Vec::new(),
+        reuse: None,
+    };
+    plan.scene_changed();
+    assert!(matches!(plan.work.attempt, Attempt::Stale));
+    plan.work.attempt = Attempt::Rechecking;
+    plan.scene_changed();
+    assert!(matches!(plan.work.attempt, Attempt::Rechecking));
+    view.active = Some(other);
+    let validate = |scene: &Scene| {
+        let index = snapshot::Index::new(scene).unwrap();
+        let state = snapshot::capture(scene, &index, &view).unwrap();
+        layout(scene, &index, &state, &plan.gesture().unwrap().edit)
+    };
+    assert_eq!(validate(&scene).unwrap().len(), 2);
+    scene.placements.get_mut(&pid).unwrap().pos = WorldPos::from_units([55., 1., 0.]);
+    assert_eq!(
+        validate(&scene).unwrap_err(),
+        "The placement moved while dragging."
+    );
+}
+
+#[test]
 fn exact_native_boxes_change_only_geometry_and_round_trip_without_projection_drift() {
     let (mut scene, view, ws, pid) = setup("todo");
     let other = Pid::generate();

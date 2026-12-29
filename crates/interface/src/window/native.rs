@@ -27,12 +27,20 @@ enum Edit {
 }
 
 #[derive(Debug)]
+enum Attempt {
+    First,
+    Stale,
+    Rechecking,
+}
+
+#[derive(Debug)]
 pub(super) struct Work {
     edit: Edit,
     revoked: Arc<AtomicBool>,
     queued: Instant,
     updated: Instant,
     temporary: bool,
+    attempt: Attempt,
 }
 
 impl Work {
@@ -162,6 +170,7 @@ impl Queue {
                 queued: now,
                 updated: now,
                 temporary: false,
+                attempt: Attempt::First,
             });
         }
         drop(flow);
@@ -224,6 +233,7 @@ impl Queue {
                 queued: now,
                 updated: now,
                 temporary: false,
+                attempt: Attempt::First,
             })
         });
         flow.running = match work.as_ref().map(|work| &work.edit) {
@@ -489,7 +499,12 @@ impl Controller {
                 Err(e) => self.finish(host, work, Err(e)),
             },
             Event::Finished(result) => {
-                if let Some((plan, _)) = self.pending.take() {
+                if let Some((mut plan, _)) = self.pending.take() {
+                    if result.is_err() && matches!(plan.work.attempt, Attempt::Stale) {
+                        plan.work.attempt = Attempt::Rechecking;
+                        self.handle(host, Event::Submit(plan.work));
+                        return;
+                    }
                     if result.is_ok() {
                         self.reuse = plan.reuse;
                     }
@@ -511,9 +526,18 @@ impl Controller {
             return Err("The canvas locked or the component closed before the edit.".into());
         }
         let (view, version, scene) = host.read()?;
-        work.temporary = view
-            .active
-            .is_some_and(|ws| lince_journal::temporary::is(&scene, ws));
+        let workspace = match &work.edit {
+            Edit::Layout(Gesture {
+                edit: LayoutEdit::Boxes(items),
+                ..
+            }) => items.first().map(|item| item.workspace),
+            Edit::Layout(Gesture {
+                edit: LayoutEdit::Transfer { movement, .. },
+                ..
+            }) => movement.to_pid,
+            _ => view.active,
+        };
+        work.temporary = workspace.is_some_and(|ws| lince_journal::temporary::is(&scene, ws));
         let mut recovery = Vec::new();
         let fields = if let Edit::Settings(settings) = &work.edit {
             let fields = split_fields(&scene, settings, &mut recovery)?;
@@ -617,6 +641,7 @@ impl Controller {
                 .take()
                 .ok_or("This local action was already submitted.")?;
             if current.active != view.active || host.writer.sequence() != version {
+                plan.scene_changed();
                 return Err("The workspace changed before this edit could be saved.".into());
             }
             host.apply_received_with(
@@ -1198,6 +1223,22 @@ fn configure(
 }
 
 impl Plan {
+    pub(super) fn scene_changed(&mut self) {
+        if !matches!(self.work.attempt, Attempt::First) {
+            return;
+        }
+        let recheck = match self.gesture().map(|g| &g.edit) {
+            Some(LayoutEdit::Boxes(items)) => {
+                items.iter().all(|b| !b.dynamic && b.record.is_none())
+            }
+            Some(LayoutEdit::Transfer { .. }) => true,
+            _ => false,
+        };
+        if recheck {
+            self.work.attempt = Attempt::Stale;
+        }
+    }
+
     pub(super) fn remember(
         &mut self,
         view: View,

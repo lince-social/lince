@@ -1,0 +1,9 @@
+case workspace_2d_grid_motion
+tags 2d
+output 960x541
+timeout 15
+limit 60
+
+wait rest
+check-2d
+snapshot "grid"

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 scratch=$1
-echo "::group::3D checks on Mesa"
+echo "::group::2D and 3D checks on Mesa"
 bash .github/test-desktop.sh --image-only
 mkdir -m 700 "$scratch/mesa" "$scratch/mesa/run" "$scratch/mesa/content"
 run_mesa() {
@@ -32,6 +32,10 @@ if [[ " $PACKAGES " == *" lince-stage "* ]]; then
   run_stage_test tests/spatial_gpu.rs spatial_faces_and_occluders_agree_on_screen_and_in_print_and_ctrl_print_frames || failed=1
 fi
 if [[ " $PACKAGES " == *" lince-interface "* ]]; then
+  run_mesa "$LINCE_GEIST_TEST_WORKER" drive --suite 2d --report /scratch/2d.json || failed=1
+  jq -e 'select(.host == "headless" and .passed == 1 and .failed == 0) |
+    .cases[0].steps[] | select(.step == "check-2d") | .detail |
+    select(.grid_frames >= 100 and .pixels_checked > 40000000 and (.zooms | length) == 4)' "$scratch/mesa/2d.json" || failed=1
   run_mesa "$LINCE_GEIST_TEST_WORKER" drive --suite 3d --report /scratch/3d.json || failed=1
   jq -e 'select(.host == "headless" and .passed == 1 and .failed == 0) |
     .cases[0].steps[] | select(.step == "check-3d") | .detail |

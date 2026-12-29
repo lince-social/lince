@@ -10,7 +10,7 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, Role};
 use lince_content::text::LineInfo;
 use lince_content::world::World;
-use lince_stage::stage::proto::StageCtl;
+use lince_stage::stage::proto::{StageCtl, ViewProbe};
 use lince_stage::stage::{PointerCtl, SnapshotImage, StageStatus};
 use serde_json::json;
 
@@ -18,6 +18,8 @@ use super::case::{Case, Line, Payload, State, Step, Target};
 use super::find::{self, Found};
 use super::input;
 
+#[cfg(target_os = "linux")]
+mod workspace_2d;
 #[cfg(target_os = "linux")]
 mod workspace_3d;
 
@@ -1007,11 +1009,10 @@ impl Run<'_> {
         })
     }
 
-    fn stage_caught_up(&mut self) -> Result<(), String> {
+    fn stage_caught_up(&mut self) -> Result<ViewProbe, String> {
         let (tx, rx) = std::sync::mpsc::channel();
         self.send(StageCtl::Probe { view: 0, reply: tx });
         rx.recv_timeout(Duration::from_secs(5))
-            .map(|_| ())
             .map_err(|_| "the Stage did not answer a probe".to_string())
     }
 
@@ -2228,9 +2229,11 @@ impl Run<'_> {
                 Ok(None)
             }
             #[cfg(target_os = "linux")]
+            Step::Check2d => self.check_2d(),
+            #[cfg(target_os = "linux")]
             Step::Check3d => self.check_3d(),
             #[cfg(not(target_os = "linux"))]
-            Step::Check3d => Err("Park's 3D checks require a Linux headless display".into()),
+            Step::Check2d | Step::Check3d => Err("Park's 2D and 3D checks require a Linux headless display".into()),
             Step::Snapshot(name) => {
                 if !self.r.picture {
                     return Ok(Some(

@@ -129,6 +129,7 @@ pub enum Selection {
     Interface,
     Protein,
     Edit,
+    Grid,
     Spatial,
     Input,
     Lifecycle,
@@ -144,6 +145,7 @@ impl Selection {
             Selection::Interface => "Interface checks",
             Selection::Protein => "Protein checks",
             Selection::Edit => "Edit checks",
+            Selection::Grid => "2D checks",
             Selection::Spatial => "3D checks",
             Selection::Input => "Input checks",
             Selection::Lifecycle => "Lifecycle checks",
@@ -166,6 +168,7 @@ impl Selection {
             Selection::Interface => Some("all"),
             Selection::Protein => Some("protein"),
             Selection::Edit => Some("edit"),
+            Selection::Grid => Some("2d"),
             Selection::Spatial => Some("3d"),
             Selection::Input => Some("input"),
             Selection::Lifecycle => Some("lifecycle"),
@@ -176,11 +179,12 @@ impl Selection {
     }
 }
 
-const SELECTIONS: [Selection; 10] = [
+const SELECTIONS: [Selection; 11] = [
     Selection::All,
     Selection::Interface,
     Selection::Protein,
     Selection::Edit,
+    Selection::Grid,
     Selection::Spatial,
     Selection::Input,
     Selection::Lifecycle,
@@ -336,6 +340,15 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
         .filter_map(|c| c.get("steps").and_then(serde_json::Value::as_array))
         .flatten()
     {
+        if let Some(frames) = step
+            .pointer("/detail/grid_frames")
+            .and_then(serde_json::Value::as_u64)
+        {
+            lines.push(format!(
+                "Checked grid sharpness during pans and at rest across {frames} frames."
+            ));
+            continue;
+        }
         let Some(detail) = step
             .get("detail")
             .filter(|d| d.get("items_within_budget").is_some())

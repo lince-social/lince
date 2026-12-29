@@ -13,5 +13,5 @@ Run local Cargo commands in a Nix shell. If a local dev desktop build is
 necessary, use `nix develop .#interface -c cargo fast` and reuse `target/debug/lince`.
 Keep all Cargo targets under `target/`. Reserve it for build outputs and test results.
 
-Never write to `~/.local/state/lince`, `~/.local/share/lince` or `~/.config/lince`.
+Never write to `~/.local/state/lince`, `~/.local/share/lince`.
 Use a scratch HOME and XDG directories for tests and captures.

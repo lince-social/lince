@@ -29,6 +29,15 @@ fn snapshot(client: &Client) -> Option<u64> {
     client.get_data::<ClientState>()?.clipboard_snapshot
 }
 
+fn plain_text(types: &[String]) -> bool {
+    !types.is_empty()
+        && types.iter().all(|mime| {
+            matches!(mime.as_str(), "UTF8_STRING" | "STRING" | "TEXT")
+                || mime.eq_ignore_ascii_case("text/plain")
+                || mime.eq_ignore_ascii_case("text/plain;charset=utf-8")
+        })
+}
+
 fn process_groups(pid: i32) -> Option<(i32, i32, i32)> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let mut fields = stat.rsplit_once(") ")?.1.split_ascii_whitespace();
@@ -65,7 +74,7 @@ fn foreground_child(
 }
 
 impl State {
-    fn terminal_reader(&self, pid: i32, uid: u32) -> bool {
+    fn focused_terminal_job(&self, pid: i32, uid: u32) -> bool {
         let Some(id) = self.effective_keyboard_focus() else {
             return false;
         };
@@ -85,26 +94,26 @@ impl State {
         &self,
         stream: &std::os::unix::net::UnixStream,
     ) -> Option<u64> {
-        if self.is_locked() || matches!(self.dd.clipboard, Clipboard::Empty) {
+        if self.is_locked() {
             return None;
         }
         let peer = rustix::net::sockopt::socket_peercred(stream).ok()?;
-        self.terminal_reader(peer.pid.as_raw_pid(), peer.uid.as_raw())
-            .then_some(self.dd.read_epoch)
+        self.focused_terminal_job(peer.pid.as_raw_pid(), peer.uid.as_raw())
+            .then_some(self.dd.snapshot_epoch)
     }
 
     fn current_snapshot(&self, epoch: Option<u64>) -> bool {
-        !self.is_locked() && epoch == Some(self.dd.read_epoch)
+        !self.is_locked() && epoch == Some(self.dd.snapshot_epoch)
     }
 
-    fn can_read_control(&self, client: &Client) -> bool {
+    fn can_use_control(&self, client: &Client) -> bool {
         if controller(client) {
             return !self.is_locked();
         }
         self.current_snapshot(snapshot(client))
             && client
                 .get_credentials(&self.dh)
-                .is_ok_and(|c| self.terminal_reader(c.pid, c.uid))
+                .is_ok_and(|c| self.focused_terminal_job(c.pid, c.uid))
     }
 
     fn offer_control_selection(&self, device: &Device) {
@@ -113,7 +122,7 @@ impl State {
         };
         let Some(types) = self
             .clipboard_types()
-            .filter(|_| self.can_read_control(&client))
+            .filter(|_| self.can_use_control(&client))
         else {
             device.selection(None);
             return;
@@ -195,7 +204,7 @@ impl Dispatch<Device, ()> for State {
         let device::Request::SetSelection { source } = request else {
             return;
         };
-        if state.is_locked() || !controller(client) {
+        if !state.can_use_control(client) {
             if let Some(source) = source {
                 source.cancelled();
             }
@@ -206,9 +215,15 @@ impl Dispatch<Device, ()> for State {
                 device.post_error(device::Error::UsedSource, "data source already used");
                 return;
             };
+            if !controller(client) && !plain_text(&types) {
+                source.cancelled();
+                return;
+            }
             Clipboard::Control(source, types)
-        } else {
+        } else if controller(client) {
             Clipboard::Empty
+        } else {
+            return;
         };
         state.set_clipboard(selection, true);
     }
@@ -259,7 +274,7 @@ impl Dispatch<Offer, u64> for State {
         _: &mut DataInit<'_, Self>,
     ) {
         if let offer::Request::Receive { mime_type, fd } = request
-            && state.can_read_control(client)
+            && state.can_use_control(client)
         {
             state.clipboard_offer_receive(*generation, mime_type, fd);
         }
@@ -273,7 +288,7 @@ mod tests {
     use crate::{Compositor, Config};
 
     #[test]
-    fn only_a_foreground_terminal_job_can_read_for_its_own_window() {
+    fn only_a_foreground_terminal_job_can_use_the_clipboard_for_its_own_window() {
         let terminal = i32::MAX;
         let processes = |pid| match pid {
             10 => Some((terminal, 10, 11)),
@@ -297,15 +312,15 @@ mod tests {
         let mut comp = Compositor::new(Config::default()).unwrap();
         let state = &mut comp.state;
         state.set_clipboard(Clipboard::Native(vec!["image/png".into()]), false);
-        let snapshot = Some(state.dd.read_epoch);
+        let snapshot = Some(state.dd.snapshot_epoch);
         assert!(state.current_snapshot(snapshot));
         assert!(!state.current_snapshot(None));
         state.set_clipboard(Clipboard::Native(vec!["text/plain".into()]), false);
         assert!(!state.current_snapshot(snapshot));
-        let next = Some(state.dd.read_epoch);
+        let next = Some(state.dd.snapshot_epoch);
         state.clipboard_focus_changed(None);
         assert!(!state.current_snapshot(next));
-        let last = Some(state.dd.read_epoch);
+        let last = Some(state.dd.snapshot_epoch);
         state.lock = LockState::Locked;
         assert!(!state.current_snapshot(last));
     }

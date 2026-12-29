@@ -1,13 +1,20 @@
 mod common;
+#[path = "selection/terminal.rs"]
+mod terminal;
 
 use std::os::fd::AsFd;
 
 use common::*;
 use lince_compositor::*;
+use wayland_client::Proxy;
 use wayland_client::protocol::wl_surface;
 use wayland_protocols::xdg::shell::client::xdg_surface;
 
-const KEY_A: u32 = 30;
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_LEFTSHIFT: u32 = 42;
+const KEY_C: u32 = 46;
+const CTRL_C: &[u32] = &[KEY_LEFTCTRL, KEY_C];
+const CTRL_SHIFT_C: &[u32] = &[KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_C];
 const TEXT: &str = "text/plain;charset=utf-8";
 
 fn mapped_window(
@@ -33,13 +40,25 @@ fn mapped_window(
     (surface, xdg, id)
 }
 
-fn key_serial(h: &mut Harness, c: &mut Client, others: &mut Client) -> u32 {
-    let down = h.comp.key(KEY_A, true);
-    h.comp.forward_key(&down, 10);
-    let up = h.comp.key(KEY_A, false);
-    h.comp.forward_key(&up, 11);
-    h.deliver(&mut [&mut *c, &mut *others]);
-    c.state.keys.iter().rev().nth(1).expect("key press").2
+fn copy_shortcut(h: &mut Harness, c: &mut Client, keys: &[u32]) -> u32 {
+    let press = c.state.keys.len() + keys.len() - 1;
+    for &code in keys {
+        let down = h.comp.key(code, true);
+        h.comp.forward_key(&down, 10);
+    }
+    for &code in keys.iter().rev() {
+        let up = h.comp.key(code, false);
+        h.comp.forward_key(&up, 11);
+    }
+    h.deliver(&mut [c]);
+    let (code, state, serial) = c.state.keys[press];
+    assert_eq!((code, state), (KEY_C, 1));
+    const CONTROL: u32 = 1 << 2;
+    const SHIFT: u32 = 1;
+    let modifiers = c.state.key_mods[press][0];
+    assert_ne!(modifiers & CONTROL, 0);
+    assert_eq!(modifiers & SHIFT != 0, keys == CTRL_SHIFT_C);
+    serial
 }
 
 fn pipe() -> (std::os::fd::OwnedFd, std::os::fd::OwnedFd) {
@@ -53,9 +72,32 @@ fn clipboard_helper(h: &mut Harness) -> Client {
     })
 }
 
+fn paste_native_png(h: &mut Harness, client: &mut Client) {
+    const PNG: &[u8] = include_bytes!("selection/pixel.png");
+    let png = client.state.control_selection.as_ref().unwrap();
+    assert_eq!(client.state.offers[&png.id()], ["image/png"]);
+    let (r, w) = pipe();
+    png.receive("image/png".into(), w.as_fd());
+    drop(w);
+    h.roundtrip(&mut [client]);
+    let output = h
+        .take()
+        .into_iter()
+        .find_map(|event| match event {
+            Event::SelectionRequested {
+                kind: SelectionKind::Clipboard,
+                mime_type,
+                fd,
+            } if mime_type == "image/png" => Some(fd),
+            _ => None,
+        })
+        .expect("requested PNG");
+    write_all(output, PNG);
+    assert_eq!(read_all(r), PNG);
+}
+
 #[test]
 fn a_background_clipboard_helper_can_read_app_text_and_screenshots_and_restore_a_selection() {
-    use wayland_client::Proxy;
     let mut h = Harness::new();
     let mut app = h.client(ClientCaps::all());
     assert!(app.state.g.control.is_none());
@@ -65,21 +107,14 @@ fn a_background_clipboard_helper_can_read_app_text_and_screenshots_and_restore_a
     let mut helper = clipboard_helper(&mut h);
     h.comp.set_keyboard_focus(Some(id));
     h.deliver(&mut [&mut app, &mut helper]);
-    let serial = key_serial(&mut h, &mut app, &mut helper);
-    let src = app
-        .state
-        .g
-        .ddm
-        .as_ref()
-        .unwrap()
-        .create_data_source(&app.qh, ());
+    let serial = copy_shortcut(&mut h, &mut app, CTRL_C);
+    let src = app.data_source();
     src.offer(TEXT.into());
     app.state.source_data = b"earlier text".to_vec();
     device.set_selection(Some(&src), serial);
     h.roundtrip(&mut [&mut app, &mut helper]);
 
-    let manager = helper.state.g.control.clone().unwrap();
-    let history = manager.get_data_device(helper.state.g.seat.as_ref().unwrap(), &helper.qh, ());
+    let history = helper.control_device();
     h.roundtrip(&mut [&mut app, &mut helper]);
     let text = helper.state.control_selection.clone().unwrap();
     assert_eq!(helper.state.offers[&text.id()], [TEXT]);
@@ -99,32 +134,13 @@ fn a_background_clipboard_helper_can_read_app_text_and_screenshots_and_restore_a
         .set_selection(SelectionKind::Clipboard, vec!["image/png".into()]);
     h.deliver(&mut [&mut app, &mut helper]);
     assert_eq!(app.state.source_events, ["cancelled"]);
-    let png = helper.state.control_selection.clone().unwrap();
-    assert_eq!(helper.state.offers[&png.id()], ["image/png"]);
     assert_eq!(
         app.state.offers[&app.state.selection.as_ref().unwrap().id()],
         ["image/png"]
     );
-    let (r, w) = pipe();
-    png.receive("image/png".into(), w.as_fd());
-    drop(w);
-    h.roundtrip(&mut [&mut helper]);
-    let output = h
-        .take()
-        .into_iter()
-        .find_map(|event| match event {
-            Event::SelectionRequested {
-                kind: SelectionKind::Clipboard,
-                mime_type,
-                fd,
-            } if mime_type == "image/png" => Some(fd),
-            _ => None,
-        })
-        .unwrap();
-    write_all(output, b"\x89PNG\r\n\x1a\n");
-    assert_eq!(read_all(r), b"\x89PNG\r\n\x1a\n");
+    paste_native_png(&mut h, &mut helper);
 
-    let restored = manager.create_data_source(&helper.qh, ());
+    let restored = helper.control_source();
     restored.offer(TEXT.into());
     helper.state.source_data = b"restored".to_vec();
     history.set_selection(Some(&restored));
@@ -150,12 +166,10 @@ fn a_background_clipboard_helper_can_read_app_text_and_screenshots_and_restore_a
 
 #[test]
 fn background_clipboard_access_stops_at_lock_and_resumes_with_the_current_offer() {
-    use wayland_client::Proxy;
     let mut h = Harness::new();
     let mut helper = clipboard_helper(&mut h);
     let mut locker = h.client(ClientCaps::all());
-    let manager = helper.state.g.control.clone().unwrap();
-    let history = manager.get_data_device(helper.state.g.seat.as_ref().unwrap(), &helper.qh, ());
+    let history = helper.control_device();
     h.comp
         .set_selection(SelectionKind::Clipboard, vec![TEXT.into()]);
     h.deliver(&mut [&mut helper]);
@@ -194,7 +208,7 @@ fn background_clipboard_access_stops_at_lock_and_resumes_with_the_current_offer(
 }
 
 #[test]
-fn clipboard_round_trips() {
+fn terminal_ctrl_shift_c_and_browser_ctrl_c_round_trip_through_the_regular_clipboard() {
     let mut h = Harness::new();
     let mut a = h.client(ClientCaps::none());
     let mut b = h.client(ClientCaps::none());
@@ -205,14 +219,8 @@ fn clipboard_round_trips() {
 
     h.comp.set_keyboard_focus(Some(ida));
     h.deliver(&mut [&mut a, &mut b]);
-    let serial = key_serial(&mut h, &mut a, &mut b);
-    let src = a
-        .state
-        .g
-        .ddm
-        .as_ref()
-        .expect("ddm")
-        .create_data_source(&a.qh, ());
+    let serial = copy_shortcut(&mut h, &mut a, CTRL_SHIFT_C);
+    let src = a.data_source();
     src.offer(TEXT.into());
     src.offer("UTF8_STRING".into());
     a.state.source_data = b"hello from A".to_vec();
@@ -237,7 +245,6 @@ fn clipboard_round_trips() {
     h.comp.set_keyboard_focus(Some(idb));
     h.deliver(&mut [&mut a, &mut b]);
     let offer = b.state.selection.clone().expect("selection offer");
-    use wayland_client::Proxy;
     assert_eq!(
         b.state.offers[&offer.id()],
         [TEXT, "UTF8_STRING", "SAVE_TARGETS"]
@@ -276,14 +283,8 @@ fn clipboard_round_trips() {
     write_all(fd, b"from a native field");
     assert_eq!(read_all(r), b"from a native field");
 
-    let serial = key_serial(&mut h, &mut b, &mut a);
-    let src_b = b
-        .state
-        .g
-        .ddm
-        .as_ref()
-        .expect("ddm")
-        .create_data_source(&b.qh, ());
+    let serial = copy_shortcut(&mut h, &mut b, CTRL_C);
+    let src_b = b.data_source();
     src_b.offer(TEXT.into());
     b.state.source_data = "B’s text".as_bytes().to_vec();
     ddb.set_selection(Some(&src_b), serial);
@@ -314,13 +315,7 @@ fn an_unfocused_program_cannot_take_the_clipboard() {
     let (_sb, _xb, idb) = mapped_window(&mut h, &mut b);
     h.comp.set_keyboard_focus(Some(idb));
     h.deliver(&mut [&mut a, &mut b]);
-    let src = a
-        .state
-        .g
-        .ddm
-        .as_ref()
-        .expect("ddm")
-        .create_data_source(&a.qh, ());
+    let src = a.data_source();
     src.offer(TEXT.into());
     dda.set_selection(Some(&src), 1);
     h.roundtrip(&mut [&mut a, &mut b]);

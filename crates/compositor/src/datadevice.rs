@@ -41,7 +41,7 @@ pub(crate) struct DataDevices {
     controllers: Vec<control::Device>,
     clipboard: Clipboard,
     generation: u64,
-    read_epoch: u64,
+    snapshot_epoch: u64,
     focus: Option<WlClientId>,
     drag: Option<Drag>,
     canvas_accept: Option<(String, DropAction)>,
@@ -236,7 +236,7 @@ impl State {
     }
 
     pub(crate) fn clipboard_focus_changed(&mut self, client: Option<WlClientId>) {
-        self.dd.read_epoch += 1;
+        self.dd.snapshot_epoch += 1;
         if self.dd.focus == client {
             return;
         }
@@ -262,7 +262,7 @@ impl State {
             source.cancelled();
         }
         self.dd.generation += 1;
-        self.dd.read_epoch += 1;
+        self.dd.snapshot_epoch += 1;
         if let Some(c) = self.dd.focus.clone() {
             for d in self.devices_of(&c) {
                 self.offer_clipboard(&d);

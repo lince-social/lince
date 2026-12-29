@@ -299,6 +299,10 @@ impl Harness {
             .comp
             .insert_client(server, caps)
             .expect("insert client");
+        self.connected_client(client, id)
+    }
+
+    pub fn connected_client(&mut self, client: UnixStream, id: ClientId) -> Client {
         let conn = Connection::from_socket(client).expect("connection");
         let queue = conn.new_event_queue();
         let qh = queue.handle();
@@ -478,6 +482,34 @@ impl Client {
             .as_ref()
             .expect("wl_seat")
             .get_touch(&self.qh, ())
+    }
+
+    pub fn data_source(&self) -> wl_data_source::WlDataSource {
+        self.state
+            .g
+            .ddm
+            .as_ref()
+            .expect("wl_data_device_manager")
+            .create_data_source(&self.qh, ())
+    }
+
+    pub fn control_device(&self) -> ext_data_control_device_v1::ExtDataControlDeviceV1 {
+        let seat = self.state.g.seat.as_ref().expect("wl_seat");
+        self.state
+            .g
+            .control
+            .as_ref()
+            .expect("clipboard access")
+            .get_data_device(seat, &self.qh, ())
+    }
+
+    pub fn control_source(&self) -> ext_data_control_source_v1::ExtDataControlSourceV1 {
+        self.state
+            .g
+            .control
+            .as_ref()
+            .expect("clipboard access")
+            .create_data_source(&self.qh, ())
     }
 
     pub fn data_device(&self) -> wl_data_device::WlDataDevice {
@@ -1301,9 +1333,15 @@ impl Dispatch<ext_data_control_source_v1::ExtDataControlSourceV1, ()> for TestSt
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let ext_data_control_source_v1::Event::Send { mime_type, fd } = event {
-            state.source_sends.push(mime_type);
-            write_all(fd, &state.source_data);
+        match event {
+            ext_data_control_source_v1::Event::Send { mime_type, fd } => {
+                state.source_sends.push(mime_type);
+                write_all(fd, &state.source_data);
+            }
+            ext_data_control_source_v1::Event::Cancelled => {
+                state.source_events.push("cancelled".into());
+            }
+            _ => {}
         }
     }
 }

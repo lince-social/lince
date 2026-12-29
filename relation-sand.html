@@ -118,8 +118,8 @@ input[type=checkbox] { width:15px; height:15px }
 }
 #record .line { position:sticky; top:-14px; background:var(--panel); padding:9px 0 4px; margin-top:-9px }
 #record h2 { font-size:15px; overflow-wrap:anywhere }
-.gap { margin-top:10px; padding:8px 10px; background:var(--bg); border-radius:6px; font-size:13px; color:#b9cada }
-.gap b { color:var(--fg) }
+.gap { display:flex; flex-wrap:wrap; gap:4px 16px; justify-content:space-between; margin-top:10px; padding:8px 10px; background:var(--bg); border-radius:6px; font-size:13px; color:#b9cada }
+.gap b,.gap output { color:var(--fg); font-weight:600 }
 #record p { max-width:92ch; font-size:13px; color:#bdcbd7; margin:6px 0 }
 #record .line { justify-content:space-between }
 #neighbors { display:flex; flex-wrap:wrap; gap:5px }
@@ -133,6 +133,9 @@ summary .sub { margin-left:12px }
 .inside p { color:#b4c4d4; font-size:13px; margin-top:6px; max-width:90ch }
 .inside .line { justify-content:space-between; margin-bottom:11px }
 .inside button { padding:5px 9px; min-height:30px; font-size:12px }
+@media(min-width:851px) and (max-width:950px) {
+  #settings .inside .line { flex-direction:column; align-items:flex-start }
+}
 .slider { display:grid; grid-template-columns:145px 1fr 56px; gap:10px; font-size:13px; align-items:center; padding:5px 0 }
 .slider output { color:var(--tone); text-align:right }
 .slider input { width:100%; min-width:0; accent-color:var(--tone); cursor:pointer }
@@ -241,7 +244,7 @@ summary .sub { margin-left:12px }
   #play, #replay, #speed { padding:6px 9px }
   .charts h3 .sub { display:inline; margin-left:3px }
   .sub { font-size:11px }
-  .slider { grid-template-columns:102px 1fr 43px }
+  .slider { grid-template-columns:118px 1fr 43px }
   .inside .line { flex-wrap:wrap }
   .inside { padding:12px }
   .tabset button { padding:5px 10px }
@@ -395,16 +398,24 @@ summary .sub { margin-left:12px }
   <summary>Force controls <span class="sub">Adjust either graph live. Use Fit both if the nodes spread beyond the view.</span></summary>
   <div class="columns inside">
     <section>
-      <div class="line"><h3>Classic web</h3><button id="webReset">Restore web defaults</button></div>
+      <div class="line"><h3>Classic web</h3><button id="webReset" aria-label="Restore web defaults">Restore defaults</button></div>
       <div id="legacySliders"></div>
-      <div class="gap">Median gap to nearest circle <b id="circleGap"></b> web units</div>
-      <p>Charge acts across the graph. More negative values spread the circles out. Link distance runs from center to center. The original spring strength is fixed at 0.82.</p>
+      <div class="gap">
+        <span>Median circle gap <b id="circleGap"></b> web units</span>
+        <span>Full cooldown ≈ <output id="webCooldown" for="coolingRate"></output></span>
+      </div>
+      <p>More negative charge spreads circles across the graph. Link distance runs from center to center. Collision spacing sets the minimum collision radius. The spring strength is fixed at 0.82.</p>
+      <p>Cooling rate is the fraction of heat lost per tick at 60 ticks per second. At 0.08, the graph loses 8% of its remaining heat each tick.</p>
     </section>
     <section>
-      <div class="line"><h3>Current sand</h3><div class="row"><button id="spread">Try wider spacing</button><button id="sandReset">Restore defaults</button></div></div>
+      <div class="line"><h3>Current sand</h3><div class="row"><button id="spread">Try wider spacing</button><button id="sandReset" aria-label="Restore current sand defaults">Restore defaults</button></div></div>
       <div id="currentSliders"></div>
-      <div class="gap">Median gap to nearest card <b id="cardGap"></b> canvas units</div>
-      <p>Link spacing is the gap between card edges. Repulsion acts locally. The spring coefficient is fixed at 8. A higher cooling rate shortens full reheats. A normal drag already cools locally in about a second unless cards overlap.</p>
+      <div class="gap">
+        <span>Median card gap <b id="cardGap"></b> canvas units</span>
+        <span>Full cooldown ≈ <output id="sandCooldown" for="cooling"></output></span>
+      </div>
+      <p>Higher charge pushes nearby cards apart. Link distance runs from edge to edge. Collision spacing sets the clearance between cards. The spring coefficient is fixed at 8.</p>
+      <p>Cooling rate controls exponential decay per second. A normal drag usually cools locally in about a second unless cards overlap.</p>
       <p>These sliders change the built-in graph in this demo. Lince’s Area controls can add a second graph on top of it.</p>
     </section>
   </div>
@@ -414,7 +425,7 @@ summary .sub { margin-left:12px }
   <div class="columns inside">
     <section>
       <h3>One pull, two solvers</h3>
-      <p>Sliders and presets adjust the displayed layout in place. Only the edited graph runs, and the clock measures time since your last change. The gap and area readouts follow the moving nodes. Choose <strong>Pull &amp; release</strong> or <strong>Full reheat</strong> to run a repeatable comparison from fresh layouts with your settings.</p>
+      <p>Sliders and presets adjust the displayed layout in place. Only the edited graph runs, and the clock measures time since your last change. The gap and area readouts follow the moving nodes. Choose <strong>Pull &amp; release</strong> or <strong>Full reheat</strong> to run a repeatable comparison from fresh layouts with your settings. Changing only the cooling rate keeps the same starting positions for these tests.</p>
       <p>The test moves “Lince, the tool” up and right for 0.60 s and releases it without a throw. Its displacement is 800 right and 360 up in the current layout, scaled by 110/430 on the web. These original link spans stay fixed so pulls remain comparable across force settings. The same conversion applies to manual drags.</p>
       <p><strong>Pull &amp; release</strong> uses the normal drag behavior. Web heats the whole graph. Current sand heats linked and nearby cards. <strong>Full reheat</strong> sets both entire graphs to heat 1 at release. This is a separate diagnostic, independent of initial loading.</p>
       <p><strong>Cool</strong> is when D3’s alpha drops below 0.001 or every current heat drops below 0.01. <strong>At rest</strong> is when D3 stops ticking or all current bodies sleep with the forces off. A body may be moving after the forces stop. Measurements use simulation seconds, regardless of playback speed.</p>
@@ -949,18 +960,13 @@ const span = [110, 430];
 const frameRate = 60;
 const steps = 120;
 const currentDefaults = { center:1.6, repulsion:3200, spacing:110, clearance:24, cooling:0.48 };
-const webControls = [
-  ["charge","Charge",-600,-20,10],
-  ["linkDistance","Link distance",30,240,5],
-  ["collisionRadius","Collision radius",10,60,1],
-  ["centerForce","Center force",0,1,0.01]
-];
-const sandControls = [
-  ["center","Center pull",0,6,0.1],
-  ["repulsion","Node repulsion",0,30000,100],
-  ["spacing","Link spacing",0,1000,5],
-  ["clearance","Card clearance",0,250,1],
-  ["cooling","Cooling rate",0.1,10,0.01]
+const DEFAULT_PHYSICS = { charge:-500, linkDistance:195, collisionRadius:20, centerForce:0.01, coolingRate:0.08 };
+const forceControls = [
+  ["Charge",            ["charge",-600,-20,10],       ["repulsion",0,30000,100]],
+  ["Link distance",     ["linkDistance",30,240,5],    ["spacing",0,1000,5]],
+  ["Collision spacing", ["collisionRadius",10,60,1],  ["clearance",0,250,1]],
+  ["Center force",      ["centerForce",0,1,0.01],     ["center",0,6,0.1]],
+  ["Cooling rate",      ["coolingRate",.002,.25,.001],["cooling",0.1,10,0.01]]
 ];
 let state, count, pairs, edges, nodes, origin, target, release, results, footage, full = false;
 let cursor = 0, phaseTime = 0, playing = false, prevTime = 0, pointer = null, selected = -1, hover = -1;
@@ -968,7 +974,6 @@ let maxSpeed, duration, heldFrame = null, waiting = false;
 let streaming = false, tunedSide = -1, previousStep = null, displayed = null;
 const params = [{}, {}];
 function requestDraw() { dirty(); }
-const DEFAULT_PHYSICS = { charge: -500, linkDistance: 195, collisionRadius: 20, centerForce: 0.01 };
 const INITIAL_TICKS = 140;
 function hashUid(uid) {
   let hash = 5381;
@@ -1010,7 +1015,6 @@ function applySimulationForces() {
   if (state.mode === "focus") return;
   if (!state.simulation) {
     state.simulation = d3.forceSimulation(state.nodes);
-    state.simulation.alphaDecay(0.08);
     state.simulation.velocityDecay(0.3);
     state.simulation.on("tick", requestDraw);
     state.simulation.stop();
@@ -1027,6 +1031,7 @@ function applySimulationForces() {
     .strength(0.82);
 
   state.simulation
+    .alphaDecay(state.physics.coolingRate)
     .force("link", linkForce)
     .force("charge", d3.forceManyBody().strength(state.physics.charge))
     .force(
@@ -1039,21 +1044,21 @@ function applySimulationForces() {
     .force("y", d3.forceY(0).strength(state.physics.centerForce));
 }
 function settleInitialLayout() {
-  if (!state.simulation) return;
-  state.simulation.alpha(1);
-  for (let index = 0; index < INITIAL_TICKS; index += 1) state.simulation.tick();
-  state.simulation.alpha(0);
-  state.simulation.stop();
+  const s = state.simulation;
+  s.alphaDecay(DEFAULT_PHYSICS.coolingRate).alpha(1).tick(INITIAL_TICKS);
+  s.alphaDecay(state.physics.coolingRate).alpha(0).stop();
 }
 
-function addSliders(place, definitions, channel) {
-  for (const [id, label, min, max, step] of definitions) {
+function addSliders(place, channel) {
+  for (const [label,web,sand] of forceControls) {
+    const [id,min,max,step] = channel ? sand : web;
     const row = document.createElement("label");
     row.className = "slider";
     row.innerHTML = '<span>' + label + '</span><input type="range" id="' + id +
       '" min="' + min + '" max="' + max + '" step="' + step + '"><output for="' + id + '"></output>';
     $(place).append(row);
     const input = $(id);
+    input.setAttribute("aria-label",(channel ? "Current sand " : "Classic web ")+label);
     input.oninput = () => setConfig({[id]: input.valueAsNumber}, channel);
   }
 }
@@ -1067,7 +1072,17 @@ function setConfig(config, channel, live=true) {
     params[channel][key] = input.valueAsNumber;
     input.nextElementSibling.textContent = input.value;
   }
-  if (live && changed) adjustForces(channel, config === DEFAULT_PHYSICS ? .18 : .08);
+  if (!changed) return;
+  if (channel) {
+    $("sandCooldown").value = seconds(Math.ceil(Math.log(100)*steps/params[1].cooling)/steps);
+  } else {
+    $("webCooldown").value = seconds(Math.ceil(Math.log(.001)/Math.log1p(-params[0].coolingRate))/frameRate);
+  }
+  if (live) adjustForces(channel, config === DEFAULT_PHYSICS ? .18 : .08);
+}
+function sandSettings() {
+  const {center,repulsion,spacing,clearance,cooling} = params[1];
+  return [center,repulsion,spacing,clearance,cooling];
 }
 function loadRecords() {
   if (state) state.simulation.stop();
@@ -1094,7 +1109,7 @@ function loadRecords() {
   applyInitialLayout(nodes);
   applySimulationForces();
   settleInitialLayout();
-  rust.setup(count, ...sandControls.map(([key]) => params[1][key]));
+  rust.setup(count, ...sandSettings());
 }
 function currentPositions() {
   return new Float64Array(rust.memory.buffer, rust.positions(), count * 2);
@@ -1251,7 +1266,7 @@ function adjustForces(k, nudge) {
     $(k ? "circleGap" : "cardGap").textContent = medianGap(origin[1-k],1-k).toFixed(1);
   }
   if (k===1) {
-    rust.retune(...sandControls.map(([key]) => params[1][key]));
+    rust.retune(...sandSettings());
   } else {
     applySimulationForces();
     const s = state.simulation;
@@ -2022,8 +2037,8 @@ $("readTitles").onclick = () => {
   }
 };
 $("fade").onchange = dirty;
-addSliders("legacySliders",webControls,0);
-addSliders("currentSliders",sandControls,1);
+addSliders("legacySliders",0);
+addSliders("currentSliders",1);
 function reset() {
   $("settings").open = false;
   $("record").after($("settings"));

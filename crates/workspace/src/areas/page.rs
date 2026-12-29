@@ -1233,7 +1233,105 @@ fn graph_write(s: &mut Spec, text: &str, k: usize) -> bool {
     }
 }
 
+fn orbit(
+    w: &mut World,
+    col: NodeIdx,
+    areas: &Rc<Areas>,
+    e: &Entry,
+    initial: lince_content::vocab::OrbitForces,
+) {
+    use lince_content::vocab::OrbitForces;
+    let (item, spec) = (e.item, e.spec);
+    look::paragraph(
+        w,
+        col,
+        BODY,
+        INK,
+        "Drag a Record to wake the graph. Changes apply in place while workspace physics is running.",
+    );
+    let controls = [
+        (
+            "Charge",
+            0,
+            "More negative values push Records farther apart.",
+        ),
+        (
+            "Link distance",
+            0,
+            "Preferred distance between the centers of linked Records.",
+        ),
+        (
+            "Collision spacing",
+            0,
+            "Minimum radius around each Record. Larger nodes keep extra space.",
+        ),
+        ("Center force", 2, "Pull toward the center of this Area."),
+        (
+            "Cooling rate",
+            3,
+            "Fraction of heat lost each tick after release. Higher values cool faster.",
+        ),
+        (
+            "Wake reach",
+            0,
+            "Minimum percentage of Records to wake. Nearby and linked Records always respond.",
+        ),
+        (
+            "Velocity decay",
+            2,
+            "Fraction of velocity lost each tick. Lower values give more bounce.",
+        ),
+    ];
+    for (k, (title, decimals, tip)) in controls.into_iter().enumerate() {
+        let [start, end, step] = OrbitForces::RANGES[k];
+        look::label(w, col, BODY, INK, title);
+        let value = w.signal(initial.values()[k]);
+        let def = SliderDef::new(start, end, step, decimals, if k == 5 { "%" } else { "" });
+        if let Some(track) = slider::slider(w, col, title, def, value) {
+            look::tip(w, track, tip, false);
+        }
+        w.effect(move |w| {
+            if let Some(cfg) = w.with(spec, |s| s.graph.and_then(|g| g.orbit)) {
+                w.set(value, cfg.values()[k]);
+            }
+        });
+        let a = areas.clone();
+        w.effect(move |w| {
+            let v = w.get(value);
+            w.untrack(|w| {
+                let Some(cfg) = w.peek(spec).and_then(|s| s.graph?.orbit) else {
+                    return;
+                };
+                let mut slots = cfg.values();
+                if slots[k] == v {
+                    return;
+                }
+                slots[k] = v;
+                if let Some(next) = OrbitForces::checked(slots) {
+                    a.edit(w, item, |s| {
+                        if let Some(g) = &mut s.graph {
+                            g.orbit = Some(next);
+                        }
+                    });
+                }
+            });
+        });
+    }
+    let a = areas.clone();
+    look::button(w, col, GRAPH_RESTORE, move |w| {
+        a.edit(w, item, |s| {
+            if let Some(g) = &mut s.graph {
+                g.orbit = Some(OrbitForces::default());
+            }
+        });
+    });
+}
+
 fn graph(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    if let Some(cfg) = w.peek(e.spec).and_then(|s| s.graph?.orbit) {
+        orbit(w, col, areas, e, cfg);
+        return;
+    }
     let (item, spec) = (e.item, e.spec);
     look::paragraph(w, col, BODY, INK, GRAPH_ABOUT);
     look::paragraph(w, col, BODY, INK, GRAPH_RUNS);

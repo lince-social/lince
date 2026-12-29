@@ -191,6 +191,9 @@ pub const COOLING: std::ops::RangeInclusive<f64> = 0.1..=10.0;
 
 pub fn graph_ok(g: &GraphLayout) -> bool {
     let ok = |v: f64, r: &std::ops::RangeInclusive<f64>| v.is_finite() && r.contains(&v);
+    if let Some(cfg) = g.orbit {
+        return lince_content::vocab::OrbitForces::checked(cfg.values()).is_some();
+    }
     ok(g.centre_pull, &CENTRE_PULL)
         && ok(g.repulsion, &REPULSION)
         && ok(g.link_spacing, &LINK_SPACING)

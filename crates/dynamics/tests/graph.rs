@@ -31,6 +31,73 @@ fn cool(w: &mut World) -> usize {
     n
 }
 
+fn orbit_world(reach: f64) -> World {
+    let mut w = world();
+    let mut a = AreaSpec::rect([0.; 2], [5_000.; 2]);
+    let mut layout = GraphLayout {
+        orbit: Some(Default::default()),
+        ..Default::default()
+    };
+    layout.orbit.as_mut().unwrap().wake_reach = reach;
+    a.graph = Some(layout);
+    a.own_cards_only = true;
+    area(&mut w, 1, a);
+    for row in 0..100 {
+        let x = f64::from(row % 10) * 110. - 495.;
+        let y = f64::from(row / 10) * 110. - 495.;
+        let mut body = BodySpec::card(x, y, 11., 11.);
+        body.source = Some(1);
+        add(&mut w, row, body);
+    }
+    add(&mut w, 100, BodySpec::card(800., 800., 11., 11.));
+    links(&mut w, &[(0, 89), (89, 0)]);
+    w.settle_commands();
+    apply(&mut w, WorldCmd::Settle);
+    w
+}
+
+#[test]
+fn orbit_drag_wakes_every_record_and_cools_at_the_web_rate() {
+    let mut w = orbit_world(100.);
+    let far = pos(&w, 99);
+    for i in 1..=36 {
+        hold(&mut w, 0, -495. + 5. * f64::from(i), -495.);
+        steps(&mut w, 2);
+    }
+    let (_, heat, count) = w.heats().next().unwrap();
+    assert_eq!(count, 100);
+    assert!((heat - 0.2 * (1. - 0.92_f64.powi(36))).abs() < 1e-12);
+    assert!(dist2(far, pos(&w, 99)) > 1.);
+    assert_eq!(pos(&w, 100), [800., 800., 0.]);
+    apply(
+        &mut w,
+        WorldCmd::Release {
+            row: 0,
+            vel: None,
+            cancel: false,
+        },
+    );
+    assert_eq!(cool(&mut w), 126);
+    settle(&mut w, 240, &mut Outbox::default());
+    assert!(w.at_rest());
+    assert!(w.awake_rows().is_empty());
+    assert_eq!(w.extra_damping(99), Some(0.));
+}
+
+#[test]
+fn orbit_reduced_reach_keeps_neighbours_and_direct_links_awake() {
+    let mut w = orbit_world(0.);
+    let far = pos(&w, 99);
+    let linked = pos(&w, 89);
+    let near = pos(&w, 1);
+    hold(&mut w, 0, -500., -510.);
+    steps(&mut w, 10);
+    assert_eq!(w.heats().next().unwrap().2, 9);
+    assert_eq!(pos(&w, 99), far);
+    assert_ne!(pos(&w, 89), linked);
+    assert_ne!(pos(&w, 1), near);
+}
+
 #[test]
 fn linked_cards_end_closer_than_unlinked_ones_and_never_overlap() {
     let mut w = world();

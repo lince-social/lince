@@ -33,6 +33,7 @@ pub struct ProteinDef {
     pub group_y: Option<Arc<str>>,
     pub spawn: SpawnMode,
     pub view: View,
+    pub orbit: bool,
     pub arrows: bool,
     pub listen_record_selection: bool,
     pub record_cards: bool,
@@ -66,6 +67,7 @@ impl ProteinDef {
             group_y: None,
             spawn: SpawnMode::AtSource,
             view: View::Cards,
+            orbit: false,
             arrows: false,
             listen_record_selection: false,
             record_cards: false,
@@ -579,7 +581,11 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
             col,
             LayoutStyle::default().pad_xy(2.0, 1.0),
             card::text(CAPTION, card::ACCENT),
-            &format!("{} · No force", def.title),
+            &if def.orbit {
+                def.title.to_string()
+            } else {
+                format!("{} · No force", def.title)
+            },
         );
         w.set_visual(
             t,
@@ -872,6 +878,7 @@ fn run(
 ) {
     let sub = def.sub;
     let title_only = def.view == View::Relation;
+    let orbit = title_only && def.orbit;
     let views = if def.record_cards || title_only {
         views
     } else {
@@ -979,6 +986,10 @@ fn run(
             );
         }
         if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
+            if orbit {
+                card::orbit_dot(w, root, r, item, active);
+                return;
+            }
             let (frame, inst) = match (&card_views, tpl) {
                 (Some(_), _) if title_only => {
                     card::record_card_title(w, root, r, item, active);
@@ -1143,9 +1154,28 @@ fn run(
                         max_height: 4000.0,
                     },
                 };
-                w.arrange(item, arrangement);
+                if !orbit {
+                    w.arrange(item, arrangement);
+                }
                 p.groups = (xs.clone(), ys.clone());
                 p.arranged = true;
+            }
+            let mut degrees = FxHashMap::<RecordId, usize>::default();
+            if orbit && let Some(field) = links {
+                degrees.extend(keys.iter().map(|&k| (rec(k), 0)));
+                for &key in &keys {
+                    let r = rec(key);
+                    if let Value::Ids(ids) = w.store.peek(r, field) {
+                        for to in ids.iter() {
+                            if r != *to
+                                && let Some(n) = degrees.get_mut(to)
+                            {
+                                *n += 1;
+                                *degrees.entry(r).or_default() += 1;
+                            }
+                        }
+                    }
+                }
             }
             let mut spawn = Vec::new();
             let mut moved = Vec::new();
@@ -1170,9 +1200,18 @@ fn run(
                             record: r,
                             order: i as u32,
                             group,
-                            size: card_size,
+                            size: if orbit {
+                                let degree = degrees.get(&r).copied().unwrap_or_default();
+                                [lince_content::vocab::OrbitForces::radius(degree) as f32 * 0.84; 2]
+                            } else {
+                                card_size
+                            },
                             title,
-                            colour: w.theme().colour(crate::look::CARD),
+                            colour: if orbit {
+                                card::ORBIT_DOT
+                            } else {
+                                w.theme().colour(crate::look::CARD)
+                            },
                         });
                     }
                     Some(&(o, g)) if o != i as u32 || g != group => {
@@ -1213,6 +1252,9 @@ fn run(
             for &key in &keys {
                 let record = w.sub_record(sub, key).unwrap_or(key);
                 let _ = w.cell(record, lf);
+                if orbit && let Some(f) = head {
+                    let _ = w.cell(record, f);
+                }
             }
             let (pairs, labels): (
                 Vec<(ItemId, ItemId, u32)>,
@@ -1230,6 +1272,17 @@ fn run(
                 let mut labels = Vec::new();
                 for &k in &keys {
                     let r = records.get(&k).copied().unwrap_or(k);
+                    if orbit && let (Some(node), Some(f)) = (w.item_of_row(item, k), head) {
+                        labels.push(lince_content::vocab::OverlayShape::OrbitTitle {
+                            item: node,
+                            text: w.store.peek(r, f).display(),
+                            colour: tints
+                                .cards
+                                .get(&r)
+                                .and_then(|t| t.text)
+                                .unwrap_or(0xffff_ffff),
+                        });
+                    }
                     if let Value::Ids(ids) = w.store.peek(r, lf) {
                         for to in ids.iter() {
                             if let (Some(a), Some(b)) = (
@@ -1237,7 +1290,12 @@ fn run(
                                 by_record.get(to).and_then(|kb| w.item_of_row(item, *kb)),
                             ) {
                                 let colour = tints.links.get(&(r, *to)).copied();
-                                out.push((a, b, colour.unwrap_or(crate::look::BORDER)));
+                                let fallback = if orbit {
+                                    lince_content::style::rgba(166, 166, 179, 96)
+                                } else {
+                                    crate::look::BORDER
+                                };
+                                out.push((a, b, colour.unwrap_or(fallback)));
                                 if let Some(name) = tints.names.get(&(r, *to)) {
                                     labels.push(lince_content::vocab::OverlayShape::EdgeLabel {
                                         a,

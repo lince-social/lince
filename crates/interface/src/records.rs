@@ -27,6 +27,7 @@ pub const EXTENSIONS: &str = "records.extensions";
 pub const DROPDOWN: &str = "records.dropdown";
 pub const CASTLE: &str = "records.record-castle";
 pub const PROTEIN: &str = "records.protein-castle";
+pub const ORBIT: &str = "records.relation-orbit";
 pub const RELATION: &str = "records.relation-castle";
 pub const RULES: &str = "records.relation-rules";
 pub const WINDOW: &str = "records.window-record";
@@ -284,8 +285,18 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
 }
 
 pub fn relation_area() -> NewItem {
-    let placement =
-        crate::adding::new_placement(Content::Area, [0.0, 0.0], RELATION_SIZE, "Relation Castle");
+    relation_named("Relation Castle")
+}
+
+pub fn orbit_area() -> NewItem {
+    let mut item = relation_named("Relation Orbit");
+    item.settings
+        .push(crate::areas::orbit_setting(Default::default()));
+    item
+}
+
+fn relation_named(name: &str) -> NewItem {
+    let placement = crate::adding::new_placement(Content::Area, [0.0, 0.0], RELATION_SIZE, name);
     let mut area = lince_scene::Area::new(placement.pid);
     area.shape = lince_scene::Shape::Ellipse;
     let query = serde_json::json!({

@@ -27,6 +27,7 @@ pub struct Graph {
     pub links: Vec<(u32, u32)>,
     pub dirty: bool,
     pub near: Neighbours,
+    pub(crate) orbit: crate::orbit::Motion,
 }
 
 impl Graph {
@@ -41,6 +42,7 @@ impl Graph {
             links: Vec::new(),
             dirty: true,
             near: Neighbours::default(),
+            orbit: Default::default(),
         }
     }
 
@@ -49,6 +51,7 @@ impl Graph {
     }
 
     pub fn restart_at(&mut self, h: f64) {
+        self.orbit.reset();
         self.heat.fill(h);
         self.fade.fill(Fade::Area);
         self.hold.fill(0.0);
@@ -141,6 +144,7 @@ impl Graph {
             .map(|k| k.map_or(0.0, |i| self.hold[i]))
             .collect();
         self.members = members;
+        self.orbit.reset();
         self.near.invalidate();
         true
     }
@@ -153,11 +157,17 @@ impl Graph {
                 self.members.binary_search(&b),
             ) && i != j
             {
-                links.push(((i.min(j)) as u32, (i.max(j)) as u32));
+                if self.settings.orbit.is_some() {
+                    links.push((i as u32, j as u32));
+                } else {
+                    links.push(((i.min(j)) as u32, (i.max(j)) as u32));
+                }
             }
         }
-        links.sort_unstable();
-        links.dedup();
+        if self.settings.orbit.is_none() {
+            links.sort_unstable();
+            links.dedup();
+        }
         if links == self.links {
             return false;
         }
@@ -170,6 +180,9 @@ pub fn sanitize(s: GraphLayout) -> GraphLayout {
     let c = |v: f64, lo: f64, hi: f64, d: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
     let d = GraphLayout::default();
     GraphLayout {
+        orbit: s
+            .orbit
+            .map(|f| lince_wire::dynamics::OrbitForces::checked(f.values()).unwrap_or_default()),
         centre_pull: c(s.centre_pull, 0.0, 100.0, d.centre_pull),
         repulsion: c(s.repulsion, 0.0, 100_000.0, d.repulsion),
         link_spacing: c(s.link_spacing, 0.0, 10_000.0, d.link_spacing),
@@ -557,6 +570,7 @@ mod tests {
             link_spacing: 110.0,
             clearance: 24.0,
             cooling: 0.48,
+            orbit: None,
         }
     }
 
@@ -602,6 +616,7 @@ mod tests {
             link_spacing: 110.0,
             clearance: 24.0,
             cooling: 0.48,
+            orbit: None,
         };
         let half = [[160.0, 48.0], [160.0, 48.0]];
         let at_rest = run(&[[0.0, 0.0], [430.0, 0.0]], &half, &[(0, 1)], &s, 1.0);

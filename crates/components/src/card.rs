@@ -729,6 +729,52 @@ pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
     );
 }
 
+pub const ORBIT_DOT: u32 = lince_content::style::rgba(98, 98, 104, 255);
+
+pub(crate) fn orbit_dot(
+    w: &mut World,
+    root: NodeIdx,
+    record: RecordId,
+    area: ItemId,
+    active: Signal<Option<RecordId>>,
+) {
+    let visual = |fill| Visual {
+        fill,
+        radius: 8.,
+        ..Visual::NONE
+    };
+    let dot = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.)),
+        visual(ORBIT_DOT),
+    );
+    let name = w
+        .schema
+        .id("head")
+        .map(|head| w.store.peek(record, head).display());
+    lince_controls::look::make_button(w, dot, name, move |w| {
+        crate::protein::pick_record(w, area, record)
+    });
+    w.rows.handlers.entry(dot).or_default().drag = true;
+    let tints = lince_content::tint::Tints::of(w, area);
+    let mut shown = ORBIT_DOT;
+    w.effect(move |w| {
+        let tint = w.get(tints).cards.get(&record).copied().unwrap_or_default();
+        let fill = if w.get(active) == Some(record) {
+            lince_controls::look::ACCENT
+        } else {
+            tint.background.unwrap_or(ORBIT_DOT)
+        };
+        if fill != shown {
+            shown = fill;
+            w.set_visual(dot, visual(fill));
+        }
+    });
+}
+
 pub fn record_card_title(
     w: &mut World,
     root: NodeIdx,

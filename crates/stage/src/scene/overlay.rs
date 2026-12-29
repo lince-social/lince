@@ -50,6 +50,7 @@ pub struct LabelAt {
     pub colour: u32,
     pub offset: Option<[f32; 2]>,
     pub under: bool,
+    pub orbit: bool,
     pub row: Row,
 }
 
@@ -97,7 +98,59 @@ pub struct Overlay {
     pub forces: Vec<(Row, [f32; 2])>,
     pub segments: Vec<Segment>,
     pub points: Vec<LabelAt>,
+    pub orbit: OrbitTitles,
     pub boxes: Vec<VolumeAt>,
+}
+
+#[derive(Debug, Default)]
+pub struct OrbitTitles {
+    zoom: f64,
+    visible: std::collections::HashSet<Row>,
+}
+
+impl OrbitTitles {
+    pub fn filter(&mut self, points: &mut Vec<LabelAt>, zoom: f64, dirty: bool) {
+        if !points.iter().any(|p| p.orbit) {
+            return;
+        }
+        let alpha = ((zoom - 0.14) / 0.65).clamp(0., 1.).powf(0.65);
+        if alpha <= 0.01 {
+            points.retain(|p| !p.orbit);
+            self.visible.clear();
+            return;
+        }
+        if self.zoom != zoom || dirty || self.visible.is_empty() {
+            self.zoom = zoom;
+            self.visible.clear();
+            let mut placed = Vec::<[f64; 3]>::new();
+            for p in points.iter().filter(|p| p.orbit) {
+                let (x, y) = (p.at[0] * zoom, p.at[1] * zoom);
+                let half = 3. * p.text.chars().count().min(MAX_LABEL_GLYPHS) as f64;
+                if placed
+                    .iter()
+                    .any(|q| (x - q[0]).abs() < q[2] + half + 5. && (y - q[1]).abs() < 16.)
+                {
+                    continue;
+                }
+                self.visible.insert(p.row);
+                placed.push([x, y, half]);
+            }
+        }
+        points.retain_mut(|p| {
+            if !p.orbit {
+                return true;
+            }
+            if !self.visible.contains(&p.row) {
+                return false;
+            }
+            p.colour = u32::from_le_bytes(
+                p.colour
+                    .to_le_bytes()
+                    .map(|c| (f64::from(c) * alpha).round() as u8),
+            );
+            true
+        });
+    }
 }
 
 impl Overlay {
@@ -166,8 +219,7 @@ pub const SHADOW_COLOUR: u32 = 0x5900_0000;
 pub const SHADOW_CORNER: f32 = 4.0;
 
 const _: () = assert!(
-    SHADOW_STYLE_BASE > 1
-        && SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX < super::streams::OUTLINE_STYLE.0,
+    SHADOW_STYLE_BASE > 1 && SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX < super::streams::ORBIT_STYLE.0,
     "the shadows' styles are the Stage's, between the arrows' and the outlines'"
 );
 
@@ -266,6 +318,26 @@ pub fn resolve(
     for (_, shapes) in sets {
         for shape in shapes {
             match shape {
+                OverlayShape::OrbitTitle { item, text, colour } => {
+                    let Some(row) = row_of(*item) else { continue };
+                    let i = row as usize;
+                    if pl.flags[i] & pl_flags::HIDDEN != 0 || text.is_empty() {
+                        continue;
+                    }
+                    let h = pl.half_ext[i];
+                    let at = point(pl, row, Some([h[0], 2. * h[1]]));
+                    if finite(at) {
+                        labels.push(LabelAt {
+                            at,
+                            text: text.clone(),
+                            colour: *colour,
+                            offset: None,
+                            under: false,
+                            orbit: true,
+                            row,
+                        });
+                    }
+                }
                 OverlayShape::EdgeLabel { a, b, text, colour } => {
                     let (Some(ra), Some(rb)) = (row_of(*a), row_of(*b)) else {
                         continue;
@@ -279,6 +351,7 @@ pub fn resolve(
                             colour: *colour,
                             offset: None,
                             under: true,
+                            orbit: false,
                             row: ra,
                         });
                     }
@@ -354,6 +427,7 @@ pub fn resolve(
                             colour: *colour,
                             offset: Some(*offset),
                             under: false,
+                            orbit: false,
                             row,
                         });
                     }
@@ -522,6 +596,7 @@ pub fn fingerprint(segments: &[Segment], labels: &[LabelAt]) -> u64 {
             l.colour,
             l.offset.map(|o| [o[0].to_bits(), o[1].to_bits()]),
             l.under,
+            l.orbit,
         )
             .hash(&mut h);
     }
@@ -576,6 +651,31 @@ mod tests {
     use super::*;
     use crate::shell::placements::{Authority, Pose};
     use lince_wire::OverlayAt;
+
+    #[test]
+    fn orbit_titles_fade_with_zoom_and_stay_visible_when_another_record_passes() {
+        let point = |row, x| LabelAt {
+            at: [x, 0.],
+            text: "Lince".into(),
+            colour: u32::MAX,
+            offset: None,
+            under: false,
+            orbit: true,
+            row,
+        };
+        let mut filter = OrbitTitles::default();
+        let mut pts = vec![point(1, 0.), point(2, 200.)];
+        filter.filter(&mut pts, 1., true);
+        assert_eq!(pts.len(), 2);
+        pts[1].at = [1., 0.];
+        filter.filter(&mut pts, 1., false);
+        assert_eq!(pts.len(), 2);
+        filter.filter(&mut pts, 0.5, false);
+        assert_eq!(pts.len(), 1);
+        assert!((1..u32::MAX).contains(&pts[0].colour));
+        filter.filter(&mut pts, 0.1, false);
+        assert!(pts.is_empty());
+    }
 
     fn table() -> (Placements, Row, Row) {
         let mut pl = Placements::default();

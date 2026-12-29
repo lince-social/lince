@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use lince_content::bus::SubDemand;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::vocab::{GraphLayout, Immunity, ItemId, RecordSet};
+use lince_content::vocab::{GraphLayout, Immunity, ItemId, OrbitForces, RecordSet};
 use lince_content::world::World;
 use lince_scene::{Area, Content, Pid, SceneOp, Text, Value};
 use lince_wire::dynamics::{Axis, Force, ForceKind, ForceLaw, Sort};
@@ -32,6 +32,35 @@ pub const EVERYWHERE: &str = "area.creation.everywhere";
 pub const BACKGROUND: &str = "area.background";
 pub const HOLE: &str = "area.hole";
 pub const GRAPH: &str = "area.graph";
+pub const ORBIT: &str = "area.relation-orbit";
+
+pub(crate) fn orbit_setting(cfg: OrbitForces) -> (Text, Value) {
+    (
+        Text::from(ORBIT),
+        Value::List(
+            cfg.values()
+                .into_iter()
+                .map(Value::Float)
+                .collect::<Vec<_>>()
+                .into(),
+        ),
+    )
+}
+
+fn read_orbit(value: &Value) -> Option<OrbitForces> {
+    let Value::List(values) = value else {
+        return None;
+    };
+    let mut slots = [0.; 7];
+    if values.len() != slots.len() {
+        return None;
+    }
+    for (slot, value) in slots.iter_mut().zip(values.iter()) {
+        let Value::Float(n) = value else { return None };
+        *slot = *n;
+    }
+    OrbitForces::checked(slots)
+}
 pub const MEMBERS: &str = "area.members";
 pub const IMMUNE: &str = "area.immune";
 pub const FOLLOWS: &str = "area.target.follows";
@@ -435,7 +464,14 @@ pub fn from_saved(
         spec.background = Some([r, g, b, a]);
     }
     spec.hole = matches!(setting(settings, HOLE), Some(Value::Bool(true)));
-    if !plain_relation(settings)
+    if text(settings, "area.layout") == Some("relation")
+        && let Some(value) = setting(settings, ORBIT)
+    {
+        spec.graph = Some(GraphLayout {
+            orbit: Some(read_orbit(value).unwrap_or_default()),
+            ..Default::default()
+        });
+    } else if !plain_relation(settings)
         && let Some(Value::List(l)) = setting(settings, GRAPH)
         && let [c, r, l, k, q] = &l[..]
         && let (Value::Float(c), Value::Float(r), Value::Float(l), Value::Float(k), Value::Float(q)) =
@@ -447,6 +483,7 @@ pub fn from_saved(
             link_spacing: *l,
             clearance: *k,
             cooling: *q,
+            orbit: None,
         });
     }
     if !spec.valid() {
@@ -471,7 +508,7 @@ pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
 fn saved_settings(spec: &Spec, relation: bool) -> Vec<(Text, Value)> {
     let t = |s: &str| Value::Text(Text::from(s));
     let mut out = Vec::new();
-    if !relation || spec.graph.is_some() {
+    if !relation || spec.graph.is_some_and(|g| g.orbit.is_none()) {
         out.push((Text::from(DRAWN), Value::Bool(true)));
     }
     out.push((Text::from(NAME), t(&spec.name)));
@@ -568,7 +605,9 @@ fn saved_settings(spec: &Spec, relation: bool) -> Vec<(Text, Value)> {
     if spec.hole {
         out.push((Text::from(HOLE), Value::Bool(true)));
     }
-    if let Some(g) = spec.graph {
+    if let Some(cfg) = spec.graph.and_then(|g| g.orbit) {
+        out.push(orbit_setting(cfg));
+    } else if let Some(g) = spec.graph {
         out.push((
             Text::from(GRAPH),
             Value::List(
@@ -686,7 +725,7 @@ pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> Are
             depth,
             selector,
             active: spec.enabled,
-            graph: spec.graph,
+            graph: spec.graph.filter(|g| g.orbit.is_none()),
             binding: spec.binding.map(|b| TargetBinding {
                 anchor: match b.anchor {
                     ui::Anchor::Cursor => TargetAnchor::Cursor,
@@ -949,6 +988,15 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         && !remote_changes;
     let local_plane = spatial_kanban && local_kanban;
     w.within(scope, |w| {
+        if spec.graph.is_some_and(|g| g.orbit.is_some()) {
+            let signal = entry.spec;
+            let layout = w.memo(move |w| w.with(signal, |s| s.graph));
+            w.effect(move |w| {
+                if let Some(graph) = w.read(layout) {
+                    w.arrange(item, lince_content::place::Arrangement::Graph(graph));
+                }
+            });
+        }
         let (a, r, p) = (areas.clone(), reg.clone(), pending.clone());
         w.effect(move |w| {
             if p.borrow().is_empty() {
@@ -996,8 +1044,19 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
             });
         });
         let e = entry.clone();
+        let signal = e.spec;
+        let drawn = spec.graph.is_some_and(|g| g.orbit.is_some()).then(|| {
+            w.memo(move |w| {
+                let mut spec = w.get(signal);
+                spec.graph = None;
+                spec
+            })
+        });
         w.effect(move |w| {
-            let spec = w.get(e.spec);
+            let spec = match drawn {
+                Some(model) => w.read(model),
+                None => w.get(e.spec),
+            };
             let size = w.item_size(item);
             let selector = if spatial_kanban || remote_filter || spec.filter.trim().is_empty() {
                 None
@@ -1034,7 +1093,9 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                     } else {
                         Vec::new()
                     };
-                    w.set_overlay(item, None, volume);
+                    if drawn.is_none() {
+                        w.set_overlay(item, None, volume);
+                    }
                 });
             }
         });
@@ -1184,6 +1245,48 @@ mod tests {
             ..GraphLayout::default()
         });
         s
+    }
+
+    #[test]
+    fn orbit_saves_its_own_forces_and_uses_only_the_card_owners_graph() {
+        let item = crate::records::orbit_area();
+        let p = &item.placement;
+        let cards = crate::components::protein_def_of(
+            &p.summary.title,
+            |name| setting(&item.settings, name),
+            1,
+            crate::fixtures::CARD,
+        )
+        .unwrap();
+        assert!(cards.orbit && cards.arrows);
+        let read = |settings: &[(Text, Value)]| {
+            from_saved(&p.summary.title, p.natural, item.area.as_ref(), settings)
+        };
+        let mut spec = read(&item.settings);
+        let cfg = spec.graph.as_mut().unwrap().orbit.as_mut().unwrap();
+        assert_eq!(cfg.values(), [-500., 195., 20., 0.01, 0.08, 100., 0.30]);
+        cfg.charge = -400.;
+        cfg.cooling_rate = 0.12;
+        cfg.wake_reach = 37.;
+        let saved = saved_settings(&spec, true);
+        assert!(!is_drawn(&saved));
+        let mut updated = item.settings.clone();
+        updated.retain(|(name, _)| name.as_ref() != ORBIT);
+        updated.extend(saved);
+        let restored = read(&updated);
+        assert_eq!(restored.graph, spec.graph);
+        assert!(
+            def(&restored, p.natural, None)
+                .drawn
+                .unwrap()
+                .graph
+                .is_none()
+        );
+        assert!(
+            read(&crate::records::relation_area().settings)
+                .graph
+                .is_none()
+        );
     }
 
     #[test]

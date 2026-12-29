@@ -8,6 +8,7 @@ const _: () = assert!(
     "a style of the Stage's, past the proxies' and the arrows'"
 );
 
+pub const ORBIT_STYLE: StyleId = StyleId(OUTLINE_STYLE.0 - 2);
 pub const RECT_ROOT_BASE: u32 = ROW_CAPACITY + 1;
 
 pub fn outline_style() -> Style {
@@ -74,7 +75,11 @@ pub fn encode_proxies(pl: &Placements, z_list: &[Row], style: StyleId, out: &mut
             [0.0, 0.0, 2.0 * h[0], 2.0 * h[1]],
             pl.summary_colour[r as usize],
             prim_flags::ROOT_DIRECT,
-            style,
+            if pl.flags[r as usize] & crate::shell::placements::pl_flags::ORBIT != 0 {
+                ORBIT_STYLE
+            } else {
+                style
+            },
             r,
             0,
         ));
@@ -84,7 +89,18 @@ pub fn encode_proxies(pl: &Placements, z_list: &[Row], style: StyleId, out: &mut
 pub fn encode_edges(pl: &Placements, edges: &[EdgeRec], out: &mut Vec<Prim>) {
     out.clear();
     out.reserve(edges.len());
+    let mut seen = std::collections::HashMap::<(Row, Row), (Row, usize)>::new();
     for e in edges {
+        if pl.flags[e.a as usize] & crate::shell::placements::pl_flags::ORBIT != 0 {
+            let key = (e.a.min(e.b), e.a.max(e.b));
+            if let Some(&(first, at)) = seen.get(&key) {
+                if first != e.a {
+                    out[at].style |= Prim::pack_style(Kind::Edge, prim_flags::ARROW_A, 0);
+                }
+                continue;
+            }
+            seen.insert(key, (e.a, out.len()));
+        }
         let (ha, hb) = (pl.half_ext[e.a as usize], pl.half_ext[e.b as usize]);
         out.push(Prim::edge(
             [ha[0], ha[1]],
@@ -257,5 +273,22 @@ mod tests {
         assert_eq!(out[0].a, [10.0, 5.0, 20.0, 8.0]);
         assert_eq!(out[0].kind_bits(), Kind::Edge as u32);
         assert_ne!(out[0].flags() & prim_flags::ARROW_B, 0);
+
+        let pair = [
+            edges[0],
+            EdgeRec {
+                a: b,
+                b: a,
+                ..edges[0]
+            },
+        ];
+        encode_edges(&pl, &pair, &mut out);
+        assert_eq!(out.len(), 2);
+        pl.flags[a as usize] |= crate::shell::placements::pl_flags::ORBIT;
+        pl.flags[b as usize] |= crate::shell::placements::pl_flags::ORBIT;
+        encode_edges(&pl, &pair, &mut out);
+        assert_eq!(out.len(), 1);
+        let both = prim_flags::ARROW_A | prim_flags::ARROW_B;
+        assert_eq!(out[0].flags() & both, both);
     }
 }

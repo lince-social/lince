@@ -212,6 +212,15 @@ impl<H: Host> Stage<H> {
                 boxes.clear();
             }
         }
+        let zoom = self.shell.workspaces[wsi]
+            .shown_by
+            .iter()
+            .filter_map(|&v| self.shell.views.get(v as usize))
+            .map(|v| v.camera.zoom)
+            .reduce(f64::max)
+            .unwrap_or(1.);
+        let overlay = &mut self.shell.workspaces[wsi].overlay;
+        overlay.orbit.filter(&mut points, zoom, overlay.dirty);
         self.area_watch_lines(wsi, &mut segments);
         let print =
             overlay::fingerprint(&segments, &points) ^ (overlay::volumes_fingerprint(&boxes) << 1);
@@ -343,6 +352,7 @@ impl<H: Host> Stage<H> {
                 };
                 let (x0, y0) = match p.offset {
                     Some(o) => (o[0], o[1]),
+                    None if p.orbit => (-0.5 * width, 6.),
                     None => (-0.5 * width, -0.5 * LABEL_LINE_PX),
                 };
                 for &(slot, fi, x, y) in glyphs.iter().take(MAX_LABEL_GLYPHS) {

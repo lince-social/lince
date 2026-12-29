@@ -27,6 +27,7 @@ pub struct Prelayout {
     done: bool,
     heat: Vec<f64>,
     acc: Vec<V2>,
+    orbit: crate::orbit::Forces,
     pub ran: Vec<u32>,
     pub projected: (u32, f64),
 }
@@ -125,6 +126,7 @@ impl Prelayout {
             done: false,
             heat: Vec::new(),
             acc: Vec::new(),
+            orbit: Default::default(),
             ran,
             projected: (0, 0.0),
         }
@@ -162,6 +164,29 @@ impl Prelayout {
     pub fn iterate(&mut self, s: &GraphLayout, heat: f64, scr: &mut LayoutScratch) -> bool {
         if self.done {
             return true;
+        }
+        if let Some(cfg) = s.orbit {
+            let level = &mut self.levels[0];
+            self.acc.resize(level.pos.len(), [0.; 2]);
+            self.heat.resize(level.pos.len(), 1.);
+            for h in &mut self.heat {
+                *h *= 0.92;
+            }
+            self.orbit
+                .apply(cfg, &level.links, &level.pos, &mut self.acc, &self.heat);
+            for (i, v) in self.acc.iter_mut().enumerate() {
+                if level.movable[i] {
+                    for k in 0..2 {
+                        v[k] *= 0.7;
+                        level.pos[i][k] += v[k];
+                    }
+                } else {
+                    *v = [0.; 2];
+                }
+            }
+            self.ran[0] += 1;
+            self.done = self.ran[0] == crate::orbit::START_TICKS;
+            return self.done;
         }
         let at = self.at;
         let lv = &mut self.levels[at];

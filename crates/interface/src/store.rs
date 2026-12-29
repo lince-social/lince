@@ -165,6 +165,13 @@ pub const KINDS: &[Entry] = &[
         size: crate::records::RELATION_SIZE,
         group: StoreGroup::Castles,
     },
+    Entry {
+        kind: crate::records::ORBIT,
+        name: "Relation Orbit",
+        description: "Drag a Record to set the graph in motion. Tune charge, link distance and wake reach in the Area controls.",
+        size: crate::records::RELATION_SIZE,
+        group: StoreGroup::Castles,
+    },
     crate::media::RECORDER_ENTRY,
     Entry {
         kind: crate::files::DOCUMENT,
@@ -840,6 +847,7 @@ pub(crate) fn add_item_in(w: &mut World, kind: &str, workspace: Option<u8>) -> b
     };
     let (items, groups) = match kind {
         crate::records::RELATION => (vec![crate::records::relation_area()], Vec::new()),
+        crate::records::ORBIT => (vec![crate::records::orbit_area()], Vec::new()),
         "kanban" => {
             let (items, group) = crate::canvas_host::kanban::store_board();
             (items, vec![group])

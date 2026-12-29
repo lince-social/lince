@@ -887,6 +887,15 @@ impl<H: Host> Stage<H> {
             )
             .map_err(GpuError::from)?;
 
+        stage_styles
+            .write(
+                crate::scene::streams::ORBIT_STYLE.0,
+                &Style {
+                    radii: [8.; 4],
+                    ..Style::default()
+                },
+            )
+            .map_err(GpuError::from)?;
         let mut arena = ArenaWriter::new();
         let stage_prims = stage_grant.capacity();
         arena.attach(0, stage_grant);

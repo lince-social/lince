@@ -1673,6 +1673,11 @@ impl World {
         let b = self.slots[s].as_ref().expect("row map");
         let Some(held) = b.held.clone() else { return };
         let (h, m, dynamic) = (b.handle, b.motion(), b.kind == BodyKind::Dynamic);
+        let orbit = self
+            .graphs
+            .iter()
+            .any(|g| g.settings.orbit.is_some() && g.members.binary_search(&row).is_ok());
+        let vel = if orbit { Some([0.; 3]) } else { vel };
         let v = vel
             .map(|v| v.map(|x| finite_or(x, 0.0)))
             .unwrap_or_else(|| {
@@ -1761,6 +1766,29 @@ impl World {
         if self.areas.get(id).is_none_or(|a| a.spec != spec) {
             self.invalidate_reviews();
         }
+        if let Some(layout) = spec.graph.filter(|s| s.orbit.is_some())
+            && let Some(g) = self.graph_index(id)
+            && self.graphs[g].settings.orbit.is_some()
+            && let Some(a) = self.areas.get_mut(id)
+            && a.spec
+                == (AreaSpec {
+                    graph: a.spec.graph,
+                    ..spec.clone()
+                })
+        {
+            a.spec.graph = Some(layout);
+            let settings = crate::graph::sanitize(layout);
+            if self.graphs[g].settings != settings {
+                self.refresh_if_stale();
+                self.graphs[g].settings = settings;
+                self.restart_graph(g, Restart::Settings);
+                for batch in &mut self.batches {
+                    batch.world.drop_prelayout();
+                    batch.world.set_area(id, spec.clone(), out);
+                }
+            }
+            return;
+        }
         let old_reach: Vec<Row> = self
             .areas
             .get(id)
@@ -1779,7 +1807,13 @@ impl World {
                     self.refresh_if_stale();
                 }
                 if self.graphs[g].settings != s {
-                    self.graphs[g].settings = s;
+                    if self.graphs[g].settings.orbit.is_some() != s.orbit.is_some() {
+                        self.clear_orbit_damping(g, false);
+                        self.graphs[g].settings = s;
+                        self.graphs[g].rebuild_links(&self.links);
+                    } else {
+                        self.graphs[g].settings = s;
+                    }
                     self.restart_graph(g, Restart::Settings);
                 } else if moved {
                     self.restart_graph(g, Restart::AreaMoved);
@@ -1791,6 +1825,7 @@ impl World {
                 self.graphs.insert(i, Graph::new(id, s));
             }
             (None, Some(g)) => {
+                self.clear_orbit_damping(g, false);
                 self.graphs.remove(g);
             }
             (None, None) => {}
@@ -1815,6 +1850,7 @@ impl World {
             return;
         };
         if let Some(g) = self.graph_index(id) {
+            self.clear_orbit_damping(g, false);
             self.graphs.remove(g);
         }
         self.rules.remove(&id);
@@ -1838,13 +1874,7 @@ impl World {
     }
 
     fn set_links(&mut self, links: &[(Row, Row)]) {
-        let mut v: Vec<(Row, Row)> = links
-            .iter()
-            .filter(|l| l.0 != l.1)
-            .map(|&(a, b)| (a.min(b), a.max(b)))
-            .collect();
-        v.sort_unstable();
-        v.dedup();
+        let v: Vec<_> = links.iter().copied().filter(|l| l.0 != l.1).collect();
         if v != self.links {
             for b in &mut self.batches {
                 b.world.drop_prelayout();
@@ -2082,7 +2112,10 @@ impl World {
     }
 
     fn settle_now(&mut self) {
-        for g in &mut self.graphs {
+        for gi in 0..self.graphs.len() {
+            self.clear_orbit_damping(gi, false);
+            let g = &mut self.graphs[gi];
+            g.orbit.reset();
             g.heat.fill(0.0);
         }
         for b in self.slots.iter().flatten() {
@@ -2499,7 +2532,12 @@ impl World {
             return;
         }
         let cold = !self.graphs[g].is_warm();
-        self.graphs[g].restart();
+        if self.graphs[g].settings.orbit.is_some() && cause == Restart::Settings {
+            let heat = self.graphs[g].max_heat().max(0.08);
+            self.graphs[g].restart_at(heat);
+        } else {
+            self.graphs[g].restart();
+        }
         self.restarts[cause as usize] += 1;
         if cold {
             self.wake_graph(g);
@@ -2508,6 +2546,47 @@ impl World {
 
     fn restart_around(&mut self, g: usize, k: usize, cause: Restart) {
         if self.anneal {
+            return;
+        }
+        if let Some(cfg) = self.graphs[g].settings.orbit {
+            let row = self.graphs[g].members[k];
+            if cause == Restart::Held && self.graphs[g].orbit.drag == Some(row) {
+                return;
+            }
+            if cause != Restart::Released || self.graphs[g].orbit.drag != Some(row) {
+                let mut pos = std::mem::take(&mut self.scr.pos);
+                pos.clear();
+                for &member in &self.graphs[g].members {
+                    let p = self
+                        .eng
+                        .translation(self.body(member).expect("orbit member").handle);
+                    pos.push([p[0], p[1]]);
+                }
+                let graph = &mut self.graphs[g];
+                graph
+                    .orbit
+                    .select(cfg, &pos, &graph.links, &mut graph.heat, k);
+                self.scr.pos = pos;
+            }
+            let graph = &mut self.graphs[g];
+            graph.orbit.drag = (cause == Restart::Held).then_some(row);
+            if cause != Restart::Held {
+                for heat in &mut graph.heat {
+                    if *heat > 0. {
+                        *heat = heat.max(0.16);
+                    }
+                }
+            }
+            for (&member, &heat) in graph.members.iter().zip(&graph.heat) {
+                if heat > 0. {
+                    let h = self.slots[self.rows[&member] as usize]
+                        .as_ref()
+                        .expect("orbit member")
+                        .handle;
+                    self.eng.wake(h);
+                }
+            }
+            self.restarts[cause as usize] += 1;
             return;
         }
         let gr = &self.graphs[g];
@@ -2632,6 +2711,9 @@ impl World {
                         .map_or(0.0, |e| e.1)
                 });
             let had_members = !self.graphs[g].members.is_empty();
+            if self.graphs[g].orbit.damped && self.graphs[g].members != members {
+                self.clear_orbit_damping(g, false);
+            }
             let joined_or_left = self.graphs[g].set_members(members);
             let relinked =
                 (joined_or_left || links_changed) && self.graphs[g].rebuild_links(&self.links);
@@ -2749,7 +2831,11 @@ impl World {
                     g.links.clone(),
                     g.settings.clearance,
                     self.tuning.prelayout_iterations,
-                    self.tuning.prelayout_coarse_work,
+                    if g.settings.orbit.is_some() {
+                        0.
+                    } else {
+                        self.tuning.prelayout_coarse_work
+                    },
                 ));
             }
             let settings = self.graphs[gi].settings;
@@ -2858,6 +2944,16 @@ impl World {
         let t2 = Instant::now();
         for gi in 0..self.graphs.len() {
             if self.graph_running(&self.graphs[gi]) {
+                if self.graphs[gi].settings.orbit.is_some() {
+                    let g = &mut self.graphs[gi];
+                    if g.is_warm() {
+                        g.orbit.half_step = !g.orbit.half_step;
+                        if !g.orbit.half_step && g.orbit.drag.is_none() && g.max_heat() < 0.001 {
+                            g.heat.fill(0.);
+                        }
+                    }
+                    continue;
+                }
                 self.mark_overlapped(gi);
                 let overlapped = std::mem::take(&mut self.scr.overlapped);
                 self.graphs[gi].cool(DT, &overlapped);
@@ -2941,9 +3037,38 @@ impl World {
         }
     }
 
+    fn clear_orbit_damping(&mut self, gi: usize, sleeping_only: bool) {
+        if !self.graphs[gi].orbit.damped {
+            return;
+        }
+        let es = self.engine_settings();
+        let g = &mut self.graphs[gi];
+        g.orbit.damped = false;
+        for row in &g.members {
+            let Some(&slot) = self.rows.get(row) else {
+                continue;
+            };
+            let b = self.slots[slot as usize].as_mut().expect("orbit member");
+            if b.extra_damping != 0. {
+                if sleeping_only && !self.eng.is_sleeping(b.handle) {
+                    g.orbit.damped = true;
+                } else {
+                    self.eng.set_extra_damping(&es, b.handle, 0.);
+                    b.extra_damping = 0.;
+                }
+            }
+        }
+    }
+
     fn update_damping(&mut self) {
         let es = self.engine_settings();
         for gi in 0..self.graphs.len() {
+            if self.graphs[gi].settings.orbit.is_some() {
+                if self.graphs[gi].orbit.damped && !self.graphs[gi].is_warm() {
+                    self.clear_orbit_damping(gi, true);
+                }
+                continue;
+            }
             if !self.graphs[gi].any_local() {
                 continue;
             }
@@ -3039,6 +3164,67 @@ impl World {
         }
     }
 
+    fn apply_orbit(&mut self, gi: usize, target: V2, cfg: lince_wire::dynamics::OrbitForces) {
+        let es = self.engine_settings();
+        let (scale, damping) = crate::orbit::integration(cfg.velocity_decay, es.iterations, DT);
+        let extra = (damping - es.damping).max(0.);
+        let g = &mut self.graphs[gi];
+        if g.orbit.half_step {
+            return;
+        }
+        let pos = &mut self.scr.pos;
+        let v = &mut g.orbit.velocity;
+        pos.clear();
+        v.clear();
+        let mut held = None;
+        for &row in &g.members {
+            let b = self.slots[self.rows[&row] as usize]
+                .as_ref()
+                .expect("orbit member");
+            let (p, vel) = if let Some(grab) = &b.held {
+                held = Some(row);
+                (grab.target, [0., 0.])
+            } else {
+                let [x, y, _] = self.eng.layout_velocity(b.handle);
+                (self.eng.translation(b.handle), [x / scale, y / scale])
+            };
+            pos.push([p[0] - target[0], p[1] - target[1]]);
+            v.push(vel);
+        }
+        g.orbit.drag = held;
+        let goal = if held.is_some() { 0.2 } else { 0. };
+        for h in &mut g.heat {
+            if *h > 0. {
+                *h += (goal - *h) * cfg.cooling_rate;
+            }
+        }
+        g.orbit.forces.apply(cfg, &g.links, pos, v, &g.heat);
+        for (i, &row) in g.members.iter().enumerate() {
+            if g.heat[i] <= 0. {
+                continue;
+            }
+            let b = self.slots[self.rows[&row] as usize]
+                .as_mut()
+                .expect("orbit member");
+            if !b.receives_layout() {
+                continue;
+            }
+            let h = b.handle;
+            if extra != b.extra_damping {
+                self.eng.set_extra_damping(&es, h, extra);
+                b.extra_damping = extra;
+                g.orbit.damped = true;
+            }
+            let z = self.eng.layout_velocity(h)[2];
+            self.eng
+                .set_linvel(h, [v[i][0] * scale, v[i][1] * scale, z], true);
+            #[cfg(feature = "measure")]
+            {
+                self.stats.layout_members += 1;
+            }
+        }
+    }
+
     fn apply_layout_forces(&mut self) {
         #[cfg(feature = "measure")]
         {
@@ -3056,6 +3242,10 @@ impl World {
                 continue;
             };
             let target = area.target();
+            if let Some(cfg) = g.settings.orbit {
+                self.apply_orbit(gi, target, cfg);
+                continue;
+            }
             let (mut pos, mut half, mut acc) = (
                 std::mem::take(&mut self.scr.pos),
                 std::mem::take(&mut self.scr.half),

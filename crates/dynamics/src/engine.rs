@@ -1212,6 +1212,15 @@ impl Engine {
         }
     }
 
+    pub(crate) fn layout_velocity(&self, h: BodyHandle) -> [f64; 3] {
+        if let Self::Planar(p) = self {
+            let [x, y] = p.plane.velocity(Self::ph(h));
+            [x, y, 0.]
+        } else {
+            self.vel(h).lin.map(f64::from)
+        }
+    }
+
     pub fn vel(&self, h: BodyHandle) -> Vel {
         match self {
             Engine::Planar(p) => {

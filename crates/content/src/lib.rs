@@ -46,8 +46,8 @@ pub mod vocab {
     pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt, PreviewAt};
     pub use lince_wire::dynamics::Pose;
     pub use lince_wire::dynamics::{
-        AreaId, AreaRules, Conflict, Decimal, GraphLayout, Immunity, PauseReason, QuantityOp,
-        RecordSet, Rule,
+        AreaId, AreaRules, Conflict, Decimal, GraphLayout, Immunity, OrbitForces, PauseReason,
+        QuantityOp, RecordSet, Rule,
     };
     pub use lince_wire::effects::{EffectDiagnostic, source_revision};
     pub use lince_wire::files::{FileGrant, FileMode, FileScope};

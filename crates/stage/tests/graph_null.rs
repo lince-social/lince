@@ -109,6 +109,57 @@ fn visible_rows(stage: &mut StageHandle) -> usize {
 }
 
 #[test]
+fn orbit_slider_edits_change_the_same_area_in_place() {
+    let (mut stage, mut content, mut dynamics, owner) = start();
+    let mut layout = GraphLayout {
+        orbit: Some(Default::default()),
+        ..Default::default()
+    };
+    send(&mut content, 1, |t| {
+        t.shell.push(ShellRequest::Arrange {
+            owner,
+            arrangement: Arrangement::Graph(layout),
+        });
+        t.shell.push(ShellRequest::Spawn {
+            owner,
+            batch: 1,
+            rows: vec![row(1), row(2)],
+            mode: SpawnMode::AtSource,
+        });
+    });
+    let items = spawned(&mut content);
+    let mut sent = 0;
+    let cmds = commands(&mut dynamics, |c| {
+        sent += usize::from(matches!(c, DynCmd::SetLinks { .. }));
+        sent == 2
+    });
+    let id = cmds
+        .iter()
+        .find_map(|cmd| match cmd {
+            DynCmd::SetArea { area, spec, .. } if spec.graph == Some(layout) => Some(*area),
+            _ => None,
+        })
+        .unwrap();
+    let before = item_box(&mut stage, items[0].1);
+    for turn in 2..5 {
+        layout.orbit.as_mut().unwrap().charge += 10.;
+        send(&mut content, turn, |t| {
+            t.shell.push(ShellRequest::Arrange {
+                owner,
+                arrangement: Arrangement::Graph(layout),
+            });
+        });
+        let cmds = commands(&mut dynamics, |c| matches!(c, DynCmd::SetArea { .. }));
+        assert!(
+            matches!(&cmds[..], [DynCmd::SetArea { area, spec, .. }] if *area == id && spec.graph == Some(layout)),
+            "{cmds:?}"
+        );
+        assert_eq!(item_box(&mut stage, items[0].1), before);
+    }
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn cards_spawned_after_physics_stay_hidden_until_dynamics_places_them_at_rest() {
     let (mut stage, mut content, mut dynamics, owner) = start();
     let layout = GraphLayout {

@@ -193,7 +193,86 @@ pub enum Immunity {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OrbitForces {
+    pub charge: f64,
+    pub link_distance: f64,
+    pub collision_spacing: f64,
+    pub center_force: f64,
+    pub cooling_rate: f64,
+    pub wake_reach: f64,
+    pub velocity_decay: f64,
+}
+
+impl Default for OrbitForces {
+    fn default() -> Self {
+        Self {
+            charge: -500.0,
+            link_distance: 195.0,
+            collision_spacing: 20.0,
+            center_force: 0.01,
+            cooling_rate: 0.08,
+            wake_reach: 100.0,
+            velocity_decay: 0.30,
+        }
+    }
+}
+
+impl OrbitForces {
+    pub const RANGES: [[f64; 3]; 7] = [
+        [-600., -20., 10.],
+        [30., 240., 5.],
+        [10., 60., 1.],
+        [0., 1., 0.01],
+        [0.002, 0.25, 0.001],
+        [0., 100., 1.],
+        [0.1, 0.85, 0.01],
+    ];
+
+    pub fn values(self) -> [f64; 7] {
+        [
+            self.charge,
+            self.link_distance,
+            self.collision_spacing,
+            self.center_force,
+            self.cooling_rate,
+            self.wake_reach,
+            self.velocity_decay,
+        ]
+    }
+
+    pub fn checked(values: [f64; 7]) -> Option<Self> {
+        let [
+            charge,
+            link_distance,
+            collision_spacing,
+            center_force,
+            cooling_rate,
+            wake_reach,
+            velocity_decay,
+        ] = values;
+        values
+            .into_iter()
+            .zip(Self::RANGES)
+            .all(|(v, [lo, hi, _])| (lo..=hi).contains(&v))
+            .then_some(Self {
+                charge,
+                link_distance,
+                collision_spacing,
+                center_force,
+                cooling_rate,
+                wake_reach,
+                velocity_decay,
+            })
+    }
+
+    pub fn radius(degree: usize) -> f64 {
+        11.0 + (degree as f64 * 1.5).min(8.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GraphLayout {
+    pub orbit: Option<OrbitForces>,
     pub centre_pull: f64,
     pub repulsion: f64,
     pub link_spacing: f64,
@@ -204,6 +283,7 @@ pub struct GraphLayout {
 impl Default for GraphLayout {
     fn default() -> Self {
         GraphLayout {
+            orbit: None,
             centre_pull: 1.6,
             repulsion: 3_200.0,
             link_spacing: 110.0,

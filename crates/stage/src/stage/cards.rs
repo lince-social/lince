@@ -113,6 +113,12 @@ impl Cards {
 }
 
 impl Cards {
+    fn orbit(&self, owner: ItemId) -> bool {
+        self.owners
+            .get(&owner)
+            .is_some_and(|o| matches!(o.arrangement, Arrangement::Graph(g) if g.orbit.is_some()))
+    }
+
     pub(crate) fn is_card(&self, item: ItemId) -> bool {
         self.owner_of.contains_key(&item)
     }
@@ -215,6 +221,7 @@ impl<H: Host> Stage<H> {
         };
         self.area_body_leave_item(owner);
         let ws = self.shell.placements.workspace[owner_row as usize];
+        let orbit = self.cards.orbit(owner);
         let mut spawned = Vec::with_capacity(rows.len());
         let mut fresh = Vec::new();
         for r in rows {
@@ -320,6 +327,10 @@ impl<H: Host> Stage<H> {
             spawned.push((r.key, item));
             fresh.push(item);
             if let Some(row) = self.item_row(item) {
+                if orbit {
+                    self.shell.placements.flags[row as usize] |=
+                        crate::shell::placements::pl_flags::ORBIT;
+                }
                 self.set_row_title(row, &r.title);
             }
         }
@@ -373,7 +384,32 @@ impl<H: Host> Stage<H> {
             sizes.push([2.0 * h[0], 2.0 * h[1]]);
             records.push(record);
         }
-        let mut seeds = graph_seeds([p[0], p[1]], &sizes, clearance);
+        let mut seeds = if self.cards.orbit(owner) {
+            let names: HashMap<_, _> = self.cards.owners[&owner]
+                .cards
+                .iter()
+                .map(|c| (c.item, c.title.to_lowercase()))
+                .collect();
+            let mut order: Vec<_> = (0..rows.len()).collect();
+            order.sort_by_key(|&k| (&names[&rows[k].0], records[k]));
+            let mut seeds = vec![[0.; 2]; rows.len()];
+            for (rank, k) in order.into_iter().enumerate() {
+                let r = 34. * ((rank + 1) as f64).sqrt();
+                let a = rank as f64 * std::f64::consts::PI * (3. - 5f64.sqrt());
+                let offset = |seed: f64| {
+                    let x = (seed * 12.9898).sin() * 43758.5453;
+                    (x - x.floor() - 0.5) * 14.
+                };
+                let seed = records[k] as u32 as f64;
+                seeds[k] = [
+                    p[0] + r * a.cos() + offset(seed),
+                    p[1] + r * a.sin() + offset(seed + 17.),
+                ];
+            }
+            seeds
+        } else {
+            graph_seeds([p[0], p[1]], &sizes, clearance)
+        };
         if let SpawnMode::InAreas { areas } = mode {
             for (k, seed) in seeds.iter_mut().enumerate() {
                 if let Some(c) = self.in_area_seed(owner, areas, records[k]) {
@@ -889,6 +925,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         let mut links: Vec<(Row, Row)> = Vec::new();
+        let mut directed = Vec::new();
         for (owner, set) in &ws.edge_sets {
             let Some(owner) = owner else {
                 continue;
@@ -901,10 +938,15 @@ impl<H: Host> Stage<H> {
             {
                 continue;
             }
-            links.extend(set.iter().map(|e| (e.a.min(e.b), e.a.max(e.b))));
+            if self.cards.orbit(*owner) {
+                directed.extend(set.iter().map(|e| (e.a, e.b)));
+            } else {
+                links.extend(set.iter().map(|e| (e.a.min(e.b), e.a.max(e.b))));
+            }
         }
         links.sort_unstable();
         links.dedup();
+        links.extend(directed);
         self.links.dyn_cmd.send(DynCmd::SetLinks {
             world,
             links: links.into(),
@@ -1235,6 +1277,24 @@ impl<H: Host> Stage<H> {
     pub fn arrange_cards(&mut self, owner: ItemId, arrangement: Arrangement) {
         self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
+        if let Arrangement::Graph(next) = &arrangement
+            && next.orbit.is_some()
+            && matches!(o.arrangement, Arrangement::Graph(g) if g.orbit.is_some())
+            && let Some(owner_graph) = o.graph
+        {
+            if o.arrangement != arrangement {
+                let layout = *next;
+                o.arrangement = arrangement;
+                if let Some(spec) = self.graph_area(owner, layout) {
+                    self.links.dyn_cmd.send(DynCmd::SetArea {
+                        world: owner_graph.world,
+                        area: owner_graph.area,
+                        spec: Box::new(spec),
+                    });
+                }
+            }
+            return;
+        }
         let layout = match &arrangement {
             Arrangement::Graph(l) => Some(*l),
             _ => None,

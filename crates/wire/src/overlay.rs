@@ -19,6 +19,11 @@ impl OverlayAt {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum OverlayShape {
+    OrbitTitle {
+        item: ItemId,
+        text: Arc<str>,
+        colour: u32,
+    },
     EdgeLabel {
         a: ItemId,
         b: ItemId,
@@ -53,7 +58,8 @@ pub enum OverlayShape {
 impl OverlayShape {
     pub fn colour_mut(&mut self) -> &mut u32 {
         match self {
-            OverlayShape::EdgeLabel { colour, .. }
+            OverlayShape::OrbitTitle { colour, .. }
+            | OverlayShape::EdgeLabel { colour, .. }
             | OverlayShape::Outline { colour, .. }
             | OverlayShape::Outlines { colour, .. }
             | OverlayShape::Line { colour, .. }
@@ -65,7 +71,9 @@ impl OverlayShape {
     pub fn first_item(&self) -> Option<ItemId> {
         match self {
             OverlayShape::EdgeLabel { a, .. } => Some(*a),
-            OverlayShape::Outline { item, .. } => Some(*item),
+            OverlayShape::OrbitTitle { item, .. } | OverlayShape::Outline { item, .. } => {
+                Some(*item)
+            }
             OverlayShape::Outlines { .. } => None,
             OverlayShape::Line { a, .. } => Some(a.item),
             OverlayShape::Label { at, .. } => Some(at.item),
@@ -75,7 +83,9 @@ impl OverlayShape {
 
     pub fn text(&self) -> Option<&Arc<str>> {
         match self {
-            OverlayShape::EdgeLabel { text, .. } | OverlayShape::Label { text, .. } => Some(text),
+            OverlayShape::OrbitTitle { text, .. }
+            | OverlayShape::EdgeLabel { text, .. }
+            | OverlayShape::Label { text, .. } => Some(text),
             _ => None,
         }
     }

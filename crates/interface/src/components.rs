@@ -56,6 +56,7 @@ pub fn protein_def_of<'a>(
     };
     def.card = card_for(&names, member);
     def.arrows = def.view == View::Relation;
+    def.orbit = def.arrows && setting(crate::areas::ORBIT).is_some();
     if let Some(SceneValue::List(l)) = setting(crate::areas::BACKGROUND)
         && let [r, g, b, a] = &l[..]
         && let (SceneValue::Int(r), SceneValue::Int(g), SceneValue::Int(b), SceneValue::Int(a)) =

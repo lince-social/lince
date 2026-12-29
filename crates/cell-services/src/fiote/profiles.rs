@@ -10,7 +10,8 @@ struct SavedCheck {
 fn check_identity(connection: &Connection) -> Result<String, String> {
     match connection {
         Connection::Harness { config } => {
-            nucleus::json::sha256_hex(config).map_err(|e| e.to_string())
+            nucleus::json::sha256_hex(&(config, config.scope.unwrap_or_default()))
+                .map_err(|e| e.to_string())
         }
         _ => Ok(accounts::account_id(connection)),
     }
@@ -261,6 +262,8 @@ impl Host {
                 self.agents
                     .close_record_except(record, &runs::replies_of(&running, record))
                     .await;
+                self.folder_grants.clear_record(record);
+                self.agents.forget_program(record).await;
                 drop(running);
                 save(
                     &self.path(record)?,
@@ -637,6 +640,10 @@ impl Host {
                         config: self.agent_working_directory(record, config.clone()).await?,
                     };
                 }
+                if let Connection::Harness { config } = &mut launch.connection {
+                    config.scope.get_or_insert(ProjectScope::Folder);
+                    working_directory::validate_launch(config)?;
+                }
                 let (checked, program) = fiote::communication::check::probe_account(
                     &launch,
                     &self.catalog,
@@ -799,6 +806,7 @@ mod tests {
             .created
             .unwrap();
         let config = acp::Config {
+            scope: None,
             command: "own-compatible-harness".into(),
             args: Vec::new(),
             directory: root.path().into(),

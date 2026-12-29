@@ -256,6 +256,7 @@ pub struct Case {
     pub folders: Vec<String>,
     pub data: Option<String>,
     pub scripted_provider: bool,
+    pub fiote_workspace: bool,
     pub limit: Option<u64>,
     pub clock: Clock,
     pub grants: Vec<TestGrant>,
@@ -537,6 +538,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         folders: Vec::new(),
         data: None,
         scripted_provider: false,
+        fiote_workspace: false,
         limit: None,
         clock: Clock::Real,
         grants: Vec::new(),
@@ -659,6 +661,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 case.folders.push(folder);
+                None
+            }
+            "fiote" if r.word("workspace") => {
+                head(&case).map_err(at)?;
+                case.fiote_workspace = true;
                 None
             }
             "provider" if r.word("scripted") => {

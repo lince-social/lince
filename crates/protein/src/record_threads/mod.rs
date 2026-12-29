@@ -24,6 +24,7 @@ use self::{
 
 #[derive(Default)]
 pub(crate) struct Selection {
+    fiote_sessions: bool,
     threads: HashMap<String, Vec<RecordRow>>,
     tasks: HashMap<String, (String, String)>,
     meanings: Meanings,
@@ -57,6 +58,7 @@ impl Selection {
             HashMap::new()
         };
         Ok(Self {
+            fiote_sessions,
             threads,
             tasks,
             meanings,
@@ -76,9 +78,9 @@ impl Selection {
         let _projection = Span::new("protein-thread-projection-await");
         let mut out = Vec::new();
         let mut organ_names = OrganNames::default();
-        let threads = threads
-            .iter()
-            .filter(|thread| thread.kind == "thread" && thread.quantity.is_positive());
+        let threads = threads.iter().filter(|thread| {
+            thread.kind == "thread" && (self.fiote_sessions || thread.quantity.is_positive())
+        });
         let ids = threads
             .clone()
             .map(|thread| thread.uid.as_str())

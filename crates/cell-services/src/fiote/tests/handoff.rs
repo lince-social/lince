@@ -118,6 +118,8 @@ async fn child(host: &Host, parent: &str) -> String {
 async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachments_and_receipts() {
     let (mut host, _, root, record, thread) = fixture(false).await;
     let target = child(&host, &record).await;
+    enable_lince_tools(&host, &record);
+    enable_lince_tools(&host, &target);
     Arc::get_mut(&mut host).unwrap().provider = Some(Arc::new(RoutingProvider {
         target: target.clone(),
     }));

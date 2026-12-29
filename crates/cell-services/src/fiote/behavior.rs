@@ -555,6 +555,7 @@ impl Host {
         thread: &str,
         project: Option<&Project>,
         library: &skills::Library,
+        scope: Option<ProjectScope>,
     ) -> Result<Vec<(String, String)>, String> {
         let mut inputs =
             if project.is_some_and(|p| p.policy.goal == fiote::config::ProjectGoal::Investigate) {
@@ -562,6 +563,9 @@ impl Host {
             } else {
                 library.startup()?
             };
+        if scope.is_some_and(|access| access != ProjectScope::Unrestricted) && project.is_none() {
+            inputs.retain(|(label, _)| label != "Skill using-skills");
+        }
         if let Some(handoff) =
             store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-handoff")
                 .await
@@ -596,7 +600,11 @@ impl Host {
                 ProjectGoal::Complete => " Implement, verify, repair and deliver only as authorized. Distinguish local changes from publication.",
             });
             if project.effective_access() == "commands" {
-                details.push_str(" Shell commands run with your OS permissions and may affect files outside this folder.");
+                details.push_str(match scope.unwrap_or_default() {
+                    ProjectScope::Folder => " Commands are confined to the project, offline.",
+                    ProjectScope::Bypass => " Commands can also read visible sibling folders. Write only inside this project. Offline.",
+                    ProjectScope::Unrestricted => " Commands run with full host access, including files outside this folder and the network.",
+                });
             }
             inputs.push(("Working directory".into(), details));
             if library.options.project_guidance

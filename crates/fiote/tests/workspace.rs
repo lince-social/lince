@@ -387,7 +387,7 @@ impl Provider for VerboseCommandProvider {
                 assert_eq!(command["command_receipt"]["stdout_saved_bytes"], 46010);
                 assert_eq!(result["context_truncated"], true);
                 (
-                    "lince_read_tool_output",
+                    "read_tool_output",
                     json!({"receipt_id":command["command_receipt"]["receipt_id"],"part":"stdout","offset":40000,"limit":6}),
                 )
             }
@@ -504,4 +504,100 @@ async fn command_can_await_long_build_watchers_without_model_polling() {
             .await
             .is_err()
     );
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn command_scope_separates_project_sibling_reads_and_unrestricted_writes() {
+    use fiote::config::ProjectScope;
+    use std::{fs, os::unix::fs::symlink};
+
+    let parent = tempfile::tempdir().unwrap();
+    let project = parent.path().join("a project");
+    let sibling = parent.path().join("shared");
+    let hidden = parent.path().join(".private");
+    for directory in [&project, &sibling, &hidden] {
+        fs::create_dir(directory).unwrap();
+        fs::write(directory.join("value"), "original").unwrap();
+    }
+    fs::write(parent.path().join("outside"), "secret").unwrap();
+    symlink(&sibling, project.join("linked")).unwrap();
+    symlink(&hidden, parent.path().join("alias")).unwrap();
+    let folder = RunCommand::new(&project).unwrap();
+    let output = folder
+        .run(json!({"command":r#"
+        set -eu
+        test "$HOME" = /tmp/.fiote-home
+        test -z "${XDG_CONFIG_HOME-}${SSH_AUTH_SOCK-}${CARGO_HOME-}${OPENAI_API_KEY-}"
+        test ! -e ../outside
+        test ! -e ../shared/value
+        test ! -e linked/value
+        test ! -e ../.private/value
+        printf scoped > value
+        printf scratch > "$HOME/private"
+        if printf forbidden > ../shared/value; then exit 1; fi
+        if printf forbidden > linked/value; then exit 1; fi
+    "#}))
+        .await
+        .unwrap();
+    assert_eq!(output["success"], true, "{output}");
+    assert_eq!(fs::read_to_string(project.join("value")).unwrap(), "scoped");
+    let bypass = RunCommand::scoped(&project, ProjectScope::Bypass).unwrap();
+    let output = bypass
+        .run(json!({"command":r#"
+        set -eu
+        test "$(cat ../shared/value)" = original
+        test ! -e ../outside
+        test ! -e ../.private/value
+        test ! -e ../alias/value
+        if printf forbidden > ../shared/value; then exit 1; fi
+        printf allowed > value
+    "#}))
+        .await
+        .unwrap();
+    assert_eq!(output["success"], true, "{output}");
+    assert_eq!(
+        fs::read_to_string(project.join("value")).unwrap(),
+        "allowed"
+    );
+    assert_eq!(
+        fs::read_to_string(sibling.join("value")).unwrap(),
+        "original"
+    );
+    let full = RunCommand::scoped(&project, ProjectScope::Unrestricted).unwrap();
+    let output = full
+        .run(json!({"command":"printf full > ../shared/value"}))
+        .await
+        .unwrap();
+    assert_eq!(output["success"], true);
+    assert_eq!(fs::read_to_string(sibling.join("value")).unwrap(), "full");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn replacing_an_authorized_folder_cannot_redirect_an_isolated_command() {
+    use std::{fs, os::unix::fs::symlink};
+
+    let parent = tempfile::tempdir().unwrap();
+    let root = parent.path().join("project");
+    let protected = parent.path().join("outside");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(&protected).unwrap();
+    let scoped = RunCommand::new(&root).unwrap();
+    fs::rename(&root, parent.path().join("former")).unwrap();
+    symlink(&protected, &root).unwrap();
+    let output = scoped.run(json!({"command":"touch marker"})).await;
+    assert!(output.is_err() || output.unwrap()["success"] == false);
+    assert!(!protected.join("marker").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn scoped_shell_rejects_filesystem_root_without_running_the_requested_command() {
+    let command = RunCommand::new(std::path::Path::new("/")).unwrap();
+    let error = command
+        .run(json!({"command":"printf must-not-run"}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("filesystem root"));
 }

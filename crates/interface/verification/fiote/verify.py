@@ -99,6 +99,10 @@ def check_agent(home, errors):
     }.items():
         log = home / folder / "requests"
         requests = log.read_text().splitlines() if log.exists() else []
+        if folder == "work":
+            second = home / "work" / "next" / "requests"
+            if second.is_file():
+                requests.extend(second.read_text().splitlines())
         for method, count in expected.items():
             if requests.count(method) != count:
                 errors.append(f"Agent {folder} received {requests.count(method)} {method}, expected {count}")
@@ -115,6 +119,9 @@ def check_agent(home, errors):
         errors.append("The agent did not receive the selected answer")
     sessions = home / "work" / "sessions"
     lines = sessions.read_text().splitlines() if sessions.exists() else []
+    second = home / "work" / "next" / "sessions"
+    if second.is_file():
+        lines.extend(second.read_text().splitlines())
     folders = [json.loads(line).get("cwd") for line in lines]
     if not folders or folders[0] != str(home / "work") or folders[-1] != str(home / "work" / "next"):
         errors.append("The program did not open sessions in the original and updated folders")

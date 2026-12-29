@@ -322,8 +322,7 @@ fn project_result(
     });
     if let Some(receipts) = receipts {
         projected["receipt_id"] = json!(receipts.save(&encoded)?);
-        projected["note"] =
-            json!("Use lince_read_tool_output to read the captured result in pages.");
+        projected["note"] = json!("Use read_tool_output to read the captured result in pages.");
     } else {
         projected["note"] =
             json!("This is a preview. Inspect the source in smaller ranges when needed.");
@@ -373,7 +372,7 @@ fn project_result(
         }) {
             projected["result"]["command_receipt"] = receipt.clone();
             projected["note"] = json!(
-                "Use lince_read_tool_output with the command_receipt ID and part stdout or stderr for recorded streams. Use the top-level receipt ID for the captured result JSON."
+                "Use read_tool_output with the command_receipt ID and part stdout or stderr for recorded streams. Use the top-level receipt ID for the captured result JSON."
             );
         }
     } else if name == "read_file"

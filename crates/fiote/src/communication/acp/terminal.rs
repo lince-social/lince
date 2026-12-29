@@ -53,6 +53,9 @@ impl Drop for LoginTerminal {
 
 impl LoginTerminal {
     pub fn start(config: &Config, method: &AuthMethodTerminal) -> Result<Arc<Self>, String> {
+        if config.isolated() {
+            return Err(launch::ISOLATED_AGENT.into());
+        }
         if method.args.len() > 64
             || method.env.len() > 64
             || nucleus::json::encoded_len(method).map_err(|error| error.to_string())? > 32_768

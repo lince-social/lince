@@ -75,7 +75,8 @@ fn named(query: &BoardQuery) -> Option<RecordId> {
         BoardQuery::Assertions { record }
         | BoardQuery::Threads { record }
         | BoardQuery::History { record } => Some(*record),
-        BoardQuery::Messages { thread }
+        BoardQuery::Thread { thread }
+        | BoardQuery::Messages { thread }
         | BoardQuery::Calls { thread }
         | BoardQuery::CallMembership { thread } => Some(*thread),
         BoardQuery::Terms { concept } | BoardQuery::Definitions { concept } => Some(*concept),
@@ -130,6 +131,7 @@ async fn board_rows(
             area,
         } => calendar(engine, *from, *until, zone, area).await,
         BoardQuery::Threads { .. } => threads::threads(engine, target()?).await,
+        BoardQuery::Thread { .. } => threads::thread(engine, target()?).await,
         BoardQuery::Messages { .. } => threads::messages(engine, target()?).await,
         BoardQuery::Mentions { text } => threads::mention_candidates(engine, text).await,
         BoardQuery::Calls { .. } => calls::calls(engine, target()?).await,

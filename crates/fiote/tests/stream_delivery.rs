@@ -435,3 +435,125 @@ async fn configured_startup_is_not_journaled_and_each_stream_flushes_once_before
         }
     }
 }
+
+const TIMED_PROMPT: &str = "Output the integers 1 through 220 in ascending order, separated by single spaces. Output only the numbers on one line. No punctuation, explanation, Markdown, code blocks, or tools.";
+
+struct TimedOutput {
+    start: std::time::Instant,
+    first_byte: std::sync::OnceLock<Duration>,
+    first_text: std::sync::OnceLock<Duration>,
+    last_text: Mutex<(Duration, usize)>,
+    usage: std::sync::OnceLock<Usage>,
+}
+
+#[async_trait::async_trait]
+impl TextOutput for TimedOutput {
+    fn first_byte(&self) {
+        self.first_byte.get_or_init(|| self.start.elapsed());
+    }
+
+    async fn update(&self, text: &str) -> Result<(), String> {
+        if !text.is_empty() {
+            let now = self.start.elapsed();
+            self.first_text.get_or_init(|| now);
+            let mut last = self.last_text.lock().unwrap();
+            if last.1 != text.len() {
+                *last = (now, text.len());
+            }
+        }
+        Ok(())
+    }
+
+    async fn usage(&self, usage: Usage) -> Result<(), String> {
+        self.usage
+            .set(usage)
+            .map_err(|_| "Expected a single request.".to_string())
+    }
+}
+
+async fn timed_request(provider: &dyn Provider, direct: bool, model: &str, sample: usize) {
+    let input = vec![Message::User(TIMED_PROMPT.into())];
+    let registry = Registry::default();
+    let (_tx, rx) = watch::channel(false);
+    let sink = TimedOutput {
+        start: std::time::Instant::now(),
+        first_byte: Default::default(),
+        first_text: Default::default(),
+        last_text: Default::default(),
+        usage: Default::default(),
+    };
+    let text = tokio::time::timeout(Duration::from_secs(180), async {
+        if direct {
+            provider
+                .stream("Answer briefly.", &input, &[], &sink)
+                .await
+                .map(|r| r.text)
+        } else {
+            run_streamed(provider, "Answer briefly.", input, &registry, rx, &sink).await
+        }
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let elapsed = sink.start.elapsed();
+    let info = sink.usage.get().expect("reported usage");
+    let first_byte = sink.first_byte.get().expect("a streamed response body");
+    let first_seen = sink.first_text.get().expect("streamed text");
+    let (last_seen, delivered) = *sink.last_text.lock().unwrap();
+    let first = info
+        .timing
+        .as_ref()
+        .and_then(|t| t.first_text_ms)
+        .unwrap_or(first_seen.as_millis() as u64);
+    let last = info
+        .timing
+        .as_ref()
+        .and_then(|t| t.last_text_ms)
+        .unwrap_or(last_seen.as_millis() as u64);
+    let tokens = info.output_tokens.expect("reported output tokens");
+    let visible = tokens.saturating_sub(info.reasoning_tokens.unwrap_or_default());
+    let span = last.saturating_sub(first);
+    let tps = (span != 0).then(|| visible.saturating_sub(1) as f64 * 1000. / span as f64);
+    println!(
+        "{}",
+        json!({
+            "model":model, "sample":sample, "route":if direct {"provider"} else {"harness"},
+            "effort":"low", "tier":info.service_tier, "first_body_byte_ms":first_byte.as_millis(),
+            "first_text_ms":first, "last_text_ms":last, "first_display_ms":first_seen.as_millis(),
+            "last_display_ms":last_seen.as_millis(), "wall_ms":elapsed.as_millis(),
+            "input_tokens":info.input_tokens, "cached_input_tokens":info.cached_input_tokens,
+            "output_tokens":tokens, "reasoning_tokens":info.reasoning_tokens,
+            "estimated_visible_tokens":visible, "estimated_decode_tps":tps,
+            "estimated_wall_tps":visible as f64 / elapsed.as_secs_f64(),
+            "timing":info.timing,
+        })
+    );
+    assert_eq!(delivered, text.len());
+    let expected = (1..=220)
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(text.trim(), expected);
+    assert!(visible >= 300);
+}
+
+#[tokio::test]
+#[ignore = "Explicit local benchmark with a signed-in native account"]
+async fn live_chatgpt_timed_text() {
+    let (settings, key) = native_connection::existing_connection().await.unwrap();
+    assert_eq!(settings.provider.0, "chatgpt");
+    assert_eq!(settings.reasoning.as_deref(), Some("low"));
+    assert!(!settings.fast);
+    let mode = std::env::var("LINCE_FIOTE_BENCH_MODE").unwrap_or_else(|_| "harness".into());
+    assert!(matches!(mode.as_str(), "harness" | "direct" | "both"));
+    let runs = std::env::var("LINCE_FIOTE_BENCH_RUNS").map_or(3, |n| n.parse::<usize>().unwrap());
+    assert!((1..=5).contains(&runs));
+    let provider = native::provider(&settings, &key, None, None).unwrap();
+    for sample in 1..=runs {
+        for direct in [sample % 2 == 0, sample % 2 != 0] {
+            if mode == "both" || direct == (mode == "direct") {
+                timed_request(provider.as_ref(), direct, &settings.model, sample).await;
+            }
+        }
+    }
+}

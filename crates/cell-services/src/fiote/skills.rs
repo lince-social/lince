@@ -50,8 +50,8 @@ impl Default for Options {
         Self {
             skills: true,
             manage: false,
-            lince_tools: true,
-            workspace: true,
+            lince_tools: false,
+            workspace: false,
             project_guidance: true,
             startup: vec!["using-skills".into()],
             excluded: vec![],
@@ -120,9 +120,23 @@ pub(super) fn install(root: &Path) -> Result<(), String> {
     let shared = root.join("skills");
     local_directory(&context)?;
     local_directory(&shared)?;
-    let marker = context.join(".installed-v1");
+    let marker = context.join(".installed-v2");
     if marker.exists() {
         return Ok(());
+    }
+    let path = context.join("default.json");
+    let defaults = serde_json::to_string_pretty(&Options::default()).map_err(|e| e.to_string())?;
+    if context.join(".installed-v1").exists() {
+        let previous = Options {
+            lince_tools: true,
+            workspace: true,
+            ..Default::default()
+        };
+        let old = serde_json::to_string_pretty(&previous).map_err(|e| e.to_string())?;
+        if read(&path, MAX).is_ok_and(|text| text == old) {
+            write(&path, &defaults, true)?;
+        }
+        return write(&marker, "2", false);
     }
     for (name, content) in SEEDS {
         let folder = shared.join(name);
@@ -132,15 +146,10 @@ pub(super) fn install(root: &Path) -> Result<(), String> {
             write(&path, content, false)?;
         }
     }
-    let path = context.join("default.json");
     if !path.exists() {
-        write(
-            &path,
-            &serde_json::to_string_pretty(&Options::default()).map_err(|e| e.to_string())?,
-            false,
-        )?;
+        write(&path, &defaults, false)?;
     }
-    write(&marker, "1", false)
+    write(&marker, "2", false)
 }
 
 fn valid(name: &str) -> bool {
@@ -393,6 +402,12 @@ impl Library {
         Ok(out)
     }
 
+    pub fn permits(&self, name: &str) -> bool {
+        !self.options.disabled_tools.iter().any(|entry| {
+            entry == name || (name == "read_tool_output" && entry == "lince_read_tool_output")
+        })
+    }
+
     pub fn register(&self, native: &transport::native::NativeTools, registry: &mut Registry) {
         if self.options.lince_tools {
             native.register(registry);
@@ -400,7 +415,7 @@ impl Library {
         if self.options.skills {
             registry.register(self.clone());
         }
-        registry.retain(|name| !self.options.disabled_tools.iter().any(|t| t == name));
+        registry.retain(|name| self.permits(name));
     }
 
     fn operate(&self, args: Value) -> Result<Value, String> {
@@ -516,6 +531,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn default_is_minimal_and_only_the_generated_shared_settings_are_migrated() {
+        for edited in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            install(root).unwrap();
+            let context = root.join("context");
+            let record = nucleus::new_uid("r");
+            let library = Library::load(root, &record).unwrap();
+            assert!(!library.options.lince_tools);
+            assert!(!library.options.workspace);
+            let startup = library.startup().unwrap();
+            assert_eq!(startup.len(), 1);
+            assert_eq!(startup[0].0, "Skill using-skills");
+            assert!(!startup[0].1.to_lowercase().contains("lince"));
+            let model = library.operate(json!({"op":"list"})).unwrap();
+            assert!(model["skills"].get("skill-authoring").is_some());
+            assert!(!model.to_string().to_lowercase().contains("lince"));
+            assert!(
+                library.status()["catalogue"]
+                    .get("lince-workspace")
+                    .is_some()
+            );
+            let owner = nucleus::new_uid("r");
+            Library::configure(root, &owner, json!({"lince_tools":true,"workspace":true})).unwrap();
+            let mut text = fs::read_to_string(context.join(format!("{owner}.json"))).unwrap();
+            if edited {
+                text.push('\n');
+            }
+            fs::write(context.join("default.json"), &text).unwrap();
+            fs::rename(context.join(".installed-v2"), context.join(".installed-v1")).unwrap();
+            fs::remove_file(root.join("skills/lince-workspace/SKILL.md")).unwrap();
+            install(root).unwrap();
+            assert_eq!(
+                Library::load(root, &record).unwrap().options.lince_tools,
+                edited
+            );
+            assert!(Library::load(root, &owner).unwrap().options.lince_tools);
+            assert!(!root.join("skills/lince-workspace/SKILL.md").exists());
+            fs::write(context.join("default.json"), &text).unwrap();
+            install(root).unwrap();
+            assert_eq!(
+                fs::read_to_string(context.join("default.json")).unwrap(),
+                text
+            );
+        }
+    }
+
+    #[test]
     fn install_preserves_edits_deletions_and_per_fiote_choices_across_restarts() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -533,7 +596,7 @@ mod tests {
         Library::configure(
             root,
             &one,
-            json!({"startup":["lince-records","lince-records"]}),
+            json!({"lince_tools":true,"startup":["lince-records","lince-records"]}),
         )
         .unwrap();
         install(root).unwrap();

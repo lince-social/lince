@@ -69,6 +69,33 @@ fn find<'a>(rows: &'a [J], key: &str, value: &str) -> &'a J {
 }
 
 #[test]
+fn fiote_thread_metadata_survives_working_and_checked_quantities() {
+    let c = Cell::new();
+    let record = c.record("Plan", None, nucleus::RecordKind::Plain);
+    let thread = c
+        .act(Action::CreateThread {
+            target: record.clone(),
+            head: "Questions".into(),
+        })
+        .created
+        .unwrap();
+    for value in [-1., 0., 1.] {
+        c.act(Action::SetQuantity {
+            target: thread.clone(),
+            value,
+        });
+        let listed = c.block(threads::threads(&c.engine, &record)).unwrap();
+        assert_eq!(listed.len(), usize::from(value > 0.));
+        let shown = c.block(threads::thread(&c.engine, &thread)).unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0]["head"], "Questions");
+        assert_eq!(shown[0]["uid"], thread);
+        assert!(shown[0].get("privacy").is_some());
+    }
+    assert!(c.block(threads::thread(&c.engine, &record)).unwrap().is_empty());
+}
+
+#[test]
 fn a_threads_messages_carry_their_parts_links_plan_and_tool_call() {
     let c = Cell::new();
     let record = c.record("Plan", None, nucleus::RecordKind::Plain);

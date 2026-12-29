@@ -470,6 +470,61 @@ async fn admission_expires_when_a_device_stops_renewing() {
 }
 
 #[tokio::test]
+async fn call_fiote_checked_local_threads_still_support_calls() {
+    let (engine, _wire, _, _, people) = fixture().await;
+    let thread = engine
+        .act(
+            engine::actions::Action::CreateThread {
+                target: people[0].clone(),
+                head: "Checked".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    engine
+        .act(
+            engine::actions::Action::SetQuantity {
+                target: thread.clone(),
+                value: 0.,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let started = call(&engine, &thread, &people[0], "a", Operation::Start)
+        .await
+        .unwrap();
+    call(
+        &engine,
+        &thread,
+        &people[0],
+        "a",
+        Operation::Leave {
+            call: started.call.unwrap(),
+        },
+    )
+    .await
+    .unwrap();
+    engine
+        .act(
+            engine::actions::Action::DeleteRecord {
+                target: thread.clone(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(
+        call(&engine, &thread, &people[0], "a", Operation::Start)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn ordinary_record_threads_support_calls_without_a_replication_grant() {
     let (engine, _wire, _, _, people) = fixture().await;
     let thread = store::records::create(

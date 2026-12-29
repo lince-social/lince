@@ -1489,6 +1489,20 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
         }
     }
     place_providers(case, &mut read)?;
+    if case.fiote_workspace {
+        use std::io::Write;
+        let data = config.cell_dir();
+        if !made_here(&data) || utils::config::lince_data_dir() != Some(data.clone()) {
+            return Err("Fiote workspace fixtures require a scratch Cell.".into());
+        }
+        let path = data.join("fiote/context");
+        std::fs::create_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let fixture = br#"{"lince_tools":true,"workspace":true}"#;
+        std::fs::File::create_new(path.join("default.json"))
+            .and_then(|mut file| file.write_all(fixture))
+            .map_err(|e| format!("Cannot install Fiote workspace fixture: {e}"))?;
+        read.push(("fiote/context/default.json".into(), sha256(fixture)));
+    }
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {

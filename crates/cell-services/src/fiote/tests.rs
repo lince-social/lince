@@ -125,6 +125,25 @@ async fn native_refresh_guards_serialize_separate_connections_and_release_on_dro
     assert!(other.refresh_guard().await.unwrap().is_some());
 }
 
+async fn approve_fixture_agent(host: &Host, record: &str) {
+    let (directory, _) = host
+        .effective_working_directory(record)
+        .await
+        .unwrap()
+        .unwrap();
+    let status = host
+        .handle(Request::ProjectAccess {
+            record: record.into(),
+            thread: None,
+            directory,
+            scope: ProjectScope::Unrestricted,
+            confirmed: true,
+        })
+        .await
+        .unwrap();
+    assert_eq!(status.working_directory.scope, ProjectScope::Unrestricted);
+}
+
 async fn sign_in_to_program(host: &Arc<Host>, record: &str) {
     host.handle(Request::AgentAuthenticate {
         record: record.to_owned(),
@@ -185,6 +204,7 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
     }))
     .await
     .unwrap();
+    approve_fixture_agent(&host, &record).await;
     assert!(!log.exists(), "saving should not launch the program");
     let blocked = host.handle(check()).await.unwrap();
     let status = blocked.connections.check.unwrap();
@@ -229,6 +249,7 @@ async fn agent_login_check_and_conversation_workflow_from_saved_account() {
         profiles.selected.as_ref() == Some(&profile.id)
             && matches!(&profile.connection, Connection::Harness { config } if config == &active)
     }));
+    approve_fixture_agent(&host, &record).await;
     let reopened = host.handle(check()).await.unwrap();
     let info = reopened.agent_info.unwrap();
     assert_eq!(info["configOptions"][1]["currentValue"], "small");
@@ -284,6 +305,7 @@ async fn agent_login_check_and_conversation_workflow_context_reuse_and_compactio
         .await
         .unwrap()
         .settings;
+    approve_fixture_agent(&host, &record).await;
     settings.context_budget_bytes = Some(12_288);
     host.handle(Request::Configure {
         record: record.clone(),
@@ -368,6 +390,13 @@ async fn agent_login_check_and_conversation_workflow() {
         "command":std::env::var("LINCE_TEST_AGENT_BIN").unwrap(),"args":[],"directory":root.path(),
         "environment":{"TEST_HOST_WORKFLOW":"1","TEST_LOGIN_STATE":root.path().join("login"),"TEST_REQUEST_LOG":log}
     })).unwrap();
+    host.handle(Request::AgentConfigure {
+        record: record.clone(),
+        config: config.clone(),
+    })
+    .await
+    .unwrap();
+    approve_fixture_agent(&host, &record).await;
     let status = host
         .handle(Request::AgentDiscover {
             record: record.clone(),
@@ -546,6 +575,7 @@ async fn agent_question_answers_stay_on_the_question_and_cancel_when_the_turn_st
     })
     .await
     .unwrap();
+    approve_fixture_agent(&host, &record).await;
     for cancel in [false, true] {
         host.send(&thread, "Ask the fixture question")
             .await
@@ -573,6 +603,7 @@ async fn agent_question_answers_stay_on_the_question_and_cancel_when_the_turn_st
             })
             .await
             .unwrap();
+        assert_eq!(host.record(&thread).await.unwrap().quantity_f64(), -1.);
         if cancel {
             host.stop_all().await;
             assert!(
@@ -615,6 +646,7 @@ async fn agent_question_answers_stay_on_the_question_and_cancel_when_the_turn_st
         })
         .await
         .unwrap();
+        assert_eq!(host.record(&thread).await.unwrap().quantity_f64(), 1.);
     }
     let requests = std::fs::read_to_string(log).unwrap();
     assert_eq!(
@@ -865,6 +897,7 @@ async fn installed_agent_edits_code_and_record_and_resumes_thread() {
 }
 
 struct Script {
+    tools: std::sync::Mutex<Vec<Vec<ToolDefinition>>>,
     observed: std::sync::Mutex<Vec<(String, Vec<Message>)>>,
     block: bool,
 }
@@ -878,8 +911,9 @@ impl Provider for Script {
         &self,
         prompt: &str,
         messages: &[Message],
-        _: &[ToolDefinition],
+        tools: &[ToolDefinition],
     ) -> Result<Reply, String> {
+        self.tools.lock().unwrap().push(tools.to_vec());
         self.observed
             .lock()
             .unwrap()
@@ -925,10 +959,15 @@ impl Provider for Script {
     }
 }
 
+fn enable_lince_tools(host: &Host, record: &str) {
+    skills::Library::configure(&host.directory, record, json!({"lince_tools":true})).unwrap();
+}
+
 async fn fixture(block: bool) -> (Arc<Host>, Arc<Script>, tempfile::TempDir, String, String) {
     let engine = Arc::new(Engine::open_memory().await.unwrap());
     let root = tempfile::tempdir().unwrap();
     let script = Arc::new(Script {
+        tools: Default::default(),
         observed: Default::default(),
         block,
     });
@@ -1113,7 +1152,7 @@ async fn the_change_counter_marks_changes_and_not_reads() {
         },
     );
     changes.borrow_and_update();
-    host.run_ended(&run, &stop).await;
+    host.run_ended(&run, &stop, true).await;
     assert!(changes.has_changed().unwrap(), "a run ending marked none");
     assert!(host.running.lock().await.is_empty());
 }
@@ -1226,7 +1265,7 @@ async fn laboratory_hello_is_persisted_without_changing_fiote_settings() {
         host.load(&record).unwrap().unwrap().settings.model,
         original.settings.model
     );
-    host.send(thread, laboratory::HELLO).await.unwrap().unwrap();
+    host.laboratory_send(&prepared).await.unwrap();
     let (_cancel, receiver) = watch::channel(false);
     let report = host
         .laboratory_verify(prepared.report.clone(), receiver)
@@ -1234,6 +1273,16 @@ async fn laboratory_hello_is_persisted_without_changing_fiote_settings() {
     assert_eq!(report.outcome, "passed", "{report:?}");
     assert_eq!(report.reply, "Hello!");
     assert!(report.persisted);
+    let data = host.laboratory_data(&record, thread).await.unwrap();
+    let messages = data["threads"][0]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(
+        messages
+            .iter()
+            .filter(|m| m["body"] == laboratory::HELLO)
+            .count(),
+        1
+    );
     assert!(!report.tools_enabled);
     let context = host
         .inspect_context(thread, &record)
@@ -1332,6 +1381,7 @@ async fn laboratory_profile_override_preserves_disabled_configuration_and_detect
         .await
         .unwrap();
     let (_cancel, receiver) = watch::channel(false);
+    assert!(host.laboratory_send(&prepared).await.is_err());
     let report = host.laboratory_verify(prepared.report, receiver).await;
     assert_eq!(report.outcome, "failed");
     assert_eq!(report.stage, "persistence");
@@ -1748,6 +1798,7 @@ async fn activations_refuse_persisted_remote_actors_even_with_record_authority()
 #[tokio::test]
 async fn missing_credentials_delay_activations_and_context_inspection_links_reported_children() {
     let (host, _, _root, record, thread) = fixture(false).await;
+    enable_lince_tools(&host, &record);
     host.credentials
         .remove(&credentials::slot(
             &host.load(&record).unwrap().unwrap().settings,
@@ -1990,6 +2041,7 @@ async fn mentioning_a_fiote_replies_in_the_record_with_only_recent_context() {
 #[tokio::test]
 async fn mentioned_agents_use_native_tools_and_cannot_be_triggered_remotely() {
     let (mut host, _, _root, agent, _) = fixture(false).await;
+    enable_lince_tools(&host, &agent);
     let target = host
         .engine
         .act(
@@ -2191,6 +2243,7 @@ impl Provider for FactConversation {
 #[tokio::test]
 async fn ordinary_conversation_can_record_a_fact_then_discuss_without_recording() {
     let (mut host, _, _root, record, thread) = fixture(false).await;
+    enable_lince_tools(&host, &record);
     let target = host
         .engine
         .act(
@@ -2605,7 +2658,8 @@ impl Provider for NativeScript {
 
 #[tokio::test]
 async fn a_thread_turn_uses_native_tools_and_saves_its_result_as_a_message() {
-    let (mut host, _, _root, _, thread) = fixture(false).await;
+    let (mut host, _, _root, record, thread) = fixture(false).await;
+    enable_lince_tools(&host, &record);
     let target = host
         .engine
         .act(
@@ -3007,6 +3061,7 @@ async fn restart_recovers_pending_messages_and_ignores_already_finished_markers(
         .unwrap()
         .created
         .unwrap();
+    host.set_thread_quantity(&thread, -1).await.unwrap();
     let path = host.directory.join(format!("turn-{thread}.json"));
     save(
         &path,
@@ -3019,6 +3074,7 @@ async fn restart_recovers_pending_messages_and_ignores_already_finished_markers(
     Host::open(host.engine.clone(), host.directory.clone())
         .await
         .unwrap();
+    assert_eq!(host.record(&thread).await.unwrap().quantity_f64(), 1.);
     let metadata = store::records::get_extension(&host.engine.store.pool, &reply, "lince.message")
         .await
         .unwrap()
@@ -4323,6 +4379,7 @@ async fn native_history_reports_an_unknown_tool_outcome_without_executing_it_aga
 async fn subscription_sse_runs_lince_tools_and_retains_the_exchange_for_the_next_message() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let (mut host, _, _root, record, thread) = fixture(false).await;
+    enable_lince_tools(&host, &record);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}/v1/", listener.local_addr().unwrap());
     let target = record.clone();
@@ -4470,6 +4527,119 @@ async fn a_resting_assignment_worker_reads_a_new_fact_within_a_second() {
     let read = read.expect("the new fact was read");
     assert!(read < std::time::Duration::from_secs(1), "{read:?}");
     worker.abort();
+}
+
+#[tokio::test]
+async fn default_model_request_without_project_keeps_prepared_instructions_and_tools_small() {
+    let (host, script, _root, record, thread) = fixture(false).await;
+    host.handle(Request::WorkingDirectory {
+        record: record.clone(),
+        directory: PathBuf::new(),
+    })
+    .await
+    .unwrap();
+    host.engine
+        .act(
+            Action::EditRecordText {
+                target: record.clone(),
+                head: None,
+                body: Some(String::new()),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    host.send(&thread, "Hello").await.unwrap().unwrap();
+    wait(&host).await;
+    let definitions = script.tools.lock().unwrap()[0].clone();
+    let tools = serde_json::to_string(&definitions).unwrap();
+    let (system, input) = script.observed.lock().unwrap()[0].clone();
+    assert_eq!(system, fiote::prompt::DEFAULT);
+    assert_eq!(input.len(), 2);
+    assert!(matches!(&input[0],Message::User(text) if text.starts_with("Skill using-skills")));
+    assert!(matches!(&input[1],Message::User(text) if text == "Hello"));
+    assert!(
+        !serde_json::to_string(&(&system, &input, &definitions))
+            .unwrap()
+            .to_lowercase()
+            .contains("lince")
+    );
+    assert_eq!(
+        definitions
+            .iter()
+            .map(|d| d.name.as_str())
+            .collect::<Vec<_>>(),
+        ["fiote_skills", "read_tool_output"]
+    );
+    let skills = fiote::runtime::context_bytes(&input[..1]).unwrap();
+    let total = system.len() + skills + tools.len();
+    let context = host
+        .inspect_context(&thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(context["bytes"]["tools"], tools.len());
+    assert_eq!(context["bytes"]["skills"], skills);
+    enable_lince_tools(&host, &record);
+    host.send(&thread, "Hello again").await.unwrap().unwrap();
+    wait(&host).await;
+    let enabled = serde_json::to_string(&script.tools.lock().unwrap()[1]).unwrap();
+    assert!(enabled.contains("lince_read_record"));
+    println!(
+        "Prepared bytes without project: system={}, skills={skills}, tool schemas={}, combined={total}. After opting into Lince, tool schemas={}.",
+        system.len(),
+        tools.len(),
+        enabled.len()
+    );
+    assert!(
+        total < 2 * 1024,
+        "Prepared {total} bytes before the user message."
+    );
+    assert!(tools.len() * 2 < enabled.len());
+}
+
+#[tokio::test]
+async fn default_model_request_has_minimal_skills_and_no_lince_schema() {
+    let (host, script, _root, record, thread) = fixture(false).await;
+    host.send(&thread, "Hello").await.unwrap().unwrap();
+    wait(&host).await;
+    let definitions = script.tools.lock().unwrap()[0].clone();
+    let tools = serde_json::to_string(&definitions).unwrap();
+    assert!(!tools.to_lowercase().contains("lince"), "{tools}");
+    assert!(definitions.iter().any(|tool| tool.name == "fiote_skills"));
+    assert!(
+        definitions
+            .iter()
+            .any(|tool| tool.name == "read_tool_output")
+    );
+    assert!(definitions.iter().any(|tool| tool.name == "read_file"));
+    let prompt = script.observed.lock().unwrap()[0].0.clone();
+    assert!(!prompt.to_lowercase().contains("lince"), "{prompt}");
+    let context = host
+        .inspect_context(&thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(context["startup"].to_string().contains("using-skills"));
+    assert!(
+        !context["startup"]
+            .to_string()
+            .to_lowercase()
+            .contains("lince-")
+    );
+    skills::Library::configure(
+        &host.directory,
+        &record,
+        json!({"disabled_tools":["lince_read_tool_output"]}),
+    )
+    .unwrap();
+    host.send(&thread, "Again").await.unwrap().unwrap();
+    wait(&host).await;
+    assert!(
+        !script.tools.lock().unwrap()[1]
+            .iter()
+            .any(|tool| tool.name == "read_tool_output")
+    );
 }
 
 #[tokio::test]

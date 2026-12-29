@@ -92,6 +92,7 @@ struct Pending {
     reply: oneshot::Sender<Result<Value, String>>,
     ancestry: Vec<String>,
     origin: Option<(String, String)>,
+    delegated: bool,
 }
 
 struct Stream {
@@ -116,24 +117,8 @@ fn assistant_arguments(input: &Value, message: &Message) -> Result<(), String> {
 
     let decoded = match message {
         Message::Fiote { request, .. } => {
-            if matches!(request, Fiote::ContextSettings { .. }) && engine::operation_origin::is_delegated() {
-                return Err("Change Fiote context and tool access directly in the owner session".into());
-            }
-            if engine::operation_origin::is_fiote() && matches!(request,
-                Fiote::ThreadProject { .. } | Fiote::WorkingDirectory { .. }
-                | Fiote::ThreadChoose { .. } | Fiote::SessionDirectories { .. }
-                | Fiote::Configure { .. } | Fiote::AgentConfigure { .. }
-                | Fiote::AgentOptions { .. } | Fiote::SessionSetOption { .. }
-                | Fiote::AgentSetOption { .. } | Fiote::AgentDiscover { .. }
-                | Fiote::AgentCheck { .. } | Fiote::AgentAuthenticate { .. }
-                | Fiote::OpenTools { .. } | Fiote::BrowserStart { .. }
-                | Fiote::Connect { .. } | Fiote::UseAccount { .. }
-                | Fiote::Reauthenticate { .. } | Fiote::AgentLogout { .. }
-                | Fiote::AccountModel { .. } | Fiote::ManualModel { .. }
-                | Fiote::Connections { request: Connection::Select { .. } | Connection::Save { .. }
-                    | Connection::Deselect | Connection::Remove { .. } | Connection::Logout { .. }, .. }
-            ) {
-                return Err("Change Fiote accounts, project access and agent permissions directly in the owner session".into());
+            if engine::operation_origin::is_delegated() && request.requires_operator() {
+                return Err("Change Fiote accounts, context and permissions directly in the owner session".into());
             }
             match request {
                 Fiote::AgentPermission { .. } | Fiote::AgentQuestionAnswer { .. } =>
@@ -220,6 +205,9 @@ fn message(call: &Call) -> Result<Message, String> {
 impl Services {
     async fn authorized(&self, actor: Option<&str>, call: &Call) -> Result<Message,String> {
         let request=message(call)?;
+        if matches!(request, Message::FioteTerminal { .. }) && engine::operation_origin::is_delegated() {
+            return Err("Use the agent login terminal directly in the owner session".into());
+        }
         if actor.is_some() && matches!(&request,
             Message::Edit { .. } | Message::Command { .. } | Message::TerminalOpen { .. } | Message::TerminalInput { .. }
             | Message::TerminalResize { .. } | Message::TerminalClose { .. } | Message::FioteTerminal { .. }
@@ -376,6 +364,7 @@ impl Owner for Services {
                             expires: expires_at_ms,
                             ancestry: store::karma::geist::ancestry(),
                             origin: engine::operation_origin::current_fiote(),
+                            delegated: engine::operation_origin::is_delegated(),
                         })
                         .map_err(|_| "Service session busy")?;
                 }
@@ -425,11 +414,11 @@ impl Services {
                 let ephemeral=client.session.has_ephemeral_subscriptions();
                 let messages = tokio::select! {
                     pending=rx.recv()=>{
-                        let Some(Pending{message,reply,expires,ancestry,origin})=pending else{break;};
+                        let Some(Pending{message,reply,expires,ancestry,origin,delegated})=pending else{break;};
                         if reply.is_closed(){continue;}
                         if now()>=expires{let _=reply.send(Err("Service deadline expired".into()));continue;}
                         idle.as_mut().reset(tokio::time::Instant::now()+Duration::from_secs(3600));
-                        let work=store::karma::geist::ANCESTRY.scope(ancestry,client.dispatch(message));
+                        let work=store::karma::geist::ANCESTRY.scope(ancestry,client.dispatch(message,delegated));
                         let result=if let Some((a,t))=origin{engine::operation_origin::fiote(&a,&t,work).await}else{work.await};
                         let _=reply.send(result);
                         continue;
@@ -479,7 +468,7 @@ impl Drop for Client {
 }
 
 impl Client {
-    async fn dispatch(&mut self, message: Message) -> Result<Value, String> {
+    async fn dispatch(&mut self, message: Message, delegated: bool) -> Result<Value, String> {
         match message {
             Message::Command { id, request } => {
                 let result = self
@@ -527,7 +516,7 @@ impl Client {
             }
             Message::TerminalClose { id } => self.pty.close(&id).await?,
             other => {
-                let replies = if matches!(&other, Message::Act {
+                let mut replies = if matches!(&other, Message::Act {
                     action:engine::actions::Action::PresentComponent { .. }, ..
                 }) && self.session.geist_subject().is_none() {
                     let (replies, delivered) = engine::component_presentation::with_component_receipt(
@@ -591,6 +580,13 @@ impl Client {
                 }
                 if let [ServerMessage::Error { message, .. }] = replies.as_slice() {
                     return Err(message.clone());
+                }
+                if delegated {
+                    for reply in &mut replies {
+                        if let ServerMessage::Fiote { status, .. } = reply {
+                            status.hide_operator_details();
+                        }
+                    }
                 }
                 return serde_json::to_value(replies).map_err(error);
             }

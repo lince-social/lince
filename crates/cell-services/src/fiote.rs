@@ -3,7 +3,7 @@ use engine::{
     actions::{Action, ActionOutcome},
 };
 use fiote::{
-    config::{RecipientMode, Request, Secret, Settings, Status},
+    config::{ProjectScope, RecipientMode, Request, Secret, Settings, Status},
     provider::{Message, Provider},
     tools::Registry,
 };
@@ -113,6 +113,7 @@ struct Login {
 #[derive(Clone)]
 pub struct Host {
     agents: Arc<agents::Agents>,
+    folder_grants: Arc<working_directory::Grants>,
     call_epoch: Arc<AtomicU64>,
     preparation: Arc<Mutex<()>>,
     profile_lock: Arc<Mutex<()>>,
@@ -283,6 +284,7 @@ impl Host {
         skills::install(&directory)?;
         let host = Self {
             agents: Default::default(),
+            folder_grants: Default::default(),
             call_epoch: Default::default(),
             preparation: Arc::new(Mutex::new(())),
             profile_lock: Arc::new(Mutex::new(())),
@@ -358,6 +360,7 @@ impl Host {
                     })
                     .await
                     .map_err(words)?;
+                host.recover_thread_quantity(&pending.message).await?;
                 if state.as_ref().and_then(|value| value["state"].as_str()) != Some("writing") {
                     std::fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
                     continue;
@@ -478,6 +481,7 @@ impl Host {
                 record,
                 config.as_ref().and_then(|c| c.agent.as_ref()),
                 working_directory.effective.as_deref(),
+                working_directory.scope,
             )
             .await;
         Ok(Status {
@@ -607,6 +611,11 @@ impl Host {
         self.agents
             .close_record_except(record, &runs::replies_of(&running, record))
             .await;
+        if previous.as_ref().is_some_and(|old| {
+            old.settings.directory != settings.directory || old.agent.is_some() != agent.is_some()
+        }) {
+            self.folder_grants.clear_record(record);
+        }
         save(
             &self.path(record)?,
             &Configuration {
@@ -885,15 +894,53 @@ impl Service for Host {
         &self,
         request: fiote::acp::terminal::TerminalRequest,
     ) -> Result<fiote::acp::terminal::TerminalFrame, String> {
+        if engine::operation_origin::is_delegated() {
+            return Err("Use the agent login terminal directly in the owner session.".into());
+        }
         let _changed = Changed(&self.revision, &self.changes);
         self.login_terminal(request).await
     }
     async fn handle(&self, request: Request) -> Result<Status, String> {
-        if matches!(request, Request::ContextSettings { .. })
-            && engine::operation_origin::is_delegated()
-        {
-            return Err("Change Fiote context and tool access directly in the owner session.".into());
+        let delegated = engine::operation_origin::is_delegated();
+        if delegated && request.requires_operator() {
+            return Err("Change Fiote accounts, context and permissions directly in the owner session.".into());
         }
+        let mut status = self.dispatch_request(request).await?;
+        if delegated {
+            status.hide_operator_details();
+        }
+        Ok(status)
+    }
+
+    async fn send(&self, thread: &str, body: &str) -> Result<Option<ActionOutcome>, String> {
+        self.engine
+            .access_scope(true, async {
+                Box::pin(self.start_turn(thread, body, &[]))
+                    .await
+                    .map_err(engine::EngineError::Consequence)
+            })
+            .await
+            .map_err(words)
+    }
+    async fn send_content(
+        &self,
+        thread: &str,
+        body: &str,
+        content: &[nucleus::message::MessagePart],
+    ) -> Result<Option<ActionOutcome>, String> {
+        self.engine
+            .access_scope(true, async {
+                Box::pin(self.start_turn(thread, body, content))
+                    .await
+                    .map_err(engine::EngineError::Consequence)
+            })
+            .await
+            .map_err(words)
+    }
+}
+
+impl Host {
+    async fn dispatch_request(&self, request: Request) -> Result<Status, String> {
         let _changed = (!reads(&request)).then(|| Changed(&self.revision, &self.changes));
         if let Request::AssistantSend { request } = request {
             let receipt = self.assistant_send(request).await?;
@@ -1012,6 +1059,14 @@ impl Service for Host {
                     ..Default::default()
                 });
             }
+            Request::ThreadMove {
+                thread,
+                quantity,
+                order,
+            } => {
+                self.move_thread(&thread, quantity, order).await?;
+                return Ok(Status::default());
+            }
             Request::ThreadMark {
                 thread,
                 pinned,
@@ -1049,34 +1104,6 @@ impl Service for Host {
         }
     }
 
-    async fn send(&self, thread: &str, body: &str) -> Result<Option<ActionOutcome>, String> {
-        self.engine
-            .access_scope(true, async {
-                Box::pin(self.start_turn(thread, body, &[]))
-                    .await
-                    .map_err(engine::EngineError::Consequence)
-            })
-            .await
-            .map_err(words)
-    }
-    async fn send_content(
-        &self,
-        thread: &str,
-        body: &str,
-        content: &[nucleus::message::MessagePart],
-    ) -> Result<Option<ActionOutcome>, String> {
-        self.engine
-            .access_scope(true, async {
-                Box::pin(self.start_turn(thread, body, content))
-                    .await
-                    .map_err(engine::EngineError::Consequence)
-            })
-            .await
-            .map_err(words)
-    }
-}
-
-impl Host {
     async fn thread_status(&self, thread: &str) -> Result<Status, String> {
         Box::pin(self.handle_record(Request::InspectThread {
             thread: thread.into(),
@@ -1180,9 +1207,14 @@ impl Host {
             && matches!(
                 request,
                 Request::Inspect { .. } | Request::ContextSettings { .. }
+                    | Request::ProjectAccess { thread: None, .. }
             );
         let inspected = match &request {
             Request::InspectThread { thread }
+            | Request::ProjectAccess {
+                thread: Some(thread),
+                ..
+            }
             | Request::ThreadProject { thread, .. }
             | Request::RefreshInstructions { thread, .. }
             | Request::SessionOptions { thread }
@@ -1212,6 +1244,7 @@ impl Host {
             | Request::Connect { .. }
             | Request::AccountModel { .. }
             | Request::StopAll
+            | Request::ThreadMove { .. }
             | Request::ThreadMark { .. }
             | Request::NewThread { .. }
             | Request::Recipients { .. }
@@ -1270,6 +1303,17 @@ impl Host {
             Request::WorkingDirectory { record, directory } => {
                 self.set_working_directory(&record, directory).await?;
                 saved = Some("Saved".into());
+                record
+            }
+            Request::ProjectAccess {
+                record,
+                thread,
+                directory,
+                scope,
+                confirmed,
+            } => {
+                self.set_project_access(&record, thread.as_deref(), &directory, scope, confirmed)
+                    .await?;
                 record
             }
             Request::Create { head } => {
@@ -1688,6 +1732,11 @@ impl Host {
         }
         if let Some(thread) = inspected {
             status.project = self.project(&record, &thread)?;
+            if let Some(project) = &status.project {
+                status.project_scope =
+                    self.folder_grants
+                        .scope(&record, Some(&thread), &project.directory);
+            }
             self.thread_requests(&thread, &mut status).await;
             self.inspect_session(&thread, &record, &mut status).await?;
             let (recipients, choices, participants) = self.thread_people(&thread).await?;
@@ -2013,8 +2062,13 @@ impl Host {
         };
         let system = self.session_instructions(&record.uid, thread).await?;
         let mut tools = Registry::default();
+        let scope = if let Some(project) = &project {
+            self.turn_scope(&record.uid, thread, project)?
+        } else {
+            fiote::config::ProjectScope::Folder
+        };
         let mut model_tools = if let Some(project) = &project {
-            Registry::for_thread_project(project)?
+            Registry::for_scoped_thread_project(project, scope)?
         } else {
             Registry::default()
         };
@@ -2053,11 +2107,15 @@ impl Host {
                 }
                 library.register(&native, &mut model_tools);
             } else {
-                model_tools
-                    .retain(|name| !library.options.disabled_tools.iter().any(|s| s == name));
+                model_tools.retain(|name| library.permits(name));
             }
             model_tools.startup = self
-                .startup_context(thread, project.as_ref(), &library)
+                .startup_context(
+                    thread,
+                    project.as_ref(),
+                    &library,
+                    project.as_ref().map(|_| scope),
+                )
                 .await?;
         }
         let context_path = self.context_preview(thread, &record.uid)?;
@@ -2231,6 +2289,7 @@ impl Host {
         let this_run = stop.clone();
         let shutdown = Arc::new(AtomicBool::new(false));
         let run = (thread.to_string(), record.uid.clone());
+        self.run_starting(running, thread, &mut outcome).await;
         running.insert(
             run.clone(),
             Running {
@@ -2337,11 +2396,8 @@ impl Host {
             if let Err(error) = refreshed {
                 body.push_str(&format!("\n\nLogin could not be saved: {error}"));
             }
-            let finished = match output.finish(&body, state).await {
-                Ok(_) => {
-                    let _ = std::fs::remove_file(pending);
-                    state == MessageState::Finished
-                }
+            let saved = match output.finish(&body, state).await {
+                Ok(_) => true,
                 Err(error) => {
                     tracing::error!(%error, "Could not save Fiote's reply");
                     false
@@ -2352,8 +2408,8 @@ impl Host {
                 None => reply.clone(),
             };
             native.close().await;
-            host.run_ended(&run, &this_run).await;
-            if finished {
+            host.run_ended(&run, &this_run, saved).await;
+            if saved && state == MessageState::Finished {
                 host.talk_after(&thread, &run.1, &last, &body).await;
             }
         });

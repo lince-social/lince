@@ -14,6 +14,7 @@ use crate::provider::ToolDefinition;
 mod changes;
 mod command;
 pub(crate) mod receipts;
+pub(crate) mod sandbox;
 mod workspace;
 
 pub use changes::file_diff;
@@ -53,12 +54,20 @@ impl Entry {
 
 impl Registry {
     pub fn for_thread_project(project: &crate::config::Project) -> Result<Self, String> {
+        Self::for_scoped_thread_project(project, crate::config::ProjectScope::Folder)
+    }
+
+    pub fn for_scoped_thread_project(
+        project: &crate::config::Project,
+        scope: crate::config::ProjectScope,
+    ) -> Result<Self, String> {
         let access = project.effective_access();
         let mut active = Self::default();
-        active.register_project(
+        active.register_scoped_project(
             &project.directory,
             matches!(access, "edit" | "commands"),
             access == "commands",
+            scope,
         )?;
         active.policy = project.policy;
         Ok(active)
@@ -74,12 +83,27 @@ impl Registry {
         write: bool,
         commands: bool,
     ) -> Result<(), String> {
+        self.register_scoped_project(
+            directory,
+            write,
+            commands,
+            crate::config::ProjectScope::Folder,
+        )
+    }
+
+    pub fn register_scoped_project(
+        &mut self,
+        directory: &Path,
+        write: bool,
+        commands: bool,
+        scope: crate::config::ProjectScope,
+    ) -> Result<(), String> {
         if write {
             self.register(CreateFile::new(directory)?);
         }
         workspace::register(self, directory, write)?;
         if commands {
-            let command = RunCommand::new(directory)?;
+            let command = RunCommand::scoped(directory, scope)?;
             self.entries
                 .insert(command.definition().name, Entry::Command(command));
         }

@@ -110,12 +110,12 @@ impl Host {
         preview: &Preview,
     ) -> Result<Configuration, String> {
         let saved = self.load(record)?.ok_or("Configure this agent first.")?;
+        let launch = self
+            .agent_working_directory(record, preview.config.clone())
+            .await?;
         if saved.agent.as_ref() != Some(&preview.config)
-            || self
-                .agent_working_directory(record, preview.config.clone())
-                .await?
-                .directory
-                != preview.connection.directory
+            || launch.directory != preview.connection.directory
+            || launch.scope != preview.connection.scope
         {
             return Err("Fiote settings or working folder changed. Load its choices again.".into());
         }

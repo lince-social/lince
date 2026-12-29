@@ -84,7 +84,28 @@
 
       runtimeTools = pkgs:
         [ pkgs.bash pkgs.dbus pkgs.coreutils pkgs.ffmpeg ]
-        ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.grim pkgs.slurp pkgs.wl-clipboard ];
+        ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.grim pkgs.slurp pkgs.wl-clipboard pkgs.bubblewrap ];
+
+      fioteSandbox = pkgs:
+        let
+          tools = pkgs.buildEnv {
+            name = "fiote-tools";
+            paths = with pkgs; [
+              bash coreutils diffutils findutils gawk gitMinimal gnugrep gnused
+              gnutar gzip patch python3 ripgrep which xz
+            ];
+            pathsToLink = [ "/bin" ];
+          };
+          closure = pkgs.closureInfo { rootPaths = [ tools ]; };
+        in pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          LINCE_FIOTE_BWRAP = "${pkgs.bubblewrap}/bin/bwrap";
+          LINCE_FIOTE_TOOLS = "${tools}";
+          LINCE_FIOTE_CLOSURE = "${closure}";
+        };
+
+      fioteWrapperArgs = pkgs: pkgs.lib.concatLists (
+        pkgs.lib.mapAttrsToList (key: value: [ "--set" key value ]) (fioteSandbox pkgs)
+      );
 
       # Xwayland is started by the interface's own compositor (crates/compositor) for X11
       # programs, in Park and when a window opens other programs.
@@ -163,7 +184,7 @@
         ++ pkgs.lib.optional (pkgs ? ffmpeg_6) (pkgs.lib.getLib pkgs.ffmpeg_6);
 
       binaryWrapperArgs = pkgs: pkgs.lib.escapeShellArgs (
-        graphicsWrapperArgs pkgs (binaryLibraries pkgs) ++ [
+        graphicsWrapperArgs pkgs (binaryLibraries pkgs) ++ fioteWrapperArgs pkgs ++ [
           "--prefix" "PATH" ":" (pkgs.lib.makeBinPath (parkRuntimeTools pkgs))
         ]
       );
@@ -963,7 +984,9 @@
           };
           cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
           version = cargoToml.workspace.package.version;
-          localBuildHook = ''
+          localBuildHook = lib.concatStringsSep "\n" (
+            lib.mapAttrsToList (key: value: "export ${key}=${lib.escapeShellArg value}") (fioteSandbox pkgs)
+          ) + "\n" + ''
             read -r -d "" PATH < <(${pkgs.python3}/bin/python3 -c 'import os, sys; sys.stdout.buffer.write(b":".join(dict.fromkeys(os.environb[b"PATH"].split(b":"))) + b"\0")')
             export PATH
             export LINCE_BUILD_ENVIRONMENT=1
@@ -1026,7 +1049,7 @@
             let
               withPark = pkgs.stdenv.hostPlatform.isLinux;
               cargoFlags = [ "--package" "lince" "--bin" "lince" ];
-            in rustPlatform.buildRustPackage {
+            in rustPlatform.buildRustPackage ({
               pname = "lince";
               inherit version;
               src = cleanSrc;
@@ -1091,6 +1114,7 @@
                 wrapProgram "$out/bin/lince" ${
                   lib.escapeShellArgs (
                     (graphicsWrapperArgs pkgs interfaceLinuxRuntimeLibraries)
+                    ++ fioteWrapperArgs pkgs
                     ++ [
                       "--prefix"
                       "PATH"
@@ -1118,7 +1142,7 @@
                 license = lib.licenses.agpl3Only;
                 platforms = supportedSystems;
               };
-            };
+            } // fioteSandbox pkgs);
 
           devRunner = pkgs.runCommand "lince-dev-run" {
             nativeBuildInputs = [ pkgs.makeWrapper ];

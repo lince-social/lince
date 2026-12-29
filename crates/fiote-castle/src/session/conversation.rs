@@ -274,14 +274,19 @@ fn project_access(s: &Value) -> Option<(&'static str, String)> {
         ));
     }
     let project = &s["project"];
-    let (level, directory) = if text(project, "directory").is_empty() {
-        ("commands", text(&s["working_directory"], "effective"))
+    let (level, directory, scope) = if text(project, "directory").is_empty() {
+        let folder = &s["working_directory"];
+        ("commands", text(folder, "effective"), text(folder, "scope"))
     } else {
-        (text(project, "access"), text(project, "directory"))
+        (
+            text(project, "access"),
+            text(project, "directory"),
+            text(s, "project_scope"),
+        )
     };
     if directory.is_empty() {
         return Some((
-            "Lince tools",
+            "No folder",
             "Choose a project folder in Thread details for files and commands".into(),
         ));
     }
@@ -291,6 +296,8 @@ fn project_access(s: &Value) -> Option<(&'static str, String)> {
         level
     };
     let label = match level {
+        "commands" if scope == "unrestricted" => "Unrestricted",
+        "commands" if scope == "bypass" => "Read siblings",
         "commands" => "Commands enabled",
         "edit" => "Edit files",
         _ => "Read files",
@@ -305,9 +312,15 @@ fn project_access(s: &Value) -> Option<(&'static str, String)> {
 fn access_label_respects_chat_only_and_thread_overrides() {
     let mut s = json!({"record":"a"});
     let label = |s: &Value| project_access(s).unwrap().0;
-    assert_eq!(label(&s), "Lince tools");
+    assert_eq!(label(&s), "No folder");
     s["working_directory"] = json!({"effective":"/shared"});
     assert_eq!(label(&s), "Commands enabled");
+    s["working_directory"]["scope"] = json!("unrestricted");
+    assert_eq!(label(&s), "Unrestricted");
+    s["project"] = json!({"directory":"/other","access":"commands"});
+    assert_eq!(label(&s), "Commands enabled");
+    s["project_scope"] = json!("bypass");
+    assert_eq!(label(&s), "Read siblings");
     s["project"] = json!({"directory":"/other","access":"read"});
     assert_eq!(label(&s), "Read files");
     s["thread_choices"] = json!([{"fiote":"a","chat_only":true}]);

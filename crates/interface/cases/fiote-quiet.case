@@ -104,7 +104,7 @@ expect button "Connect a provider" in "Fiote Castle" shown
 
 # 6. Show the active access level alongside the source. Keep model and
 #    folder settings in Thread details.
-expect button "Lince tools" in "Fiote Castle" shown
+expect button "No folder" in "Fiote Castle" shown
 expect button "Inspect context" in "Fiote Castle" collapsed
 expect button "*" in "Fiote Castle" showing 11
 expect field "*" in "Fiote Castle" showing 3

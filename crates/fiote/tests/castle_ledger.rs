@@ -99,6 +99,13 @@ const LEDGER: &[(&str, Home)] = &[
         ),
     ),
     (
+        "fiote.ProjectAccess",
+        Control(
+            "Read sibling folders",
+            "Settings → Fiotes → a Fiote → What it may touch, or Thread details → Folders",
+        ),
+    ),
+    (
         "fiote.ContextSettings",
         Control("Save changes", "Settings → Fiotes → a Fiote → Context"),
     ),
@@ -338,6 +345,10 @@ const LEDGER: &[(&str, Home)] = &[
             "Search",
             "the sidebar's run keeps its rows current; Search and the filters change its query",
         ),
+    ),
+    (
+        "fiote.ThreadMove",
+        Named("Check or drag a thread", "Thread sidebar"),
     ),
     (
         "fiote.ThreadMark",

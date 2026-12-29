@@ -77,6 +77,8 @@ pub struct Reply {
 
 #[async_trait]
 pub trait TextOutput: Send + Sync {
+    fn first_byte(&self) {}
+
     async fn summary(&self, _covered: usize, _text: &str) -> Result<(), String> {
         Ok(())
     }

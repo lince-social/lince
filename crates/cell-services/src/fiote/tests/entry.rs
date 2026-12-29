@@ -336,6 +336,7 @@ async fn assistant_entry_uses_ranked_intake_and_preserves_attachments() {
 async fn nonbuiltin_intake_keeps_custom_instructions_and_optional_delegation_after_compaction() {
     let (host, script, _root, original, _) = fixture(false).await;
     let intake = configured(&host, &original, "My own intake", None).await;
+    enable_lince_tools(&host, &intake);
     let description =
         "Answer directly when useful. Delegate only when my request needs a specialist.";
     host.engine
@@ -672,6 +673,58 @@ async fn delegated_context_settings_require_the_local_operator() {
 }
 
 #[tokio::test]
+async fn delegated_service_inspection_keeps_agent_credentials_and_private_configuration_local() {
+    let (host, _, root, record, thread) = fixture(false).await;
+    let marker = "synthetic-agent-secret";
+    let launch: fiote::acp::Config = serde_json::from_value(json!({
+        "command":"test-agent", "directory":root.path(), "args":[marker],
+        "environment":{"EXAMPLE":marker}, "session_meta":{"private":marker}
+    }))
+    .unwrap();
+    let configure = || {
+        host.handle(Request::AgentConfigure {
+            record: record.clone(),
+            config: launch.clone(),
+        })
+    };
+    let external = engine::operation_origin::ExternalAgent {
+        id: "fixture-agent".into(),
+        write: true,
+        manage_commands: true,
+        execute_commands: true,
+    };
+    assert!(external.scope(configure()).await.is_err());
+    assert!(
+        engine::operation_origin::fiote(&record, &thread, configure())
+            .await
+            .is_err()
+    );
+    assert!(host.load(&record).unwrap().unwrap().agent.is_none());
+    configure().await.unwrap();
+    let inspect = || {
+        host.handle(Request::Inspect {
+            record: record.clone(),
+        })
+    };
+    for status in [
+        external.scope(inspect()).await.unwrap(),
+        engine::operation_origin::fiote(&record, &thread, inspect())
+            .await
+            .unwrap(),
+    ] {
+        assert_eq!(status.record, record);
+        assert!(status.agent.is_none());
+        assert!(status.instructions.is_empty());
+        assert!(status.working_directory.effective.is_none());
+        assert!(!serde_json::to_string(&status).unwrap().contains(marker));
+    }
+    let owner = inspect().await.unwrap();
+    assert_eq!(owner.agent.unwrap().environment["EXAMPLE"], marker);
+    assert!(owner.working_directory.effective.is_some());
+    assert!(!owner.instructions.is_empty());
+}
+
+#[tokio::test]
 async fn assistant_entry_service_rejects_remote_requests_before_dispatch() {
     let (host, script, _root, original, thread) = fixture(false).await;
     let records = count(&host).await;
@@ -780,6 +833,7 @@ async fn assistant_entry_saved_node_launcher_and_login_text_create_no_conversati
     let native = host.load(&original).unwrap().unwrap();
     let mut legacy = native.clone();
     legacy.agent = Some(fiote::acp::Config {
+        scope: None,
         command: "node".into(),
         args: vec!["missing-codex-acp.js".into()],
         directory: root.path().into(),

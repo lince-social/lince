@@ -38,6 +38,8 @@ pub struct Config {
     pub command: PathBuf,
     pub args: Vec<String>,
     pub directory: PathBuf,
+    #[serde(skip)]
+    pub scope: Option<crate::config::ProjectScope>,
     #[serde(default)]
     pub additional_directories: Vec<PathBuf>,
     #[serde(default)]
@@ -49,6 +51,13 @@ pub struct Config {
 }
 
 impl Config {
+    pub fn isolated(&self) -> bool {
+        matches!(
+            self.scope,
+            Some(crate::config::ProjectScope::Folder | crate::config::ProjectScope::Bypass)
+        )
+    }
+
     pub fn same_program(&self, other: &Self) -> bool {
         self.command == other.command
             && self.args == other.args
@@ -260,6 +269,7 @@ pub struct Connection {
     peer: ConnectionTo<Agent>,
     pub info: InitializeResponse,
     pub directory: PathBuf,
+    pub scope: Option<crate::config::ProjectScope>,
     events: Mutex<mpsc::Receiver<Event>>,
     task: Task,
     closed: watch::Sender<bool>,
@@ -322,6 +332,7 @@ impl Connection {
     pub async fn open(config: &Config) -> Result<Arc<Self>, String> {
         let mut config = config.clone();
         config.validate()?;
+        let isolated = config.isolated();
         let agent = AcpAgent::new(launch::agent_config(&config)?);
         let (events, receiver) = mpsc::channel(256);
         let notices = events.clone();
@@ -407,7 +418,7 @@ impl Connection {
                                 InitializeRequest::new(ProtocolVersion::V1)
                                     .client_capabilities(
                                         ClientCapabilities::new()
-                                            .auth(AuthCapabilities::new().terminal(true))
+                                            .auth(AuthCapabilities::new().terminal(!isolated))
                                             .elicitation(
                                                 ElicitationCapabilities::new()
                                                     .form(ElicitationFormCapabilities::new())
@@ -457,6 +468,7 @@ impl Connection {
                 questions,
                 info,
                 directory: config.directory,
+                scope: config.scope,
                 events: Mutex::new(receiver),
                 task,
                 closed,
@@ -465,9 +477,14 @@ impl Connection {
             })),
             result => {
                 task.0.abort();
-                Err(match result {
+                let reason = match result {
                     Ok(Ok(Err(error))) => error,
                     _ => "The agent did not initialize within 30 seconds. Check its executable and installation.".into(),
+                };
+                Err(if isolated {
+                    format!("{reason} {}", launch::ISOLATED_AGENT)
+                } else {
+                    reason
                 })
             }
         }
@@ -522,6 +539,9 @@ impl Connection {
         previous: Option<&str>,
     ) -> Result<String, String> {
         self.validate_directories(config)?;
+        if config.isolated() && server.is_some() {
+            return Err("The local tool bridge requires network access and is unavailable under folder isolation.".into());
+        }
         let mcp = match server {
             None => Vec::new(),
             Some(server) => {

@@ -17,7 +17,28 @@ wait for list "Threads" in "Fiote Castle" value "1 thread"
 expect button "Open work" in "Fiote Castle" absent
 # Its section's heading is read, and its row says in words what its look shows: the title, its
 # Record (nothing happens there) and when.
-expect label "Recent" in "Fiote Castle" shown
+expect button "Hide Working threads" in "Fiote Castle" value "0"
+expect button "Hide Ready threads" in "Fiote Castle" value "1"
+expect button "Hide Checked threads" in "Fiote Castle" value "0"
+expect button "Thread 1 · Development Fiote*" in "Fiote Castle" shown
+click button "Check Thread 1" in "Fiote Castle"
+wait for button "Uncheck Thread 1" in "Fiote Castle" checked
+expect button "Hide Ready threads" in "Fiote Castle" value "0"
+expect button "Hide Checked threads" in "Fiote Castle" value "1"
+click button "Hide Checked threads" in "Fiote Castle"
+wait for button "Show Checked threads" in "Fiote Castle" value "1"
+expect button "Thread 1*" in "Fiote Castle" absent
+click button "Show Checked threads" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+wait rest
+drag button "Thread 1*" in "Fiote Castle" from 45 22 to 45 -110 over 0.35
+wait for button "Hide Working threads" in "Fiote Castle" value "1"
+expect button "Check Thread 1" in "Fiote Castle" unchecked
+expect button "Hide Checked threads" in "Fiote Castle" value "0"
+wait rest
+drag button "Thread 1*" in "Fiote Castle" from 45 22 to 45 66 over 0.35
+wait for button "Hide Working threads" in "Fiote Castle" value "0"
+expect button "Hide Ready threads" in "Fiote Castle" value "1"
 expect button "Thread 1 · Development Fiote*" in "Fiote Castle" shown
 
 # 2. Focusing Search opens the filters: Open work, Group by Record, Record, Protein,

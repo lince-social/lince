@@ -372,7 +372,7 @@ pub fn thread_view(
         let fields: Vec<FieldId> = [f.head, f.privacy].into_iter().flatten().collect();
         w.subscribe(
             def.threads,
-            threads_query(def.record),
+            crate::queries::BoardQuery::Thread { thread }.to_query(),
             SubDemand {
                 live: true,
                 window: 0..u32::MAX,

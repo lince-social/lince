@@ -99,6 +99,7 @@ pub enum BoardQuery {
         area: Arc<str>,
     },
     Threads { record: RecordId },
+    Thread { thread: RecordId },
     Messages { thread: RecordId },
     Linguas,
     Concepts,
@@ -129,6 +130,7 @@ impl BoardQuery {
             BoardQuery::Complete { kind: Complete::Records, text } => format!("complete records: {text}").into(),
             BoardQuery::Calendar { from, until, zone, area } => format!("calendar from {} until {} in {zone}: {area}", iso(*from), iso(*until)).into(),
             BoardQuery::Threads { record } => format!("threads of record {record}").into(),
+            BoardQuery::Thread { thread } => format!("details of thread {thread}").into(),
             BoardQuery::Messages { thread } => format!("messages of thread {thread}").into(),
             BoardQuery::Linguas => "linguas".into(),
             BoardQuery::Concepts => "concepts".into(),
@@ -221,6 +223,9 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
     if let Some(r) = q.strip_prefix("threads of record ") {
         return r.parse().ok().map(|record| BoardQuery::Threads { record });
     }
+    if let Some(r) = q.strip_prefix("details of thread ") {
+        return r.parse().ok().map(|thread| BoardQuery::Thread { thread });
+    }
     if let Some(r) = q.strip_prefix("messages of thread ") {
         return r.parse().ok().map(|thread| BoardQuery::Messages { thread });
     }
@@ -260,6 +265,7 @@ mod tests {
                 area: r#"{"source":"record","where":[{"kind_eq":"task"}]}"#.into(),
             },
             BoardQuery::Threads { record: 7 },
+            BoardQuery::Thread { thread: 8 },
             BoardQuery::Messages { thread: 201 },
             BoardQuery::Linguas,
             BoardQuery::Concepts,

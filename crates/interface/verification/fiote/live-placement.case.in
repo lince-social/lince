@@ -1,6 +1,7 @@
 # Optional live run. A dedicated loopback Ollama instance supplies one local model.
 case fiote_live_placement
 tags fiote
+fiote workspace
 data "fiote-live-placement"
 output 1600x900
 timeout 600

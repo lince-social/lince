@@ -7,6 +7,7 @@ timeout 30
 patience 10
 limit 360
 provider scripted
+fiote workspace
 data "fiote-ollama"
 
 # Start on the desktop and find the Castle as someone new to Fiote would.

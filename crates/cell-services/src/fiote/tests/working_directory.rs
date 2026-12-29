@@ -334,6 +334,23 @@ async fn working_directory_remote_sessions_cannot_change_local_execution_paths()
         })
         .await;
     assert!(matches!(&response[0], ServerMessage::Error { .. }));
+    let bypass = session
+        .handle(ClientMessage::Fiote {
+            id: "access".into(),
+            request: Request::ProjectAccess {
+                record: record.clone(),
+                thread: None,
+                directory: original.clone(),
+                scope: ProjectScope::Unrestricted,
+                confirmed: true,
+            },
+        })
+        .await;
+    assert!(matches!(&bypass[0], ServerMessage::Error { .. }));
+    assert_eq!(
+        host.working_directory_status(&record).await.scope,
+        ProjectScope::Folder
+    );
     assert_eq!(
         host.load(&record).unwrap().unwrap().settings.directory,
         original
@@ -391,6 +408,7 @@ async fn agent_login_check_and_conversation_workflow_with_inherited_folder() {
     set_directory(&host, &parent, &first).await;
     set_directory(&host, &record, Path::new("")).await;
     std::fs::remove_dir(&setup).unwrap();
+    approve_fixture_agent(&host, &record).await;
     assert!(
         !host
             .handle(check())
@@ -429,6 +447,7 @@ async fn agent_login_check_and_conversation_workflow_with_inherited_folder() {
             .unwrap_err()
             .contains("working folder changed")
     );
+    approve_fixture_agent(&host, &record).await;
     assert!(
         host.handle(check())
             .await
@@ -444,6 +463,7 @@ async fn agent_login_check_and_conversation_workflow_with_inherited_folder() {
         .await
         .unwrap();
     set_directory(&reopened, &parent, &first).await;
+    approve_fixture_agent(&reopened, &record).await;
     let status = reopened.handle(check()).await.unwrap();
     assert!(status.connections.check.unwrap().ready);
     assert_eq!(
@@ -494,6 +514,7 @@ async fn working_directory_external_sessions_reopen_when_the_inherited_directory
         let directory = root.path().join(name);
         std::fs::create_dir(&directory).unwrap();
         set_directory(&host, &parent, &directory).await;
+        approve_fixture_agent(&host, &record).await;
         let status = host
             .handle(Request::SessionOptions {
                 thread: thread.clone(),
@@ -753,5 +774,176 @@ async fn project_access_is_local_to_one_thread_and_can_be_restricted_after_selec
             .unwrap()
             .directory,
         inherited
+    );
+}
+
+#[tokio::test]
+async fn folder_permissions_are_operator_confirmed_bound_to_the_canonical_path_and_temporary() {
+    let (host, _, root, record, thread) = fixture(false).await;
+    let project = root.path().join("project");
+    let next = root.path().join("next");
+    for path in [&project, &next] {
+        std::fs::create_dir(path).unwrap();
+    }
+    let path = project.canonicalize().unwrap();
+    let initial = set_directory(&host, &record, &project).await;
+    assert_eq!(initial.working_directory.scope, ProjectScope::Folder);
+    let change = |scope, confirmed| Request::ProjectAccess {
+        record: record.clone(),
+        thread: None,
+        directory: path.clone(),
+        scope,
+        confirmed,
+    };
+    for scope in [ProjectScope::Bypass, ProjectScope::Unrestricted] {
+        assert!(host.handle(change(scope, false)).await.is_err());
+        let attempt =
+            engine::operation_origin::fiote(&record, &thread, host.handle(change(scope, true)))
+                .await;
+        assert!(matches!(attempt, Err(message) if message.contains("owner session")));
+        let agent = engine::operation_origin::ExternalAgent {
+            id: "test".into(),
+            write: true,
+            manage_commands: true,
+            execute_commands: true,
+        };
+        assert!(agent.scope(host.handle(change(scope, true))).await.is_err());
+        let status = host.handle(change(scope, true)).await.unwrap();
+        assert_eq!(status.working_directory.scope, scope);
+        let turn = host.turn_project(&record, &thread).await.unwrap().unwrap();
+        assert_eq!(host.turn_scope(&record, &thread, &turn).unwrap(), scope);
+    }
+    let child = child(&host, &record, "Nested").await;
+    assert_eq!(
+        host.working_directory_status(&child).await.scope,
+        ProjectScope::Folder
+    );
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened.working_directory_status(&record).await.scope,
+        ProjectScope::Folder
+    );
+    let status = host
+        .handle(change(ProjectScope::Folder, false))
+        .await
+        .unwrap();
+    assert_eq!(status.working_directory.scope, ProjectScope::Folder);
+    host.handle(change(ProjectScope::Unrestricted, true))
+        .await
+        .unwrap();
+    approve_fixture_agent(&host, &child).await;
+    set_directory(&host, &record, &next).await;
+    assert!(
+        host.handle(change(ProjectScope::Unrestricted, true))
+            .await
+            .is_err()
+    );
+    set_directory(&host, &record, &project).await;
+    for uid in [&record, &child] {
+        assert_eq!(
+            host.working_directory_status(uid).await.scope,
+            ProjectScope::Folder
+        );
+    }
+}
+
+#[tokio::test]
+async fn folder_permissions_for_one_thread_do_not_spread_or_override_read_only_policy() {
+    let (host, _, root, record, thread) = fixture(false).await;
+    let path = root.path().join("project");
+    std::fs::create_dir(&path).unwrap();
+    let path = path.canonicalize().unwrap();
+    let choose = |access: &str| Request::ThreadProject {
+        record: record.clone(),
+        thread: thread.clone(),
+        directory: path.clone(),
+        access: access.into(),
+        policy: None,
+    };
+    let exception = || Request::ProjectAccess {
+        record: record.clone(),
+        thread: Some(thread.clone()),
+        directory: path.clone(),
+        scope: ProjectScope::Bypass,
+        confirmed: true,
+    };
+    assert!(host.handle(exception()).await.is_err());
+    host.handle(choose("commands")).await.unwrap();
+    let allowed = host.handle(exception()).await.unwrap();
+    assert_eq!(allowed.project_scope, ProjectScope::Bypass);
+    assert_eq!(allowed.working_directory.scope, ProjectScope::Folder);
+    let turn = host.turn_project(&record, &thread).await.unwrap().unwrap();
+    assert_eq!(
+        host.turn_scope(&record, &thread, &turn).unwrap(),
+        ProjectScope::Bypass
+    );
+    let other = host.fiote_thread(&record, "Separate").await.unwrap();
+    let inherited = host.turn_project(&record, &other).await.unwrap().unwrap();
+    assert_eq!(
+        host.turn_scope(&record, &other, &inherited).unwrap(),
+        ProjectScope::Folder
+    );
+    let status = host.handle(choose("read")).await.unwrap();
+    assert_eq!(status.project_scope, ProjectScope::Folder);
+    assert!(host.handle(exception()).await.is_err());
+    assert_eq!(
+        host.handle(choose("commands")).await.unwrap().project_scope,
+        ProjectScope::Folder
+    );
+    host.handle(exception()).await.unwrap();
+    let restricted = host
+        .handle(Request::ThreadProject {
+            record: record.clone(),
+            thread: thread.clone(),
+            directory: PathBuf::new(),
+            access: "policy".into(),
+            policy: Some(fiote::config::ProjectPolicy {
+                goal: fiote::config::ProjectGoal::Investigate,
+                ..Default::default()
+            }),
+        })
+        .await
+        .unwrap();
+    assert_eq!(restricted.project_scope, ProjectScope::Folder);
+    assert!(host.handle(exception()).await.is_err());
+}
+
+#[tokio::test]
+async fn external_launch_defaults_to_isolated_and_rejects_outside_directories() {
+    let (host, _, root, record, _) = fixture(false).await;
+    let project = root.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    let mut config: fiote::acp::Config = serde_json::from_value(json!({
+        "command":"test",
+        "args":[],
+        "scope":"unrestricted",
+        "directory":project,
+    }))
+    .unwrap();
+    assert_eq!(config.scope, None);
+    let launch = host.agent_launch(&record, &mut config).await.unwrap();
+    assert_eq!(launch.scope, Some(ProjectScope::Folder));
+    config.additional_directories.push(root.path().into());
+    assert!(host.agent_launch(&record, &mut config).await.is_err());
+    config.additional_directories.clear();
+    host.handle(Request::AgentConfigure {
+        record: record.clone(),
+        config: config.clone(),
+    })
+    .await
+    .unwrap();
+    approve_fixture_agent(&host, &record).await;
+    let launch = host.agent_launch(&record, &mut config).await.unwrap();
+    assert_eq!(launch.scope, Some(ProjectScope::Unrestricted));
+    config.command = "different-program".into();
+    assert_eq!(
+        host.agent_launch(&record, &mut config).await.unwrap().scope,
+        Some(ProjectScope::Folder)
+    );
+    assert_eq!(
+        host.load(&record).unwrap().unwrap().agent.unwrap().scope,
+        None
     );
 }

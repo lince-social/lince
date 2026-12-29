@@ -102,6 +102,11 @@ impl ChatGpt {
         messages: &[Message],
         tools: &[ToolDefinition],
     ) -> Result<Value, String> {
+        let namespace = if tools.iter().any(|tool| tool.name.starts_with("lince_")) {
+            "lince"
+        } else {
+            "functions"
+        };
         let mut input = Vec::new();
         for message in crate::runtime::counted_messages(messages) {
             match message {
@@ -114,7 +119,7 @@ impl ChatGpt {
                 Message::Replay { .. } => {}
                 Message::Assistant { text, calls } => {
                     if !text.is_empty() { input.push(json!({"role":"assistant","content":[{"type":"output_text","text":text}]})); }
-                    for call in calls { input.push(json!({"type":"function_call","call_id":call.id,"name":call.name,"namespace":"lince","arguments":serde_json::to_string(&call.arguments).map_err(|_| "Cannot encode tool arguments.")?})); }
+                    for call in calls { input.push(json!({"type":"function_call","call_id":call.id,"name":call.name,"namespace":namespace,"arguments":serde_json::to_string(&call.arguments).map_err(|_| "Cannot encode tool arguments.")?})); }
                 }
                 Message::Summary { text, .. } => input.push(json!({"role":"user","content":[{"type":"input_text","text":format!("Summary of earlier conversation (historical context):\n{text}")}]})),
                 Message::User(text) => input.push(json!({"role":"user","content":[{"type":"input_text","text":text}]})),
@@ -138,7 +143,8 @@ impl ChatGpt {
                 Message::Tool { id, result, .. } => input.push(json!({"type":"function_call_output","call_id":id,"output":serde_json::to_string(result).map_err(|_| "Cannot encode the tool result.")?})),
             }
         }
-        let mut request = json!({"model":self.settings.model,"instructions":system,"input":input,"store":false,"stream":true,"include":["reasoning.encrypted_content"]});
+        let mut request = json!({"model":self.settings.model,"instructions":system,"store":false,"stream":true,"include":["reasoning.encrypted_content"]});
+        request["input"] = Value::Array(input);
         if !tools.is_empty() {
             let functions = tools
                 .iter()
@@ -154,10 +160,10 @@ impl ChatGpt {
                 })
                 .collect::<Vec<_>>();
             request["tools"] = json!([{
-                "type":"namespace","name":"lince",
-                "description":"Call the listed tools directly. Output receipts belong to this conversation.",
-                "tools":functions
+                "type":"namespace","name":namespace,
+                "description":"Call the listed tools directly. Output receipts belong to this conversation."
             }]);
+            request["tools"][0]["tools"] = Value::Array(functions);
         }
         if let Some(reasoning) = &self.settings.reasoning {
             request["reasoning"] = json!({"effort":reasoning});
@@ -259,7 +265,10 @@ impl ChatGpt {
         for item in items {
             match item["type"].as_str() {
                 Some("function_call") => {
-                    if item["namespace"].as_str().is_some_and(|n| n != "lince") {
+                    if item["namespace"]
+                        .as_str()
+                        .is_some_and(|n| !matches!(n, "lince" | "functions"))
+                    {
                         return Err("ChatGPT returned a tool from an unknown namespace.".into());
                     }
                     let arguments = item["arguments"]
@@ -514,6 +523,9 @@ impl Provider for ChatGpt {
                     "The ChatGPT stream was interrupted."
                 }
             })?;
+            if total == 0 && !chunk.is_empty() {
+                output.first_byte();
+            }
             total = total.saturating_add(chunk.len());
             if total > 8 * 1024 * 1024 {
                 return Err("The ChatGPT stream exceeds 8 MiB.");
@@ -531,14 +543,17 @@ impl Provider for ChatGpt {
             if event.data == "[DONE]" {
                 break;
             }
-            let event: Value =
+            let mut event: Value =
                 serde_json::from_str(&event.data).map_err(|_| "Invalid ChatGPT stream event.")?;
             match event["type"].as_str().unwrap_or_default() {
                 "response.output_item.done" => {
                     let index = event["output_index"].as_u64().filter(|index| *index < 4096).ok_or("Invalid finalized output index.")?;
-                    let item = event.get("item").ok_or("Missing finalized output item.")?.clone();
-                    if finalized.insert(index, item.clone()).is_some_and(|previous| previous != item) {
-                        return Err("ChatGPT returned conflicting finalized output items.".into());
+                    let item = event.get_mut("item").ok_or("Missing finalized output item.")?.take();
+                    match finalized.entry(index) {
+                        std::collections::btree_map::Entry::Occupied(previous) if previous.get() != &item => {
+                            return Err("ChatGPT returned conflicting finalized output items.".into());
+                        }
+                        slot => { slot.or_insert(item); }
                     }
                 }
                 "response.output_text.delta" => {
@@ -561,9 +576,9 @@ impl Provider for ChatGpt {
                 }
                 "response.incomplete" => return Err("ChatGPT stopped before completing the response. The partial reply is preserved.".into()),
                 "response.completed" => {
-                    let mut response = event["response"].clone();
+                    let mut response = event["response"].take();
                     if response.get("output").is_none() || response["output"].as_array().is_some_and(Vec::is_empty) {
-                        response["output"] = json!(finalized.into_values().collect::<Vec<_>>());
+                        response["output"] = Value::Array(finalized.into_values().collect());
                     }
                     return self.completed_response(&response, output).await.map_err(|error| format!("{error} (streamed {} text bytes)", text.len()));
                 }

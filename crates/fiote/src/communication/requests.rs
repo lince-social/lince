@@ -1,7 +1,8 @@
 use crate::{
     acp, assistant,
     config::{
-        ProjectPolicy, Recipient, Request as Fiote, Secret, Settings, ThreadChoice, ThreadQuery,
+        ProjectPolicy, ProjectScope, Recipient, Request as Fiote, Secret, Settings, ThreadChoice,
+        ThreadQuery,
     },
     connection,
     speech::{ListeningMode, Mode, Request as Speech, endpoint, recognition, voice, wake},
@@ -47,6 +48,7 @@ pub fn arguments() -> &'static Value {
             "InspectThread" => InspectThread {thread:String},
             "Behavior" => Behavior {record:String, prompt_parent:Option<String>, run_assigned:bool},
             "WorkingDirectory" => WorkingDirectory {record:String, directory:PathBuf},
+            "ProjectAccess" => ProjectAccess {record:String, thread:Option<String>, directory:PathBuf, scope:ProjectScope, confirmed:bool},
             "ContextSettings" => ContextSettings {record:String, settings:Value},
             "RefreshInstructions" => RefreshInstructions {record:String, thread:String},
             "RetryAssignment" => RetryAssignment {record:String, thread:String},
@@ -87,6 +89,7 @@ pub fn arguments() -> &'static Value {
             "AccountModel" => AccountModel {account:String, model:String, favorite:Option<bool>, default:bool},
             "StopAll" => StopAll,
             "ThreadList" => ThreadList {query:ThreadQuery},
+            "ThreadMove" => ThreadMove {thread:String, quantity:i8, order:Vec<String>},
             "ThreadMark" => ThreadMark {thread:String, pinned:Option<bool>, read:bool},
             "NewThread" => NewThread {source:Option<String>, title:String, recipients:Vec<Recipient>, choices:Vec<ThreadChoice>},
             "Recipients" => Recipients {thread:String, recipients:Vec<Recipient>},

@@ -109,13 +109,14 @@ impl Agents {
         record: &str,
         saved: Option<&acp::Config>,
         folder: Option<&std::path::Path>,
+        scope: ProjectScope,
     ) -> Option<Value> {
         let info = self.info(record).await?;
         if info["loginPending"] != true
             && let Some(saved) = saved
             && let Some((config, connection)) = self.discovery.lock().await.get(record)
             && saved.same_program(config)
-            && folder != Some(connection.directory.as_path())
+            && (folder != Some(connection.directory.as_path()) || connection.scope != Some(scope))
         {
             return None;
         }
@@ -412,14 +413,29 @@ impl Host {
         {
             return Err("Finish or cancel the current sign-in before changing settings.".into());
         }
+        let previous = self.load(record)?;
+        let changed = previous
+            .as_ref()
+            .and_then(|saved| saved.agent.as_ref())
+            .is_none_or(|saved| !saved.same_program(&config));
+        let scope = if changed {
+            ProjectScope::Folder
+        } else {
+            self.folder_grants.scope(record, None, &config.directory)
+        };
         if !config.additional_directories.is_empty() {
-            let connection = acp::Connection::open(&config).await?;
-            let supported = connection.validate_directories(&config);
+            let mut launch = config.clone();
+            launch.scope = Some(scope);
+            working_directory::validate_launch(&mut launch)?;
+            let connection = acp::Connection::open(&launch).await?;
+            let supported = connection.validate_directories(&launch);
             connection.close();
             supported?;
         }
         self.prepare(record).await?;
-        let previous = self.load(record)?;
+        if changed {
+            self.folder_grants.clear_record(record);
+        }
         let context_budget_bytes = previous
             .as_ref()
             .and_then(|saved| saved.settings.context_budget_bytes);
@@ -431,10 +447,9 @@ impl Host {
             .close_record_except(record, &runs::replies_of(&running, record))
             .await;
         let mut discovery = self.agents.discovery.lock().await;
-        if discovery
-            .get(record)
-            .is_some_and(|(previous, _)| !previous.same_program(&config))
-        {
+        if discovery.get(record).is_some_and(|(previous, connection)| {
+            !previous.same_program(&config) || connection.scope != Some(scope)
+        }) {
             if let Some((_, connection)) = discovery.remove(record) {
                 connection.close();
             }
@@ -484,9 +499,9 @@ impl Host {
             .find(|candidate| candidate.id().to_string() == method)
             .ok_or("Choose one of this agent's authentication methods.")?;
         let launch = self.agent_launch(record, &mut config).await?;
-        if connection.directory != launch.directory {
+        if connection.directory != launch.directory || connection.scope != launch.scope {
             return Err(
-                "The working folder changed. Check the program again before signing in.".into(),
+                "The working folder or its permissions changed. Check the program again before signing in.".into(),
             );
         }
         self.forget_agent_check(record, &config).await?;
@@ -551,7 +566,9 @@ impl Host {
         };
         let system = self.session_instructions(&record.uid, thread).await?;
         let library = skills::Library::load(&self.directory, &record.uid)?;
-        let startup = self.startup_context(thread, None, &library).await?;
+        let startup = self
+            .startup_context(thread, None, &library, config.scope)
+            .await?;
         let saved_session = self.run_path("agent-session", thread, &record.uid);
         let runtime = live::runtime(
             &self.agents.sessions,
@@ -623,7 +640,9 @@ impl Host {
             |parts| runtime.connection.content(parts).is_ok(),
         )?;
         let mut available = Registry::default();
-        library.register(&runtime.tools, &mut available);
+        if runtime.server.is_some() {
+            library.register(&runtime.tools, &mut available);
+        }
         available.startup = startup;
         self.context_preview(thread, &record.uid)?.agent(
             &system,
@@ -753,6 +772,7 @@ impl Host {
         let (stop, receiver) = watch::channel(false);
         let this_run = stop.clone();
         let shutdown = Arc::new(AtomicBool::new(false));
+        self.run_starting(running, thread, &mut outcome).await;
         running.insert(
             key.clone(),
             Running {
@@ -894,9 +914,6 @@ impl Host {
                 .finish(&body, state == MessageState::Interrupted)
                 .await
                 .is_ok();
-            if saved {
-                let _ = std::fs::remove_file(pending);
-            }
             let last = output.timeline.state.lock().await.message.clone();
             native.close().await;
             permissions
@@ -904,7 +921,7 @@ impl Host {
                 .await
                 .retain(|_, pending| pending.thread != thread || pending.record != record.uid);
             activity.lock().await.remove(&key);
-            host.run_ended(&key, &this_run).await;
+            host.run_ended(&key, &this_run, saved).await;
             let running = host.running.lock().await;
             host.agents.restart_ended(&key, &running).await;
             drop(running);

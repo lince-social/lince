@@ -1073,12 +1073,24 @@ fn touches(
                 guard(w, b);
             }
             note(w, shown, text(&wd, "error"));
+            if staged.is_none() && !effective.is_empty() {
+                super::folder_permissions(
+                    &panel,
+                    w,
+                    shown,
+                    &rec,
+                    None,
+                    effective,
+                    text(&wd, "scope"),
+                    true,
+                );
+            }
         });
     });
     note(
         w,
         value,
-        "From the next reply, in every thread. It can run commands there as you.",
+        "Applies to threads without a project folder. Inherited folders never inherit permission exceptions.",
     );
     beside(p, w, value, &["Folder"]);
 }
@@ -1516,9 +1528,9 @@ fn context_controls(
         w,
         body,
         if external {
-            "These choices apply to the tools Lince supplies through MCP. The agent may also have its own tools and instructions."
+            "External agents run offline without host credentials or MCP in restricted folders. Unrestricted mode enables networking and configured MCP tools. The agent may have its own instructions."
         } else {
-            "Chat only removes all tools and startup skills. Turn off Lince tools to hide the Lince guides and canvas. Project tools can still use lince_read_tool_output to page through long results."
+            "Chat only removes all tools and startup skills. Turn off Lince tools to hide the Lince guides and canvas. Enable both Lince tools and the canvas to allow workspace changes."
         },
     );
     for (key, label, separator) in [

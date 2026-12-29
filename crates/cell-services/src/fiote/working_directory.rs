@@ -5,7 +5,157 @@ use fiote::{
 };
 use std::collections::BTreeSet;
 
+struct Grant {
+    directory: PathBuf,
+    scope: ProjectScope,
+    source: String,
+}
+
+type GrantMap = HashMap<(String, Option<String>), Grant>;
+
+#[derive(Default)]
+pub(super) struct Grants(std::sync::Mutex<GrantMap>);
+
+impl Grants {
+    pub(super) fn scope(
+        &self,
+        record: &str,
+        thread: Option<&str>,
+        directory: &Path,
+    ) -> ProjectScope {
+        self.0
+            .lock()
+            .ok()
+            .and_then(|grants| {
+                grants
+                    .get(&(record.to_string(), thread.map(str::to_owned)))
+                    .filter(|grant| grant.directory == directory)
+                    .map(|grant| grant.scope)
+            })
+            .unwrap_or_default()
+    }
+
+    pub(super) fn clear_record(&self, record: &str) {
+        if let Ok(mut grants) = self.0.lock() {
+            grants.retain(|(owner, _), grant| owner != record && grant.source != record);
+        }
+    }
+
+    fn clear_thread(&self, record: &str, thread: &str) {
+        if let Ok(mut grants) = self.0.lock() {
+            grants.remove(&(record.into(), Some(thread.into())));
+        }
+    }
+}
+
+pub(super) fn validate_launch(config: &mut acp::Config) -> Result<(), String> {
+    config.validate()?;
+    if config.scope != Some(ProjectScope::Unrestricted)
+        && config
+            .additional_directories
+            .iter()
+            .any(|path| !path.starts_with(&config.directory))
+    {
+        return Err("Choose additional directories inside the working folder.".into());
+    }
+    Ok(())
+}
+
 impl Host {
+    pub(super) fn turn_scope(
+        &self,
+        record: &str,
+        thread: &str,
+        project: &Project,
+    ) -> Result<ProjectScope, String> {
+        if project.effective_access() != "commands" {
+            return Ok(ProjectScope::Folder);
+        }
+        let own = self
+            .project_path(record, thread)?
+            .try_exists()
+            .map_err(|e| e.to_string())?;
+        Ok(self
+            .folder_grants
+            .scope(record, own.then_some(thread), &project.directory))
+    }
+
+    pub(super) async fn set_project_access(
+        &self,
+        record: &str,
+        thread: Option<&str>,
+        directory: &Path,
+        scope: ProjectScope,
+        confirmed: bool,
+    ) -> Result<(), String> {
+        if scope != ProjectScope::Folder && !confirmed {
+            return Err("Confirm the folder permission change first.".into());
+        }
+        self.record(record).await?;
+        if let Some(thread) = thread
+            && !self.thread_participant(thread, record).await?
+        {
+            return Err("Choose a Fiote in this thread.".into());
+        }
+        let running = self.running.lock().await;
+        if !runs::replies_of(&running, record).is_empty() {
+            return Err("Stop the current reply before changing permissions.".into());
+        }
+        if self
+            .agents
+            .info(record)
+            .await
+            .is_some_and(|info| info["loginPending"] == true)
+        {
+            return Err("Finish or cancel sign-in before changing permissions.".into());
+        }
+        let (selected, source) = if let Some(thread) = thread {
+            let project = validated_project(
+                self.project(record, thread)?
+                    .ok_or("Choose a project folder first.")?,
+            )?;
+            if project.effective_access() != "commands"
+                || self.load(record)?.is_some_and(|c| c.agent.is_some())
+            {
+                return Err("Enable project commands before changing permissions.".into());
+            }
+            (project.directory, record.to_owned())
+        } else {
+            self.effective_working_directory(record)
+                .await?
+                .ok_or("Choose a working folder first.")?
+        };
+        if selected != directory {
+            return Err("The working folder changed. Check the folder and try again.".into());
+        }
+        if scope == ProjectScope::Bypass {
+            ProjectScope::validate_sibling_parent(directory)?;
+        }
+        if thread.is_none() {
+            self.agents.close_record(record).await;
+            self.agents.forget_program(record).await;
+        }
+        let mut grants = self
+            .folder_grants
+            .0
+            .lock()
+            .map_err(|_| "Cannot change folder permissions.")?;
+        let key = (record.to_owned(), thread.map(str::to_owned));
+        if scope == ProjectScope::Folder {
+            grants.remove(&key);
+        } else {
+            grants.insert(
+                key,
+                Grant {
+                    directory: selected,
+                    scope,
+                    source,
+                },
+            );
+        }
+        Ok(())
+    }
+
     fn project_path(&self, record: &str, thread: &str) -> Result<PathBuf, String> {
         if !nucleus::valid_uid(thread, "r") || !nucleus::valid_uid(record, "r") {
             return Err("Choose a valid thread and Fiote.".into());
@@ -36,11 +186,15 @@ impl Host {
             return Err("Choose a Fiote in this thread.".into());
         }
         self.prepare(record).await?;
-        let _running = self.running.lock().await;
+        let running = self.running.lock().await;
+        if running.contains_key(&(thread.to_owned(), record.to_owned())) {
+            return Err("Stop the current reply before changing project permissions.".into());
+        }
         if policy.is_some() && (access != "policy" || !directory.as_os_str().is_empty()) {
             return Err("Change project preferences separately from folder permissions.".into());
         }
         if access == "inherit" {
+            self.folder_grants.clear_thread(record, thread);
             return match std::fs::remove_file(path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
                 _ => Ok(()),
@@ -66,7 +220,10 @@ impl Host {
                 policy: ProjectPolicy::default(),
             }
         };
-        save(&path, &validated_project(project)?)
+        let project = validated_project(project)?;
+        save(&path, &project)?;
+        self.folder_grants.clear_thread(record, thread);
+        Ok(())
     }
 
     pub(super) async fn turn_project(
@@ -142,6 +299,7 @@ impl Host {
         match self.effective_working_directory(record).await {
             Ok(Some((effective, source))) => WorkingDirectory {
                 configured,
+                scope: self.folder_grants.scope(record, None, &effective),
                 effective: Some(effective),
                 source: Some(source),
                 error: None,
@@ -168,6 +326,8 @@ impl Host {
             .await?
             .ok_or("Choose a working directory on this Fiote or one of its ancestors before starting the external agent.")?
             .0;
+        config.scope = Some(self.folder_grants.scope(record, None, &config.directory));
+        validate_launch(&mut config)?;
         Ok(config)
     }
 
@@ -181,12 +341,13 @@ impl Host {
             .and_then(|c| c.agent)
             .is_some_and(|saved| saved.same_program(config))
         {
-            let mut launch = self.agent_working_directory(record, config.clone()).await?;
-            launch.validate()?;
-            Ok(launch)
+            self.agent_working_directory(record, config.clone()).await
         } else {
             config.validate()?;
-            Ok(config.clone())
+            let mut launch = config.clone();
+            launch.scope = Some(ProjectScope::Folder);
+            validate_launch(&mut launch)?;
+            Ok(launch)
         }
     }
 
@@ -207,6 +368,7 @@ impl Host {
             settings: Settings::default(),
             agent: None,
         });
+        let changed = config.settings.directory != settings.directory;
         let mut previous = None;
         if let Some(agent) = &mut config.agent
             && config.settings.directory != settings.directory
@@ -227,6 +389,12 @@ impl Host {
         }
         config.settings.directory = settings.directory;
         save(&self.path(record)?, &config)?;
+        if changed {
+            self.folder_grants.clear_record(record);
+            self.agents
+                .close_record_except(record, &runs::replies_of(&running, record))
+                .await;
+        }
         if previous.is_some() {
             self.agents.forget_program(record).await;
         }

@@ -40,6 +40,7 @@ pub(crate) async fn matching_records_for<Body: RecordBody>(
         _ => predicates
             .iter()
             .find_map(|predicate| match predicate {
+                Predicate::KindEq(kind) => Some(RecordSelection::Kind(kind)),
                 Predicate::FileOriginEq(origin) => Some(RecordSelection::FileOrigin(
                     (origin != PERSONAL_FILE_ORIGIN).then_some(origin.as_str()),
                 )),

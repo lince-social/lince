@@ -14,9 +14,22 @@ pub const MENTIONS: usize = 12;
 const ATTACHMENT: &str = "message-attachment:";
 
 pub async fn threads(engine: &engine::Engine, record: &str) -> Result<Vec<J>, String> {
+    let filters = json!([
+        { "kind_eq": "thread" },
+        { "quantity_gt": "0" },
+        { "relation": { "kind": "feature:thread", "direction": "out", "other": record } }
+    ]);
+    thread_rows(engine, filters).await
+}
+
+pub async fn thread(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, String> {
+    thread_rows(engine, json!([{ "kind_eq": "thread" }, { "uid_eq": thread }])).await
+}
+
+async fn thread_rows(engine: &engine::Engine, filters: J) -> Result<Vec<J>, String> {
     let query = json!({
         "source": "record",
-        "where": [{ "kind_eq": "thread" }, { "quantity_gt": "0" }, { "relation": { "kind": "feature:thread", "direction": "out", "other": record } }],
+        "where": filters,
         "fields": ["uid", "head", "created_at"],
         "order": [{ "asc": "created_at" }],
     });

@@ -5,7 +5,7 @@ use lince_content::{
     world::ShellEvent,
 };
 
-const SHOWN: [&str; 16] = [
+const SHOWN: [&str; 17] = [
     "record",
     "agent",
     "agent_session",
@@ -21,6 +21,7 @@ const SHOWN: [&str; 16] = [
     "settings",
     "recipients",
     "working_directory",
+    "project_scope",
     "project",
 ];
 
@@ -368,6 +369,52 @@ fn choosing_a_project_grants_commands_to_the_selected_thread() {
     );
 }
 
+#[test]
+fn folder_permissions_require_distinct_confirmation_for_each_exception() {
+    use lince_content::bus::Request;
+    for (label, scope) in [
+        ("Read sibling folders", "bypass"),
+        ("Unrestricted access", "unrestricted"),
+    ] {
+        let mut stage = test_stage(
+            [800., 700.],
+            Rc::new(|w, item, root| {
+                let panel = Panel::new(w, item, "dev", "thread", "");
+                settings::folder_permissions(
+                    &panel,
+                    w,
+                    root,
+                    "dev",
+                    Some("thread"),
+                    "/home/dev/repo",
+                    "folder",
+                    false,
+                );
+            }),
+        );
+        stage.click(Role::Button, label).unwrap();
+        assert!(
+            !stage
+                .w()
+                .store
+                .out
+                .iter()
+                .any(|r| matches!(r, Request::Run {spec,..} if spec.contains("ProjectAccess")))
+        );
+        stage
+            .click(Role::Button, &format!("Confirm {label}"))
+            .unwrap();
+        let Some(Request::Run { spec, .. }) = stage.w().store.out.last() else {
+            panic!("Expected a permission request")
+        };
+        let request: Value = serde_json::from_str(spec.strip_prefix(PREFIX).unwrap()).unwrap();
+        assert_eq!(
+            request["ProjectAccess"],
+            json!({"record":"dev","thread":"thread","directory":"/home/dev/repo","scope":scope,"confirmed":true})
+        );
+    }
+}
+
 fn project_policy(
     p: &Rc<Panel>,
     w: &mut World,
@@ -473,7 +520,7 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
                 "Chat only disables all tools. Turn it off under Who answers to use these settings."
                     .to_string()
             } else if path.is_empty() && text(&s["working_directory"], "effective").is_empty() {
-                "Only Lince tools are available until you choose a folder.".to_string()
+                "Choose a folder to give this thread project tools.".to_string()
             } else if path.is_empty() {
                 "This thread can read, edit and run commands in the Fiote folder.".to_string()
             } else {
@@ -485,7 +532,7 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
             part,
             look::BODY,
             look::WARNING,
-            "Choosing a project folder enables edits and commands by default. Commands run as you and can affect files outside the folder.",
+            "Choosing a project folder enables file edits and offline commands inside that folder.",
         );
         let row = settings::parts::buttons(w, part);
         let (fiote, id, selected) = (record.clone(), thread.clone(), pick.clone());
@@ -516,6 +563,18 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
                 part,
                 "Changes apply to the next reply. Lince permissions are separate.",
             );
+            if current == "commands" && text(&project["policy"], "goal") != "investigate" {
+                settings::folder_permissions(
+                    p,
+                    w,
+                    part,
+                    &record,
+                    Some(&thread),
+                    path,
+                    text(s, "project_scope"),
+                    false,
+                );
+            }
             project_policy(p, w, part, &record, &thread, project);
         }
         caption(
@@ -550,6 +609,18 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
         p.operator_button(w, row, "Browse", move |p, w| {
             choose_folder(p, w, &pick, &fiote, None);
         });
+        if !effective.is_empty() && text(&s["project"], "directory").is_empty() {
+            settings::folder_permissions(
+                p,
+                w,
+                part,
+                &record,
+                None,
+                effective,
+                text(wd, "scope"),
+                false,
+            );
+        }
         if !text(wd, "configured").is_empty() {
             p.operator_button(w, row, "Remove", move |p, w| {
                 p.quiet(

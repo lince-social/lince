@@ -304,6 +304,8 @@ async fn chat_only_withholds_tools_for_one_speaker_in_one_thread() {
 
     let (mut host, _, _root, design, other) = fixture(false).await;
     let research = add_fiote(&host, &design, "Research").await;
+    enable_lince_tools(&host, &design);
+    enable_lince_tools(&host, &research);
     Arc::get_mut(&mut host).unwrap().provider = Some(Arc::new(Probe));
     let (thread, _) = host
         .new_thread(
@@ -564,6 +566,19 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
     session.handle(send(&thread, "first")).await;
     gate.calls(&design, 1).await;
     gate.calls(&research, 1).await;
+    assert_eq!(host.record(&thread).await.unwrap().quantity_f64(), -1.);
+    let working = list(&host, ThreadQuery::default()).await;
+    assert!(row(&working, &thread).running);
+    assert_eq!(row(&working, &thread).quantity, "-1");
+    assert!(
+        host.handle(Request::ThreadMove {
+            thread: thread.clone(),
+            quantity: 0,
+            order: vec![],
+        })
+        .await
+        .is_err()
+    );
     for body in ["second", "third"] {
         let response = session.handle(send(&thread, body)).await;
         assert!(matches!(&response[0], ServerMessage::ActionOk { .. }));
@@ -646,6 +661,8 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
         .unwrap();
     assert_eq!(stopped.activity, Activity::Stopped);
     assert!(!stopped.waiting);
+    assert!(row(&listed, &thread).running);
+    assert_eq!(row(&listed, &thread).quantity, "-1");
     let design_digest = host.live_digest(&design).await;
     let thread_digest = host.thread_digest(&thread).await;
     gate.open(&research);
@@ -694,6 +711,10 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
     assert_eq!(count(&seen, &design), 2);
     assert_eq!(count(&seen, &research), 2);
     assert_eq!(seen.len(), 7);
+    assert_eq!(host.record(&thread).await.unwrap().quantity_f64(), 1.);
+    let ended = list(&host, ThreadQuery::default()).await;
+    assert!(!row(&ended, &thread).running);
+    assert_eq!(row(&ended, &thread).quantity, "1");
 }
 
 #[tokio::test]
@@ -830,6 +851,177 @@ async fn the_list_orders_pins_first_searches_titles_and_sources_and_marks_unread
     settle(&host).await;
     let rows = list(&host, ThreadQuery::default()).await;
     assert!(row(&rows, &thread).unread, "a new reply is unread again");
+}
+
+#[tokio::test]
+async fn checked_threads_reopen_accept_messages_and_are_selected_by_quantity() {
+    let (host, script, _root, design, thread) = fixture(false).await;
+    let protein = host
+        .engine
+        .act(
+            Action::SaveProtein {
+                slug: "threads.checked".into(),
+                head: "Checked threads".into(),
+                ast: json!({
+                    "source":"record", "fields":["uid","quantity"],
+                    "where":[{"all":[{"kind_eq":"thread"},{"quantity_eq":"0"}]}]
+                }),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let checked = ThreadQuery {
+        protein: Some(protein),
+        ..Default::default()
+    };
+    assert!(list(&host, checked.clone()).await.is_empty());
+    let move_to = |thread: &str, quantity, order| Request::ThreadMove {
+        thread: thread.to_owned(),
+        quantity,
+        order,
+    };
+    assert!(host.handle(move_to(&design, 0, vec![])).await.is_err());
+    assert!(host.handle(move_to(&thread, 2, vec![])).await.is_err());
+    host.handle(move_to(&thread, 0, vec![])).await.unwrap();
+    assert_eq!(host.record(&thread).await.unwrap().quantity_f64(), 0.);
+    let mut reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    reopened.provider = Some(script);
+    drop(host);
+    let host = Arc::new(reopened);
+    let visible = list(&host, checked.clone()).await;
+    assert_eq!(row(&visible, &thread).quantity, "0");
+    let source = row(&visible, &thread).source.clone().unwrap();
+    for include in [true, false] {
+        let dashboard = serde_json::from_value(json!({
+            "source":"record","where":[{"uid_eq":source}],
+            "fields":["uid","threads"],"include":{"threads":{"fiote_sessions":include}}
+        }))
+        .unwrap();
+        let projected = protein::execute(&host.engine.store, &dashboard)
+            .await
+            .unwrap();
+        assert_eq!(
+            projected[0]["threads"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["uid"] == thread && row["quantity"] == 0.),
+            include
+        );
+    }
+    assert_eq!(
+        list(
+            &host,
+            ThreadQuery {
+                workspace: Some(vec![source]),
+                ..checked.clone()
+            }
+        )
+        .await
+        .len(),
+        1
+    );
+    assert!(
+        list(
+            &host,
+            ThreadQuery {
+                workspace: Some(vec![thread.clone()]),
+                ..checked.clone()
+            }
+        )
+        .await
+        .is_empty()
+    );
+    host.handle(Request::InspectThread {
+        thread: thread.clone(),
+    })
+    .await
+    .unwrap();
+    host.send(&thread, "hello").await.unwrap().unwrap();
+    settle(&host).await;
+    assert_eq!(host.record(&thread).await.unwrap().quantity_f64(), 1.);
+    assert!(list(&host, checked).await.is_empty());
+    let listed = list(&host, ThreadQuery::default()).await;
+    assert_eq!(row(&listed, &thread).preview, "Hello!");
+}
+
+#[tokio::test]
+async fn manual_thread_order_survives_a_restart_and_preserves_pins() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let other = host
+        .handle(Request::NewThread {
+            source: Some(design.clone()),
+            title: "Second".into(),
+            recipients: vec![always(&design)],
+            choices: vec![],
+        })
+        .await
+        .unwrap()
+        .opened_thread
+        .unwrap();
+    let before = list(&host, Default::default()).await;
+    let mut order: Vec<_> = before.iter().map(|r| r.thread.clone()).collect();
+    assert!(order.contains(&thread) && order.contains(&other));
+    order.reverse();
+    let unranked = host.fiote_thread(&design, "Third").await.unwrap();
+    host.engine
+        .act(
+            Action::SetQuantity {
+                target: thread.clone(),
+                value: 4.2,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    host.handle(Request::ThreadMove {
+        thread: thread.clone(),
+        quantity: 1,
+        order: order.clone(),
+    })
+    .await
+    .unwrap();
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let after = list(&reopened, Default::default()).await;
+    assert_eq!(host.record(&thread).await.unwrap().quantity_f64(), 4.2);
+    assert_eq!(row(&after, &thread).quantity, "4.2");
+    order.push(unranked.clone());
+    assert_eq!(
+        after.iter().map(|r| r.thread.clone()).collect::<Vec<_>>(),
+        order
+    );
+    let pin = unranked;
+    host.handle(Request::ThreadMark {
+        thread: pin.clone(),
+        pinned: Some(true),
+        read: false,
+    })
+    .await
+    .unwrap();
+    assert_eq!(list(&host, Default::default()).await[0].thread, pin);
+    for quantity in [-1, 0, 1] {
+        host.handle(Request::ThreadMove {
+            thread: thread.clone(),
+            quantity,
+            order: vec![],
+        })
+        .await
+        .unwrap();
+        let moved = list(&host, Default::default()).await;
+        assert_eq!(row(&moved, &thread).quantity, quantity.to_string());
+        assert!(!row(&moved, &thread).running);
+        assert_eq!(
+            host.record(&thread).await.unwrap().quantity_f64(),
+            f64::from(quantity)
+        );
+    }
 }
 
 #[tokio::test]

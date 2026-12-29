@@ -86,6 +86,16 @@ impl SessionOptions {
 
 impl Connection {
     pub fn validate_directories(&self, config: &Config) -> Result<(), String> {
+        if config.scope != self.scope
+            || (config.isolated()
+                && (config.directory != self.directory
+                    || config
+                        .additional_directories
+                        .iter()
+                        .any(|path| !path.starts_with(&self.directory))))
+        {
+            return Err("The agent's folder permissions changed. Reopen its connection.".into());
+        }
         if !config.additional_directories.is_empty()
             && self
                 .info

@@ -15,6 +15,7 @@ use lince_content::{
     style::{Align, LayoutStyle, Sizing, Visual},
     world::World,
 };
+use lince_controls::look;
 use parts::{Reply, ask, guard, text};
 use serde_json::{Value, json};
 use std::{
@@ -680,6 +681,77 @@ fn said(w: &mut World, note: Signal<Arc<str>>, reply: &Reply, done: &str) {
         Err(e) => e.clone(),
     };
     w.set(note, line);
+}
+
+pub(super) fn folder_permissions(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    record: &str,
+    thread: Option<&str>,
+    directory: &str,
+    scope: &str,
+    settings: bool,
+) {
+    let current = match scope {
+        "bypass" => {
+            "Commands can also read visible sibling folders. Writes stay in this project. Network disabled."
+        }
+        "unrestricted" => "Unrestricted commands have full access to your computer and network.",
+        _ => {
+            "Commands use only the chosen folder, system tools and private temporary storage. Network disabled."
+        }
+    };
+    parts::note(w, parent, current);
+    parts::note(
+        w,
+        parent,
+        "Exceptions take effect immediately until you change the folder or restart the Cell.",
+    );
+    let note = if settings { p.settings.note } else { p.status };
+    let change = |w: &mut World, level: &str, label: &str| {
+        let row = parts::buttons(w, parent);
+        let panel = p.clone();
+        let fields = json!({"record":record,"thread":thread,"directory":directory,"scope":level,"confirmed":level != "folder"});
+        let send = move |w: &mut World| {
+            ask(
+                &panel,
+                w,
+                "ProjectAccess",
+                fields.clone(),
+                move |w, reply| {
+                    said(w, note, &reply, "Folder permissions updated.");
+                },
+            );
+        };
+        let button = if level == "folder" {
+            parts::action(w, row, label, send)
+        } else {
+            parts::confirm(w, row, label, send)
+        };
+        guard(w, button);
+    };
+    if matches!(scope, "bypass" | "unrestricted") {
+        change(w, "folder", "Restrict to folder");
+    }
+    if scope != "bypass" {
+        change(w, "bypass", "Read sibling folders");
+        parts::note(
+            w,
+            parent,
+            "Read visible folders under the same private parent. Shared and system roots are excluded. No outside writes or network.",
+        );
+    }
+    if scope != "unrestricted" {
+        change(w, "unrestricted", "Unrestricted access");
+        look::paragraph(
+            w,
+            parent,
+            look::BODY,
+            look::WARNING,
+            "Danger. Commands can read credentials, change or delete any file you can access and send data over the network.",
+        );
+    }
 }
 
 pub(super) fn poll(p: &Rc<Panel>, w: &mut World) {

@@ -17,8 +17,9 @@ use super::{
     Tool,
     changes::GitSnapshot,
     receipts::{CommandCapture, MAX_STREAM_BYTES, Part},
+    sandbox::{Sandbox, UNAVAILABLE},
 };
-use crate::provider::ToolDefinition;
+use crate::{config::ProjectScope, provider::ToolDefinition};
 
 const OUTPUT_LIMIT: usize = 32 * 1024;
 const TAIL_BYTES: usize = 2048;
@@ -26,15 +27,52 @@ const MAX_TIMEOUT_MS: u64 = 21_600_000;
 
 pub struct RunCommand {
     directory: PathBuf,
+    pub(super) root: cap_std::fs::Dir,
+    scope: ProjectScope,
+    sandbox: Result<Option<Sandbox>, String>,
 }
 
 impl RunCommand {
     pub fn new(directory: &Path) -> Result<Self, String> {
+        Self::scoped(directory, ProjectScope::Folder)
+    }
+
+    pub fn scoped(directory: &Path, scope: ProjectScope) -> Result<Self, String> {
         let directory = directory.canonicalize().map_err(|e| e.to_string())?;
         if !directory.is_dir() {
             return Err("The working directory must be an existing directory.".into());
         }
-        Ok(Self { directory })
+        let root = cap_std::fs::Dir::open_ambient_dir(&directory, cap_std::ambient_authority())
+            .map_err(|error| error.to_string())?;
+        let sandbox = match scope {
+            ProjectScope::Unrestricted => Ok(None),
+            _ => Sandbox::new(&directory, scope, None).map(Some),
+        };
+        Ok(Self {
+            directory,
+            root,
+            scope,
+            sandbox,
+        })
+    }
+
+    pub(super) fn command(&self, program: &str, args: &[&str]) -> Result<Command, String> {
+        let mut command = match self.sandbox.as_ref().map_err(Clone::clone)? {
+            None => Command::new(program),
+            Some(sandbox) => {
+                let mut command = Command::new(&sandbox.launcher);
+                command.env_clear().args(&sandbox.arguments).arg(program);
+                command
+            }
+        };
+        command
+            .args(args)
+            .current_dir(&self.directory)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        Ok(command)
     }
 }
 
@@ -122,9 +160,22 @@ async fn drain(
 #[async_trait]
 impl Tool for RunCommand {
     fn definition(&self) -> ToolDefinition {
+        let scope = match self.scope {
+            ProjectScope::Folder => {
+                "Confined to this project with system tools, private scratch and no network."
+            }
+            ProjectScope::Bypass => {
+                "Project writes, visible sibling folders read-only, private scratch and no network."
+            }
+            ProjectScope::Unrestricted => {
+                "Runs with the user's host filesystem, network and environment access."
+            }
+        };
         ToolDefinition {
             name: "run_command".into(),
-            description: "Execute a shell command in the configured working directory. Supports pipelines, sed, git, tests and other installed command-line tools. Runs with Lince's operating-system permissions, not a filesystem sandbox. Standard input is closed. Returns exit code, stdout and stderr. Large streams have a bounded preview and may be read from a receipt. timeout_ms defaults to 120000 and must be between 1 and 21600000. Commands may modify files; use only for the user's requested work.".into(),
+            description: format!(
+                "Run a shell command in the working directory with closed stdin. {scope} Returns exit code and bounded stdout/stderr. timeout_ms defaults to 120000 (1–21600000)."
+            ),
             schema: json!({"type":"object","properties":{"command":{"type":"string"},"timeout_ms":{"type":"integer","minimum":1,"maximum":MAX_TIMEOUT_MS}},"required":["command"],"additionalProperties":false}),
         }
     }
@@ -150,29 +201,22 @@ impl RunCommand {
         if !(1..=MAX_TIMEOUT_MS).contains(&args.timeout_ms) {
             return Err("timeout_ms must be between 1 and 21600000.".into());
         }
-        let before = GitSnapshot::capture(&self.directory).await;
-        let mut command = if cfg!(windows) {
-            let mut command = Command::new("cmd.exe");
-            command.args(["/D", "/S", "/C", &args.command]);
-            command
+        let command = if cfg!(windows) {
+            self.command("cmd.exe", &["/D", "/S", "/C", &args.command])?
         } else {
-            let mut command = Command::new("sh");
-            command.args(["-c", &args.command]);
-            command
+            self.command("sh", &["-c", &args.command])?
         };
-        command
-            .current_dir(&self.directory)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
+        let before = GitSnapshot::capture(self).await;
+        let mut command = command;
         #[cfg(unix)]
-        {
-            command.process_group(0);
-        }
-        let mut child = command
-            .spawn()
-            .map_err(|e| format!("Cannot start command: {e}"))?;
+        command.process_group(0);
+        let mut child = command.spawn().map_err(|e| {
+            if self.scope == ProjectScope::Unrestricted {
+                format!("Cannot start command. {e}")
+            } else {
+                format!("{UNAVAILABLE} {e}")
+            }
+        })?;
         #[cfg(unix)]
         let group = ProcessGroup(
             rustix::process::Pid::from_raw(
@@ -215,8 +259,17 @@ impl RunCommand {
                 (None, true)
             }
         };
+        if self.scope != ProjectScope::Unrestricted
+            && exit_code != Some(0)
+            && err.head.starts_with(b"bwrap:")
+        {
+            return Err(format!(
+                "{UNAVAILABLE} {}",
+                String::from_utf8_lossy(&err.head).trim()
+            ));
+        }
         let diff = if let Some(before) = before {
-            before.changes(&self.directory).await
+            before.changes(self).await
         } else {
             None
         };

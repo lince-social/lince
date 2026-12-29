@@ -36,11 +36,11 @@ click button "Agent options" in "Fiote Castle"
 wait for field "Arguments (JSON array)" in "Fiote Castle"
 click field "Arguments (JSON array)" in "Fiote Castle"
 key Ctrl+A
-type "[\"--log=@work@/requests\"]"
+type "[\"--log=requests\"]"
 wait for field "Environment (JSON object)" in "Fiote Castle"
 click field "Environment (JSON object)" in "Fiote Castle"
 key Ctrl+A
-type "{\"TEST_HOST_WORKFLOW\":\"1\",\"TEST_DELAY_PERMISSION\":\"1\",\"TEST_QUESTION_AFTER_WRITE\":\"1\",\"TEST_ANSWER_PATH\":\"@work@/answer\",\"TEST_SESSION_LOG\":\"@work@/sessions\"}"
+type "{\"TEST_HOST_WORKFLOW\":\"1\",\"TEST_DELAY_PERMISSION\":\"1\",\"TEST_QUESTION_AFTER_WRITE\":\"1\",\"TEST_ANSWER_PATH\":\"@work@/answer\",\"TEST_SESSION_LOG\":\"sessions\"}"
 click button "Agent options" in "Fiote Castle"
 wait gone field "Arguments (JSON array)" in "Fiote Castle"
 wait for button "Save agent" in "Fiote Castle"

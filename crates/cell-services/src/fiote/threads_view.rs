@@ -21,6 +21,8 @@ struct View {
     #[serde(default)]
     pinned: Vec<String>,
     #[serde(default)]
+    order: Vec<String>,
+    #[serde(default)]
     read: BTreeMap<String, Marker>,
 }
 
@@ -109,8 +111,15 @@ fn distinct(recipients: Vec<Recipient>) -> Result<Vec<Recipient>, String> {
     Ok(kept)
 }
 
+struct Selection {
+    threads: String,
+    matched: Option<String>,
+    workspace: Option<String>,
+}
+
 struct Raw {
     thread: String,
+    quantity: String,
     title: String,
     source: Option<String>,
     source_title: String,
@@ -324,7 +333,9 @@ impl Host {
             None => self.protein_choices().await?,
             Some(_) => Vec::new(),
         };
-        let kept = self.sources_kept(&query, &proteins).await?;
+        let selection = self
+            .select_threads(&query, &proteins, only, &context.view.order)
+            .await?;
         let (fetch, offset) = if query.open_work {
             (SCAN, 0)
         } else {
@@ -339,8 +350,7 @@ impl Host {
                 participant.as_deref(),
                 &with,
                 &live,
-                only,
-                kept.as_deref(),
+                &selection,
                 fetch,
                 offset,
             )
@@ -356,8 +366,7 @@ impl Host {
                     participant.as_deref(),
                     &with,
                     &live,
-                    only,
-                    kept.as_deref(),
+                    &selection,
                     1,
                     0,
                 )
@@ -402,38 +411,68 @@ impl Host {
             .collect())
     }
 
-    async fn sources_kept(
+    async fn select_threads(
         &self,
         query: &ThreadQuery,
         proteins: &[ProteinChoice],
-    ) -> Result<Option<String>, String> {
-        let mut kept: Option<BTreeSet<String>> = None;
-        if let Some(chosen) = &query.protein {
+        only: Option<&str>,
+        order: &[String],
+    ) -> Result<Selection, String> {
+        use serde_json::json;
+
+        if query
+            .workspace
+            .as_ref()
+            .is_some_and(|ids| ids.len() > PLACED)
+        {
+            return Err("A workspace filter names at most 10,000 Records.".into());
+        }
+        let workspace = query
+            .workspace
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|error| error.to_string())?;
+        let matched = if let Some(chosen) = &query.protein {
             if !proteins.iter().any(|choice| &choice.id == chosen) {
                 return Err("Choose a Protein to filter by.".into());
             }
             let rows = protein::execute_saved(&self.engine.store, chosen, None)
                 .await
                 .map_err(|error| error.to_string())?;
-            kept = Some(
-                rows.iter()
-                    .filter_map(|row| row["uid"].as_str())
-                    .map(str::to_owned)
-                    .collect(),
-            );
+            let ids: Vec<_> = rows.iter().filter_map(|row| row["uid"].as_str()).collect();
+            Some(serde_json::to_string(&ids).map_err(|error| error.to_string())?)
+        } else {
+            None
+        };
+        let mut filters = vec![json!({"kind_eq":"thread"})];
+        if let Some(thread) = only {
+            filters.push(json!({"uid_eq":thread}));
         }
-        if let Some(placed) = &query.workspace {
-            if placed.len() > PLACED {
-                return Err("A workspace filter names at most 10,000 Records.".into());
+        let selection = serde_json::from_value(json!({
+            "source":"record", "where":filters, "fields":["uid","quantity"]
+        }))
+        .map_err(|error| error.to_string())?;
+        let mut rows = protein::execute(&self.engine.store, &selection)
+            .await
+            .map_err(|error| error.to_string())?;
+        if !order.is_empty() {
+            let ranks: HashMap<_, _> = order
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (id.as_str(), i))
+                .collect();
+            for row in &mut rows {
+                if let Some(rank) = row["uid"].as_str().and_then(|id| ranks.get(id)) {
+                    row["rank"] = (*rank).into();
+                }
             }
-            let placed: BTreeSet<String> = placed.iter().cloned().collect();
-            kept = Some(match kept {
-                Some(kept) => kept.intersection(&placed).cloned().collect(),
-                None => placed,
-            });
         }
-        kept.map(|kept| serde_json::to_string(&kept).map_err(|error| error.to_string()))
-            .transpose()
+        Ok(Selection {
+            threads: serde_json::to_string(&rows).map_err(|error| error.to_string())?,
+            matched,
+            workspace,
+        })
     }
 
     #[allow(
@@ -449,12 +488,12 @@ impl Host {
         participant: Option<&str>,
         with: &str,
         live: &str,
-        only: Option<&str>,
-        kept: Option<&str>,
+        selection: &Selection,
         limit: usize,
         offset: usize,
     ) -> Result<Vec<(Raw, usize)>, String> {
         type Row = (
+            String,
             String,
             String,
             Option<String>,
@@ -469,6 +508,8 @@ impl Host {
         let rows: Vec<Row> = store::sqlx::query_as(
             r#"WITH threads AS (
                  SELECT t.uid, t.head, t.created_at,
+                        json_extract(chosen.value, '$.quantity') AS quantity,
+                        json_extract(chosen.value, '$.rank') AS rank,
                         (SELECT a.object_uid FROM record_assertion a
                           WHERE a.subject_uid = t.uid AND a.predicate_uid = ?1
                             AND a.retracted_at IS NULL AND a.object_uid IS NOT NULL
@@ -481,12 +522,11 @@ impl Host {
                             AND NOT EXISTS (SELECT 1 FROM record_extension tool
                                              WHERE tool.record_uid = m.uid AND tool.namespace = 'lince.tool-call')
                           ORDER BY m.created_at DESC, m.uid DESC LIMIT 1) AS last
-                   FROM record t
-                  WHERE t.kind = 'thread' AND t.deleted_at IS NULL
-                    AND t.quantity_mantissa != '0' AND t.quantity_mantissa NOT LIKE '-%'
-                    AND (?13 IS NULL OR t.uid = ?13)
+                   FROM json_each(?13) chosen
+                   JOIN record t ON t.uid = json_extract(chosen.value, '$.uid')
+                  WHERE t.deleted_at IS NULL
                )
-               SELECT th.uid, th.head, th.source, COALESCE(s.head, ''),
+               SELECT th.uid, th.quantity, th.head, th.source, COALESCE(s.head, ''),
                       json_extract(task.fds, '$.task'),
                       COALESCE(m.created_at, th.created_at) AS activity,
                       th.last,
@@ -532,8 +572,10 @@ impl Host {
                                                       WHERE oc.record_uid = om.uid
                                                         AND oc.namespace = 'lince.message-content'
                                                         AND instr(oc.fds, '"pending"') > 0))))
-                  AND (?14 IS NULL OR th.source IN (SELECT value FROM json_each(?14)))
-                ORDER BY pinned DESC, activity DESC, th.uid DESC
+                  AND (?14 IS NULL OR th.uid IN (SELECT value FROM json_each(?14))
+                                   OR th.source IN (SELECT value FROM json_each(?14)))
+                  AND (?15 IS NULL OR th.source IN (SELECT value FROM json_each(?15)))
+                ORDER BY pinned DESC, th.rank ASC NULLS LAST, activity DESC, th.uid DESC
                 LIMIT ?11 OFFSET ?12"#,
         )
         .bind(thread_of)
@@ -548,8 +590,9 @@ impl Host {
         .bind(&context.local.uid)
         .bind(i64::try_from(limit).unwrap_or(i64::MAX))
         .bind(i64::try_from(offset).unwrap_or(i64::MAX))
-        .bind(only)
-        .bind(kept)
+        .bind(&selection.threads)
+        .bind(selection.matched.as_deref())
+        .bind(selection.workspace.as_deref())
         .fetch_all(&self.engine.store.pool)
         .await
         .map_err(|error| error.to_string())?;
@@ -558,6 +601,7 @@ impl Host {
             .map(
                 |(
                     thread,
+                    quantity,
                     title,
                     source,
                     source_title,
@@ -571,6 +615,7 @@ impl Host {
                     (
                         Raw {
                             thread,
+                            quantity,
                             title,
                             source,
                             source_title,
@@ -948,7 +993,13 @@ impl Host {
         } else {
             None
         };
+        let mut quantity = raw.quantity;
+        if quantity.contains('.') {
+            quantity.truncate(quantity.trim_end_matches('0').trim_end_matches('.').len());
+        }
         Ok(ThreadRow {
+            quantity,
+            running: live.working.iter().any(|(uid, _)| uid == thread),
             parent_thread: raw.parent_thread,
             talk,
             thread: raw.thread,
@@ -963,6 +1014,72 @@ impl Host {
             words,
             preview: last.map(|(body, ..)| preview(&body)).unwrap_or_default(),
         })
+    }
+
+    pub(super) async fn move_thread(
+        &self,
+        thread: &str,
+        quantity: i8,
+        order: Vec<String>,
+    ) -> Result<(), String> {
+        if !(-1..=1).contains(&quantity) {
+            return Err("Choose Working, Ready or Checked.".into());
+        }
+        if order.len() > MOST
+            || (!order.is_empty() && !order.iter().any(|id| id == thread))
+            || order.iter().any(|id| !nucleus::valid_uid(id, "r"))
+            || order.iter().collect::<BTreeSet<_>>().len() != order.len()
+        {
+            return Err("Refresh the thread list before reordering.".into());
+        }
+        if !nucleus::valid_uid(thread, "r")
+            || self
+                .list(ThreadQuery::default(), Some(thread))
+                .await?
+                .rows
+                .is_empty()
+        {
+            return Err("Choose a thread.".into());
+        }
+        self.engine
+            .access_scope(true, async {
+                let running = self.running.lock().await;
+                if running.in_thread(thread) && quantity != -1 {
+                    return Err(engine::EngineError::Consequence(
+                        "Wait for the last Fiote to finish before moving this thread.".into(),
+                    ));
+                }
+                let row = self
+                    .record(thread)
+                    .await
+                    .map_err(engine::EngineError::Consequence)?;
+                let sign = if row.quantity.is_zero() {
+                    0
+                } else if row.quantity.is_positive() {
+                    1
+                } else {
+                    -1
+                };
+                if quantity != sign {
+                    self.set_thread_quantity(thread, quantity).await?;
+                }
+                change(&self.view_path(), |view: &mut View| {
+                    if order.is_empty() {
+                        view.order.retain(|id| id != thread);
+                    } else {
+                        let selected: BTreeSet<_> = order.iter().collect();
+                        view.order.retain(|id| !selected.contains(id));
+                        view.order.splice(0..0, order);
+                        view.order.truncate(PLACED);
+                    }
+                    Ok(())
+                })
+                .map_err(engine::EngineError::Consequence)
+            })
+            .await
+            .map_err(words)?;
+        self.changes.bump();
+        Ok(())
     }
 
     pub(super) async fn thread_mark(

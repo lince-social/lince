@@ -3,6 +3,7 @@
 case fiote_demeter
 tags fiote
 provider scripted
+fiote workspace
 data "fiote-demeter"
 output 1600x900
 timeout 30

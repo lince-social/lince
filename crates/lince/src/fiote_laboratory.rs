@@ -1,8 +1,7 @@
-use cell::fiote::laboratory::{HELLO, Options, Preparation, Report};
+use cell::fiote::laboratory::{Options, Preparation, Report};
 use std::io::{self, Write};
 
 async fn conversation(
-    engine: &engine::Engine,
     host: &cell::fiote::Host,
     options: &Options,
     started: std::time::Instant,
@@ -25,21 +24,8 @@ async fn conversation(
         }
         Err(error) => return stopped("blocked", "connection", error, Report::default()),
     };
-    let Some(thread) = prepared.report.thread.clone() else {
-        let detail = "The test conversation was not made.".to_string();
-        return stopped("failed", "conversation", detail, prepared.report);
-    };
-    let send = engine::actions::Action::CreateMessage {
-        thread,
-        body: HELLO.to_string(),
-        content: Vec::new(),
-        author: None,
-        state: nucleus::MessageState::Finished,
-        parent: None,
-        references: Vec::new(),
-    };
-    if let Err(error) = engine.act(send, None).await {
-        return stopped("failed", "send", error.to_string(), prepared.report);
+    if let Err(error) = host.laboratory_send(&prepared).await {
+        return stopped("failed", "send", error, prepared.report);
     }
     let (cancel, cancelled) = tokio::sync::watch::channel(false);
     let interrupt = tokio::spawn(async move {
@@ -106,10 +92,10 @@ pub fn headless(args: &[String]) -> io::Result<()> {
             let engine = cell.runtime().engine.clone();
             let host = std::sync::Arc::new(
                 runtime
-                    .block_on(cell::fiote::Host::open(engine.clone(), data.join("fiote")))
+                    .block_on(cell::fiote::Host::open(engine, data.join("fiote")))
                     .map_err(io::Error::other)?,
             );
-            let report = runtime.block_on(conversation(&engine, &host, &options, started));
+            let report = runtime.block_on(conversation(&host, &options, started));
             runtime.block_on(host.stop_all());
             Ok(report)
         })();

@@ -2,14 +2,15 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
     io::{ErrorKind, Read},
-    path::Path,
     process::Stdio,
     time::Duration,
 };
 
 use cap_std::fs::Dir;
 use similar::TextDiff;
-use tokio::{io::AsyncReadExt, process::Command, time::timeout};
+use tokio::{io::AsyncReadExt, time::timeout};
+
+use super::RunCommand;
 
 const DIFF_BYTES: usize = 12 * 1024;
 const FILE_BYTES: usize = 128 * 1024;
@@ -78,7 +79,8 @@ impl FileState {
 }
 
 impl GitSnapshot {
-    pub(super) async fn capture(directory: &Path) -> Option<Self> {
+    pub(super) async fn capture(directory: &RunCommand) -> Option<Self> {
+        directory.root.symlink_metadata(".git").ok()?;
         timeout(SNAPSHOT_TIME, async {
             let head =
                 String::from_utf8(git(directory, &["rev-parse", "--verify", "HEAD"], 100).await??)
@@ -88,12 +90,12 @@ impl GitSnapshot {
                 return None;
             }
             let paths = dirty_paths(directory, &head).await?;
-            let dir = Dir::open_ambient_dir(directory, cap_std::ambient_authority()).ok()?;
+            let dir = &directory.root;
             let mut retained = 0;
             let dirty = paths
                 .into_iter()
                 .map(|path| {
-                    let mut state = read_file(&dir, &path);
+                    let mut state = read_file(dir, &path);
                     if let FileState::Text(text) = &state {
                         if retained + text.len() > SNAPSHOT_BYTES {
                             state = FileState::Unsupported;
@@ -111,11 +113,11 @@ impl GitSnapshot {
         .flatten()
     }
 
-    pub(super) async fn changes(self, directory: &Path) -> Option<String> {
+    pub(super) async fn changes(self, directory: &RunCommand) -> Option<String> {
         timeout(SNAPSHOT_TIME, async {
             let mut paths = dirty_paths(directory, &self.head).await?;
             paths.extend(self.dirty.keys().cloned());
-            let dir = Dir::open_ambient_dir(directory, cap_std::ambient_authority()).ok()?;
+            let dir = &directory.root;
             let mut patch = Patch::default();
             for path in paths {
                 let before = if let Some(state) = self.dirty.get(&path) {
@@ -127,12 +129,12 @@ impl GitSnapshot {
                         Some(None) => FileState::Missing,
                         None => FileState::Unsupported,
                     };
-                    if append_change(&mut patch, &path, &state, &read_file(&dir, &path)).is_err() {
+                    if append_change(&mut patch, &path, &state, &read_file(dir, &path)).is_err() {
                         break;
                     }
                     continue;
                 };
-                if append_change(&mut patch, &path, before, &read_file(&dir, &path)).is_err() {
+                if append_change(&mut patch, &path, before, &read_file(dir, &path)).is_err() {
                     break;
                 }
             }
@@ -172,7 +174,7 @@ fn append_change(
     result
 }
 
-async fn dirty_paths(directory: &Path, head: &str) -> Option<BTreeSet<String>> {
+async fn dirty_paths(directory: &RunCommand, head: &str) -> Option<BTreeSet<String>> {
     let tracked = git(
         directory,
         &[
@@ -235,15 +237,12 @@ fn text_state(bytes: Vec<u8>) -> FileState {
     String::from_utf8(bytes).map_or(FileState::Unsupported, FileState::Text)
 }
 
-async fn git(directory: &Path, args: &[&str], limit: usize) -> Option<Option<Vec<u8>>> {
-    let mut child = Command::new("git")
-        .args(args)
-        .current_dir(directory)
+async fn git(directory: &RunCommand, args: &[&str], limit: usize) -> Option<Option<Vec<u8>>> {
+    let mut child = directory
+        .command("git", args)
+        .ok()?
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .kill_on_drop(true)
         .spawn()
         .ok()?;
     let mut bytes = Vec::new();

@@ -10,7 +10,7 @@ use tempfile::{NamedTempFile, TempDir};
 
 use crate::{conversation::fingerprint_bytes, provider::ToolDefinition};
 
-pub(crate) const READ_TOOL_OUTPUT: &str = "lince_read_tool_output";
+pub(crate) const READ_TOOL_OUTPUT: &str = "read_tool_output";
 pub(crate) const PAGE_BYTES: usize = 4096;
 pub(crate) const MAX_STREAM_BYTES: usize = 16 * 1024 * 1024;
 

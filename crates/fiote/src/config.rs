@@ -71,6 +71,13 @@ pub enum Request {
         record: String,
         directory: PathBuf,
     },
+    ProjectAccess {
+        record: String,
+        thread: Option<String>,
+        directory: PathBuf,
+        scope: ProjectScope,
+        confirmed: bool,
+    },
     ContextSettings {
         record: String,
         settings: Value,
@@ -222,6 +229,12 @@ pub enum Request {
     ThreadList {
         query: ThreadQuery,
     },
+    ThreadMove {
+        thread: String,
+        quantity: i8,
+        #[serde(default)]
+        order: Vec<String>,
+    },
     ThreadMark {
         thread: String,
         #[serde(default)]
@@ -261,6 +274,54 @@ pub enum Request {
     },
 }
 
+impl Request {
+    pub fn requires_operator(&self) -> bool {
+        matches!(
+            self,
+            Self::Behavior { .. }
+                | Self::ContextSettings { .. }
+                | Self::ProjectAccess { .. }
+                | Self::WorkingDirectory { .. }
+                | Self::ThreadProject { .. }
+                | Self::ThreadChoose { .. }
+                | Self::SessionDirectories { .. }
+                | Self::SessionOptions { .. }
+                | Self::SessionSetOption { .. }
+                | Self::Configure { .. }
+                | Self::AgentConfigure { .. }
+                | Self::AgentOptions { .. }
+                | Self::AgentSetOption { .. }
+                | Self::AgentDiscover { .. }
+                | Self::AgentCheck { .. }
+                | Self::AgentAuthenticate { .. }
+                | Self::AgentCancelLogin { .. }
+                | Self::AgentLogout { .. }
+                | Self::AgentPermission { .. }
+                | Self::AgentQuestionAnswer { .. }
+                | Self::OpenTools { .. }
+                | Self::BrowserStart { .. }
+                | Self::BrowserPoll { .. }
+                | Self::BrowserCancel { .. }
+                | Self::Connect { .. }
+                | Self::UseAccount { .. }
+                | Self::Reauthenticate { .. }
+                | Self::AccountModel { .. }
+                | Self::ManualModel { .. }
+                | Self::Connections {
+                    request: connection::Request::Select { .. }
+                        | connection::Request::Save { .. }
+                        | connection::Request::ReplaceKey { .. }
+                        | connection::Request::Deselect
+                        | connection::Request::Remove { .. }
+                        | connection::Request::Logout { .. }
+                        | connection::Request::Check { .. }
+                        | connection::Request::Test { .. },
+                    ..
+                }
+        )
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Status {
     #[serde(default)]
@@ -277,6 +338,8 @@ pub struct Status {
     pub handoffs: Vec<assistant::Handoff>,
     #[serde(default)]
     pub working_directory: WorkingDirectory,
+    #[serde(default)]
+    pub project_scope: ProjectScope,
     #[serde(default)]
     pub project: Option<Project>,
     #[serde(default)]
@@ -332,6 +395,30 @@ pub struct Status {
     pub me: Option<String>,
 }
 
+impl Status {
+    pub fn hide_operator_details(&mut self) {
+        self.tool_connections.clear();
+        self.agent = None;
+        self.agent_info = None;
+        self.agent_session = None;
+        self.agent_activity.clear();
+        self.questions.clear();
+        self.accounts.clear();
+        self.connections = Default::default();
+        self.login_url = None;
+        self.settings.endpoint.clear();
+        self.settings.directory.clear();
+        self.working_directory = Default::default();
+        self.project_scope = Default::default();
+        self.project = None;
+        self.context_settings = Value::Null;
+        self.session = None;
+        self.tool_history = None;
+        self.instructions.clear();
+        self.instruction_error = None;
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectGoal {
@@ -369,6 +456,46 @@ pub struct ProjectPolicy {
     pub budget: ProjectBudget,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectScope {
+    #[default]
+    Folder,
+    Bypass,
+    Unrestricted,
+}
+
+impl ProjectScope {
+    pub fn validate_sibling_parent(directory: &std::path::Path) -> Result<(), String> {
+        let parent = directory
+            .parent()
+            .filter(|p| p.is_absolute() && p.parent().is_some())
+            .ok_or("Choose a project folder in a private parent folder.")?;
+        if ["/tmp", "/var/tmp", "/home", "/run", "/var"]
+            .iter()
+            .any(|p| parent == std::path::Path::new(p))
+            || [
+                "/bin",
+                "/etc",
+                "/usr",
+                "/lib",
+                "/lib64",
+                "/nix",
+                "/sys",
+                "/proc",
+                "/dev",
+                "/run/fiote-agent",
+                "/tmp/.fiote-home",
+            ]
+            .iter()
+            .any(|p| parent.starts_with(p))
+        {
+            return Err("Sibling access is unavailable under a shared or system root. Select a folder in a private parent.".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {
     pub directory: PathBuf,
@@ -389,6 +516,8 @@ impl Project {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorkingDirectory {
+    #[serde(default)]
+    pub scope: ProjectScope,
     pub configured: PathBuf,
     pub effective: Option<PathBuf>,
     pub source: Option<String>,

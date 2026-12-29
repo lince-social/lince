@@ -5,6 +5,7 @@ timeout 35
 patience 12
 limit 420
 provider scripted
+fiote workspace
 data "fiote-organ"
 
 camera 680 -500

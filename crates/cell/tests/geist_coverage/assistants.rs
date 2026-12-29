@@ -81,6 +81,8 @@ async fn boundaries(owner:&dyn Owner,request:&Call) {
         "ThreadProject"
             | "ThreadChoose"
             | "WorkingDirectory"
+            | "ProjectAccess"
+            | "ContextSettings"
             | "SessionDirectories"
             | "SessionSetOption"
             | "AgentConfigure"
@@ -119,11 +121,33 @@ async fn boundaries(owner:&dyn Owner,request:&Call) {
             Intent::Check(request.clone()),
             apply(request, checked["guard"].clone()),
         ] {
+            let checking = matches!(attempt, Intent::Check(_));
             let why =
                 engine::operation_origin::fiote("agent", "thread", owner.handle(None, attempt))
                     .await
                     .unwrap_err();
             assert!(why.contains("directly"), "Unexpected answer to {name}");
+            if request.member == "fiote" {
+                let external = engine::operation_origin::ExternalAgent {
+                    id: "external".into(),
+                    write: true,
+                    manage_commands: true,
+                    execute_commands: true,
+                };
+                let attempt = if checking {
+                    Intent::Check(request.clone())
+                } else {
+                    apply(request, checked["guard"].clone())
+                };
+                let why = external
+                    .scope(owner.handle(None, attempt))
+                    .await
+                    .unwrap_err();
+                assert!(
+                    why.contains("directly"),
+                    "Unexpected delegated answer to {name}"
+                );
+            }
         }
     }
     if !matches!(name,"Configure"|"Connections"|"ConfigureEndpoint"|"AgentConfigure") { return; }
@@ -143,7 +167,61 @@ async fn boundaries(owner:&dyn Owner,request:&Call) {
     assert!(owner.handle(None,apply(&secret,Value::Null)).await.is_err());
 }
 
+async fn delegated_status(runtime: &cell::CellRuntime) {
+    let secret = "private-test-data";
+    let status = config::Status {
+        record: "agent".into(),
+        login_url: Some(format!("https://example.invalid/{secret}")),
+        tool_connections: vec![config::ToolConnection {
+            thread: "thread".into(),
+            url: "http://localhost/".into(),
+            token: config::Secret(secret.into()),
+        }],
+        agent_info: Some(json!({"loginResult":secret})),
+        context_settings: json!({"private":secret}),
+        ..Default::default()
+    };
+    let local = Arc::new(Local {
+        status,
+        calls: Mutex::default(),
+    });
+    let owner = runtime.geist_service_owner_with(Some(local), None);
+    let stream = "private-fields";
+    let action = call(
+        stream,
+        "fiote",
+        json!({"id":"status","request":"Directory"}),
+    );
+    let external = engine::operation_origin::ExternalAgent {
+        id: "external".into(),
+        write: true,
+        manage_commands: true,
+        execute_commands: true,
+    };
+    for origin in ["external", "fiote", "owner"] {
+        let check = owner
+            .handle(None, Intent::Check(action.clone()))
+            .await
+            .unwrap();
+        let run = owner.handle(None, apply(&action, check["guard"].clone()));
+        let result = match origin {
+            "external" => external.scope(run).await,
+            "fiote" => engine::operation_origin::fiote("agent", "thread", run).await,
+            _ => run.await,
+        }
+        .unwrap();
+        let status = &result["messages"][0]["status"];
+        assert_eq!(status["record"], "agent");
+        assert_eq!(status.to_string().contains(secret), origin == "owner");
+    }
+    owner
+        .handle(None, Intent::Release(binding(stream)))
+        .await
+        .unwrap();
+}
+
 pub(super) async fn exercise(runtime:&cell::CellRuntime, dir:&std::path::Path, out:&mut Receipts) {
+    delegated_status(runtime).await;
     let host=cell::fiote::Host::open(runtime.engine.clone(),dir.join("request-fiote")).await.unwrap();
     let status=transport::fiote::Service::handle(&host,config::Request::Directory).await.unwrap();
     let private=Arc::new(Local{status,calls:Mutex::default()});

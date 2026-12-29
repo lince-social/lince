@@ -4,7 +4,7 @@ use std::{
 };
 
 use nucleus::operation::{RequestTiming, Usage};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 use crate::provider::{Message, Provider, Reply, TextOutput, ToolDefinition};
 
@@ -23,11 +23,16 @@ struct Reports {
 struct Stream<'a> {
     start: Instant,
     reports: &'a Mutex<Reports>,
+    output: &'a dyn TextOutput,
     latest: watch::Sender<String>,
 }
 
 #[async_trait::async_trait]
 impl TextOutput for Stream<'_> {
+    fn first_byte(&self) {
+        self.output.first_byte();
+    }
+
     async fn usage(&self, usage: Usage) -> Result<(), String> {
         self.reports
             .lock()
@@ -85,12 +90,14 @@ pub(super) async fn receive(
     preceding_timeline_ms: u64,
 ) -> Result<(Reply, bool), String> {
     let (latest, mut updates) = watch::channel(String::new());
+    let (finished, mut completion) = oneshot::channel::<()>();
     let reports = Mutex::new(Reports::default());
     let start = Instant::now();
     let stream = Stream {
         start,
         latest,
         reports: &reports,
+        output,
     };
     let read = async {
         let result = tokio::select! {
@@ -103,6 +110,7 @@ pub(super) async fn receive(
             (reply, flushed)
         });
         drop(stream);
+        drop(finished);
         Ok::<_, (String, String)>((result, elapsed(start)))
     };
     let write = async {
@@ -111,28 +119,26 @@ pub(super) async fn receive(
         let mut busy = 0;
         let mut ready = tokio::time::Instant::now();
         while updates.changed().await.is_ok() {
-            let mut done = false;
-            while tokio::time::Instant::now() < ready {
+            if tokio::time::Instant::now() < ready {
                 tokio::select! {
-                    _ = tokio::time::sleep_until(ready) => break,
-                    result = updates.changed() => if result.is_err() {
-                        done = true;
-                        break;
-                    },
+                    _ = tokio::time::sleep_until(ready) => {},
+                    _ = &mut completion => {},
                 }
             }
             let text = updates.borrow_and_update().clone();
-            ready = tokio::time::Instant::now() + Duration::from_millis(160);
+            let started = tokio::time::Instant::now();
             let saving = Instant::now();
             if let Err(error) = output.update(&text).await {
                 return Err((error, text));
             }
             busy += elapsed(saving);
+            let interval = started
+                .elapsed()
+                .saturating_mul(2)
+                .clamp(Duration::from_millis(60), Duration::from_millis(200));
+            ready = started + interval;
             first.get_or_insert(elapsed(start));
             count += 1;
-            if done {
-                break;
-            }
         }
         Ok((first, count, busy))
     };

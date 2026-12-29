@@ -5,12 +5,47 @@ set -euo pipefail
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+temporary_profile=false
+container=
+cleanup() {
+    if [[ -n $container ]]; then docker rm "$container" >/dev/null; fi
+    if [[ $temporary_profile == true ]]; then bwrap_profile | sudo apparmor_parser -R; fi
+    if [[ -d $scratch/root ]]; then chmod -R u+w "$scratch/root"; fi
+    rm -rf -- "$scratch"
+}
+trap cleanup EXIT
 export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
 export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 unset LINCE_DATA_DIR LINCE_INTERFACE_DATA WAYLAND_DISPLAY DISPLAY
 export RUST_MIN_STACK=33554432
+
+bwrap_profile() {
+    printf '%s\n' 'abi <abi/4.0>,' 'profile fiote-ci-bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '}'
+}
+
+verify_isolation() {
+    if ! command -v bwrap >/dev/null; then
+        bash .github/actions/linux-build/ubuntu.sh bubblewrap
+    fi
+    local check=(bwrap --unshare-user --unshare-pid --unshare-net --disable-userns
+        --clearenv --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 -- /usr/bin/true)
+    if "${check[@]}"; then return; fi
+    if [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+        bwrap_profile | sudo apparmor_parser -a
+        temporary_profile=true
+        "${check[@]}"
+    else
+        echo "An isolated bubblewrap command could not start" >&2
+        return 1
+    fi
+}
+
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    case "${1:-}" in
+        castle|cell|cases|desktop|pictures) verify_isolation ;;
+    esac
+fi
 
 # Report every failure of a part, not only the first.
 failed=()
@@ -21,6 +56,14 @@ run() {
 }
 
 case "${1:-}" in
+    benchmark)
+        mkdir -p fiote-out
+        cargo test --locked --release --target "${BUILD_TARGET:-x86_64-unknown-linux-gnu}" -p lince-fiote --test stream_delivery --no-run \
+            --message-format=json-render-diagnostics > "$scratch/compile.json"
+        binary=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "stream_delivery" and .profile.test and .executable) | .executable] | unique | if length == 1 then .[0] else error("Expected one streaming test executable") end' "$scratch/compile.json")
+        install -m755 "$binary" "$scratch/stream_delivery"
+        tar -C "$scratch" -czf fiote-out/stream_delivery.tar.gz stream_delivery
+        ;;
     check)
         run cargo check --locked --tests -p lince-cell -p lince-cell-services -p transport -p engine -p lince-fiote \
             -p protein -p lince-fiote-castle -p lince-boards -p lince-component-hosts \
@@ -41,8 +84,11 @@ case "${1:-}" in
         ;;
     coverage)
         run cargo test --locked -p lince-cell --test geist_coverage
+        run cargo test --locked -p lince --no-default-features --bin lince fiote_laboratory::
         run cargo build --locked -p lince --no-default-features --bin lince
         launcher="${CARGO_TARGET_DIR:-$PWD/target}/debug/lince"
+        mkdir -p fiote-out
+        tar -C "$(dirname "$launcher")" -czf fiote-out/laboratory.tar.gz lince
         socket="$scratch//lince-ui-$UID/mcp_00000000000000000000000000.sock"
         for bytes in 107 108 211; do
             runtime="$scratch/$(printf '%0*d' "$((bytes - ${#socket}))" 0)"
@@ -55,7 +101,7 @@ case "${1:-}" in
     castle)
         run python3 -B crates/interface/verification/fiote/test_verify.py
         run cargo test --locked --no-fail-fast -p lince-fiote --lib --test connections --test streaming \
-            --test native --test runtime --test castle_ledger --test stream_delivery --test conversation
+            --test native --test runtime --test workspace --test castle_ledger --test stream_delivery --test conversation
         run cargo test --locked -p lince-fiote --features test-agent --test acp -- \
             private_urls questions_validate stopping_permission denying_permission \
             streams_tools_and_resumes_without_replaying_old_messages \
@@ -142,16 +188,25 @@ case "${1:-}" in
         test -x "$peer"
         bash .github/test-desktop.sh --image-only
         mkdir -p fiote-pictures
-        docker run --rm --network none --user "$(id -u):$(id -g)" \
-            --env RUST_MIN_STACK \
-            --mount "type=bind,source=$PWD/fiote-out/$binary,target=/usr/local/bin/$binary,readonly" \
-            --mount "type=bind,source=$PWD/$peer,target=/usr/local/bin/fiote-test-agent,readonly" \
-            --mount "type=bind,source=$PWD/crates/interface/cases,target=/crates/interface/cases,readonly" \
-            --mount "type=bind,source=$PWD/crates/presentation-models/themes,target=/crates/presentation-models/themes,readonly" \
-            --mount "type=bind,source=$PWD/crates/interface/verification/fiote,target=/review,readonly" \
-            --mount "type=bind,source=$PWD/fiote-out/fiote-cases.json,target=/logic.json,readonly" \
-            --mount "type=bind,source=$PWD/fiote-pictures,target=/pictures" \
-            lince-desktop-test python3 -B /review/verify.py "/usr/local/bin/$binary" \
+        root="$scratch/root"
+        mkdir -p "$root"
+        container=$(docker create --network none lince-desktop-test /bin/true)
+        docker export "$container" | tar --no-same-owner --exclude='dev/*' -xf - -C "$root"
+        mkdir -p "$root"/{review,pictures,run,tmp,proc,dev,usr/local/bin,crates/interface/cases,crates/presentation-models/themes}
+        touch "$root/usr/local/bin/$binary" "$root/usr/local/bin/fiote-test-agent" "$root/logic.json"
+        "${LINCE_FIOTE_BWRAP:-bwrap}" --die-with-parent --new-session \
+            --unshare-user --unshare-pid --unshare-ipc --unshare-net --unshare-uts \
+            --ro-bind "$root" / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run \
+            --ro-bind "$PWD/fiote-out/$binary" "/usr/local/bin/$binary" \
+            --ro-bind "$PWD/$peer" /usr/local/bin/fiote-test-agent \
+            --ro-bind "$PWD/crates/interface/cases" /crates/interface/cases \
+            --ro-bind "$PWD/crates/presentation-models/themes" /crates/presentation-models/themes \
+            --ro-bind "$PWD/crates/interface/verification/fiote" /review \
+            --ro-bind "$PWD/fiote-out/fiote-cases.json" /logic.json \
+            --bind "$PWD/fiote-pictures" /pictures --chdir / --clearenv \
+            --dir /tmp/home --setenv HOME /tmp/home --setenv PATH /usr/local/bin:/usr/bin:/bin \
+            --setenv RUST_MIN_STACK "$RUST_MIN_STACK" --setenv LANG C.UTF-8 \
+            -- python3 -B /review/verify.py "/usr/local/bin/$binary" \
             --agent /usr/local/bin/fiote-test-agent --logic-report /logic.json --out /pictures
         ;;
     *)

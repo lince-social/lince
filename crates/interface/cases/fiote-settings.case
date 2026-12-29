@@ -124,6 +124,8 @@ expect button "Advanced for this Fiote" in "Fiote Castle" collapsed
 click button "Context for this Fiote" in "Fiote Castle"
 wait for field "Context limit" in "Fiote Castle"
 wait for check "Use skills" in "Fiote Castle" checked
+wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" unchecked
+expect check "Offer the canvas when available" in "Fiote Castle" unchecked
 expect check "At startup using-skills" in "Fiote Castle" checked
 expect check "Exclude using-skills" in "Fiote Castle" unchecked
 click check "Exclude using-skills" in "Fiote Castle"

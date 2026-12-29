@@ -344,12 +344,13 @@ impl Engine {
         let row = store::records::get(&self.store.pool, thread)
             .await?
             .ok_or_else(|| denied("Thread unavailable"))?;
-        if row.kind != nucleus::RecordKind::Thread.as_str() || !row.is_active() {
+        let replica = store::replica::root_of(&self.store.pool, thread).await?;
+        if row.kind != nucleus::RecordKind::Thread.as_str()
+            || (replica.is_some() && !row.is_active())
+        {
             return Err(denied("Thread unavailable"));
         }
-        let root = store::replica::root_of(&self.store.pool, thread)
-            .await?
-            .unwrap_or_else(|| thread.to_owned());
+        let root = replica.unwrap_or_else(|| thread.to_owned());
         let owner = store::records::get(&self.store.pool, &root)
             .await?
             .and_then(|record| record.organ_uid)

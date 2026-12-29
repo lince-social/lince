@@ -143,7 +143,7 @@ fn step_title<'a>(name: &'a str, arguments: &Value) -> &'a str {
         "lince_handoffs" => "Check delegated work",
         "lince_instructions" => "Read instructions",
         "lince_message" => "Write a reply",
-        "lince_read_tool_output" => "Read more of a result",
+        "read_tool_output" | "lince_read_tool_output" => "Read more of a result",
         "lince_sync_status" => "Check sync status",
         "lince_geist" => "Work on a behavior",
         _ => name,

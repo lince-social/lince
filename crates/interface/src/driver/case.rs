@@ -447,6 +447,26 @@ mod tests {
     }
 
     #[test]
+    fn fiote_workspace_fixtures_are_explicit_in_scripts_and_live_templates() {
+        for source in [
+            include_str!("../../cases/fiote-chat.case"),
+            include_str!("../../cases/fiote-demeter.case"),
+            include_str!("../../cases/fiote-ollama.case"),
+            include_str!("../../cases/fiote-organ.case"),
+            include_str!("../../cases/fiote-packing.case"),
+            include_str!("../../cases/fiote-shopping.case"),
+            include_str!("../../verification/fiote/live-list.case.in"),
+            include_str!("../../verification/fiote/live-placement.case.in"),
+        ] {
+            let case = parse("x.case", &source.replace("@port@", "11434")).unwrap();
+            assert!(case.fiote_workspace);
+            assert!(case.data.is_some());
+        }
+        let via_ui = parse("x.case", include_str!("../../cases/fiote-workspace.case")).unwrap();
+        assert!(!via_ui.fiote_workspace);
+    }
+
+    #[test]
     fn a_case_asks_for_its_scripted_provider_and_a_longer_limit() {
         let plain = parse("x.case", "type \"{home}\"\n").expect("a case");
         assert!(!plain.scripted_provider && plain.limit.is_none());
@@ -456,6 +476,13 @@ mod tests {
         )
         .expect("a case with its provider");
         assert!(long.scripted_provider);
+        assert!(!plain.fiote_workspace);
+        assert!(
+            parse("x.case", "fiote workspace\nkey Tab\n")
+                .unwrap()
+                .fiote_workspace
+        );
+        assert!(parse("x.case", "key Tab\nfiote workspace\n").is_err());
         assert_eq!(long.limit, Some(1200));
         let e = parse("x.case", "key Tab\ntype \"{provider}\"\n").expect_err("no provider");
         assert!(

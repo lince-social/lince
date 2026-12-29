@@ -1,5 +1,7 @@
 use super::*;
 use lince_content::{
+    drag::DRAG_TRAVEL,
+    held::Held,
     list::{ListDef, RowBuilder},
     reactive::Memo,
     style::Align,
@@ -13,12 +15,18 @@ const ROW_H: f32 = 44.;
 
 #[derive(Clone, PartialEq)]
 enum Entry {
+    Section {
+        quantity: i8,
+        count: usize,
+        expanded: bool,
+    },
     Heading(Arc<str>),
     Thread(Row),
 }
 
 struct Arrival {
     hovered: Cell<bool>,
+    moving: Cell<bool>,
     waiting: RefCell<Option<Rc<Vec<Row>>>>,
     answers: RefCell<String>,
 }
@@ -59,7 +67,7 @@ fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, query: &str, s: &Value)
     let rows = Rc::new(rows);
     let now = w.peek(p.rows).unwrap_or_default();
     let same_query = *arrival.answers.borrow() == query;
-    if held(arrival.hovered.get(), same_query, &now, &rows) {
+    if !arrival.moving.get() && held(arrival.hovered.get(), same_query, &now, &rows) {
         arrival.waiting.replace(Some(rows));
         return;
     }
@@ -125,7 +133,34 @@ fn spoken(r: &Row, title: &str, second: &str, at: &str) -> String {
     parts.join(" · ")
 }
 
-fn entries(rows: &[Row], group: bool) -> Vec<Entry> {
+const GROUPS: [(i8, &str); 3] = [(-1, "Working"), (1, "Ready"), (0, "Checked")];
+
+fn quantity(row: &Row) -> i8 {
+    match row.quantity.parse::<f64>() {
+        Ok(n) if n < 0. => -1,
+        Ok(0.) => 0,
+        _ => 1,
+    }
+}
+
+fn entries(rows: &[Row], group: bool, collapsed: &BTreeSet<i8>) -> Vec<Entry> {
+    let mut out = Vec::new();
+    for (sign, _) in GROUPS {
+        let rows: Vec<_> = rows.iter().filter(|r| quantity(r) == sign).collect();
+        let expanded = !collapsed.contains(&sign);
+        out.push(Entry::Section {
+            quantity: sign,
+            count: rows.len(),
+            expanded,
+        });
+        if expanded {
+            out.extend(related(&rows, group));
+        }
+    }
+    out
+}
+
+fn related(rows: &[&Row], group: bool) -> Vec<Entry> {
     let out = grouped(rows, group);
     let listed = |id: &str| {
         out.iter()
@@ -154,14 +189,20 @@ fn entries(rows: &[Row], group: bool) -> Vec<Entry> {
     main
 }
 
-fn grouped(rows: &[Row], group: bool) -> Vec<Entry> {
-    let needs: Vec<&Row> = rows.iter().filter(|r| needs_you(r.activity())).collect();
+fn grouped(rows: &[&Row], group: bool) -> Vec<Entry> {
+    let needs: Vec<&Row> = rows
+        .iter()
+        .copied()
+        .filter(|r| needs_you(r.activity()))
+        .collect();
     let pinned: Vec<&Row> = rows
         .iter()
+        .copied()
         .filter(|r| r.pinned && !needs_you(r.activity()))
         .collect();
     let mut recent: Vec<&Row> = rows
         .iter()
+        .copied()
         .filter(|r| !r.pinned && !needs_you(r.activity()))
         .collect();
     let mut out = Vec::new();
@@ -175,7 +216,6 @@ fn grouped(rows: &[Row], group: bool) -> Vec<Entry> {
         return out;
     }
     if !group {
-        out.push(Entry::Heading("Recent".into()));
         out.extend(recent.into_iter().map(|r| Entry::Thread(r.clone())));
         return out;
     }
@@ -246,6 +286,7 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     filters(p, w, side, search);
     let arrival = Rc::new(Arrival {
         hovered: Cell::new(false),
+        moving: Cell::new(false),
         waiting: RefCell::new(None),
         answers: RefCell::new(String::new()),
     });
@@ -307,6 +348,8 @@ struct Nav {
     lines: Memo<Vec<Entry>>,
     list: Cell<NodeIdx>,
     stop: Memo<String>,
+    target: Signal<Option<usize>>,
+    arrival: Rc<Arrival>,
 }
 
 fn listed(lines: &[Entry]) -> Vec<(usize, &str)> {
@@ -315,7 +358,7 @@ fn listed(lines: &[Entry]) -> Vec<(usize, &str)> {
         .enumerate()
         .filter_map(|(i, e)| match e {
             Entry::Thread(r) => Some((i, r.thread.as_str())),
-            Entry::Heading(_) => None,
+            Entry::Heading(_) | Entry::Section { .. } => None,
         })
         .collect()
 }
@@ -353,6 +396,7 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
             }
         });
     }
+    let collapsed = p.collapsed_threads;
     let lines = w.memo(move |w| {
         let group = w.get(query).group;
         let mut rows = w.get(rows);
@@ -366,7 +410,7 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
                 row.words = format!("{} asks for access", who.name);
             }
         }
-        entries(&rows, group)
+        entries(&rows, group, &w.get(collapsed))
     });
     let cursor = p.cursor;
     let stop = w.memo(move |w| {
@@ -386,6 +430,8 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
         lines,
         list: Cell::new(lince_content::rows::NIL),
         stop,
+        target: w.signal(None),
+        arrival: arrival.clone(),
     });
     let (panel, keys) = (p.clone(), nav.clone());
     let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
@@ -400,9 +446,32 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
             Visual::NONE,
         );
         let (p, nav) = (panel.clone(), keys.clone());
+        let target = nav.target;
+        w.effect(move |w| {
+            let into = w.get(target) == Some(w.get(index) as usize);
+            w.set_visual(
+                row,
+                if into {
+                    Visual {
+                        fill: ROW_HOVER,
+                        border: 1.,
+                        border_colour: look::ACCENT,
+                        radius: look::RADIUS,
+                        ..Visual::NONE
+                    }
+                } else {
+                    Visual::NONE
+                },
+            );
+        });
         w.effect(move |w| {
             let Some(entry) = w.read(entry) else { return };
             w.untrack(|w| match entry {
+                Entry::Section {
+                    quantity,
+                    count,
+                    expanded,
+                } => section(&p, w, row, quantity, count, expanded),
                 Entry::Heading(name) => heading(w, row, &name),
                 Entry::Thread(r) => thread(&p, w, row, &r, &nav),
             });
@@ -456,6 +525,207 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     });
 }
 
+fn section(p: &Panel, w: &mut World, row: NodeIdx, sign: i8, count: usize, expanded: bool) {
+    let name = GROUPS.iter().find(|(value, _)| *value == sign).unwrap().1;
+    let button = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fixed(ROW_H))
+            .pad_xy(4., 0.)
+            .gap(8.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    w.label(
+        button,
+        LayoutStyle::default(),
+        look::text(look::BODY, SECONDARY),
+        if expanded { "▾" } else { "▸" },
+    );
+    w.label(
+        button,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
+        look::text(look::SMALL, SECONDARY),
+        name,
+    );
+    w.label(
+        button,
+        LayoutStyle::default(),
+        look::text(look::SMALL, SECONDARY),
+        &count.to_string(),
+    );
+    let verb = if expanded { "Hide" } else { "Show" };
+    let label = format!("{verb} {name} threads");
+    let collapsed = p.collapsed_threads;
+    pressable(w, button, &label, move |w| {
+        let mut next = w.peek(collapsed).unwrap_or_default();
+        if !next.remove(&sign) {
+            next.insert(sign);
+        }
+        w.set(collapsed, next);
+    });
+    w.semantics(
+        button,
+        Semantics {
+            role: Role::Button,
+            name: Some(label.into()),
+            value: Some(count.to_string().into()),
+            expanded: Some(expanded),
+            ..Default::default()
+        },
+    );
+}
+
+fn move_thread(
+    p: &Rc<Panel>,
+    w: &mut World,
+    nav: &Nav,
+    thread: &str,
+    sign: i8,
+    order: Vec<String>,
+) {
+    let arrival = nav.arrival.clone();
+    if arrival.moving.replace(true) {
+        return;
+    }
+    arrival.waiting.take();
+    p.quiet(
+        w,
+        "ThreadMove",
+        json!({"thread":thread, "quantity":sign, "order":order}),
+        move |_, _, _| {
+            arrival.moving.set(false);
+            arrival.answers.take();
+        },
+    );
+}
+
+fn check_button(
+    p: &Rc<Panel>,
+    w: &mut World,
+    card: NodeIdx,
+    r: &Row,
+    title: &str,
+    nav: &Rc<Nav>,
+) -> NodeIdx {
+    let checked = quantity(r) == 0;
+    let verb = if checked { "Uncheck" } else { "Check" };
+    let label = format!("{verb} {title}");
+    let button = w.node(
+        card,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(26., 30.)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
+    lince_controls::icon::glyph(
+        w,
+        button,
+        if checked { Icon::Reset } else { Icon::Check },
+        16.,
+        if r.running { SIDE_EDGE } else { SECONDARY },
+    );
+    if r.running {
+        look::tip(w, button, "Check after Fiote finishes", false);
+    } else {
+        let (panel, nav, id) = (p.clone(), nav.clone(), r.thread.clone());
+        pressable(w, button, &label, move |w| {
+            move_thread(&panel, w, &nav, &id, i8::from(checked), Vec::new());
+        });
+    }
+    w.semantics(
+        button,
+        Semantics {
+            role: Role::Button,
+            name: Some(label.into()),
+            checked: Some(checked),
+            disabled: r.running,
+            ..Default::default()
+        },
+    );
+    button
+}
+
+fn destination(
+    rows: &[Row],
+    lines: &[Entry],
+    id: &str,
+    into: usize,
+    after: bool,
+) -> Option<(i8, Vec<String>)> {
+    let target = lines.get(into)?;
+    let sign = lines[..=into].iter().rev().find_map(|item| match item {
+        Entry::Section { quantity, .. } => Some(*quantity),
+        _ => None,
+    })?;
+    let mut order: Vec<_> = rows
+        .iter()
+        .filter(|r| r.thread != id && quantity(r) == sign)
+        .map(|r| r.thread.clone())
+        .collect();
+    let index = match target {
+        Entry::Thread(r) => order.iter().position(|other| *other == r.thread)? + usize::from(after),
+        _ => 0,
+    };
+    order.insert(index, id.to_owned());
+    Some((sign, order))
+}
+
+fn dragging(p: &Rc<Panel>, w: &mut World, line: NodeIdx, r: &Row, nav: &Rc<Nav>) {
+    let (p, nav, id) = (p.clone(), nav.clone(), r.thread.clone());
+    let start = Cell::new([0.; 2]);
+    let moving = Cell::new(false);
+    let after = Cell::new(false);
+    w.on_held(
+        line,
+        Rc::new(move |w, node, held| match held {
+            Held::Begin { point } => {
+                if let Some((b, _)) = w.layout_bounds(node) {
+                    start.set([b[0] + point[0], b[1] + point[1]]);
+                }
+            }
+            Held::Move { travel } => {
+                if !moving.get() {
+                    if travel[0].hypot(travel[1]) < DRAG_TRAVEL {
+                        return;
+                    }
+                    w.cancel_press();
+                    moving.set(true);
+                }
+                let list = nav.list.get();
+                let Some((b, clip)) = w.layout_bounds(list) else {
+                    return;
+                };
+                let pos = start.get();
+                let x = pos[0] + travel[0];
+                let y = pos[1] + travel[1];
+                let offset = w.lists.get(&list).map_or(0., |l| l.offset);
+                let row = (y - b[1] + offset) / ROW_H;
+                let inside =
+                    x >= clip[0] && x < clip[0] + clip[2] && y >= clip[1] && y < clip[1] + clip[3];
+                after.set(row.fract() >= 0.5);
+                w.set(nav.target, inside.then_some(row.floor() as usize));
+            }
+            Held::End { released } => {
+                let target = w.peek(nav.target).flatten();
+                w.set(nav.target, None);
+                if !moving.replace(false) || !released {
+                    return;
+                }
+                let Some(into) = target else { return };
+                let rows = w.peek(p.rows).unwrap_or_default();
+                let lines = w.untrack(|w| w.read(nav.lines));
+                if let Some((sign, order)) = destination(&rows, &lines, &id, into, after.get()) {
+                    move_thread(&p, w, &nav, &id, sign, order);
+                }
+            }
+        }),
+    );
+}
+
 fn heading(w: &mut World, row: NodeIdx, name: &str) {
     let n = w.label(
         row,
@@ -478,11 +748,20 @@ fn heading(w: &mut World, row: NodeIdx, name: &str) {
 
 fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     let indent = if r.parent_thread.is_some() { 16. } else { 0. };
-    let line = w.node(
+    let card = w.node(
         row,
         NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fixed(ROW_H))
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let line = w.node(
+        card,
+        NodeKind::Box,
         LayoutStyle {
-            padding: [indent, 0., 8., 0.],
+            padding: [indent, 0., 2., 0.],
             ..LayoutStyle::row()
                 .w(Sizing::Fill(1.))
                 .h(Sizing::Fixed(ROW_H))
@@ -558,20 +837,32 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     if attention {
         w.set_text_faces(name, Some(Arc::from([(0..title.len(), face_bits::BOLD)])));
     }
+    let detail = w.node(
+        words,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .gap(4.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
     let at = when(&r.last_activity);
+    let second = activity_line(r, &at);
+    one_line(w, detail, look::SMALL, SECONDARY, &second);
     w.label(
-        first,
+        detail,
         LayoutStyle::default(),
         look::text(look::SMALL, SECONDARY),
         &at,
     );
-    let second = activity_line(r, &at);
-    one_line(w, words, look::SMALL, SECONDARY, &second);
     let (source, id) = (r.source.clone().unwrap_or_default(), r.thread.clone());
     let panel = p.clone();
     look::make_button(w, line, Some(title.into()), move |w| {
         panel.open_thread(w, &source, &id);
     });
+    dragging(p, w, line, r, nav);
+    let check = check_button(p, w, card, r, title, nav);
+    let can_check = !r.running;
     w.on_hover(line, move |w, n, over| {
         let ground = if over { ROW_HOVER } else { SIDE };
         w.set_visual(
@@ -639,6 +930,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         let tab = w.read(stop) == id;
         w.untrack(|w| {
             w.rows.handlers.entry(line).or_default().focusable = tab;
+            w.rows.handlers.entry(check).or_default().focusable = tab && can_check;
             w.set_visual(
                 bar,
                 Visual {
@@ -1207,6 +1499,116 @@ mod tests {
                 ..Default::default()
             })
             .collect()
+    }
+
+    #[test]
+    fn quantities_drive_sections_and_dragging_reorders_without_changing_other_threads() {
+        let mut rows = rows(&["first", "second", "checked", "working"]);
+        rows[0].quantity = "4.2".into();
+        rows[1].quantity = "1".into();
+        rows[2].quantity = "0.00".into();
+        rows[3].quantity = "-1".into();
+        rows[3].parent_thread = Some("first".into());
+        let lines = entries(&rows, false, &BTreeSet::new());
+        assert_eq!(
+            listed(&lines),
+            [(1, "working"), (3, "first"), (4, "second"), (6, "checked")]
+        );
+        assert_eq!(
+            destination(&rows, &lines, "first", 4, true),
+            Some((1, vec!["second".into(), "first".into()]))
+        );
+        assert_eq!(destination(&rows, &lines, "first", 3, true), None);
+        let hidden = entries(&rows, false, &BTreeSet::from([0]));
+        assert_eq!(
+            listed(&hidden),
+            [(1, "working"), (3, "first"), (4, "second")]
+        );
+        assert_eq!(
+            destination(&rows, &hidden, "second", 5, false),
+            Some((0, vec!["second".into(), "checked".into()]))
+        );
+    }
+
+    fn sidebar() -> lince_content::harness::StageDouble {
+        let mut stage = test_stage(
+            [280., 520.],
+            Rc::new(move |w, item, root| {
+                let panel = Panel::new(w, item, "design", "", "");
+                let mut visible = rows(&["thread"]);
+                visible[0].title = "Plan".into();
+                visible[0].quantity = "1".into();
+                w.set(panel.rows, Rc::new(visible));
+                w.set(panel.listed, true);
+                let side = w.node(
+                    root,
+                    NodeKind::Box,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.))
+                        .h(Sizing::Fill(1.)),
+                    Visual::NONE,
+                );
+                threads(&panel, w, side);
+            }),
+        );
+        stage.pump();
+        stage
+    }
+
+    fn movements(w: &World) -> Vec<Value> {
+        use lince_content::bus::Request;
+        w.store
+            .out
+            .iter()
+            .filter_map(|request| {
+                let Request::Run { spec, .. } = request else {
+                    return None;
+                };
+                let value = serde_json::from_str::<Value>(spec.strip_prefix(PREFIX)?).ok()?;
+                value.get("ThreadMove").cloned()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_thread_can_be_checked_from_its_card_and_groups_can_be_closed() {
+        let mut stage = sidebar();
+        stage.click(Role::Button, "Hide Ready threads").unwrap();
+        assert!(stage.find(Role::Button, "Plan").is_none());
+        stage.click(Role::Button, "Show Ready threads").unwrap();
+        stage.click(Role::Button, "Check Plan").unwrap();
+        assert_eq!(
+            movements(stage.w()),
+            [json!({"thread":"thread","quantity":0,"order":[]})]
+        );
+    }
+
+    #[test]
+    fn dragging_to_an_empty_heading_only_commits_on_release() {
+        let mut stage = sidebar();
+        let line = stage.find(Role::Button, "Plan").unwrap();
+        let over = stage.find(Role::Button, "Hide Working threads").unwrap();
+        let from = stage.node_rect(line).unwrap();
+        let to = stage.node_rect(over).unwrap();
+        let handler = stage.w().rows.handlers[&line].held.clone().unwrap();
+        for released in [false, true] {
+            handler(stage.w(), line, Held::Begin { point: [40., 22.] });
+            handler(
+                stage.w(),
+                line,
+                Held::Move {
+                    travel: [0., to[1] - from[1]],
+                },
+            );
+            stage.pump();
+            assert!(movements(stage.w()).is_empty());
+            handler(stage.w(), line, Held::End { released });
+            stage.pump();
+        }
+        assert_eq!(
+            movements(stage.w()),
+            [json!({"thread":"thread","quantity":-1,"order":["thread"]})]
+        );
     }
 
     #[test]

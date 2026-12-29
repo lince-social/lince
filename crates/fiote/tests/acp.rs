@@ -66,6 +66,7 @@ async fn fixture() -> (tempfile::TempDir, Config, std::sync::Arc<Connection>) {
         command: env!("CARGO_BIN_EXE_lince-acp-test-agent").into(),
         args: vec![],
         directory: root.path().into(),
+        scope: None,
         environment: Default::default(),
         session_meta: Default::default(),
         options: Default::default(),

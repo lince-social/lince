@@ -1085,6 +1085,7 @@ fn single_thread(body: &str) -> (StageDouble, Boards, Rc<std::cell::Cell<bool>>)
     d.place(1, [0.0, 0.0], [520.0, 900.0], Lod::Live);
     d.pump();
     d.attach();
+    assert_eq!(sub_of(&d, "details of thread 201"), Some(THREADS));
     snapshot(
         &mut d,
         THREADS,

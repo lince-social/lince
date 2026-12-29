@@ -299,6 +299,10 @@ pub struct ThreadRow {
     pub thread: String,
     pub title: String,
     #[serde(default)]
+    pub quantity: String,
+    #[serde(default)]
+    pub running: bool,
+    #[serde(default)]
     pub source: Option<String>,
     #[serde(default)]
     pub source_title: String,

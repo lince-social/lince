@@ -23,7 +23,7 @@ pub(super) fn configured(mut config: acp::Config, path: &Path) -> Result<acp::Co
     if let Some(directories) = saved.directories {
         config.additional_directories = directories;
     }
-    config.validate()?;
+    working_directory::validate_launch(&mut config)?;
     Ok(config)
 }
 
@@ -40,7 +40,8 @@ pub(super) async fn runtime(
     startup: &[(String, String)],
 ) -> Result<Arc<Runtime>, String> {
     let context = fiote::conversation::fingerprint_bytes(
-        &serde_json::to_vec(&(system, &library.options, startup)).map_err(|e| e.to_string())?,
+        &serde_json::to_vec(&(system, &library.options, startup, config.scope))
+            .map_err(|e| e.to_string())?,
     );
     let key = (thread.to_string(), record.to_string());
     if let Some(runtime) = sessions
@@ -77,7 +78,9 @@ pub(super) async fn runtime(
     })
     .with_instructions(system.to_string());
     let mut registry = Registry::default();
-    library.register(&external, &mut registry);
+    if !config.isolated() {
+        library.register(&external, &mut registry);
+    }
     let server = if registry.definitions().is_empty() {
         None
     } else {
@@ -235,7 +238,7 @@ impl Host {
             .ok_or("Load this conversation first.")?;
         let mut config = runtime.config.clone();
         config.additional_directories = directories;
-        config.validate()?;
+        working_directory::validate_launch(&mut config)?;
         runtime.connection.validate_directories(&config)?;
         if !runtime.connection.info.agent_capabilities.load_session {
             return Err("This agent cannot reload the conversation with changed directories. Set defaults before starting a new conversation.".into());
@@ -343,7 +346,9 @@ impl Host {
         )?;
         let system = self.session_instructions(&record, thread).await?;
         let library = skills::Library::load(&self.directory, &record)?;
-        let startup = self.startup_context(thread, None, &library).await?;
+        let startup = self
+            .startup_context(thread, None, &library, config.scope)
+            .await?;
         runtime(
             &self.agents.sessions,
             &self.engine,

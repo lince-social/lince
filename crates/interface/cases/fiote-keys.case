@@ -35,7 +35,15 @@ expect combo "Participant" in "Fiote Castle" focused
 key Tab
 expect button "This workspace" in "Fiote Castle" focused
 key Tab
+expect button "Hide Working threads" in "Fiote Castle" focused
+key Tab
+expect button "Hide Ready threads" in "Fiote Castle" focused
+key Tab
 expect button "Thread 1*" in "Fiote Castle" focused
+key Tab
+expect button "Check Thread 1" in "Fiote Castle" focused
+key Tab
+expect button "Hide Checked threads" in "Fiote Castle" focused
 key Tab
 expect button "Settings" in "Fiote Castle" focused
 

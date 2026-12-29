@@ -529,15 +529,11 @@ impl Provider for PreviewReader {
         messages: &[Message],
         tools: &[ToolDefinition],
     ) -> Result<Reply, String> {
-        assert!(
-            tools
-                .iter()
-                .any(|tool| tool.name == "lince_read_tool_output")
-        );
+        assert!(tools.iter().any(|tool| tool.name == "read_tool_output"));
         let (name, arguments) = match messages.last().unwrap() {
             Message::User(_) => match self.0.lock().unwrap().as_ref() {
                 Some(receipt_id) => (
-                    "lince_read_tool_output",
+                    "read_tool_output",
                     json!({"receipt_id":receipt_id,"offset":40000,"limit":64}),
                 ),
                 None => ("large_result", json!({})),

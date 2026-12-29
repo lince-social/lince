@@ -500,7 +500,7 @@ expect field "Thread title" in "Fiote" focused
 key Tab
 expect button "Organ redesign" in "Fiote" focused
 key Tab
-expect button "Lince tools" in "Fiote" focused
+expect button "No folder" in "Fiote" focused
 key Tab
 expect button "Thread menu" in "Fiote" focused
 click field "Message" in "Fiote"

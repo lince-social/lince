@@ -100,6 +100,7 @@ fn map_rows(rows: Vec<SqliteRow>) -> Result<Vec<RecordRow>, StoreError> {
 #[derive(Clone, Copy, Debug)]
 pub enum RecordSelection<'a> {
     All,
+    Kind(&'a str),
     Uid(&'a str),
     Token(&'a str),
     Uids(&'a [&'a str]),
@@ -150,6 +151,12 @@ pub(crate) async fn read_rows<'e>(
     match selection {
         RecordSelection::All => {
             query.push(" ORDER BY r.created_at, r.uid");
+        }
+        RecordSelection::Kind(kind) => {
+            query
+                .push(" AND r.kind = ")
+                .push_bind(kind)
+                .push(" ORDER BY r.created_at, r.uid");
         }
         RecordSelection::Uid(uid) => {
             query.push(" AND r.uid = ").push_bind(uid);

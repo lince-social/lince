@@ -249,6 +249,7 @@ impl Search {
                 command,
                 args,
                 directory: self.directory.clone(),
+                scope: None,
                 additional_directories: Vec::new(),
                 environment,
                 session_meta: Default::default(),

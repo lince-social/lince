@@ -219,6 +219,27 @@ impl Host {
         }))
     }
 
+    pub async fn laboratory_send(&self, prepared: &Prepared) -> Result<(), String> {
+        let thread = prepared
+            .report
+            .thread
+            .as_deref()
+            .ok_or("Missing test conversation.")?;
+        let settings = store::records::get_extension(&self.engine.store.pool, thread, NAMESPACE)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or("Choose a prepared test conversation.")?;
+        if settings["record"].as_str() != prepared.report.record.as_deref()
+            || settings["tools"] != false
+        {
+            return Err("The test conversation configuration changed.".into());
+        }
+        self.send(thread, HELLO)
+            .await?
+            .ok_or("No Fiote accepted the test greeting.")?;
+        Ok(())
+    }
+
     pub async fn laboratory_authorize(
         &self,
         record: &str,
@@ -280,7 +301,7 @@ impl Host {
 
     pub async fn laboratory_data(&self, record: &str, thread: &str) -> Result<Value, String> {
         let query = serde_json::from_value(json!({"source":"record","where":[{"uid_eq":record}],
-            "fields":["uid","head","threads"],"include":{"threads":{"messages_limit":50}},"limit":1}))
+            "fields":["uid","head","threads"],"include":{"threads":{"messages_limit":50,"fiote_sessions":true}},"limit":1}))
             .map_err(|error| error.to_string())?;
         let mut rows = protein::execute(&self.engine.store, &query)
             .await

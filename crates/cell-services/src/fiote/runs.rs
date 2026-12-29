@@ -379,15 +379,85 @@ impl Host {
         Ok(std::iter::once(parent).chain(after).collect())
     }
 
-    pub(super) async fn run_ended(&self, run: &(String, String), stop: &watch::Sender<bool>) {
+    pub(super) async fn set_thread_quantity(
+        &self,
+        thread: &str,
+        quantity: i8,
+    ) -> Result<(), engine::EngineError> {
+        self.engine
+            .act(
+                Action::SetQuantity {
+                    target: thread.into(),
+                    value: f64::from(quantity),
+                },
+                None,
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub(super) async fn recover_thread_quantity(&self, message: &str) -> Result<(), String> {
+        let pool = &self.engine.store.pool;
+        let Some(predicate) = store::vocabulary::feature_read(pool, "message")
+            .await
+            .map_err(|e| e.to_string())?
+        else {
+            return Ok(());
+        };
+        let parents = store::assertions::active_object_kinds(pool, message, &predicate, 2)
+            .await
+            .map_err(|e| e.to_string())?;
+        if let [(thread, kind)] = parents.as_slice()
+            && kind == RecordKind::Thread.as_str()
+            && self.record(thread).await?.quantity_f64() == -1.0
         {
-            let mut running = self.running.lock().await;
-            if running
-                .get(run)
-                .is_some_and(|current| current.stop.same_channel(stop))
-            {
-                running.remove(run);
-            }
+            self.set_thread_quantity(thread, 1).await.map_err(words)?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn run_starting(
+        &self,
+        running: &Runs,
+        thread: &str,
+        outcome: &mut ActionOutcome,
+    ) {
+        if !running.in_thread(thread)
+            && let Err(error) = self.set_thread_quantity(thread, -1).await
+        {
+            outcome
+                .warnings
+                .push(format!("Could not mark this thread as working: {error}"));
+        }
+    }
+
+    pub(super) async fn run_ended(
+        &self,
+        run: &(String, String),
+        stop: &watch::Sender<bool>,
+        saved: bool,
+    ) {
+        let result = self
+            .engine
+            .access_scope(true, async {
+                let mut running = self.running.lock().await;
+                if running
+                    .get(run)
+                    .is_some_and(|current| current.stop.same_channel(stop))
+                {
+                    running.remove(run);
+                    if !running.in_thread(&run.0) {
+                        self.set_thread_quantity(&run.0, 1).await?;
+                    }
+                    if saved {
+                        let _ = std::fs::remove_file(self.run_path("turn", &run.0, &run.1));
+                    }
+                }
+                Ok(())
+            })
+            .await;
+        if let Err(error) = result {
+            tracing::error!(%error, "Could not finish the thread quantity");
         }
         self.changes.bump();
         if !self.waiting.lock().await.is_empty() {

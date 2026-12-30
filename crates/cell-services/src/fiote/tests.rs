@@ -4803,8 +4803,10 @@ async fn project_only_context_excludes_lince_without_disabling_internal_message_
             record: record.clone(),
             thread: thread.clone(),
         })
-        .await;
-    assert!(matches!(opened, Err(message) if message.contains("No tools are enabled")));
+        .await
+        .unwrap();
+    assert_eq!(opened.tool_connections.len(), 1);
+    assert_eq!(opened.tool_connections[0].thread, thread);
     let before = host.session_instructions(&record, &thread).await.unwrap();
     host.send(&thread, "create a file").await.unwrap();
     wait(&host).await;
@@ -4845,6 +4847,7 @@ async fn project_only_context_excludes_lince_without_disabling_internal_message_
         .unwrap();
     assert_eq!(default.context_settings["inherited"], true);
     assert_eq!(default.context_settings["settings"]["skills"], true);
+    assert!(default.tool_connections.is_empty());
     assert_eq!(
         host.session_instructions(&record, &thread).await.unwrap(),
         before

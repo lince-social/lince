@@ -5,8 +5,8 @@ struct Habitat {
     capacity: tokio::sync::Semaphore,
 }
 
-pub(super) fn attach(engine: &engine::Engine, poster: Poster) -> Result<Lease, String> {
-    engine.behaviors.attach(
+pub(super) fn attach(owners: &engine::geist::Registry, poster: Poster) -> Result<Lease, String> {
+    owners.attach(
         "lynx".into(),
         Arc::new(Habitat {
             poster,

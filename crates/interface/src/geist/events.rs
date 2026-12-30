@@ -221,6 +221,7 @@ mod tests {
         super::super::install(stage.w());
         let owners=engine::geist::Registry::default();
         let lease=owners.attach("desktop".into(),Arc::new(super::super::Desktop {
+            _lynx:super::super::lynx::attach(&owners,stage.w().poster()).unwrap(),
             files:super::super::files::Service::new(Default::default()),
             insight:super::super::insight::Service::new(std::sync::Weak::new()),
             poster:stage.w().poster(),session:false,capacity:Semaphore::new(1),

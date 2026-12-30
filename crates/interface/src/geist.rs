@@ -49,7 +49,7 @@ pub(crate) fn attach(
     let lease = engine.behaviors.attach(
         "desktop".into(),
         Arc::new(Desktop {
-            _lynx: lynx::attach(engine,poster.clone())?,
+            _lynx: lynx::attach(&engine.behaviors, poster.clone())?,
             files: files::Service::new(engine.file_grants.clone()),
             insight: insight::Service::new(Arc::downgrade(engine)),
             poster: poster.clone(),

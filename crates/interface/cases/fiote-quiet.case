@@ -45,7 +45,11 @@ wait for label "Lince Fiote can't answer" in "Fiote Castle"
 expect button "Connect a provider for Lince Fiote" in "Fiote Castle" shown
 expect button "Add to message" in "Fiote Castle" collapsed
 expect button "Inspect context" in "Fiote Castle" collapsed
-expect button "*" in "Fiote Castle" showing 8
+expect button "Hide Working threads" in "Fiote Castle" value "0"
+expect button "Hide Ready threads" in "Fiote Castle" value "1"
+expect button "Hide Checked threads" in "Fiote Castle" value "0"
+expect button "Check Thread 1" in "Fiote Castle" unchecked
+expect button "*" in "Fiote Castle" showing 12
 expect field "*" in "Fiote Castle" showing 2
 expect combo "*" in "Fiote Castle" showing 1
 expect check "*" in "Fiote Castle" absent
@@ -106,7 +110,11 @@ expect button "Connect a provider" in "Fiote Castle" shown
 #    folder settings in Thread details.
 expect button "No folder" in "Fiote Castle" shown
 expect button "Inspect context" in "Fiote Castle" collapsed
-expect button "*" in "Fiote Castle" showing 11
+expect button "Hide Working threads" in "Fiote Castle" value "0"
+expect button "Hide Ready threads" in "Fiote Castle" value "1"
+expect button "Hide Checked threads" in "Fiote Castle" value "0"
+expect button "Check Thread 1" in "Fiote Castle" unchecked
+expect button "*" in "Fiote Castle" showing 15
 expect field "*" in "Fiote Castle" showing 3
 expect combo "*" in "Fiote Castle" absent
 expect check "*" in "Fiote Castle" absent

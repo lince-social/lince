@@ -39,8 +39,12 @@ wait for button "Fiotes" in "Fiote Castle"
 click button "Fiotes" in "Fiote Castle"
 wait for button "Lince Fiote" in "Fiote Castle"
 click button "Lince Fiote" in "Fiote Castle"
-wait for button "Context for this Fiote" in "Fiote Castle"
+wait for combo "Model" in "Fiote Castle" value "Scripted Brisk*"
+wait for check "On" in "Fiote Castle" checked
+wait rest
+wait for button "Context for this Fiote" in "Fiote Castle" collapsed
 click button "Context for this Fiote" in "Fiote Castle"
+wait for button "Context for this Fiote" in "Fiote Castle" expanded
 wait for check "Use skills" in "Fiote Castle" checked
 expect check "At startup using-skills" in "Fiote Castle" checked
 wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" unchecked
@@ -52,6 +56,7 @@ wait for check "Offer the canvas when available" in "Fiote Castle" checked
 wait for button "Save changes" in "Fiote Castle"
 click button "Save changes" in "Fiote Castle"
 wait for label "Save state" in "Fiote Castle" value "Saved*"
+wait rest
 click button "Back to fiotes" in "Fiote Castle"
 wait for button "Add" in "Fiote Castle"
 click button "Add" in "Fiote Castle"
@@ -64,8 +69,12 @@ wait for row "Scripted Careful*" in "Model choices"
 click row "Scripted Careful*" in "Model choices"
 wait for combo "Model" in "Fiote Castle" value "Scripted Careful*"
 click button "Turn on" in "Fiote Castle"
-wait for button "Context for this Fiote" in "Fiote Castle"
+wait for check "On" in "Fiote Castle" checked
+wait for button "Save changes" in "Fiote Castle"
+wait rest
+wait for button "Context for this Fiote" in "Fiote Castle" collapsed
 click button "Context for this Fiote" in "Fiote Castle"
+wait for button "Context for this Fiote" in "Fiote Castle" expanded
 wait for check "Use skills" in "Fiote Castle" checked
 expect check "At startup using-skills" in "Fiote Castle" checked
 wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" unchecked

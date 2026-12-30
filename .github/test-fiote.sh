@@ -43,7 +43,7 @@ verify_isolation() {
 
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     case "${1:-}" in
-        castle|cell|cases|desktop|pictures) verify_isolation ;;
+        cell|coverage|castle|interface|cases|desktop|binary|pictures) verify_isolation ;;
     esac
 fi
 

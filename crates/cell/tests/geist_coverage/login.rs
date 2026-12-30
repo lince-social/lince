@@ -62,9 +62,17 @@ pub(super) async fn exercise(runtime:&cell::CellRuntime, dir:&std::path::Path, o
         .await.unwrap()));
     let service = local.geist_service_owner();
     let owner = service.as_ref();
-    let discover = json!({"id":"discover","request":{"AgentDiscover":{"record":agent,"config":{
-        "command":std::env::current_exe().unwrap(),"args":[CHILD],"directory":dir
-    }}}});
+    let directory = dir.canonicalize().unwrap();
+    let config = json!({"command":std::env::current_exe().unwrap(),"args":[CHILD],"directory":directory});
+    let configure = json!({"id":"configure","request":{"AgentConfigure":{"record":agent,"config":config}}});
+    let info = request(owner,out,"login","fiote",configure).await;
+    assert_eq!(info[0]["status"]["working_directory"]["scope"],"folder");
+    let grant = json!({"id":"approve","request":{"ProjectAccess":{
+        "record":agent,"thread":null,"directory":directory,"scope":"unrestricted","confirmed":true
+    }}});
+    let info = request(owner,out,"login","fiote",grant).await;
+    assert_eq!(info[0]["status"]["working_directory"]["scope"],"unrestricted");
+    let discover = json!({"id":"discover","request":{"AgentDiscover":{"record":agent,"config":config}}});
     let info = request(owner,out,"login","fiote",discover).await;
     assert_eq!(info[0]["status"]["agent_info"]["agentInfo"]["name"],"Private Geist peer");
     let authenticate = json!({"id":"open","request":{"AgentAuthenticate":{"record":agent,"method":"test"}}});

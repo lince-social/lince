@@ -1212,6 +1212,7 @@ impl fiote::provider::Provider for Sketch {
         tools: &[fiote::provider::ToolDefinition],
     ) -> Result<fiote::provider::Reply, String> {
         use fiote::provider::{Message, Reply, ToolCall};
+        assert!(tools.iter().any(|tool| tool.name == "lince_describe"));
         assert!(tools.iter().any(|tool| tool.name == "lince_workspace"));
         let request = match messages.last().unwrap() {
             Message::User(text) if text.contains("Check the copy") => {
@@ -1311,6 +1312,21 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
             ..Default::default()
         },
         api_key: None,
+    })
+    .await
+    .unwrap();
+    let defaults = host
+        .handle(FioteRequest::Inspect {
+            record: record.clone(),
+        })
+        .await
+        .unwrap()
+        .context_settings;
+    assert_eq!(defaults["settings"]["lince_tools"], false);
+    assert_eq!(defaults["settings"]["workspace"], false);
+    host.handle(FioteRequest::ContextSettings {
+        record: record.clone(),
+        settings: json!({"lince_tools":true,"workspace":true}),
     })
     .await
     .unwrap();

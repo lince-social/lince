@@ -213,6 +213,7 @@ async fn actual_native_parent_discovers_a_coding_child_and_delegates_a_verified_
         .expect("valid native live-test configuration");
     let (host, _, root, _, _) = fixture(false).await;
     let parent = host.intake_selection().await.unwrap().unwrap().record;
+    enable_lince_tools(&host, &parent);
     let workspace = root.path().join("workspace");
     std::fs::create_dir(&workspace).unwrap();
     settings.directory = workspace.clone();

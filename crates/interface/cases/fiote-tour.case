@@ -536,7 +536,14 @@ expect group "Fiote" height 660 within 1
 wait for list "Threads" in "Fiote" value "4 threads"
 expect button "Copy message" in "Fiote" absent
 expect button "Inspect context" in "Fiote" collapsed
-expect button "*" in "Fiote" showing 12
+expect button "Hide Working threads" in "Fiote" value "0"
+expect button "Hide Ready threads" in "Fiote" value "4"
+expect button "Hide Checked threads" in "Fiote" value "0"
+expect button "Check Where does adding a contact get confusing?" in "Fiote" unchecked
+expect button "Check Who should review the contact page?" in "Fiote" unchecked
+expect button "Check Review this, please." in "Fiote" unchecked
+expect button "Check Thread 1" in "Fiote" unchecked
+expect button "*" in "Fiote" showing 19
 expect field "*" in "Fiote" showing 3
 expect combo "*" in "Fiote" absent
 expect check "*" in "Fiote" absent

@@ -45,6 +45,14 @@ pub struct Place {
     pub source: String,
     pub compact: bool,
 }
+#[derive(Clone)]
+pub struct Companion {
+    pub fiote: String,
+    pub name: String,
+    pub thread: String,
+    pub source: String,
+}
+pub struct Manifest(pub Rc<dyn Fn(&mut World, ItemId, Companion)>);
 pub struct Placing(pub Rc<dyn Fn(&mut World, ItemId, Place)>);
 pub struct ReducedMotion(pub Rc<dyn Fn(&mut World) -> bool>);
 pub struct WorkspaceRecords(pub Rc<dyn Fn(&mut World) -> Vec<String>>);
@@ -1822,6 +1830,13 @@ impl Panel {
     pub fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
         !participant.is_empty() && w.get(self.me) == participant
     }
+    pub fn return_to(self:&Rc<Self>, w:&mut World, source:&str, thread:&str){
+        self.open_thread(w,source,thread);
+    }
+    pub fn open_voice(self:&Rc<Self>,w:&mut World){
+        self.open_page(w, Page::Settings(Section::Voice));
+    }
+
     pub fn open_account(self: &Rc<Self>, w: &mut World) {
         self.open_page(w, Page::Settings(Section::Providers));
     }

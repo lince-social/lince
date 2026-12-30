@@ -83,6 +83,14 @@ fn mime(name: &str) -> &'static str {
     }
 }
 impl Panel {
+    pub(super) fn cancel_inspection(&self, w: &mut World) {
+        self.entry
+            .generation
+            .set(self.entry.generation.get().wrapping_add(1));
+        if let Some(id) = self.entry.pending.take() {
+            w.forget_run(id);
+        }
+    }
     pub(super) fn observe_voice(self: &Rc<Self>, w: &mut World, receipt: &Value) {
         if *self.entry.receipt.borrow() != *receipt {
             self.entry.receipt.replace(receipt.clone());

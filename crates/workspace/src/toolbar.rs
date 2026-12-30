@@ -19,6 +19,8 @@ pub const REVEAL_MS: u32 = 200;
 pub const SIZE: [f32; 2] = [strip_width(), ROW_H];
 pub type Bell = Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>;
 
+pub struct VoiceIndicator(pub Rc<dyn Fn(&mut World,NodeIdx)>);
+
 pub const EDIT_OFF: &str = "Edit mode";
 pub const EDIT_ON: &str = "Done editing";
 
@@ -162,6 +164,9 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option
             }
             was = on;
         });
+        if let Some(indicator)=w.ext::<VoiceIndicator>(){
+            (indicator.0)(w,row);
+        }
         let watched = model.clone();
         let grouped = w.memo(move |w| !watched.toolbar_split(w, workspace));
         let (model, bell) = (model.clone(), bell.clone());

@@ -9,6 +9,7 @@ use lince_content::{bus::MutationId, reactive::Memo, world::ShellEvent};
 use lince_media_components::speech as dictating;
 use serde::{Deserialize, Serialize};
 pub mod permission;
+pub mod companion;
 pub const INPUT: &str = "fiote.input ";
 #[derive(Serialize, Deserialize)]
 pub struct Command {

@@ -889,6 +889,7 @@ fn activate(w: &mut World, sh: &Shared, ws: u8, adder: &Adder) {
     crate::boards::shown(w, ws);
     let left = sh.feed.borrow_mut().show(ws);
     if let Some(left) = left {
+        crate::lynx::switched(w);
         crate::canvas_host::desk::switched(w);
         adder.save_camera(left);
         if let Some(files) = &sh.feed.borrow().config_files {

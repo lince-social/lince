@@ -443,7 +443,18 @@ fn menu(
     title: Option<NodeIdx>,
 ) {
     let shown = row(p, w);
-    let lines = 6 + usize::from(shown.as_ref().is_some_and(|r| r.task.is_some()))
+    let companions = if w.ext::<Manifest>().is_some() && !p.thread.borrow().is_empty() {
+        p.data
+            .borrow()
+            .as_ref()
+            .map(|s| companions(&s.visible))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let lines = 6
+        + usize::from(!companions.is_empty())
+        + usize::from(shown.as_ref().is_some_and(|r| r.task.is_some()))
         - usize::from(p.compact.get());
     let panel = p.clone();
     let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
@@ -489,6 +500,52 @@ fn menu(
             c(w);
             call(&q, w, anchor, under[1]);
         });
+        if !companions.is_empty() {
+            let (q, c, choices) = (p.clone(), close.clone(), companions.clone());
+            menu_line(w, col, "Manifest Lynx", move |w| {
+                c(w);
+                let Some(host) = w.ext::<Manifest>() else {
+                    return;
+                };
+                let place = q.item;
+                let thread = q.thread.borrow().clone();
+                let source = q.source.borrow().clone();
+                let candidates: Vec<_> = choices
+                    .iter()
+                    .map(|(fiote, name)| Companion {
+                        fiote: fiote.clone(),
+                        name: name.clone(),
+                        thread: thread.clone(),
+                        source: source.clone(),
+                    })
+                    .collect();
+                if let [one] = candidates.as_slice() {
+                    (host.0)(w, place, one.clone());
+                    return;
+                }
+                let height = menu_height(w, place, candidates.len().min(8));
+                popover_at(
+                    w,
+                    anchor,
+                    under[1],
+                    "Manifest Lynx",
+                    [MENU_W.max(248.), height],
+                    move |w, root, close| {
+                        let col = scroll_page(w, root);
+                        for who in candidates.clone() {
+                            let (host, c) = (host.clone(), close.clone());
+                            let name = who.name.clone();
+                            menu_line(w, col, &name, move |w| {
+                                c(w);
+                                (host.0)(w, place, who.clone())
+                            });
+                        }
+                        col
+                    },
+                    None,
+                );
+            });
+        }
         if !p.compact.get() {
             let (q, c) = (p.clone(), close.clone());
             menu_line(w, col, "Place on canvas", move |w| {
@@ -535,6 +592,52 @@ fn menu(
         Some(Rc::new(move |w: &mut World| set(w, false))),
     );
     set(w, popup.is_some());
+}
+
+fn companions(s: &Value) -> Vec<(String, String)> {
+    let (people, to) = addressable(s);
+    let mut seen = BTreeSet::new();
+    let mut choices: Vec<_> = people
+        .into_iter()
+        .filter(|p| {
+            p.fiote()
+                && !p.id.is_empty()
+                && seen.insert(p.id.clone())
+                && (to.iter().any(|(id, _)| id == &p.id)
+                    || array(&s["participants"])
+                        .iter()
+                        .any(|v| text(v, "id") == p.id))
+        })
+        .map(|p| {
+            let name = if p.name.trim().is_empty() {
+                "Fiote".to_string()
+            } else {
+                p.name
+            };
+            (p.id, name)
+        })
+        .collect();
+    if choices.is_empty()
+        && let Some(f) = array(&s["fiotes"])
+            .iter()
+            .find(|f| !text(s, "record").is_empty() && text(f, "record") == text(s, "record"))
+    {
+        choices.push((text(f, "record").to_owned(), text(f, "title").to_owned()));
+    }
+    choices
+}
+
+#[test]
+fn manifest_uses_fiotes_in_this_thread() {
+    let status = json!({"participants":[{"id":"human","name":"Ada","kind":"person"},{"id":"agent","name":"Ash","kind":"fiote"}],"fiotes":[{"record":"agent","title":"Ash"},{"record":"elsewhere","title":"Fern"},{"record":"second","title":"Snow"}],"recipients":[{"id":"second"}]});
+    assert_eq!(
+        companions(&status),
+        vec![
+            ("agent".into(), "Ash".into()),
+            ("second".into(), "Snow".into())
+        ]
+    );
+    assert!(companions(&json!({"participants":[{"id":"human","kind":"person"}]})).is_empty());
 }
 
 fn menu_height(w: &World, item: ItemId, lines: usize) -> f32 {

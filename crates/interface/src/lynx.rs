@@ -1,4 +1,6 @@
 mod animation;
+mod companion;
+pub(crate) use companion::{binding, connect, install, switched};
 mod rules;
 
 use animation::Studio;
@@ -67,6 +69,9 @@ struct Residents(RefCell<BTreeMap<ItemId, Weak<Handle>>>);
 struct Handle {
     body: Arc<Animal>,
     identity: Pid,
+    pid: Pid,
+    window: bool,
+    link: companion::Link,
     saved: RefCell<Text>,
     signal: Cell<Option<Signal<(Mode, bool)>>>,
     wake: RefCell<Option<Arc<Wake>>>,
@@ -104,6 +109,7 @@ pub(crate) fn inspect(w: &World, item: ItemId) -> Option<Json> {
         .map(|s| if lynx.paused() { s } else { (s - age).max(0.) });
     Some(json!({
         "rules":rules::encode(lynx.rules()),
+        "companion":handle.link.inspect(),
         "motion":lynx.motion().name(),
         "queued":lynx.pending().map(|cmd|json!({"action":cmd.action.name(),"target":cmd.target,"object":cmd.object})),
         "contact":lynx.contact().map(Action::name),
@@ -256,6 +262,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
             .clip(),
         look::sand_visual(),
     );
+    companion::header(w, frame, item, handle);
     let studio = if let Some(studio) = w.ext::<Studio>() {
         studio
     } else {
@@ -294,12 +301,12 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
     );
     let send = handle.clone();
     let send = Rc::new(move |w: &mut World, action| send.click(w, Choice::Action(action)));
-    let swipe = send.clone();
+    let resident = handle.clone();
     look::make_button(
         w,
         picture,
-        Some("Lynx. Swat with a front paw".into()),
-        move |w| swipe(w, Action::Swat),
+        Some("Open Fiote Castle beside Lynx".into()),
+        move |w| companion::open(w, item, &resident, false),
     );
     let turn = send.clone();
     w.rows.handlers.entry(picture).or_default().wheel = Some(Rc::new(move |w, _, [x, y]| {
@@ -320,6 +327,9 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
         keys(w, action);
         true
     });
+    if handle.window {
+        return;
+    }
     let row = look::wrap_row(w, frame);
     for (mode, title, description) in [
         (
@@ -441,6 +451,11 @@ pub fn declare(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Valu
             revision: AtomicU64::new(0),
         }),
         identity: Pid::generate(),
+        pid,
+        window: settings
+            .iter()
+            .any(|(k, v)| k.as_ref() == "lynx.window" && matches!(v, Value::Bool(true))),
+        link: companion::Link::new(w, item, settings),
         saved: RefCell::new(rules::encode(profile).to_string().into()),
         signal: Cell::new(None),
         wake: RefCell::new(None),
@@ -461,13 +476,15 @@ pub fn declare(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Valu
         pid,
         settings,
         Rc::new(move |_, _| {
-            vec![
+            let mut settings = handle.link.saved();
+            settings.extend([
                 (KEY.into(), Value::Text(handle.saved.borrow().clone())),
                 (
                     "lynx.style".into(),
                     Value::Text(handle.body.state.lock().unwrap().lynx.style().into()),
                 ),
-            ]
+            ]);
+            settings
         }),
     );
 }

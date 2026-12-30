@@ -112,6 +112,7 @@ fn declare(
         text("fiote.defaults"),
     );
     match text("fiote.open") {
+        "voice" => panel.open_voice(w),
         "account" => panel.open_account(w),
         "new" if text("fiote.thread").is_empty() => panel.open_new(w),
         "focus" => panel.focus_composer(),
@@ -121,6 +122,13 @@ fn declare(
         let mut open = castles.0.borrow_mut();
         open.retain(|_, p| p.strong_count() > 0);
         open.insert(item, Rc::downgrade(&panel));
+    }
+    if let Some(pairs) = w.ext::<Pairs>() {
+        let mut pairs = pairs.0.borrow_mut();
+        pairs.retain(|_, id| *id != item);
+        if !text("fiote.lynx").is_empty() {
+            pairs.insert(text("fiote.lynx").into(), item);
+        }
     }
     w.add_item(item, title, panel.builder());
     crate::saving::watch_with_initial(
@@ -143,6 +151,71 @@ fn declare(
         }),
     );
     true
+}
+#[derive(Default)]
+struct Pairs(RefCell<HashMap<String, ItemId>>);
+
+pub(crate) fn beside(
+    w: &mut World,
+    at: ItemId,
+    pid: Pid,
+    who: Option<&lince_fiote_castle::session::Companion>,
+    voice: bool,
+    left: bool,
+) {
+    if w.is_inert(at) {
+        return;
+    }
+    let link = pid.to_string();
+    if let Some(id) = w
+        .ext::<Pairs>()
+        .and_then(|pairs| pairs.0.borrow().get(&link).copied())
+        && let Some(existing) = castle(w, id)
+        && w.items.contains_key(&id)
+        && !w.is_inert(id)
+        && w.cell_source(id) == w.cell_source(at)
+    {
+        if voice {
+            existing.open_voice(w);
+        } else if let Some(who) = who {
+            existing.return_to(w, &who.source, &who.thread);
+        }
+        lince_workspace::edit::show_item(w, id);
+        return;
+    }
+    let mut settings = who.map_or_else(|| fields("", ""), |who| fields(&who.fiote, &who.thread));
+    settings.push(("fiote.lynx".into(), Value::Text(link.into())));
+    if let Some(who) = who {
+        for key in ["fiote.source", "fiote.thread_source"] {
+            settings.push((key.into(), Value::Text(who.source.as_str().into())));
+        }
+    }
+    settings.push((
+        "fiote.open".into(),
+        Value::Text(
+            if voice {
+                "voice"
+            } else if who.is_some() {
+                "focus"
+            } else {
+                "new"
+            }
+            .into(),
+        ),
+    ));
+    if let Some(source) = w.cell_source(at).cloned() {
+        settings.push((crate::practice::KEY.into(), Value::Text(source)));
+    }
+    let (mut items, group) = placed("Fiote Castle", settings);
+    let from = w.untrack(|w| w.item_size(at));
+    let dx = (f64::from(from[0] + SIZE[0]) / 2. + BESIDE) * if left { -1. } else { 1. };
+    for item in &mut items {
+        item.placement.pos.offset[0] = dx;
+    }
+    if !store::add_grouped_near(w, items, vec![group], at) {
+        w.notices
+            .push("Could not open Fiote Castle in this workspace".into());
+    }
 }
 struct Castles(RefCell<HashMap<ItemId, Weak<Panel>>>);
 fn castle(w: &World, item: ItemId) -> Option<Rc<Panel>> {
@@ -341,6 +414,52 @@ fn open_new(w: &mut World, source: &str, cell: Option<&Text>) {
     }
     let (items, group) = placed("Fiote", settings);
     store::add_grouped(w, items, vec![group], None);
+}
+fn manifest(w: &mut World, at: ItemId, who: lince_fiote_castle::session::Companion) {
+    if !nucleus::valid_uid(&who.fiote, "r")
+        || !nucleus::valid_uid(&who.thread, "r")
+        || w.is_inert(at)
+    {
+        w.notices
+            .push("Open a local conversation with a Fiote first".into());
+        return;
+    }
+    let linked = w.ext::<Pairs>().and_then(|pairs| {
+        pairs
+            .0
+            .borrow()
+            .iter()
+            .find_map(|(link, &item)| (item == at).then(|| link.clone()))
+    });
+    if let Some(link) = linked
+        && crate::lynx::connect(w, at, &link, &who)
+    {
+        return;
+    }
+    let mut settings = crate::lynx::binding(&who);
+    if let Some(cell) = w.cell_source(at).cloned() {
+        settings.push((crate::practice::KEY.into(), Value::Text(cell)));
+    }
+    let lynx = &crate::lynx::ENTRY;
+    let from = w.untrack(|w| w.item_size(at));
+    let dx = f64::from(from[0] + lynx.size[0]) / 2. + BESIDE;
+    let placement = new_placement(
+        Content::Native {
+            kind: lynx.kind.into(),
+        },
+        [dx, 0.],
+        lynx.size,
+        &format!("Lynx · {}", who.name),
+    );
+    let resident = NewItem {
+        placement,
+        area: None,
+        settings,
+    };
+    if !store::add_grouped_near(w, vec![resident], vec![], at) {
+        w.notices
+            .push("Could not place the Lynx in this workspace".into());
+    }
 }
 fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
     let mut settings = fields(&place.record, &place.thread);
@@ -559,7 +678,14 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
             Some(intern(&records, source.as_ref(), uid))
         }),
     }));
-    w.set_ext(Rc::new(lince_fiote_castle::session::Placing(Rc::new(place))));
+    w.set_ext(Rc::new(lince_fiote_castle::session::Placing(Rc::new(
+        place,
+    ))));
+    w.set_ext(Rc::new(lince_fiote_castle::session::Manifest(Rc::new(
+        manifest,
+    ))));
+    w.set_ext(Rc::new(Pairs::default()));
+    crate::lynx::install(w);
     w.set_ext(Rc::new(lince_fiote_castle::session::WorkspaceRecords(
         Rc::new(crate::records::placed_records),
     )));
@@ -570,21 +696,20 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         revoke: Rc::new(crate::canvas_host::desk::revoke),
         stop: Rc::new(crate::canvas_host::desk::stop),
     }));
-    w.set_ext(Rc::new(lince_component_hosts::OpenFioteAppearance(Rc::new(
-        |w: &mut World| {
+    w.set_ext(Rc::new(lince_component_hosts::OpenFioteAppearance(
+        Rc::new(|w: &mut World| {
             crate::store::add_item(w, crate::spaces::components::CONFIGURATION);
-        },
-    ))));
+        }),
+    )));
     w.set_ext(Rc::new(lince_fiote_castle::session::Pictures(Rc::new(
         picture(),
     ))));
-    w.set_ext(Rc::new(lince_fiote_castle::session::ReducedMotion(Rc::new(
-        |w: &mut World| {
-            w.ext::<crate::store::Placing>().is_some_and(|placing| {
-                w.get(placing.workspace.model().settings).reduced_motion
-            })
-        },
-    ))));
+    w.set_ext(Rc::new(lince_fiote_castle::session::ReducedMotion(
+        Rc::new(|w: &mut World| {
+            w.ext::<crate::store::Placing>()
+                .is_some_and(|placing| w.get(placing.workspace.model().settings).reduced_motion)
+        }),
+    )));
     character::install(w, data);
     w.set_ext(Rc::new(lince_component_hosts::FioteBalloon(Rc::new(
         lince_fiote_castle::character::balloon,

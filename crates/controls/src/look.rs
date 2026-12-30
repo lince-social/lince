@@ -454,6 +454,37 @@ pub fn value_label(
     n
 }
 
+pub fn name_tag(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
+    let tag = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .pad(5.)
+            .gap(5.)
+            .align(Align::Start, Align::Centre),
+        Visual {
+            fill: SELECTED,
+            radius: RADIUS,
+            ..Visual::NONE
+        },
+    );
+    label(w, tag, SMALL, ACCENT, "●");
+    let text: String = name
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(40)
+        .collect();
+    label(
+        w,
+        tag,
+        BODY,
+        INK,
+        if text.is_empty() { "Guest" } else { &text },
+    );
+    tag
+}
+
 #[track_caller]
 pub fn status(
     w: &mut World,

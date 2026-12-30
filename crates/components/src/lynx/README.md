@@ -28,7 +28,9 @@ blender -b crates/components/src/lynx/lynx.blend --python-exit-code 1 -P crates/
 
 Commit the updated `lynx.bin` with the scene. It contains poses and surface samples. Lince skins the body and individual guard hairs at runtime. The Sand uses a lighter coat than the Cycles render. Its stream stops drawing while hidden and can redraw a paused frame from another direction.
 
-`render.rs` and the Blender materials use the same angular color ramp. The optical path is twice the film thickness (550 nm) times the square root of the refractive index squared (1.45²) minus one plus the squared view cosine. Only darker fibers pick up the violet band. The eye direction and posed normals determine the shift. Lighting and elapsed time do not drive its hue.
+`render.rs` and the Blender materials use the same angular color ramp. The optical path is twice the film thickness (550 nm) times the square root of the refractive index squared (1.45²) minus one plus the squared view cosine. Only darker fibers pick up the violet band. It peaks when the viewer is about 57° from the coat normal and fades back to black on either side. Lighting and elapsed time do not drive its hue.
+
+The **Fine winter coat** node group passes the skinned guide normals to the render hairs as **Coat normal**. This keeps the glint together as the shoulder rolls. **Camera only** keeps the glint from tinting nearby white hairs through indirect light. To check the effect, pause on a walking pose and turn the view through the side of the face, shoulder and tail.
 
 ## Interaction with the workspace
 

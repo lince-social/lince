@@ -44,11 +44,13 @@ In Lince, open **Workspace → Workspace Store and shared presets** or open [the
 
 ### Geist, behavior and control
 
-- [ ] [24 · Teach Geist to swing a pendulum](../institute/trails/workspaces/Geist.lingua#L1)
-- [ ] [25 · Can a chair catch itself?](../institute/trails/workspaces/Geist.lingua#L13)
-- [ ] [26 · Keep a clock running in a gust](../institute/trails/workspaces/Geist.lingua#L26)
-- [ ] [27 · Pump now or wait for rain?](../institute/trails/workspaces/Geist.lingua#L39)
-- [ ] [28 · Ring one bell without touching its neighbor](../institute/trails/workspaces/Geist.lingua#L52)
+Open [Geist.sandbox](../institute/workspaces/Geist.sandbox/README.md) for all five experiments and a room where Geist responds to a visitor.
+
+- [x] [24 · Teach Geist to swing a pendulum](../institute/trails/workspaces/Geist.lingua#L1)
+- [x] [25 · Can a chair catch itself?](../institute/trails/workspaces/Geist.lingua#L15)
+- [x] [26 · Keep a clock running in a gust](../institute/trails/workspaces/Geist.lingua#L30)
+- [x] [27 · Pump now or wait for rain?](../institute/trails/workspaces/Geist.lingua#L45)
+- [x] [28 · Ring one bell without touching its neighbor](../institute/trails/workspaces/Geist.lingua#L60)
 
 ### Science you can explore
 

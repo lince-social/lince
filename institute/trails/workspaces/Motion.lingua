@@ -1,7 +1,7 @@
 36 · Bring the winter lynx to life (
     @workspace-lynx: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 36,
+    #part-of @workspace-examples: 36,
     #workspace-examples "Motion.lingua#r_1NKB4XMNQF4SGG8GFAGWQB18XP"
 ) { r_6XEKPK0QADWJ03JDD4JT7P354Q
 - [ ] Turn the [lynx](../../../crates/interface/src/lynx.rs) in the light to see the coat change color.
@@ -14,7 +14,7 @@
 37 · Rig a character and walk in its shoes (
     @workspace-character: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 37,
+    #part-of @workspace-examples: 37,
     #workspace-examples "Motion.lingua#r_73MAN5P998EGDF494PVMFCAMVB"
 ) { r_1NKB4XMNQF4SGG8GFAGWQB18XP
 - [ ] Pose a skeleton, [bind the skin](../../../crates/interface/src/driver/rig.rs), repair a bad elbow weight and blend idle into walking.
@@ -26,7 +26,7 @@
 38 · Compare a human arm with a crane (
     @workspace-shoulder: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 38,
+    #part-of @workspace-examples: 38,
     #workspace-examples "Motion.lingua#r_6MDHFJG6RE3NREZYWP236XFH0C"
 ) { r_73MAN5P998EGDF494PVMFCAMVB
 - [ ] Follow the [3D Shoulder Trail](../../../crates/interface/src/driver/anatomy_reference/local.rs), mark a muscle and pose both arms to reach the same target.
@@ -38,7 +38,7 @@
 39 · Grow a garden from a handful of cells (
     @workspace-garden: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 39,
+    #part-of @workspace-examples: 39,
     #workspace-examples "Motion.lingua#r_249WATQD6MYGWXEXTFY9NAB24C"
 ) { r_6MDHFJG6RE3NREZYWP236XFH0C
 - [ ] Paint one seed in the [automata garden](../../../crates/interface/src/driver/garden.rs).
@@ -50,7 +50,7 @@
 40 · Paint a sculpture with light and sound (
     @workspace-sculpture: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 40,
+    #part-of @workspace-examples: 40,
     #workspace-examples "Motion.lingua#r_7SQRRPPQJ3P99R7M13SM45DYP2"
 ) { r_249WATQD6MYGWXEXTFY9NAB24C
 - [ ] Animate a drawn motif on a mesh with a [WGSL shader](../../../crates/spaces/src/shader.rs).
@@ -62,7 +62,7 @@
 41 · Build a gravity playground (
     @workspace-gravity: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 41,
+    #part-of @workspace-examples: 41,
     #workspace-examples "Motion.lingua#r_17M7AQ9BNTPYTKH4PBAYYE3XWY"
 ) { r_7SQRRPPQJ3P99R7M13SM45DYP2
 - [ ] Run two Areas with different forces and clocks.
@@ -74,7 +74,7 @@
 42 · Open a walk-in arcade (
     @workspace-arcade: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 42,
+    #part-of @workspace-examples: 42,
     #workspace-examples "Studio.lingua#r_37WJ1VTMWHCP8J6GYV23CJK2A2"
 ) { r_17M7AQ9BNTPYTKH4PBAYYE3XWY
 - [ ] Mount Catwalk, [Kamalie](../../../crates/interface/src/driver/kamalie.rs) and Freedoom in a room.

@@ -1,7 +1,7 @@
 64 · Ask Fiote for a village and rebuild just the watermill (
     @workspace-village: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 64,
+    #part-of @workspace-examples: 64,
     #workspace-examples "Projects.lingua#r_63Y8WYVBKX8DG7208V7VBJSJ5A"
 ) { r_5GWJ33TC5067KMR1R9JSFASQ3N
 - [ ] Put a [village square](../../../crates/interface/src/driver/scene_candidate.rs) on an invented planet.
@@ -15,7 +15,7 @@
 65 · Run a construction site from the 3D model (
     @workspace-construction: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 65,
+    #part-of @workspace-examples: 65,
     #workspace-examples "Projects.lingua#r_4Q4Y6FTFCH47W6BW9YRMM3TG0X"
 ) { r_63Y8WYVBKX8DG7208V7VBJSJ5A
 - [ ] Import a building and [linked issue](../../../crates/interface/src/driver/building_exchange.rs).
@@ -29,7 +29,7 @@
 66 · Run a community greenhouse (
     @workspace-greenhouse: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 66,
+    #part-of @workspace-examples: 66,
     #workspace-examples "Projects.lingua#r_2X2NTB050E6WDNKWH0S9S112XW"
 ) { r_4Q4Y6FTFCH47W6BW9YRMM3TG0X
 - [ ] Place beds using [sun and runoff](../../../crates/interface/src/driver/sun_water.rs) and connect the rain tank to a simulated controller.
@@ -41,7 +41,7 @@
 67 · Teach electronics in a shared workshop (
     @workspace-workshop: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 67
+    #part-of @workspace-examples: 67
 ) { r_2X2NTB050E6WDNKWH0S9S112XW
 - [ ] Turn the electronics bench into a [Trail](../Lince.lingua#r_Q46Z5FZHZFACPNSNPJP2GEDC1D).
 - [ ] Demonstrate a fault, let students repair it in private copies and have one publish a new challenge.

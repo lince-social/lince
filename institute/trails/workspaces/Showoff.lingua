@@ -1,7 +1,7 @@
 01 · Showoff, an interactive tour of Lince (
     @workspace-showoff: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 1,
+    #part-of @workspace-examples: 1,
     #workspace-examples "Scale.lingua#r_7BQQDY61CQJ47ZY9ZYDYA34XMC"
 ) { r_3WE91CBWAZWJ89D6ZKTJYHVVRT
 Open the same editable Showoff from Laboratory or the Sand Store. Try one real action from every family of workspaces and follow any stop into its full example.

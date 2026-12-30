@@ -1,7 +1,7 @@
 03 · Electronics lab, from loose parts to a simulated circuit (
     @workspace-electronics: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 3,
+    #part-of @workspace-examples: 3,
     #workspace-examples "Places.lingua#r_7J2WBRSZ8J1JKAK1AGAWEHADA7"
 ) { r_4B0YKECM92H88F1EP1GWP67FT2
 - [ ] Wire a sensor to a lamp on the [Ailuros bench](../../../crates/interface/cases/ailuros-native-bench.case).
@@ -13,7 +13,7 @@
 12 · From pencil sketch to working hatch (
     @workspace-hatch: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 12,
+    #part-of @workspace-examples: 12,
     #workspace-examples "Ailuros.lingua#r_4AYB74M487K65Q8BTJDB29P8BT"
 ) { r_0JY86D8MFN4SDFB93AENQ6RSZG
 - [ ] Constrain a sketch, build a solid and [bind hatch travel](../../../crates/interface/src/driver/bound_hatch.rs) to its opening.
@@ -25,7 +25,7 @@
 13 · Fold a case around a board (
     @workspace-enclosure: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 13,
+    #part-of @workspace-examples: 13,
     #workspace-examples "Ailuros.lingua#r_28BWGTNAWHZRDZKASVSD9CM5H6"
 ) { r_4AYB74M487K65Q8BTJDB29P8BT
 - [ ] Fit a board, connectors and fasteners into a sheet-metal enclosure.
@@ -38,7 +38,7 @@
 14 · Make a component from a datasheet (
     @workspace-component: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 14,
+    #part-of @workspace-examples: 14,
     #workspace-examples "Ailuros.lingua#r_16BGTV62KQYQD5X2XFMKW778W3"
 ) { r_28BWGTNAWHZRDZKASVSD9CM5H6
 - [ ] Draw a [symbol and footprint](../../../crates/interface/cases/ailuros-new-component.case), map pins to pads and give the part a behavior.
@@ -50,7 +50,7 @@
 15 · From breadboard to PCB fabrication (
     @workspace-pcb: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 15,
+    #part-of @workspace-examples: 15,
     #workspace-examples "Ailuros.lingua#r_415ZMY4E5PX6BBDXMHDMR65BF5"
 ) { r_16BGTV62KQYQD5X2XFMKW778W3
 - [ ] Turn the prototype into a KiCad schematic, route a board and [compare copper with the nets](../../../crates/interface/cases/ailuros-board-routing.case).
@@ -62,7 +62,7 @@
 16 · Write firmware and watch the pins (
     @workspace-firmware: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 16,
+    #part-of @workspace-examples: 16,
     #workspace-examples "Ailuros.lingua#r_5YAD87B3YSWH42BKJKAC80X7VD"
 ) { r_415ZMY4E5PX6BBDXMHDMR65BF5
 - [ ] Edit a blink program in the IDE, reload it on a [simulated microcontroller](../../../crates/interface/src/driver/firmware_mcu.rs) and decode a bus transaction alongside the scope trace.
@@ -74,7 +74,7 @@
 17 · Listen to an electronic filter (
     @workspace-audio-filter: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 17,
+    #part-of @workspace-examples: 17,
     #workspace-examples "Ailuros.lingua#r_2XK2346B5HBH9C6E1R6FZJYR7W"
 ) { r_5YAD87B3YSWH42BKJKAC80X7VD
 - [ ] Play a recording through two [editable filters](../../../crates/interface/src/driver/filter_bench.rs).
@@ -86,7 +86,7 @@
 18 · Find the missing radio signal (
     @workspace-radio: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 18,
+    #part-of @workspace-examples: 18,
     #workspace-examples "Ailuros.lingua#r_2VGDY6F1DSF8VWVZDG42HW5092"
 ) { r_2XK2346B5HBH9C6E1R6FZJYR7W
 - [ ] Sweep a [two-port network](../../../crates/interface/src/driver/panel/rf_ports.rs), compare transmitted and reflected signals and inspect the field inside a coaxial cable.
@@ -98,7 +98,7 @@
 19 · A room of 256 blinking lamps (
     @workspace-lamps: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 19,
+    #part-of @workspace-examples: 19,
     #workspace-examples "Ailuros.lingua#r_3RAY662AKJM6K0GAMYBS9PMWNZ"
 ) { r_2VGDY6F1DSF8VWVZDG42HW5092
 - [ ] Switch between circuit simulation and timers for [256 copies of one design](../../../crates/interface/cases/ailuros-blink-room.case).
@@ -111,7 +111,7 @@
 20 · Follow a bit through a processor (
     @workspace-processor: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 20,
+    #part-of @workspace-examples: 20,
     #workspace-examples "Ailuros.lingua#r_7H3CXNP3G5QY6EV136N7D3K93X"
 ) { r_3RAY662AKJM6K0GAMYBS9PMWNZ
 - [ ] Write a clocked logic block and watch a value travel from memory to a register.
@@ -123,7 +123,7 @@
 21 · Drive a motor until it heats up (
     @workspace-motor: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 21,
+    #part-of @workspace-examples: 21,
     #workspace-examples "Ailuros.lingua#r_34932R5YSSDWD78TA1AN9CWV9K"
 ) { r_7H3CXNP3G5QY6EV136N7D3K93X
 - [ ] Couple a winding, shaft, flywheel and thermal model on the [same clock](../../../crates/interface/cases/ailuros-coupled.case).
@@ -135,7 +135,7 @@
 22 · Steer a two-wheel robot (
     @workspace-robot: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 22,
+    #part-of @workspace-examples: 22,
     #workspace-examples "Ailuros.lingua#r_15EWAZFB25B817AKHM301434F1"
 ) { r_34932R5YSSDWD78TA1AN9CWV9K
 - [ ] Drive a [virtual pair of pods](../../../crates/ailuros-project/src/motion.rs) around a marked course.
@@ -147,7 +147,7 @@
 23 · Build a machine another workshop can repair (
     @workspace-repair: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 23,
+    #part-of @workspace-examples: 23,
     #workspace-examples "Geist.lingua#r_4YAR381PZ0WV0X4KFKZMF9YYVN"
 ) { r_15EWAZFB25B817AKHM301434F1
 - [ ] Package a modular Ailuros design with parts and tests. [Reopen it as a second builder](../../../crates/interface/cases/ailuros-independent-handoff.case), replace a module and check which services still run offline and which tests need repeating.

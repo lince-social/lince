@@ -1,7 +1,7 @@
 49 · Explore a live graph in Relation Orbit (
     @workspace-relation-orbit: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 49,
+    #part-of @workspace-examples: 49,
     #workspace-examples "Everyday.lingua#r_43XNKBT8BTTKWEG07G3VCW98EQ"
 ) { r_2VGTJKBX4K29C9G5HQ6D764QF7
 - [ ] Pin a Protein, pull a Record through the [graph](../../../crates/interface/src/records.rs) and follow a link.
@@ -13,7 +13,7 @@
 50 · Turn a reading trail into a course (
     @workspace-course: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 50,
+    #part-of @workspace-examples: 50,
     #workspace-examples "Everyday.lingua#r_3ZPX0H3RZ04A32GHTY3Z3XP7SC"
 ) { r_43XNKBT8BTTKWEG07G3VCW98EQ
 - [ ] Open [Instinct](../../../crates/instinct/src/reader.rs) beside a PDF or EPUB.
@@ -26,7 +26,7 @@
 51 · Share one map in several languages (
     @workspace-languages: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 51,
+    #part-of @workspace-examples: 51,
     #workspace-examples "Everyday.lingua#r_02WJW93ZY6EFCDF3455ZBWAR79"
 ) { r_3ZPX0H3RZ04A32GHTY3Z3XP7SC
 - [ ] Give the same places English, Portuguese and Ithkuil terms in [Ontology](../../../crates/boards/tests/ontology.rs).
@@ -38,7 +38,7 @@
 52 · Run a project from one set of Records (
     @workspace-project: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 52,
+    #part-of @workspace-examples: 52,
     #workspace-examples "Everyday.lingua#r_1H7TXNBF41R0EMWSWD3T7B8F4P"
 ) { r_02WJW93ZY6EFCDF3455ZBWAR79
 - [ ] Follow one task through Todo, Kanban, Calendar and Time Castle.
@@ -51,7 +51,7 @@
 53 · Build a daily rhythm with Karma (
     @workspace-habits: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 53,
+    #part-of @workspace-examples: 53,
     #workspace-examples "Everyday.lingua#r_6PXG7X8DX81CHWMEW4FJ7Q4NT0"
 ) { r_1H7TXNBF41R0EMWSWD3T7B8F4P
 - [ ] Turn a [habit](../../../crates/engine/tests/karma_habits.rs) into a recurring Need.
@@ -64,7 +64,7 @@
 54 · Plan dinner from garden to grocery list (
     @workspace-demeter: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 54,
+    #part-of @workspace-examples: 54,
     #workspace-examples "Everyday.lingua#r_0JHZ1G5Q8G3B16AR6MGX6SVTC4"
 ) { r_6PXG7X8DX81CHWMEW4FJ7Q4NT0
 - [ ] Compare meals, prices and stock in [Demeter](../../../crates/interface/src/demeter.rs).
@@ -77,7 +77,7 @@
 55 · Build a sensor dashboard that acts (
     @workspace-sensors: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 55,
+    #part-of @workspace-examples: 55,
     #workspace-examples "Community.lingua#r_4T86A3HF2K81H32ZFYRRWH5AQR"
 ) { r_0JHZ1G5Q8G3B16AR6MGX6SVTC4
 - [ ] Feed a recorded device Signal into a gauge and a Karma rule.

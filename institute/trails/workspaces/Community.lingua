@@ -1,7 +1,7 @@
 56 · Find someone who can meet a Need (
     @workspace-matching: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 56,
+    #part-of @workspace-examples: 56,
     #workspace-examples "Community.lingua#r_6Q5G57MDDPWMAAH1V3Y6DENFZW"
 ) { r_4T86A3HF2K81H32ZFYRRWH5AQR
 - [ ] Ask for timber, [match offers](../../../crates/engine/src/trust_analysis/matching.rs) across different units, dates and distances, and follow the trust evidence behind a match.
@@ -13,7 +13,7 @@
 57 · Run a neighborhood tool library (
     @workspace-tool-library: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 57,
+    #part-of @workspace-examples: 57,
     #workspace-examples "Community.lingua#r_5Y8XRTFAHXXX3EXY02FV9GS9SG"
 ) { r_6Q5G57MDDPWMAAH1V3Y6DENFZW
 - [ ] Reserve the same drill for two neighbors, resolve the overlap and [lend it out](../../../crates/engine/tests/transfer_loans.rs).
@@ -26,7 +26,7 @@
 58 · Share a ride across town (
     @workspace-ride: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 58,
+    #part-of @workspace-examples: 58,
     #workspace-examples "Community.lingua#r_4KFKT2CZP2RSTHAGBQM4AF0J75"
 ) { r_5Y8XRTFAHXXX3EXY02FV9GS9SG
 - [ ] Map a pickup and offer one seat on [two legs of a journey](../../../crates/engine/tests/transport_journey.rs).
@@ -38,7 +38,7 @@
 59 · Ask the neighborhood, then the world (
     @workspace-discovery: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 59,
+    #part-of @workspace-examples: 59,
     #workspace-examples "Community.lingua#r_0DZYFE47RQFGB66TBHBKEP6AGF"
 ) { r_4KFKT2CZP2RSTHAGBQM4AF0J75
 - [ ] Publish an offer to selected contacts, try [discovery through a mutual contact](../../../crates/engine/tests/social_ask.rs) and compare it with a public post.
@@ -50,7 +50,7 @@
 60 · Hold a design review with Fiote on the call (
     @workspace-design-call: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 60,
+    #part-of @workspace-examples: 60,
     #workspace-examples "Community.lingua#r_3PJAVF63E42Z9YVC26X39S4YS3"
 ) { r_0DZYFE47RQFGB66TBHBKEP6AGF
 - [ ] Share a screen with a contact and invite [Fiote](../../../crates/cell-services/src/fiote/voice.rs) to join.
@@ -62,7 +62,7 @@
 61 · Edit the same workspace from two desks (
     @workspace-collaboration: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 61,
+    #part-of @workspace-examples: 61,
     #workspace-examples "Community.lingua#r_4FTR0NKVRH26H61BT5R14DNZ5H"
 ) { r_3PJAVF63E42Z9YVC26X39S4YS3
 - [ ] [Pair two Cells](../../../crates/sync/src/organ/pairing.rs), invite a viewer and an editor and follow their pointers.
@@ -74,7 +74,7 @@
 62 · Take your work from laptop to desktop (
     @workspace-sync: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 62,
+    #part-of @workspace-examples: 62,
     #workspace-examples "Community.lingua#r_3EBM5BC4C25TCNM5KQSQWDEAF4"
 ) { r_4FTR0NKVRH26H61BT5R14DNZ5H
 - [ ] Sync a Lingua folder, attachments and a saved layout.
@@ -86,7 +86,7 @@
 63 · Rehearse a month in a small economy (
     @workspace-economy: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 63,
+    #part-of @workspace-examples: 63,
     #workspace-examples "Projects.lingua#r_5GWJ33TC5067KMR1R9JSFASQ3N"
 ) { r_3EBM5BC4C25TCNM5KQSQWDEAF4
 - [ ] Seed [simulated Cells](../../../crates/simulation/src/fixtures/transfer.rs) with Needs, donations, trades, loans and recurring work.

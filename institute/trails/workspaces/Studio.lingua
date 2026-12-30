@@ -1,7 +1,7 @@
 43 · Turn a desk into a 3D studio (
     @workspace-studio: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 43,
+    #part-of @workspace-examples: 43,
     #workspace-examples "Studio.lingua#r_3XYZBY7JJPWTH5GCDVXXP7VH3Q"
 ) { r_37WJ1VTMWHCP8J6GYV23CJK2A2
 - [ ] Tile a terminal, document and Park application beside native Sands.
@@ -14,7 +14,7 @@
 44 · Project Lince onto a real table (
     @workspace-projector: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 44,
+    #part-of @workspace-examples: 44,
     #workspace-examples "Studio.lingua#r_608X7EKBK2WFTV7YFG609RHH1J"
 ) { r_3XYZBY7JJPWTH5GCDVXXP7VH3Q
 - [ ] Calibrate a [projector surface](../../../crates/interface/src/canvas_host/physical.rs), use Hand Camera to drag a card and draw around it.
@@ -26,7 +26,7 @@
 45 · Ask Fiote to build an app on the canvas (
     @workspace-fiote-app: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 45,
+    #part-of @workspace-examples: 45,
     #workspace-examples "Studio.lingua#r_6P3560XJW7V3DX8EQ1Q5BTSRWA"
 ) { r_608X7EKBK2WFTV7YFG609RHH1J
 - [ ] Start with the [editable shopping list](../../../crates/interface/cases/fiote-shopping.case).
@@ -39,7 +39,7 @@
 46 · Fix a bug with two Fiotes (
     @workspace-fiote-code: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 46,
+    #part-of @workspace-examples: 46,
     #workspace-examples "Studio.lingua#r_4YT907W4J1PHCSM2MMWZHAGFJG"
 ) { r_6P3560XJW7V3DX8EQ1Q5BTSRWA
 - [ ] Open a sample project in Explorer and the IDE.
@@ -52,7 +52,7 @@
 47 · Design a Castle and share it (
     @workspace-castle: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 47,
+    #part-of @workspace-examples: 47,
     #workspace-examples "Studio.lingua#r_4V2RGAN7GEA8BFAAX7CEEYZACZ"
 ) { r_4YT907W4J1PHCSM2MMWZHAGFJG
 - [ ] Start with the [design system](../../../crates/interface/src/driver/panel/design_system.rs), combine text, controls and events, then test narrow and large layouts across themes.
@@ -64,7 +64,7 @@
 48 · Edit a workspace as a document (
     @workspace-reading-desk: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 48,
+    #part-of @workspace-examples: 48,
     #workspace-examples "Everyday.lingua#r_2VGTJKBX4K29C9G5HQ6D764QF7"
 ) { r_4V2RGAN7GEA8BFAAX7CEEYZACZ
 - [ ] Start with the [Reading desk](../../../crates/nucleus/examples/Workspace.lingua).

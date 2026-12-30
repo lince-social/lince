@@ -1,7 +1,7 @@
 24 · Teach Geist to swing a pendulum (
     @workspace-pendulum: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 24,
+    #part-of @workspace-examples: 24,
     #workspace-examples "Geist.lingua#r_2SXJHGWQXBRG55VB80VNKGET43"
 ) { r_4YAR381PZ0WV0X4KFKZMF9YYVN
 - [ ] Record a demonstration and [train a controller](../../../crates/interface/cases/geist-models.case).
@@ -13,7 +13,7 @@
 25 · Can a chair catch itself? (
     @workspace-chair: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 25,
+    #part-of @workspace-examples: 25,
     #workspace-examples "Geist.lingua#r_68M5EQT6816FZ41ZDTGY9XRDS8"
 ) { r_2SXJHGWQXBRG55VB80VNKGET43
 - [ ] Push the same [chair](../../../crates/laboratory/src/geist/scenarios/chair.rs) on timber and tile.
@@ -26,7 +26,7 @@
 26 · Keep a clock running in a gust (
     @workspace-clock: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 26,
+    #part-of @workspace-examples: 26,
     #workspace-examples "Geist.lingua#r_29NXJ14BJH4C330X4AFCKKJ0W8"
 ) { r_68M5EQT6816FZ41ZDTGY9XRDS8
 - [ ] Put two pendulums in the [same wind](../../../crates/laboratory/src/geist/wind.rs).
@@ -39,7 +39,7 @@
 27 · Pump now or wait for rain? (
     @workspace-tank: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 27,
+    #part-of @workspace-examples: 27,
     #workspace-examples "Geist.lingua#r_0QGKYA6HSEENQZHJ199QVXBP1D"
 ) { r_29NXJ14BJH4C330X4AFCKKJ0W8
 - [ ] Give Geist the same [water tank](../../../crates/laboratory/src/geist/scenarios.rs) on wet and dry days.
@@ -52,7 +52,7 @@
 28 · Ring one bell without touching its neighbor (
     @workspace-bell: 0,
     is #idea,
-    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 28,
+    #part-of @workspace-examples: 28,
     #workspace-examples "Science.lingua#r_320Q0VP67BBEW4YX4HRRHZETWK"
 ) { r_0QGKYA6HSEENQZHJ199QVXBP1D
 - [ ] Have Geist [compare possible pushes](../../../crates/laboratory/src/geist/learning/predict/bell.rs), then count strikes and check clearance.

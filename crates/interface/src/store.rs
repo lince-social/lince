@@ -289,6 +289,7 @@ pub const KINDS: &[Entry] = &[
     crate::compose_local::ENTRY,
     crate::photo_reconstruction::ENTRY,
     crate::driver::panel::ENTRY,
+    crate::driver::geist::bench::ENTRY,
     crate::driver::domains::ENTRY,
     crate::driver::clay::ENTRY,
     crate::driver::stone::ENTRY,

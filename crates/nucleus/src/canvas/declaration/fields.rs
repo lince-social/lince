@@ -34,6 +34,7 @@ pub fn slug(kind: &str) -> String {
         "spaces.simulation" => "simulation",
         "spaces.shader" => "shader",
         "spaces.map" => "map",
+        "laboratory.geist" => "geist",
         _ => return kind.replace('.', "--"),
     }
     .into()
@@ -41,6 +42,7 @@ pub fn slug(kind: &str) -> String {
 
 pub fn keys(kind: &str) -> &'static [&'static str] {
     match kind {
+        "laboratory.geist" => &["geist.study", "geist.angle"],
         "boards.calendar" => &[
             "calendar.year",
             "calendar.month",
@@ -89,6 +91,12 @@ pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
             (
                 (*key).into(),
                 match *key {
+                    "geist.study" => api::Setting::Choice {
+                        default: "pendulum".into(),
+                        values: ["pendulum", "chair", "clock", "tank", "bell", "room"]
+                            .into_iter().map(String::from).collect(),
+                    },
+                    "geist.angle" => api::Setting::Integer { default: 45, min: -170, max: 170 },
                     "calendar.year" => api::Setting::Integer {
                         default: 2000,
                         min: 1,
@@ -189,6 +197,7 @@ pub fn field(key: &str) -> &str {
 
 pub fn owner(kind: &str) -> Option<&'static str> {
     match kind {
+        "geist" => Some("laboratory.geist"),
         "square" => Some("sands.square"),
         "text-sand" => Some("sands.text"),
         "note" | "editable-sand" => Some("sands.editable"),

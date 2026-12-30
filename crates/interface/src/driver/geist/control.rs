@@ -88,6 +88,15 @@ pub(super) enum Edit {
     Rule(String),
     Syntax,
     ExampleRule,
+    Practice {
+        rule: String,
+        record: bool,
+    },
+    Challenge {
+        degrees: String,
+        rule: String,
+    },
+    ResetLesson,
     Inspect,
     Profile,
     Preview,
@@ -595,6 +604,48 @@ impl Workshop {
         Ok(text)
     }
 
+    fn challenge(&mut self, degrees: &str, rule: &str, stop: &Stop) -> Result<String, String> {
+        let degrees: f64 = number(degrees, "the starting angle")?;
+        if !(-170.0..=170.0).contains(&degrees) {
+            return Err("Choose an angle between −170° and +170°.".into());
+        }
+        let mut problem = self.project.problem.clone();
+        let World::Hinge { start, .. } = &mut problem.world else {
+            return Err("Choose the hinge simulator first.".into());
+        };
+        start.angle = degrees.to_radians();
+        start.rate = 0.;
+        let active = self.project.model()?.clone();
+        let reference = Model::rule(rule, problem.binding.senses.len(), problem.binding.outputs)?;
+        let run = |model| {
+            let ResultData::Comparison(c) =
+                call(Task::Compare(problem.clone(), model), stop)?.result
+            else {
+                return Err("Expected an evaluation".to_owned());
+            };
+            Ok(c)
+        };
+        let candidate = run(active)?;
+        let baseline = run(reference.clone())?;
+        let frames = view::challenge(&candidate, &baseline)
+            .ok_or("The trials have different sample times.")?;
+        self.other = Some(reference);
+        self.frames = Some(Arc::new(frames));
+        self.comparison = None;
+        let difference = candidate.score - baseline.score;
+        let best = if difference.abs() < 1e-9 {
+            "Tie"
+        } else if difference > 0. {
+            "Controller ahead"
+        } else {
+            "Rule ahead"
+        };
+        Ok(format!(
+            "Test at {degrees:+.1}° · {best}\nController {:+.6} · rule {:+.6} · free swing {:+.6}\nHigher scores mean less error and effort. The controller stays selected. Swap models to choose the rule.",
+            candidate.score, baseline.score, candidate.ordinary
+        ))
+    }
+
     fn load_study(&mut self, dir: &Path, stop: &Stop) -> Result<String, String> {
         let bytes = {
             let b = Branch::open(dir)?;
@@ -670,6 +721,24 @@ impl Workshop {
         stop: &Stop,
     ) -> Result<String, String> {
         match edit {
+            Edit::ResetLesson => {
+                *self = Self::default();
+                Ok("Fresh pendulum · saved sessions and kept controllers are unchanged.".into())
+            }
+            Edit::Practice { rule, record } => {
+                if !matches!(self.project.problem.world, World::Hinge { .. }) {
+                    return Err("Reset the pendulum before using this lesson.".into());
+                }
+                let b = self.project.binding();
+                let model = Model::rule(&rule, b.senses.len(), b.outputs)?;
+                self.model(model, "Pendulum teacher".into())?;
+                if record {
+                    self.teach(false, false, stop)
+                } else {
+                    self.compare(false, stop)
+                }
+            }
+            Edit::Challenge { degrees, rule } => self.challenge(&degrees, &rule, stop),
             Edit::Overview => self.overview(),
             Edit::Selection => {
                 let (r, motion) = store::recording_with_motion(dir)?;

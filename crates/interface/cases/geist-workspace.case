@@ -1,0 +1,25 @@
+case geist_workspace
+tags geist
+output 1920x1200
+timeout 180
+
+place "Geist studio"
+wait for button "Try rule" in "Geist studio"
+click button "Try rule" in "Geist studio"
+wait for label "Geist status" value "Controller comparison · *"
+click button "Record teacher" in "Geist studio"
+wait for label "Geist status" value "Teacher · *"
+click button "Fit one epoch" in "Geist studio"
+wait for label "Geist status" value "Training · *"
+click button "Test both" in "Geist studio"
+wait for label "Geist status" value "Test at +45.0°*"
+wait for label "Geist scene view" value "Against rule"
+click button "Against free swing" in "Geist studio"
+wait for label "Geist scene view" value "Against free swing"
+click button "Save session" in "Geist studio"
+wait for label "Geist status" value "Saved private session · *"
+click button "Reset lesson" in "Geist studio"
+wait for label "Geist status" value "Fresh pendulum*"
+click button "Restore session" in "Geist studio"
+wait for label "Geist status" value "Restored session · *"
+tree

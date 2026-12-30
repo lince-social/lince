@@ -108,7 +108,7 @@ const METER_TICK: Duration = Duration::from_millis(16);
 const METER_SHOWN: Duration = Duration::from_millis(250);
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == KIND || kind == super::domains::KIND
+    kind == KIND || kind == super::domains::KIND || kind == super::geist::bench::ENTRY.kind
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -646,10 +646,14 @@ pub fn declare(
     item: ItemId,
     kind: &str,
     title: &str,
-    _settings: &[(Text, Value)],
-    _pid: Pid,
+    settings: &[(Text, Value)],
+    pid: Pid,
     _ws: u8,
 ) -> bool {
+    if kind == super::geist::bench::ENTRY.kind {
+        super::geist::bench::declare(w, item, title, pid, settings);
+        return true;
+    }
     if kind == super::domains::KIND {
         super::domains::declare(w, item, title);
         return true;

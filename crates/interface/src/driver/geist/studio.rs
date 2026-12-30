@@ -115,6 +115,7 @@ impl Choice {
 pub(super) enum Action {
     Control(super::control::Edit),
     Select(Choice),
+    RunStudy(Choice),
     Observe,
     Restrict,
     All,
@@ -954,6 +955,10 @@ impl Studio {
                     .act(edit, &self.dir, self.backend.as_ref(), stop)
             }
             Action::Select(c) => self.select(c.subject()),
+            Action::RunStudy(c) => {
+                self.select(c.subject())?;
+                self.run(stop)
+            }
             Action::ResetHand(value) => {
                 let target_degrees = value
                     .trim()

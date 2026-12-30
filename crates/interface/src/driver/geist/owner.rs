@@ -96,6 +96,21 @@ pub(super) struct Mounted {
 #[derive(Default)]
 struct Studios(RefCell<HashMap<ItemId, Weak<Mounted>>>);
 
+pub(super) fn finish(w: &World, item: ItemId, cancel: &Arc<Cancel>) {
+    if let Some(studio) = w
+        .ext::<Studios>()
+        .and_then(|s| s.0.borrow().get(&item).and_then(Weak::upgrade))
+    {
+        let mut active = studio.panel.control.0.borrow_mut();
+        if active
+            .as_ref()
+            .is_some_and(|job| Arc::ptr_eq(&job.cancel, cancel))
+        {
+            active.take();
+        }
+    }
+}
+
 impl Panel {
     pub(super) fn mount(self, w: &mut World, page: NodeIdx) -> Rc<Mounted> {
         let item = w.rows.item[page as usize];
@@ -136,8 +151,15 @@ impl Mounted {
     pub(super) fn enqueue(&self, w: &mut World, action: Action) -> Result<u64, String> {
         let (ticket, replacing) = self.admission(w, &action)?;
         let wait = replacing && matches!(&action, Action::Pause);
-        let can_cancel = matches!(&action, Action::Run | Action::Epoch | Action::Replay
-            | Action::Fiote { .. } | Action::Control(_));
+        let can_cancel = matches!(
+            &action,
+            Action::Run
+                | Action::RunStudy(_)
+                | Action::Epoch
+                | Action::Replay
+                | Action::Fiote { .. }
+                | Action::Control(_)
+        );
         let p = &self.panel;
         let stop = if wait {
             let active = p.control.0.borrow().clone().ok_or("No active job")?;

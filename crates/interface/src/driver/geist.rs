@@ -1,3 +1,4 @@
+pub(crate) mod bench;
 mod control;
 mod inventory;
 pub(crate) mod owner;
@@ -72,6 +73,15 @@ pub(super) fn show(
     header: lince_content::reactive::Signal<Arc<str>>,
 ) {
     crate::geist::composer(w, page, None);
+    mount(w, page, header, None);
+}
+
+fn mount(
+    w: &mut World,
+    page: NodeIdx,
+    header: lince_content::reactive::Signal<Arc<str>>,
+    station: Option<bench::Station>,
+) {
     let Some(folder) = w.ext::<super::bench_castle::Folder>() else {
         look::paragraph(
             w,
@@ -82,12 +92,18 @@ pub(super) fn show(
         );
         return;
     };
-    let dir = folder.0.join("geist");
-    let backend = w
-        .ext::<super::furnish_room::live::Setup>()
-        .map(|s| s.0.clone());
+    let (dir, backend) = match station {
+        Some(s) => (folder.0.join("geist-studios").join(s.pid.ulid()), None),
+        None => (
+            folder.0.join("geist"),
+            w.ext::<super::furnish_room::live::Setup>()
+                .map(|s| s.0.clone()),
+        ),
+    };
     let control = Rc::new(Control(RefCell::new(None)));
-    w.set_ext(control.clone());
+    if station.is_none() {
+        w.set_ext(control.clone());
+    }
     let close = control.clone();
     w.on_cleanup(move |_| {
         if let Some(job) = close.0.borrow_mut().take() {
@@ -101,8 +117,13 @@ pub(super) fn show(
     let busy = w.signal(false);
     let interruptible = w.signal(false);
     let generation = w.signal(0u64);
-    let controls = look::column(w, page, 4.);
-    let picture = view::build(w, page);
+    let (controls, output) = if station.is_some() {
+        bench::layout(w, page)
+    } else {
+        (look::column(w, page, 4.), page)
+    };
+    let picture = view::build(w, output);
+    let item = w.rows.item[page as usize];
     let poster = w.poster();
     let (tx, rx) = mpsc::sync_channel::<(Action, Stop, u64)>(2);
     let worker = std::thread::Builder::new()
@@ -113,6 +134,7 @@ pub(super) fn show(
                 let update = matches!(
                     action,
                     Action::Control(_)
+                        | Action::RunStudy(_)
                         | Action::Run
                         | Action::Pause
                         | Action::Epoch
@@ -144,15 +166,7 @@ pub(super) fn show(
                 let rule = studio.rule();
                 poster.post(move |w: &mut World| {
                     if w.peek(generation) == Some(ticket) && w.peek(status).is_some() {
-                        if let Some(c) = w.ext::<Control>() {
-                            let mut active = c.0.borrow_mut();
-                            if active
-                                .as_ref()
-                                .is_some_and(|j| Arc::ptr_eq(&j.cancel, &stop.cancel))
-                            {
-                                active.take();
-                            }
-                        }
+                        owner::finish(w, item, &stop.cancel);
                         w.set(source, rule);
                         if let Some(scene) = scene {
                             w.set(picture, scene);
@@ -184,8 +198,15 @@ pub(super) fn show(
     let tools = w.signal(false);
     let cancel_local = control.clone();
     let mounted = owner::Panel {
-        control, tx, tools, status, busy, generation, interruptible,
-    }.mount(w, page);
+        control,
+        tx,
+        tools,
+        status,
+        busy,
+        generation,
+        interruptible,
+    }
+    .mount(w, page);
     let button =
         move |w: &mut World, parent, label: &str, request: Box<dyn Fn(&World) -> Action>| {
             let mounted = mounted.clone();
@@ -196,6 +217,19 @@ pub(super) fn show(
                 }
             });
         };
+    if let Some(station) = station {
+        station.build(
+            w,
+            controls,
+            output,
+            status,
+            busy,
+            picture,
+            cancel_local,
+            Rc::new(button),
+        );
+        return;
+    }
     let row = look::wrap_row(w, controls);
     button(
         w,

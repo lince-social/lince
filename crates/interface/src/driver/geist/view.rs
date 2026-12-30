@@ -103,11 +103,37 @@ pub(super) fn build(w: &mut World, page: NodeIdx) -> Signal<Option<Arc<Timeline>
                     text.frames[i].caption.clone()
                 },
             );
+            if last == 0 && timeline.main == timeline.alternate {
+                look::paragraph(w, body, look::SMALL, look::MUTED, timeline.legend);
+                return body;
+            }
             if last > 0 {
                 let definition = SliderDef::new(0., last as f64, 1., 0, "");
                 let _ = slider::slider(w, body, "Geist timeline", definition, position);
             }
             let controls = look::wrap_row(w, body);
+            let playing = w.signal(false);
+            if last > 0 {
+                look::button(w, controls, "Play", move |w| {
+                    if w.peek(position) == Some(last as f64) {
+                        w.set(position, 0.);
+                    }
+                    w.set(playing, true);
+                });
+                look::button(w, controls, "Pause", move |w| w.set(playing, false));
+                w.effect(move |w| {
+                    if !w.get(playing) {
+                        return;
+                    }
+                    let next = w.get(position) + 1.;
+                    if next > last as f64 {
+                        w.set(playing, false);
+                        return;
+                    }
+                    let timer = w.after(40_000_000, move |w| w.set(position, next));
+                    w.on_cleanup(move |w| w.cancel_timer(timer));
+                });
+            }
             for (title, delta) in [
                 ("Start", -(last as f64)),
                 ("Previous", -1.),
@@ -116,6 +142,7 @@ pub(super) fn build(w: &mut World, page: NodeIdx) -> Signal<Option<Arc<Timeline>
             ] {
                 look::button(w, controls, title, move |w| {
                     let before = w.peek(position).unwrap_or(0.);
+                    w.set(playing, false);
                     w.set(position, (before + delta).clamp(0., last as f64));
                 });
             }
@@ -672,7 +699,63 @@ fn timekeeping(c: &wind::Clock) -> Timeline {
     }
 }
 
+fn bell(r: &learning::Report, trace: &[serde_json::Value]) -> Option<Timeline> {
+    let target = r.evidence["strike_rad"].as_f64()?;
+    let neighbor = r.evidence["neighbor_rad"].as_f64()?;
+    let late = &r.evidence["abstention_probe"]["settled"];
+    let draw = |sample: &serde_json::Value| -> Option<Arc<ScaleView>> {
+        let q = sample["motion"]["angle"].as_f64()?;
+        let mut scene = Scene::default();
+        let axis = |rad: f64| 12. * rad;
+        for (rad, side, tint) in [(target, 1., MINT), (neighbor, -1., WATER)] {
+            let x = axis(rad) + side * 0.28;
+            bar(
+                &mut scene,
+                [axis(rad), 0.16, -0.35],
+                [axis(rad), 0.16, 0.4],
+                0.014,
+                tint,
+            );
+            scene.add(sphere(), [x, 0., 0.075], [0.36, 0.34, 0.43], tint);
+            scene.add(cube(), [x, 0., -0.073], [0.405, 0.37, 0.055], tint);
+            bar(&mut scene, [x, 0., 0.25], [x, 0., 0.52], 0.035, STEEL);
+        }
+        scene.add(cube(), [-0.18, 0., 0.52], [2.6, 0.13, 0.085], WOOD);
+        bar(&mut scene, [0., 0., 0.54], [axis(q), 0., 0.], 0.024, STEEL);
+        scene.add(sphere(), [axis(q), 0., 0.], [0.16; 3], AMBER);
+        Some(scene.view(SIZE, [-0.18, -2.5, 0.31], [-0.18, 0., 0.12], 0.65))
+    };
+    let alternate = draw(late)?;
+    let mut frames = Vec::new();
+    for i in indices(trace.len()) {
+        let sample = &trace[i];
+        let q = sample["motion"]["angle"].as_f64()?;
+        frames.push(Frame {
+            main: draw(sample)?,
+            alternate: alternate.clone(),
+            caption: format!(
+                "{} ms · {} strikes · clearance {:+.4} rad · late start {} strikes",
+                sample["tick"].as_u64()? * 20,
+                sample["strikes"].as_u64()?,
+                q - neighbor,
+                late["strikes"].as_u64()?
+            )
+            .into(),
+        });
+    }
+    Some(Timeline {
+        frames,
+        start: 0,
+        main: "Bell strike",
+        alternate: "Late start outcome",
+        legend: "Gold shows the striker with angular motion magnified. Green marks the target and blue the neighbor. Compare the final outcome when only 20 ms remain.",
+    })
+}
+
 fn motions(r: &learning::Report) -> Option<Timeline> {
+    if let Some(trace) = r.evidence.get("bell_trace") {
+        return bell(r, trace.as_array()?);
+    }
     let mut frames = Vec::new();
     if let Some(preview) = r.evidence.get("preview").and_then(|v| v.as_array()) {
         let target = r.evidence.get("target_degrees")?.as_f64()?.to_radians();
@@ -1430,6 +1513,84 @@ mod tests {
             assert!(samples.windows(2).all(|p| p[0] < p[1]));
         }
     }
+}
+
+fn pair(active: f64, rule: f64) -> Arc<ScaleView> {
+    let mut scene = Scene::default();
+    scene.add(cube(), [0., 0.12, 1.38], [3.3, 0.13, 0.105], WOOD);
+    for (x, q, color) in [(-1.12, active, AMBER), (1.12, rule, WATER)] {
+        let pivot = [x, 0., 1.35];
+        bar(&mut scene, pivot, [x, 0.16, 0.35], 0.012, MINT);
+        for i in -6..=6 {
+            let t = i as f64 * std::f64::consts::FRAC_PI_6;
+            scene.add(
+                sphere(),
+                [x + t.sin(), 0.15, 1.35 - t.cos()],
+                [0.028; 3],
+                STEEL,
+            );
+        }
+        pendulum(&mut scene, pivot, 1., q, 0.10, color);
+    }
+    scene.view(SIZE, [0., -4.1, 1.4], [0., 0., 1.3], 0.68)
+}
+
+pub(super) fn lesson(degrees: i64) -> Arc<Timeline> {
+    let angle = (degrees as f64).to_radians();
+    let main = pair(angle, angle);
+    Arc::new(Timeline {
+        frames: vec![Frame {
+            alternate: main.clone(),
+            main,
+            caption: format!("Test setup · both start at {degrees:+}° with zero velocity").into(),
+        }],
+        start: 0,
+        main: "Pendulum challenge",
+        alternate: "Pendulum challenge",
+        legend: "Gold is your controller. Blue is the written rule. The green lines mark the resting position. Try the rule first, then teach Geist to match it.",
+    })
+}
+
+pub(super) fn challenge(
+    active: &lince_laboratory::geist::control::trial::Comparison,
+    rule: &lince_laboratory::geist::control::trial::Comparison,
+) -> Option<Timeline> {
+    if active.frames.is_empty()
+        || active.frames.len() != rule.frames.len()
+        || !active
+            .frames
+            .iter()
+            .zip(&rule.frames)
+            .all(|(a, b)| a.at == b.at)
+    {
+        return None;
+    }
+    let mut frames = Vec::new();
+    for i in indices(active.frames.len()) {
+        let a = &active.frames[i];
+        let q = *a.state.first()?;
+        let r = *rule.frames[i].state.first()?;
+        let free = *a.ordinary.first()?;
+        frames.push(Frame {
+            main: pair(q, r),
+            alternate: pair(q, free),
+            caption: format!(
+                "{:.3} s · controller {:+.2}° · rule {:+.2}° · free {:+.2}°",
+                a.at as f64 * 1e-9,
+                q.to_degrees(),
+                r.to_degrees(),
+                free.to_degrees()
+            )
+            .into(),
+        });
+    }
+    Some(Timeline {
+        frames,
+        start: 0,
+        main: "Against rule",
+        alternate: "Against free swing",
+        legend: "Left in gold is the tested controller. Right in blue is the chosen comparison. The green lines mark zero. Both trials use the same start and clock.",
+    })
 }
 
 pub(super) fn comparison(

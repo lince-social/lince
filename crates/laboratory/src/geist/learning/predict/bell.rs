@@ -603,6 +603,7 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     steps += 2_000;
     let mut clearance = live.motion.angle - NEIGHBOR;
     let mut applied = Vec::with_capacity(DEADLINE as usize);
+    let mut trace = vec![live];
     let mut comparisons = Vec::new();
     let mut replans = Vec::with_capacity(DEADLINE as usize);
     let mut full_searches = 0;
@@ -641,6 +642,7 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
         replans.push(replan);
         full_searches += 1;
         applied.push(full.command());
+        trace.push(live);
         steps += 20;
     }
     let complete = replans.iter().all(|r| r.unavailable.is_none());
@@ -665,6 +667,7 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
         simulated_steps: steps,
         evidence: serde_json::json!({
             "passive": passive, "owner":live, "applied":applied,
+            "bell_trace":trace, "strike_rad":STRIKE, "neighbor_rad":NEIGHBOR,
             "calibration":validation, "held_out":held, "predicted_and_checked":comparisons,
             "event_calibration":calibration,"worst_false_safe":worst,
             "ranker":"direct polynomial transition", "training_starts":[0,1,2,3,4,5],

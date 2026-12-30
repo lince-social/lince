@@ -125,6 +125,115 @@ impl Editor {
     }
 }
 
+fn workspace_editor(root: &Path, pid: lince_scene::Pid, study: &str) -> Editor {
+    use lince_scene::Value;
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, [960., 1900.]);
+    crate::driver::bench_castle::install(stage.w(), root);
+    bench::declare(
+        stage.w(),
+        1,
+        bench::ENTRY.name,
+        pid,
+        &[
+            ("geist.study".into(), Value::Text(study.into())),
+            ("geist.angle".into(), Value::Int(45)),
+        ],
+    );
+    stage.place(1, [0., 0.], [906., 1800.], Lod::Live);
+    stage.attach();
+    stage.pump();
+    Editor(stage)
+}
+
+#[test]
+fn geist_workspace_opens_idle_and_keeps_edited_fields_when_changing_studies() {
+    let scratch = tempfile::tempdir().unwrap();
+    let mut editor = workspace_editor(scratch.path(), lince_scene::Pid::generate(), "pendulum");
+    assert!(editor.0.find(Role::Button, "Try rule").is_some());
+    assert!(editor.0.find(Role::Label, "Geist scene sample").is_some());
+    editor.field("Starting angle (degrees)", "-60");
+    for (tab, button) in [
+        ("Chair", "Push chair"),
+        ("Clock", "Run clock"),
+        ("Tank", "Run tank"),
+        ("Bell", "Plan bell"),
+        ("Room", "Welcome visitor"),
+        ("Pendulum", "Try rule"),
+    ] {
+        editor.0.click(Role::Button, tab).unwrap();
+        editor.0.pump();
+        assert!(editor.0.find(Role::Button, button).is_some(), "{tab}");
+    }
+    let field = editor
+        .0
+        .find(Role::TextInput, "Starting angle (degrees)")
+        .unwrap();
+    assert_eq!(editor.0.w().field_text(field), Some("-60"));
+    assert_eq!(owner::capture_tests::state(editor.0.w(), 1).0, 0);
+    assert!(!scratch.path().join("geist-studios").exists());
+}
+
+#[test]
+#[ignore]
+fn native_studio_geist_workspace_trains_compares_and_reopens_only_its_own_session() {
+    std::env::var_os("LINCE_GEIST_TEST_WORKER").expect("Select the bounded Lince worker");
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let pid = lince_scene::Pid::generate();
+    let mut editor = workspace_editor(root, pid, "pendulum");
+    for (action, result) in [
+        ("Try rule", "Controller comparison"),
+        ("Record teacher", "Teacher ·"),
+        ("Fit one epoch", "Training ·"),
+        ("Save session", "Saved private session"),
+        ("Test both", "Test at +45.0°"),
+    ] {
+        let report = editor.press(action);
+        assert!(report.starts_with(result), "{report}");
+    }
+    editor.0.click(Role::Button, "Against free swing").unwrap();
+    editor.0.pump();
+    editor.field("Starting angle (degrees)", "-45");
+    assert!(editor.press("Test both").starts_with("Test at -45.0°"));
+    editor.press("Preview controller");
+    assert!(
+        editor
+            .press("Keep controller")
+            .starts_with("Kept controller")
+    );
+    drop(editor);
+    let mut reopened = workspace_editor(root, pid, "pendulum");
+    assert!(
+        reopened
+            .press("Reopen controller")
+            .starts_with("Reopened controller")
+    );
+    assert!(
+        reopened
+            .press("Undo controller")
+            .starts_with("Restored previous controllers")
+    );
+    assert!(
+        reopened
+            .press("Restore session")
+            .starts_with("Restored session")
+    );
+    assert!(reopened.press("Next epoch").starts_with("Training ·"));
+    let other = lince_scene::Pid::generate();
+    let mut second = workspace_editor(root, other, "chair");
+    assert!(second.0.find(Role::Button, "Push chair").is_some());
+    assert!(
+        root.join("geist-studios")
+            .join(pid.ulid())
+            .join("sessions")
+            .is_dir()
+    );
+    assert!(!root.join("geist-studios").join(other.ulid()).exists());
+    assert!(!root.join("geist").exists());
+}
+
 fn saved(path: &Path) -> (u64, Value) {
     let branch = Branch::open(path).unwrap();
     let head = branch.head().unwrap().unwrap();

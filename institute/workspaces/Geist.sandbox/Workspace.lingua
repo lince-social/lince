@@ -1,0 +1,33 @@
+Geist (@geist-workshop: 0) { r_3Z2A4ZNP5QPG5JQTD1AJ38V38T
+Teach a pendulum, then challenge its controller from a new angle. Test a chair, a clock in the wind, a water tank, a bell and a visitor in a room. All inputs are simulated. Start with Try rule.
+} r_3Z2A4ZNP5QPG5JQTD1AJ38V38T
+
+Extension @geist-workshop "lince.workspace" {
+    version 1
+    physics false
+    rules { paused true }
+    items [
+        {
+            id "studio"
+            kind "geist"
+            center [-151 0]
+            size [906 682]
+            config { study "pendulum" angle 45 }
+        }
+        {
+            id "field-guide"
+            kind "text-sand"
+            center [462 -177]
+            size [276 328]
+            state { text "FIRST SWING\n\n1. Try rule. Scrub the timeline and compare the controlled bob with a free swing.\n\n2. Record teacher, then Fit one epoch. Train further with Next epoch.\n\n3. Test both at 45°. Change the sign. Which controller settles sooner?\n\n4. Preview and keep your pick. Save session to keep the examples and training progress." }
+            tokens { SandBackground "#173A40" SandInk "#DDF9E9" Padding "14" }
+        }
+        {
+            id "notebook"
+            kind "editable-sand"
+            center [462 173]
+            size [276 336]
+            state { text "MY TRIALS\n\nStarting angle     +45°\nRule score\nLearned score\nWhat changed at −45°?\n\nChair · first slip or tip\nClock · worst gust\nTank · pumping saved\nBell · when to wait\nRoom · first difference" }
+        }
+    ]
+}

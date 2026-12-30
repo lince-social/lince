@@ -26,6 +26,25 @@ body.modifiers.clear()
 print("Loaded", len(bones), "bones", len(body.data.vertices), "vertices", flush=True)
 
 
+def shape_muzzle(points):
+    landmarks = [
+        ((1, -635, 577), (0, -638, 574)),
+        ((0, -618, 567), (0, -634, 570)),
+        ((-9, -617, 558), (0, -629, 560)),
+    ]
+    for side in (-1, 1):
+        landmarks.extend([
+            ((side * 12, -641, 581), (side * 14, -642, 582)),
+            ((side * 31, -630, 572), (side * 30, -634, 572)),
+            ((side * 30, -610, 558), (side * 28, -619, 560)),
+        ])
+    for source, target in landmarks:
+        center = Vector(source) * 0.001
+        index = min(range(len(points)), key=lambda i: (Vector(points[i]) - center).length_squared)
+        if (Vector(points[index]) - center).length < 0.006:
+            points[index] = list(Vector(target) * 0.001)
+
+
 def reduce_body():
     mod = body.modifiers.new("Planes", "DECIMATE")
     mod.ratio = 1960 / (len(body.data.polygons) * 2)
@@ -68,6 +87,7 @@ def reduce_body():
 
 
 points, weights, faces = reduce_body()
+shape_muzzle(points)
 print(
     "Reduced",
     len(points),
@@ -206,7 +226,7 @@ piece(
 )
 eye_start = len(faces)
 eye_profile = [
-    (24, 639.78, 639.78),
+    (29, 644.44, 644.44),
     (31, 650.2, 653.6),
     (36, 653.0, 659.4),
     (39, 649.8, 662.2),

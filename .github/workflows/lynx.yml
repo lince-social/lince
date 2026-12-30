@@ -13,6 +13,8 @@ on:
           - shapes
           - studio
           - winter
+          - daylight
+          - reflections
           - comparison
       quality:
         description: Render quality

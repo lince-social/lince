@@ -43,6 +43,11 @@ case "$suite" in
         done ;;
     studio) render v4 neutral "$samples" "${poses[@]}" ;;
     winter) render v4 snow "$samples" "${frames[@]}" ;;
+    daylight) render v4 snow "$samples" "${frames[@]}" "${heads[@]}" ;;
+    reflections)
+        cases=(orbit key stride)
+        blender -b "$model" --python-exit-code 1 --python-text Optics.py -- "$out/review/v4" "${cases[part-1]}" "$scale" "$samples"
+        ;;
     comparison)
         for version in v3 v4; do
             render "$version" clay 8 "${poses[@]}"

@@ -17,7 +17,20 @@ blender -b "$out/winter.blend" --python-exit-code 1 --python-text Study.py -- "$
 
 **Checks.py** checks skin deformation and foot clearance across 450 frames, plus surface bindings on both curve layers in six poses. **Study.py** accepts `clay`, `silhouette`, `neutral` and `snow`. For the reference cameras use `01_walk`, `02_rest`, `03_leap`, `04_seated`, `05_swat` and `06_reach`. The corresponding portraits are `face_1` through `face_6`. To compare V3 with the same cameras and exposure use `-P "$lynx/winter/Study.py"` on each project.
 
-The manual **Lynx studio** workflow builds the scene in a temporary directory. Choose **portraits** to see all six views and their head details or **comparison** for matching V3 and V4 images. The full setting uses the original output dimensions. **Start here** in the Blender Text Editor lists the clip ranges, rig controls and coat settings.
+The manual **Lynx studio** workflow builds the scene in a temporary directory. Choose **portraits** for all six views and their head details under studio lights, **daylight** to see the same animal in snow and **comparison** for matching V3 and V4 images. Full quality uses the reference dimensions for the six compositions. **Start here** in the Blender Text Editor lists the clip ranges, rig controls and coat settings.
+
+V4 uses a continuous body. The `Muscle and skin` bone collection shapes the scapulae, throat, elbows and haunches. In **Follicle orientation**, the distances from shoulders and hips to the paws drive changes in the tissue around bent joints. Each hair guide stores a triangle and three barycentric weights. The guide follows the deformed surface and the comb direction follows nearby vertices. **Winter guards** and **Winter undercoat** control the number of strands per guide independently for the viewport and final renders.
+
+In **Charcoal and silver**, open **Winter silver • controls**. **Strength** at zero gives the neutral coat. **Eligible fraction** selects stable guard hairs. **Tension gain** biases the reflection toward stretched skin. **Roughness** changes the angular response and **Plum** and **Violet** set the two endpoint colors. The reflected tint uses the direction of the hair and the viewer. Cycles mixes a reflection lobe into the neutral hair shader. Material Preview uses a lighter approximation.
+
+Choose **reflections** to render each sample twice, first with strength zero and then with the saved strength. The **orbit** and **key** tests change just one angle at a time at frame 109. **Stride** holds the camera and lights fixed for frames 105 through 113 and repeats 109 at the end. The samples share a seed, exposure and color transform.
+
+```sh
+for test in orbit key stride
+do
+    blender -b "$out/winter.blend" --python-exit-code 1 --python-text Optics.py -- "$out" "$test" .68 18
+done
+```
 
 ## Editing Winter Silver
 

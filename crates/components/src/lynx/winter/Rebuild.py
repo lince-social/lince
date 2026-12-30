@@ -29,7 +29,7 @@ stages = (
     ("Volume.py",),
     ("Poses.py", "Face.py", "Cameras.py", "Daylight.py", "Finish.py", "Fur.py", "Materials.py", "Studio.py"),
 )
-parts = ["Start here", "Rebuild.py", "Common.py", "Study.py", "Checks.py", "Snow.py"]
+parts = ["Start here", "Rebuild.py", "Common.py", "Study.py", "Checks.py", "Snow.py", "Optics.py"]
 parts.extend(name for group in stages for name in group)
 blocks = {name: source(name) for name in dict.fromkeys(parts)}
 if not D.filepath or not all(D.images.get(k) for k in ("Winter reference", "Winter fleece")):

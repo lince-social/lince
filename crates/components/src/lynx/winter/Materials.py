@@ -378,26 +378,26 @@ def follicles(guard, mat, view, final, steps):
     seed = random(12, 0, 1)
     pale = g.piece(seed, 0.707, 0.816, 0.0, 1.0)
     pale = g.times(pale, g.piece(base, 0.23, 0.49), g.piece(L, 0.005, 0.013))
-    tilt = g.plus(swirl, random(33, -0.241, 0.243))
+    tilt = g.plus(swirl, random(33, -0.319, 0.313))
     direction = g.norm(g.add(u, g.scale(v, tilt)))
-    slope = g.plus(S, random(34, -0.046, 0.069))
+    slope = g.plus(S, random(34, -0.062, 0.076))
     if guard:
         slope = g.math("MINIMUM", g.plus(slope, g.times(pale, 0.031)), 0.92)
     heading = g.norm(
         g.add(g.scale(direction, g.math("SQRT", g.subtract(1.0, g.times(slope, slope)))), g.scale(n, slope))
     )
-    distance = g.times(L, random(22, 0.875, 1.097) if guard else random(22, 0.612, 0.863))
-    width = g.times(W, random(23, 0.82, 1.368) if guard else random(23, 1.117, 1.732))
+    distance = g.times(L, random(22, 0.857, 1.128) if guard else random(22, 0.612, 0.863))
+    width = g.times(W, random(23, 0.794, 1.326) if guard else random(23, 1.146, 1.753))
     dark = g.math("LESS_THAN", random(37, 0.0, 1.0), coal)
     tipfade = g.subtract(1.0, tail)
     if guard:
-        width = g.times(width, g.plus(1.0, g.times(0.468, pale)))
+        width = g.times(width, g.plus(1.0, g.times(0.53, pale)))
         level = g.plus(0.119, random(2, -0.124, 0.151))
-        gray = g.plus(base, g.times(g.subtract(level, g.times(0.315, dark)), tipfade))
+        gray = g.plus(base, g.times(g.subtract(level, g.times(0.309, dark)), tipfade))
     else:
         gray = g.plus(base, g.times(tipfade, random(2, -0.094, 0.089)))
     gray = g.lerp(gray, g.plus(0.113, g.times(base, 0.936)), g.times(0.748, bib))
-    gray = g.lerp(gray, g.plus(g.times(base, 0.951), random(5, -0.052, 0.146)), g.times(0.616, gloves))
+    gray = g.lerp(gray, g.plus(g.times(base, 0.951), random(5, -0.052, 0.146)), g.times(0.454, gloves))
     depth = g.piece(L, 0.0, 0.033, 0.19, 1.0)
     scatter = g.scale(g.add(g.scale(u, random(105)), g.scale(v, random(106))), g.times(0.0021, depth))
     root = g.add(g.minus(g.pos, g.scale(n, g.times(0.00048, depth))), scatter)
@@ -432,14 +432,14 @@ def follicles(guard, mat, view, final, steps):
     side = g.field("Cross", "FLOAT_VECTOR")
     distance, width, wiggle = g.xyz(g.field("Dim", "FLOAT_VECTOR"))
     arc = g.math("SINE", g.times(t, pi))
-    mid = g.times(arc, 0.044 if guard else 0.031)
+    mid = g.times(arc, 0.058 if guard else 0.036)
     sway = g.plus(
-        g.times(wiggle, 0.047, arc),
-        g.times(0.035, g.math("SINE", g.times(2 * pi, t)), g.plus(wiggle, g.times(swirl, 1.45))),
+        g.times(wiggle, 0.062, arc),
+        g.times(0.047, g.math("SINE", g.times(2 * pi, t)), g.plus(wiggle, g.times(swirl, 1.45))),
     )
     offset = g.add(g.scale(h, t), g.add(g.scale(n, mid), g.scale(side, sway)))
     hairs = g.move(hairs, g.add(g.pos, g.scale(offset, distance)))
-    taper = g.subtract(1.0, g.times(0.931, g.math("POWER", t, 2.37 if guard else 1.68)))
+    taper = g.subtract(1.0, g.times(0.946, g.math("POWER", t, 1.97 if guard else 1.71)))
     rad = g.times(width, taper)
     hairs = g.call("SetCurveRadius", {"Curve": hairs, "Radius": rad}, label="Taper")
     hairs = g.ground(hairs, 0.00024)
@@ -464,8 +464,8 @@ def control_tree():
         ("Strength", 0.871),
         ("Eligible fraction", 0.803),
         ("Roughness", 0.257),
-        ("Plum", (0.321, 0.046, 0.496, 1.0)),
-        ("Violet", (0.361, 0.091, 0.762, 1.0)),
+        ("Plum", (0.338, 0.064, 0.476, 1.0)),
+        ("Violet", (0.415, 0.107, 0.781, 1.0)),
         ("Tension gain", 0.793),
     ]
     for j, (tag, val) in enumerate(controls):
@@ -508,14 +508,14 @@ def fiber_material(guard):
         pale = g.piece(seed, 0.707, 0.816, 0.0, 1.0)
         light = g.times(pale, g.piece(t, 0.283, 0.537, 0.0, 1.0), g.piece(luma, 0.136, 0.342, 0.0, 1.0))
         intensity = g.lerp(
-            g.times(intensity, g.subtract(1.0, g.times(0.215, band))),
-            g.plus(0.771, g.times(0.171, seed)),
+            g.times(intensity, g.subtract(1.0, g.times(0.183, band))),
+            g.plus(0.773, g.times(0.192, seed)),
             light,
         )
-    intensity = g.times(intensity, g.plus(1.0, g.times(0.142, bib)))
+    intensity = g.times(intensity, g.plus(1.0, g.times(0.098, bib)))
     intensity = g.math("MAXIMUM", intensity, 0.053)
     level = g.math("POWER", g.piece(intensity, 0.0, 1.0), 2.2)
-    pigment = g.scale(g.tinted((1.053, 0.967, 1.014, 1.0), (1.068, 0.982, 0.932, 1.0), warm), level)
+    pigment = g.scale(g.tinted((1.048, 0.973, 1.014, 1.0), (1.102, 0.994, 0.907, 1.0), warm), level)
     iridescent = pigment
     reflection = pigment
     if guard:
@@ -538,7 +538,7 @@ def fiber_material(guard):
         aperture = g.times(rough, g.plus(2.34, g.times(0.76, seed)))
         phi = g.piece(focus, g.subtract(1.0, aperture), 0.974, 0.0, 1.0, "Angular window")
         part = g.plus(g.times(0.696, patch), g.times(0.443, angle))
-        glint = g.piece(g.plus(part, powered), -0.22, 0.997, 0.0, 1.0, "Irregular islands")
+        glint = g.piece(g.plus(part, powered), -0.17, 0.938, 0.0, 1.0, "Irregular islands")
         gate = g.piece(facing, -0.018, 0.137, 0.0, 1.0)
         shaft = g.piece(t, 0.0, 0.658, 0.218, 1.0)
         mask = g.times(pick, g.math("SQRT", phi), gate, glint, shaft, strength)
@@ -577,7 +577,7 @@ def fiber_material(guard):
             g.add(
                 n,
                 g.scale(
-                    (0.0, 0.0, 1.0), g.plus(g.times(0.758, bib), g.times(0.271, g.piece(luma, 0.94, 0.37)))
+                    (0.0, 0.0, 1.0), g.plus(g.times(0.697, bib), g.times(0.271, g.piece(luma, 0.94, 0.37)))
                 ),
             )
         ),

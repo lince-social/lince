@@ -761,7 +761,7 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             } else if let Some(t) = COMPONENTS.iter().find(|t| (t.is_kind)(kind)) {
                 (t.declare)(w, item, kind, &title, &n.settings, n.placement.pid, at)
             } else if &**kind == crate::lynx::ENTRY.kind {
-                crate::lynx::declare(w, item, &title);
+                crate::lynx::declare(w, item, &title, &n.settings, n.placement.pid);
                 true
             } else if &**kind == crate::terminal::KIND {
                 let def = crate::terminal::open(item);

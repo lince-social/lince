@@ -1,22 +1,14 @@
+mod behavior;
+mod gait;
 mod model;
 mod render;
 
+use behavior::Behavior;
+pub use behavior::{Action, Command, Mode, Motion, Posture, Rules, Scene};
+pub use gait::Ground;
 use model::{Model, Skeleton};
-use render::{Framing, Raster};
+use render::Raster;
 use std::time::Duration;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    Play,
-    Pause,
-    Walk,
-    Swat,
-    Jump,
-    Rest,
-    Left,
-    Right,
-    Style,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Style {
@@ -25,90 +17,43 @@ enum Style {
     Black,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Motion {
-    Sequence,
-    SetOff,
-    Walk,
-    Swat,
-    Jump,
-    LieDown,
-    Rest,
-    GetUp,
-    Idle,
-}
-
 pub struct Lynx {
     model: &'static Model,
-    raster: Raster,
-    pose: Skeleton,
+    brain: Behavior,
     style: Style,
-    motion: Motion,
-    after_rise: Motion,
-    paused: bool,
-    frame: f64,
     yaw: f32,
-    transition: f32,
-    previous: Framing,
 }
 
 impl Default for Lynx {
     fn default() -> Self {
-        let model = Model::get();
-        Self {
-            model,
-            raster: Raster::default(),
-            pose: Skeleton::default(),
-            style: Style::White,
-            motion: Motion::Walk,
-            after_rise: Motion::Idle,
-            paused: false,
-            frame: (model.begin + 17) as f64,
-            yaw: -0.87,
-            transition: 1.,
-            previous: Framing::default(),
-        }
+        Self::new(Rules::default(), 0x1137ccfd).unwrap()
     }
 }
 
 impl Lynx {
-    fn range(&self) -> (usize, usize, Motion) {
-        use Motion::*;
-        let s = self.model.starts;
-        match self.motion {
-            Sequence => (s[0], s[10], Sequence),
-            Idle => (s[0], s[1], Idle),
-            SetOff => (s[9], self.model.begin, Walk),
-            Walk => (self.model.begin, self.model.end, Walk),
-            Swat => (s[2], s[3], Idle),
-            Jump => (s[3], s[4], Idle),
-            LieDown => (s[4], s[5], Rest),
-            Rest => (s[5], s[6], Rest),
-            GetUp => (s[6], s[7], self.after_rise),
-        }
+    pub fn new(rules: Rules, seed: u32) -> Result<Self, &'static str> {
+        Ok(Self {
+            model: Model::get(),
+            brain: Behavior::new(rules, seed)?,
+            style: Style::White,
+            yaw: -0.87,
+        })
     }
 
-    fn sample(&mut self) -> Framing {
-        let t = self.transition;
-        let amount = t * t * (3. - 2. * t);
-        self.pose.sample(self.model, self.frame as f32, amount);
-        self.previous
-            .blend(Framing::at(self.model, self.frame as f32), amount)
+    pub fn configure(&mut self, rules: Rules) -> Result<(), &'static str> {
+        self.brain.configure(self.model, rules)
     }
 
-    fn switch(&mut self, motion: Motion) {
-        self.previous = self.sample();
-        self.pose.hold();
-        self.transition = 0.;
-        self.motion = motion;
-        self.frame = self.range().0 as f64;
+    pub fn check(&self, cmd: Command) -> Result<(), &'static str> {
+        self.brain.check(self.model, cmd)
     }
 
-    pub fn act(&mut self, action: Action) {
-        match action {
+    pub fn act(&mut self, command: impl Into<Command>) -> Result<(), &'static str> {
+        let cmd = command.into();
+        self.brain.command(self.model, cmd)?;
+        match cmd.action {
             Action::Left => self.yaw -= 0.17,
             Action::Right => self.yaw += 0.17,
-            Action::Pause => self.paused = !self.paused,
             Action::Style => {
                 self.style = match self.style {
                     Style::White => Style::Ice,
@@ -116,64 +61,82 @@ impl Lynx {
                     Style::Black => Style::White,
                 }
             }
-            Action::Play => {
-                self.paused = false;
-                self.motion = Motion::Sequence;
-            }
-            _ => {
-                self.paused = false;
-                let next = match action {
-                    Action::Walk => Motion::SetOff,
-                    Action::Jump => Motion::Jump,
-                    Action::Swat => Motion::Swat,
-                    Action::Rest => Motion::LieDown,
-                    _ => unreachable!(),
-                };
-                let s = &self.model.starts;
-                if (s[4]..s[7]).contains(&(self.frame as usize)) {
-                    self.after_rise = if next == Motion::LieDown {
-                        Motion::Idle
-                    } else {
-                        next
-                    };
-                    if self.motion != Motion::GetUp {
-                        self.switch(Motion::GetUp);
-                    }
-                } else if next != Motion::SetOff
-                    || !matches!(self.motion, Motion::SetOff | Motion::Walk)
-                {
-                    self.switch(next);
-                }
-            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub fn style(&self) -> &'static str {
+        match self.style {
+            Style::White => "white",
+            Style::Ice => "ice",
+            Style::Black => "black",
         }
     }
 
+    pub fn rules(&self) -> Rules {
+        self.brain.rules()
+    }
+    pub fn motion(&self) -> Motion {
+        self.brain.motion()
+    }
+    pub fn pending(&self) -> Option<Command> {
+        self.brain.pending()
+    }
+    pub fn contact(&self) -> Option<Action> {
+        self.brain.contact()
+    }
+    pub fn decision_in(&self) -> Option<f64> {
+        self.brain.decision_in()
+    }
     pub fn paused(&self) -> bool {
-        self.paused
+        self.brain.paused()
+    }
+    pub fn scene(&self) -> Scene {
+        self.brain.scene(self.model)
+    }
+
+    pub fn wake_after(&self) -> Option<Duration> {
+        self.brain.delay().map(Duration::from_secs_f64)
     }
 
     pub fn advance(&mut self, elapsed: Duration) {
-        if self.paused {
-            return;
-        }
-        let seconds = elapsed.as_secs_f64().min(0.25);
-        self.transition = (self.transition + seconds as f32 / 0.16).min(1.);
-        self.frame += seconds * self.model.fps as f64;
-        let (_, end, next) = self.range();
-        if self.frame >= end as f64 {
-            self.motion = next;
-            self.frame = self.frame - end as f64 + self.range().0 as f64;
-        }
+        self.brain.advance(self.model, elapsed.as_secs_f64());
     }
 
-    pub fn draw(&mut self, edge: usize, rgba: &mut [u8]) {
+    pub fn view(&self) -> Frame {
+        Frame {
+            scene: self.scene(),
+            style: self.style,
+            yaw: self.yaw,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Frame {
+    pub scene: Scene,
+    style: Style,
+    yaw: f32,
+}
+
+#[derive(Default)]
+pub struct Painter {
+    raster: Raster,
+    pose: Skeleton,
+}
+
+impl Painter {
+    pub fn draw(&mut self, frame: Frame, edge: usize, rgba: &mut [u8]) {
         if edge == 0 {
             return;
         }
-        let framing = self.sample();
-        self.raster.draw(
-            self.model, &self.pose, framing, self.yaw, self.style, edge, rgba,
-        );
+        let model = Model::get();
+        let Frame { scene, yaw, style } = frame;
+        self.pose
+            .perform(model, scene.sample, scene.gaze, scene.blink);
+        self.raster
+            .draw(model, &self.pose, scene, yaw, style, edge, rgba);
     }
 }
 

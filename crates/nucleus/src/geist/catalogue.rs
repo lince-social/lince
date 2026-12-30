@@ -348,6 +348,13 @@ impl Catalogue {
                 }
             }
             "desktop" => menu.desktop(reply),
+            "lynx" => {
+                for uid in entries(reply, "lynxes").filter_map(|row|row["uid"].as_str()) {
+                    menu.push("Lynx state",call("state",uid,Value::Null));
+                    menu.push("Lynx posture",call("act",uid,json!({"action":"sit"})));
+                    menu.push("Lynx behavior",call("configure",uid,json!({"mode":"quiet"})));
+                }
+            }
             "design" => {
                 menu.operations(owner, reply, &["desk", "imported"]);
                 for member in entries(&reply["simulation"], "reads")

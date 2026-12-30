@@ -1,8 +1,11 @@
-use lince_components::lynx::{Action, Lynx};
+mod animation;
+mod rules;
+
+use animation::Studio;
+use lince_components::lynx::{Action, Command, Lynx, Mode, Posture, Rules};
 use lince_content::{
     image::ImageFit,
-    media::MediaSource,
-    reactive::RtExt,
+    reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},
     style::{LayoutStyle, Sizing, Visual, rgba},
     text::keys::keysym,
@@ -10,78 +13,202 @@ use lince_content::{
     world::World,
 };
 use lince_controls::look;
-use lince_wire::{
-    Wake,
-    media::{self, Layout, MediaClock, PixelFormat, StreamWriter},
-};
+use lince_scene::{Pid, Text, Value};
+use lince_wire::Wake;
+use serde_json::{Value as Json, json};
 use std::{
-    rc::Rc,
-    sync::{Arc, Mutex, mpsc},
-    thread,
-    time::{Duration, Instant},
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::{Rc, Weak},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Instant,
 };
 
-const EDGE: u32 = 512;
-const PERIOD: Duration = Duration::from_nanos(1_000_000_000 / 60);
 pub const ENTRY: crate::store::Entry = crate::store::Entry {
     kind: "lynx",
     name: "Lynx",
-    description: "Watch a low-poly lynx walk, swat, jump and rest. Switch between White, Ice and Black.",
-    size: [560., 538.],
+    description: "A low-poly lynx that rests, explores and plays. Choose its habits or direct it through Geist.",
+    size: [590., 590.],
     group: lince_workspace::model::StoreGroup::Sands,
 };
 
-fn animate(mut writer: StreamWriter, input: mpsc::Receiver<Action>, wake: Arc<Wake>) {
-    let mut lynx = Lynx::default();
-    let mut last = None;
-    let mut dirty = true;
-    writer.clock().play(lince_wire::now_ns(), 0);
-    loop {
-        wake.arm();
-        if writer.consumer_gone() {
-            break;
-        }
-        for action in input.try_iter() {
-            lynx.act(action);
-            dirty = true;
-            if lynx.paused() || action == Action::Pause {
-                last = None;
-            }
-        }
-        let mut wait = None;
-        if !writer.shown() {
-            if writer.resting() && writer.has_memory() {
-                writer.surrender();
-            }
-            last = None;
-            dirty = true;
-        } else if dirty || !lynx.paused() {
-            let now = Instant::now();
-            if let Some(deadline) = last.map(|t: Instant| t + PERIOD).filter(|&t| t > now) {
-                wait = Some(deadline - now);
-            } else if let Some(mut memory) = writer.take() {
-                if let Some(t) = last {
-                    lynx.advance(now.duration_since(t));
-                }
-                lynx.draw(EDGE as usize, memory.bytes_mut());
-                writer.publish(memory, writer.clock().at(lince_wire::now_ns()), None);
-                last = Some(now);
-                dirty = false;
-                if !lynx.paused() {
-                    wait = Some(PERIOD.saturating_sub(now.elapsed()));
-                }
-            }
-        }
-        if let Some(delay) = wait {
-            thread::park_timeout(delay);
+const KEY: &str = "lynx.behavior";
+
+struct Runtime {
+    lynx: Lynx,
+    last: Option<Instant>,
+}
+
+impl Runtime {
+    fn tick(&mut self, now: Instant) {
+        if let Some(last) = self.last.replace(now) {
+            self.lynx.advance(now.saturating_duration_since(last));
         } else {
-            thread::park();
+            self.last = None;
         }
-        wake.disarm();
     }
 }
 
-fn build(w: &mut World, _: ItemId, root: NodeIdx) {
+struct Animal {
+    state: Mutex<Runtime>,
+    revision: AtomicU64,
+}
+
+#[derive(Default)]
+struct Residents(RefCell<BTreeMap<ItemId, Weak<Handle>>>);
+
+struct Handle {
+    body: Arc<Animal>,
+    identity: Pid,
+    saved: RefCell<Text>,
+    signal: Cell<Option<Signal<(Mode, bool)>>>,
+    wake: RefCell<Option<Arc<Wake>>>,
+}
+
+pub(crate) enum Change {
+    Configure(Rules),
+    Act(Command),
+}
+
+pub(crate) fn ids(w: &World) -> Vec<ItemId> {
+    w.ext::<Residents>()
+        .map(|residents| {
+            residents
+                .0
+                .borrow()
+                .iter()
+                .filter_map(|(id, h)| {
+                    (h.strong_count() > 0 && w.items.contains_key(id) && !w.is_inert(*id))
+                        .then_some(*id)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub(crate) fn inspect(w: &World, item: ItemId) -> Option<Json> {
+    let handle = find(w, item)?;
+    let body = handle.body.state.lock().unwrap();
+    let lynx = &body.lynx;
+    let scene = lynx.scene();
+    let age = body.last.map_or(0., |t| t.elapsed().as_secs_f64());
+    let wait = lynx
+        .decision_in()
+        .map(|s| if lynx.paused() { s } else { (s - age).max(0.) });
+    Some(json!({
+        "rules":rules::encode(lynx.rules()),
+        "motion":lynx.motion().name(),
+        "queued":lynx.pending().map(|cmd|json!({"action":cmd.action.name(),"target":cmd.target})),
+        "contact":lynx.contact().map(Action::name),
+        "paused":lynx.paused(),"visible":body.last.is_some(),"style":lynx.style(),
+        "home":[0.,0.],"position":scene.position,"heading":scene.heading,
+        "gaze":scene.gaze,"next_decision_seconds":wait,
+        "ball":{"position":scene.ball,"height":scene.lift,"visible":scene.show_ball},
+        "revision":handle.body.revision.load(Ordering::Acquire)
+    }))
+}
+
+fn find(w: &World, item: ItemId) -> Option<Rc<Handle>> {
+    w.ext::<Residents>()?.0.borrow().get(&item)?.upgrade()
+}
+
+pub(crate) fn review(
+    w: &World,
+    item: ItemId,
+    op: &str,
+    args: &Json,
+) -> Result<(Change, String, u64), String> {
+    let handle = find(w, item).ok_or("Choose a live Lynx placement")?;
+    let state = handle.body.state.lock().unwrap();
+    let change = rules::parse(op, args, &state.lynx)?;
+    Ok((
+        change,
+        handle.identity.ulid(),
+        handle.body.revision.load(Ordering::Acquire),
+    ))
+}
+
+pub(crate) fn apply(w: &mut World, item: ItemId, change: Change) -> Result<(), String> {
+    find(w, item)
+        .ok_or("The lynx is no longer here")?
+        .change(w, change)
+        .map_err(str::to_owned)
+}
+
+pub(crate) fn describe() -> Json {
+    rules::describe()
+}
+
+impl Handle {
+    fn change(&self, w: &mut World, change: Change) -> Result<(), &'static str> {
+        let mut state = self.body.state.lock().unwrap();
+        state.tick(Instant::now());
+        match change {
+            Change::Configure(rules) => {
+                state.lynx.configure(rules)?;
+                *self.saved.borrow_mut() = rules::encode(rules).to_string().into();
+            }
+            Change::Act(cmd) => state.lynx.act(cmd)?,
+        }
+        let status = (state.lynx.rules().mode, state.lynx.paused());
+        self.body.revision.fetch_add(1, Ordering::Release);
+        drop(state);
+        if let Some(wake) = &*self.wake.borrow() {
+            wake.notify();
+        }
+        if let Some(signal) = self.signal.get() {
+            w.set(signal, status);
+        }
+        Ok(())
+    }
+
+    fn click(&self, w: &mut World, choice: Choice) {
+        let state = self.body.state.lock().unwrap();
+        let mut rules = state.lynx.rules();
+        let change = match choice {
+            Choice::Preset(mode) => {
+                rules.mode = mode;
+                rules.pose = match mode {
+                    Mode::Quiet => Posture::Sit,
+                    Mode::Static | Mode::Directed => {
+                        state.lynx.motion().posture().unwrap_or(rules.pose)
+                    }
+                    _ => Posture::Stand,
+                };
+                Change::Configure(rules)
+            }
+            Choice::Action(action) => {
+                let action = match action {
+                    Action::Pause if state.lynx.paused() => Action::Resume,
+                    other => other,
+                };
+                if rules.mode == Mode::Static
+                    && let Some(pose) = Posture::ALL.iter().find(|p| Action::from(**p) == action)
+                {
+                    rules.pose = *pose;
+                    Change::Configure(rules)
+                } else {
+                    Change::Act(action.into())
+                }
+            }
+        };
+        drop(state);
+        if let Err(reason) = self.change(w, change) {
+            w.notices.push(reason.into());
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Choice {
+    Preset(Mode),
+    Action(Action),
+}
+
+fn build(w: &mut World, root: NodeIdx, handle: &Rc<Handle>) {
     let frame = w.node(
         root,
         NodeKind::Box,
@@ -93,22 +220,29 @@ fn build(w: &mut World, _: ItemId, root: NodeIdx) {
             .clip(),
         look::sand_visual(),
     );
-    let wake = Wake::parked();
-    let notify = wake.clone();
-    let (tx, rx) = mpsc::sync_channel(32);
-    let input = Mutex::new(Some(rx));
-    let video = MediaSource::new([EDGE; 2], move || {
-        let rx = input.lock().ok()?.take()?;
-        let wake = wake.clone();
-        let (mut writer, source) = media::stream(Arc::new(MediaClock::new()), wake.clone());
-        writer.configure(Layout::new(EDGE, EDGE, PixelFormat::Rgba8)?);
-        thread::Builder::new()
-            .name("lynx".into())
-            .spawn(move || animate(writer, rx, wake))
-            .ok()?;
-        Some(source)
-    })
-    .transparent();
+    let studio = if let Some(studio) = w.ext::<Studio>() {
+        studio
+    } else {
+        let Ok(studio) = Studio::start() else {
+            w.notices.push("Could not start the lynx renderer".into());
+            return;
+        };
+        let studio = Rc::new(studio);
+        w.set_ext(studio.clone());
+        studio
+    };
+    let video = studio.video(handle.body.clone());
+    *handle.wake.borrow_mut() = Some(studio.wake.clone());
+    let state = handle.body.state.lock().unwrap();
+    let status = w.signal((state.lynx.rules().mode, state.lynx.paused()));
+    drop(state);
+    handle.signal.set(Some(status));
+    let old = handle.clone();
+    w.on_cleanup(move |_| {
+        old.signal.set(None);
+        old.wake.borrow_mut().take();
+        old.body.state.lock().unwrap().last = None;
+    });
     let picture = w.media(
         frame,
         LayoutStyle::default()
@@ -122,20 +256,8 @@ fn build(w: &mut World, _: ItemId, root: NodeIdx) {
         &video,
         ImageFit::Contain,
     );
-    let paused = w.signal(false);
-    let send = Rc::new(move |w: &mut World, action| {
-        if tx.try_send(action).is_ok() {
-            notify.notify();
-            match action {
-                Action::Pause => {
-                    let was_paused = w.get(paused);
-                    w.set(paused, !was_paused);
-                }
-                Action::Left | Action::Right | Action::Style => {}
-                _ => w.set(paused, false),
-            }
-        }
-    });
+    let send = handle.clone();
+    let send = Rc::new(move |w: &mut World, action| send.click(w, Choice::Action(action)));
     let swipe = send.clone();
     look::make_button(
         w,
@@ -163,13 +285,53 @@ fn build(w: &mut World, _: ItemId, root: NodeIdx) {
         true
     });
     let row = look::wrap_row(w, frame);
+    for (mode, title, description) in [
+        (
+            Mode::Home,
+            "Home",
+            "Stay close to home and occasionally walk the perimeter",
+        ),
+        (Mode::Roam, "Roam", "Explore beyond the home perimeter"),
+        (
+            Mode::Quiet,
+            "Quiet",
+            "Alternate sitting and lying down, without walking or playing",
+        ),
+        (
+            Mode::Static,
+            "Static",
+            "Hold one pose with animation off. Choose Stand, Sit or Lie down",
+        ),
+        (
+            Mode::Directed,
+            "Directed",
+            "Wait for your commands or a Geist",
+        ),
+    ] {
+        let h = handle.clone();
+        let b = look::bound_button(
+            w,
+            row,
+            title,
+            move |w| {
+                if w.get(status).0 == mode {
+                    format!("✓ {title}").into()
+                } else {
+                    title.into()
+                }
+            },
+            move |w| h.click(w, Choice::Preset(mode)),
+        );
+        look::tip(w, b, description, false);
+    }
+    let row = look::wrap_row(w, frame);
     let pause = send.clone();
     look::bound_button(
         w,
         row,
         "Pause or resume the lynx",
         move |w| {
-            if w.get(paused) {
+            if w.get(status).1 {
                 "Resume".into()
             } else {
                 "Pause".into()
@@ -177,22 +339,77 @@ fn build(w: &mut World, _: ItemId, root: NodeIdx) {
         },
         move |w| pause(w, Action::Pause),
     );
-    for (caption, name, action) in [
-        ("↶", "Turn left", Action::Left),
-        ("↷", "Turn right", Action::Right),
-        ("Walk", "Walk", Action::Walk),
-        ("Swat", "Swat", Action::Swat),
-        ("Jump", "Jump", Action::Jump),
-        ("Rest", "Lie down or get up", Action::Rest),
-        ("Sequence", "Play the sequence", Action::Play),
-        ("Style", "Cycle through White, Ice and Black", Action::Style),
+    for controls in [
+        &[
+            ("Stand", "Stand", Action::Stand),
+            ("Sit", "Sit", Action::Sit),
+            ("Lie down", "Lie down", Action::Lie),
+            ("Walk", "Walk", Action::Walk),
+            ("Swat", "Swat", Action::Swat),
+            ("Jump", "Jump", Action::Jump),
+            ("Reach", "Reach up", Action::Reach),
+        ][..],
+        &[
+            ("↶", "Turn left", Action::Left),
+            ("↷", "Turn right", Action::Right),
+            ("Style", "Cycle through White, Ice and Black", Action::Style),
+            ("Push", "Push with a paw", Action::Push),
+            ("Pull", "Pull with a paw", Action::Pull),
+            ("Mind +", "Move the ball away by mind", Action::MindPush),
+            ("Mind −", "Draw the ball closer by mind", Action::MindPull),
+            ("Sequence", "Play the sequence", Action::Play),
+        ][..],
     ] {
-        let play = send.clone();
-        let b = look::named_button(w, row, caption, name, move |w| play(w, action));
-        look::tip(w, b, name, false);
+        let group = if controls[0].2 == Action::Stand {
+            row
+        } else {
+            look::wrap_row(w, frame)
+        };
+        for &(caption, name, action) in controls {
+            let play = send.clone();
+            let button = look::named_button(w, group, caption, name, move |w| play(w, action));
+            look::tip(w, button, name, false);
+        }
     }
 }
 
-pub fn declare(w: &mut World, item: ItemId, title: &str) {
-    w.add_item(item, title, Rc::new(build));
+pub fn declare(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pid: Pid) {
+    let residents = w.ext::<Residents>().unwrap_or_else(|| {
+        let list = Rc::new(Residents::default());
+        w.set_ext(list.clone());
+        list
+    });
+    let profile = rules::restore(settings).unwrap_or_else(|why| {
+        w.notices
+            .push(format!("Using default lynx behavior. {why}").into());
+        Rules::default()
+    });
+    let lynx = Lynx::new(profile, Pid::generate().0 as u32).expect("validated rules");
+    let handle = Rc::new(Handle {
+        body: Arc::new(Animal {
+            state: Mutex::new(Runtime { lynx, last: None }),
+            revision: AtomicU64::new(0),
+        }),
+        identity: Pid::generate(),
+        saved: RefCell::new(rules::encode(profile).to_string().into()),
+        signal: Cell::new(None),
+        wake: RefCell::new(None),
+    });
+    let mut list = residents.0.borrow_mut();
+    list.retain(|_, h| h.strong_count() != 0);
+    list.insert(item, Rc::downgrade(&handle));
+    drop(list);
+    let builder = handle.clone();
+    w.add_item(
+        item,
+        title,
+        Rc::new(move |w, _, root| build(w, root, &builder)),
+    );
+    crate::saving::watch(
+        w,
+        item,
+        pid,
+        settings,
+        Rc::new(move |_, _| vec![(KEY.into(), Value::Text(handle.saved.borrow().clone()))]),
+    );
 }

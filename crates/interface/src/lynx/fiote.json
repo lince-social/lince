@@ -1,0 +1,32 @@
+{
+  "name": "Direct a lynx",
+  "runtime": "rule",
+  "budget_ms": 5000,
+  "fiotes": ["THREAD"],
+  "reads": {
+    "body": {"owner":"lynx","version":1,"subject":"LYNX","member":"state"}
+  },
+  "result": {"read":"/reads/body"},
+  "actions": [
+    {
+      "when": {"exists":"/event/action"},
+      "call": {"owner":"lynx","version":1,"subject":"LYNX","member":"act","args":{"action":"stand"}},
+      "slots": {
+        "/action": {
+          "value": {"read":"/event/action"},
+          "domain": {"choice":["stand","sit","lie","walk","look_left","look_right","look_ahead","swat","jump","reach","push","pull","mind_push","mind_pull"]}
+        }
+      }
+    },
+    {
+      "when": {"all":[{"exists":"/event/target"},{"not":{"exists":"/event/action"}}]},
+      "call": {"owner":"lynx","version":1,"subject":"LYNX","member":"act","args":{"action":"move","target":[2,0]}},
+      "slots": {
+        "/target": {
+          "value": {"read":"/event/target"},
+          "domain": {"list":{"max":2,"element":{"real32":{"min":-10000,"max":10000}}}}
+        }
+      }
+    }
+  ]
+}

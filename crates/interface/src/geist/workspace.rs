@@ -182,7 +182,7 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
         "paint":crate::theme::live::discover(w,id),
         "file_roots":files::discover(w,id)?,
         "media":media::available(w,id),"bench":bench,"area":area::available(w,id),
-        "simulation":simulation,
+        "simulation":simulation,"lynx":crate::lynx::inspect(w,id),
         "focused":w.focus.is_some_and(|(i,_)|i==id),"controls":control::list(w,id)?}),
     )
 }

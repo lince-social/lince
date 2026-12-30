@@ -128,6 +128,9 @@ PY
     exercise -p lince-fiote --test runtime -- --test-threads=1
     exercise -p lince-fiote-castle --lib -- --test-threads=1
     ;;
+  lynx)
+    exercise -p lince-interface -p lince-components -p nucleus --lib -- lynx:: 'geist::catalogue' --test-threads=1
+    ;;
   interface)
     bash .github/actions/linux-build/ubuntu.sh ffmpeg
     command -v ffmpeg ffprobe

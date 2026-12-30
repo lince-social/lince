@@ -1,5 +1,6 @@
-use super::Style;
+use super::gait::{Ground, length, sub};
 use super::model::{Model, Point, Skeleton};
+use super::{Scene, Style};
 
 type Color = [u8; 4];
 
@@ -58,26 +59,15 @@ impl Framing {
         let span = 1.21 + 0.154 * strike + 0.438 * leap + 0.178 * sit + 0.769 * reach;
         Self { center, span }
     }
-
-    pub fn blend(self, next: Self, t: f32) -> Self {
-        if t >= 1. {
-            return next;
-        }
-        let mix = |a: f32, b: f32| a + (b - a) * t;
-        Self {
-            center: std::array::from_fn(|i| mix(self.center[i], next.center[i])),
-            span: mix(self.span, next.span),
-        }
-    }
 }
 
 impl View {
-    fn new(framing: Framing, yaw: f32, edge: usize, style: Style) -> Self {
+    fn new(framing: Framing, yaw: f32, edge: usize, style: Style, wide: f32) -> Self {
         let (sin, cos) = yaw.sin_cos();
-        let (tilt, flat) = 0.115_f32.sin_cos();
+        let (tilt, flat) = (0.115_f32 + 0.38 * wide).sin_cos();
         let eye = [sin * flat, -cos * flat, tilt];
         let center = framing.center;
-        let span = framing.span + 0.382 * sin * sin;
+        let span = framing.span + 0.382 * sin * sin + wide * 1.64;
         Self {
             eye,
             right: [cos, sin, 0.],
@@ -215,6 +205,48 @@ impl Target<'_> {
         }
     }
 
+    fn toy(&mut self, view: &View, p: Ground, lift: f32) {
+        self.shadow(view, [p[0], p[1], lift * 0.36 + 0.01]);
+        let mut points = [[0.; 3]; 12];
+        for (i, point) in points.iter_mut().enumerate() {
+            let a = (i % 10) as f32 * std::f32::consts::TAU / 5. + if i >= 5 { 0.6283 } else { 0. };
+            let [x, y, z] = if i >= 10 {
+                [0., 0., if i == 10 { 1. } else { -1. }]
+            } else {
+                [
+                    a.cos() * 0.8944,
+                    a.sin() * 0.8944,
+                    if i < 5 { 0.4472 } else { -0.4472 },
+                ]
+            };
+            *point = [p[0] + x * 0.066, p[1] + y * 0.066, lift + 0.066 * (1. + z)];
+        }
+        for i in 0..5 {
+            let j = (i + 1) % 5;
+            for tri in [
+                [10, i, j],
+                [i, i + 5, j],
+                [i + 5, j + 5, j],
+                [11, j + 5, i + 5],
+            ] {
+                let [a, b, c] = tri.map(|k| points[k]);
+                let n = unit(std::array::from_fn(|k| {
+                    a[k] + b[k] + c[k] - 3. * [p[0], p[1], lift + 0.066][k]
+                }));
+                let lit = 0.55 + 0.45 * dot(n, KEY).max(0.);
+                self.triangle(
+                    tri.map(|k| view.project(points[k])),
+                    [
+                        (250. * lit) as u8,
+                        (174. * lit) as u8,
+                        (85. * lit) as u8,
+                        255,
+                    ],
+                );
+            }
+        }
+    }
+
     fn shadow(&mut self, view: &View, p: Point) {
         if p[2] > 0.15 {
             return;
@@ -241,7 +273,7 @@ impl Raster {
         &mut self,
         model: &Model,
         pose: &Skeleton,
-        framing: Framing,
+        scene: Scene,
         yaw: f32,
         style: Style,
         edge: usize,
@@ -257,7 +289,39 @@ impl Raster {
             pixels,
             edge,
         };
-        let view = View::new(framing, yaw, edge, style);
+        let (s, c) = scene.heading.sin_cos();
+        let local = |p: Ground| {
+            let [x, y] = sub(p, scene.position);
+            [c * x + s * y, c * y - s * x]
+        };
+        let wide = scene.distance_view;
+        let framing = Framing::at(model, scene.sample.frame);
+        let view = View::new(framing, yaw - scene.heading, edge, style, wide);
+        if wide > 0. {
+            let [x, y] = scene.position.map(|v| v.round() as i32);
+            for dx in -3..=3 {
+                for dy in -3..=3 {
+                    let p = local([(x + dx) as f32, (y + dy) as f32]);
+                    let opacity = 0.29 * wide * smooth((3. - length(p)) * 0.86);
+                    if opacity <= 0. {
+                        continue;
+                    }
+                    let [px, py, _] = view.project([p[0], p[1], 0.]);
+                    let r = (edge as f32 * 0.0045).max(1.);
+                    for j in (py - r) as usize..((py + r).ceil() as usize).min(edge) {
+                        for i in (px - r) as usize..((px + r).ceil() as usize).min(edge) {
+                            let f = opacity
+                                * (1.
+                                    - ((i as f32 - px).powi(2) + 2. * (j as f32 - py).powi(2))
+                                        / r.powi(2))
+                                .max(0.);
+                            target.pixels[j * edge + i] = [(255. * f) as u8; 4];
+                        }
+                    }
+                }
+            }
+        }
+        let toy = local(scene.ball);
         let level = if edge >= 420 {
             0
         } else if edge >= 204 {
@@ -279,6 +343,9 @@ impl Raster {
             let y = if i < 2 { -0.343 } else { 0.27 };
             let p = pose.joints[*joint].map(|[a, b, c, d]| a * x + b * y + c * 0.016 + d);
             target.shadow(&view, p);
+        }
+        if scene.show_ball && length(toy) < 3. {
+            target.toy(&view, toy, scene.lift);
         }
         for (i, tri) in mesh.triangles.iter().enumerate() {
             let v = tri.map(|k| self.projected[k as usize]);

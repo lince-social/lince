@@ -10,6 +10,7 @@ pub(crate) mod insight;
 pub(crate) mod events;
 pub mod media;
 mod media_controls;
+mod lynx;
 mod motion;
 mod presentation;
 pub(crate) mod preferences;
@@ -31,6 +32,7 @@ use serde_json::{Value, json};
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 struct Desktop {
+    _lynx: Lease,
     files: files::Service,
     insight: insight::Service,
     poster: Poster,
@@ -47,6 +49,7 @@ pub(crate) fn attach(
     let lease = engine.behaviors.attach(
         "desktop".into(),
         Arc::new(Desktop {
+            _lynx: lynx::attach(engine,poster.clone())?,
             files: files::Service::new(engine.file_grants.clone()),
             insight: insight::Service::new(Arc::downgrade(engine)),
             poster: poster.clone(),

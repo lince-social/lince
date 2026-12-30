@@ -1,3 +1,4 @@
+use super::gait::{Sample, Score};
 use std::sync::OnceLock;
 
 pub(super) type Point = [f32; 3];
@@ -210,18 +211,20 @@ impl Pose {
     }
 }
 pub(super) struct Model {
-    pub fps: usize,
-    pub starts: [usize; 11],
-    pub begin: usize,
-    pub end: usize,
+    pub score: Score,
     pub meshes: [Mesh; 3],
     tracks: Box<[Track]>,
     pub paws: [usize; 4],
     lids: &'static [u8],
-    #[cfg(test)]
-    contacts: Vec<f32>,
-    #[cfg(test)]
-    travel: Vec<f32>,
+    head: usize,
+}
+
+impl std::ops::Deref for Model {
+    type Target = Score;
+
+    fn deref(&self) -> &Score {
+        &self.score
+    }
 }
 
 impl Model {
@@ -231,23 +234,10 @@ impl Model {
     }
 
     fn load(bytes: &'static [u8]) -> Self {
-        let mut r = Reader(bytes);
-        assert_eq!(r.take(4), b"LXF1");
-        let fps = r.count();
-        let joints = r.count();
-        assert_eq!(r.count(), 3);
-        assert_eq!(r.count(), 11);
-        let begin = r.count();
-        let end = r.count();
-        let steps = r.count();
-        let starts: [usize; 11] = std::array::from_fn(|_| r.count());
-        let frames = starts[10];
-        #[cfg(test)]
-        let contacts = (0..steps).map(|_| r.float()).collect();
-        #[cfg(test)]
-        let travel = (starts[9]..=frames).map(|_| r.float()).collect();
-        #[cfg(not(test))]
-        r.take(4 * (steps + frames - starts[9] + 1));
+        let (score, offset) = Score::read(bytes);
+        let joints = u16::from_le_bytes(bytes[6..8].try_into().unwrap()) as usize;
+        let frames = score.starts[10];
+        let mut r = Reader(&bytes[offset..]);
         let lids = r.take(frames + 1);
         let tracks: Box<[Track]> = (0..joints)
             .map(|_| {
@@ -272,19 +262,14 @@ impl Model {
             .map(|name| tracks.iter().position(|t| t.name == name).unwrap());
         let meshes = std::array::from_fn(|_| r.mesh());
         assert!(r.0.is_empty());
+        let head = tracks.iter().position(|t| t.name == "head").unwrap();
         Self {
-            fps,
-            starts,
-            begin,
-            end,
+            score,
             meshes,
             tracks,
             lids,
             paws,
-            #[cfg(test)]
-            contacts,
-            #[cfg(test)]
-            travel,
+            head,
         }
     }
 }
@@ -293,33 +278,64 @@ impl Model {
 pub(super) struct Skeleton {
     pub joints: Vec<Matrix>,
     pub blink: f32,
-    pose: Vec<Pose>,
-    previous: Vec<Pose>,
-    last_blink: f32,
+}
+
+fn lids(model: &Model, frame: f32) -> f32 {
+    let i = (frame as usize).min(model.lids.len() - 2);
+    let t = frame - i as f32;
+    ((1. - t) * model.lids[i] as f32 + t * model.lids[i + 1] as f32) / 255.
 }
 
 impl Skeleton {
-    pub fn hold(&mut self) {
-        self.previous.clone_from(&self.pose);
-        self.last_blink = self.blink;
+    #[cfg(test)]
+    pub fn sample(&mut self, model: &Model, frame: f32, amount: f32) {
+        assert_eq!(amount, 1.);
+        self.perform(
+            model,
+            Sample {
+                frame,
+                ..Sample::default()
+            },
+            0.,
+            0.,
+        );
     }
 
-    pub fn sample(&mut self, model: &Model, frame: f32, amount: f32) {
-        let i = (frame as usize).min(model.lids.len() - 2);
-        let t = frame - i as f32;
-        let blink = ((1. - t) * model.lids[i] as f32 + t * model.lids[i + 1] as f32) / 255.;
-        self.blink = self.last_blink + (blink - self.last_blink) * amount;
-        self.pose.clear();
+    pub fn perform(&mut self, model: &Model, step: Sample, gaze: f32, blink: f32) {
+        self.blink = lids(model, step.frame);
+        if step.blend > 0. {
+            self.blink += (lids(model, step.blend_frame) - self.blink) * step.blend;
+        }
+        self.blink = self.blink.max(blink);
         self.joints.clear();
-        self.pose.reserve(model.tracks.len());
         self.joints.reserve(model.tracks.len());
-        for (i, track) in model.tracks.iter().enumerate() {
-            let mut pose = track.sample(frame);
-            if amount < 1. {
-                pose = self.previous[i].mix(pose, amount);
+        for track in &model.tracks {
+            let mut pose = track.sample(step.frame);
+            if step.blend > 0. {
+                pose = pose.mix(track.sample(step.blend_frame), step.blend);
             }
-            self.pose.push(pose);
             self.joints.push(pose.matrix(track.center));
+        }
+        if gaze != 0. {
+            let [x, y, z] = model.tracks[model.head].center;
+            let [px, py, _] = self.joints[model.head].map(|[a, b, c, d]| a * x + b * y + c * z + d);
+            for (track, matrix) in model.tracks.iter().zip(&mut self.joints) {
+                let weight = match track.name {
+                    "head" | "ear_L" | "ear_R" | "pencil_L" | "pencil_R" => 1.,
+                    "throat" => 0.82,
+                    "scruff" | "mane" => 0.45,
+                    "dewlap" | "bib" => 0.24,
+                    _ => continue,
+                };
+                let (s, c) = (weight * gaze).sin_cos();
+                let [a, b, _] = *matrix;
+                for i in 0..4 {
+                    matrix[0][i] = c * a[i] - s * b[i];
+                    matrix[1][i] = s * a[i] + c * b[i];
+                }
+                matrix[0][3] += px * (1. - c) + s * py;
+                matrix[1][3] += py * (1. - c) - s * px;
+            }
         }
     }
 }

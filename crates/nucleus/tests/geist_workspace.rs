@@ -33,12 +33,18 @@ fn geist_workspace_copies_an_editable_private_studio_without_inputs() {
                     assert_eq!(settings["geist.study"], "pendulum");
                     assert_eq!(settings["geist.angle"], 45);
                     assert_eq!(settings.len(), 2);
+                } else {
+                    let areas: serde_json::Value =
+                        serde_json::from_str(settings["sand.areas"].as_str().unwrap()).unwrap();
+                    assert_eq!(areas[0]["editable"], kind == "editable-sand");
+                    assert!(areas[0]["text"].as_str().is_some_and(|s| !s.is_empty()));
                 }
                 placements.push((kind.clone(), placement.clone()));
             }
         }
         assert_eq!(placements.len(), 3);
         assert!(placements.iter().any(|p| p.0 == "geist"));
+        assert!(placements.iter().any(|p| p.0 == "editable-sand"));
         placements
     };
     assert!(

@@ -10,24 +10,35 @@ Extension @geist-workshop "lince.workspace" {
         {
             id "studio"
             kind "geist"
-            center [-151 0]
-            size [906 682]
+            center [-126 0]
+            size [1020 682]
             config { study "pendulum" angle 45 }
         }
         {
             id "field-guide"
             kind "text-sand"
-            center [462 -177]
-            size [276 328]
-            state { text "FIRST SWING\n\n1. Try rule. Scrub the timeline and compare the controlled bob with a free swing.\n\n2. Record teacher, then Fit one epoch. Train further with Next epoch.\n\n3. Test both at 45°. Change the sign. Which controller settles sooner?\n\n4. Preview and keep your pick. Save session to keep the examples and training progress." }
-            tokens { SandBackground "#173A40" SandInk "#DDF9E9" Padding "14" }
+            center [520 -177]
+            size [232 328]
+            state { areas [{
+                text "FIRST SWING\n\n1. Try rule. Play the trace.\n\n2. Record teacher, then Fit one epoch.\n\n3. Test both at 45° and -45°. Higher scores win.\n\n4. Save session. Swap models to pick the rule. Preview and keep your pick."
+                size 15
+                wrap true
+                editable false
+            }] }
+            tokens { SandBackground "#173A40" SandInk "#DDF9E9" }
         }
         {
             id "notebook"
             kind "editable-sand"
-            center [462 173]
-            size [276 336]
-            state { text "MY TRIALS\n\nStarting angle     +45°\nRule score\nLearned score\nWhat changed at −45°?\n\nChair · first slip or tip\nClock · worst gust\nTank · pumping saved\nBell · when to wait\nRoom · first difference" }
+            center [520 173]
+            size [232 336]
+            state { areas [{
+                text "MY TRIALS\n\nStarting angle    +45°\nRule score\nLearned score\nWhat changed at -45°?\n\nChair · first slip or tip\nClock · worst gust\nTank · pumping saved\nBell · when to wait\nRoom · first difference"
+                size 16
+                wrap true
+                editable true
+            }] }
+            tokens { SandBackground "#19272F" SandInk "#E8F5FA" }
         }
     ]
 }

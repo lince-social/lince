@@ -1,10 +1,24 @@
 case geist_workspace
-tags geist
+tags geist workspace
 output 1920x1200
 timeout 180
+patience 30
+data "geist-workspace"
 
-place "Geist studio"
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Geist.sandbox"
+wait for button "Review Geist.sandbox"
+click button "Review Geist.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Geist studio"
+edit off
 wait for button "Try rule" in "Geist studio"
+settle 1
+snapshot "first-swing"
 click button "Try rule" in "Geist studio"
 wait for label "Geist status" value "Controller comparison · *"
 click button "Record teacher" in "Geist studio"
@@ -14,12 +28,17 @@ wait for label "Geist status" value "Training · *"
 click button "Test both" in "Geist studio"
 wait for label "Geist status" value "Test at +45.0°*"
 wait for label "Geist scene view" value "Against rule"
+click button "Play" in "Geist studio"
+settle 1
+click button "Pause" in "Geist studio"
+settle 0.5
+snapshot "comparison"
 click button "Against free swing" in "Geist studio"
 wait for label "Geist scene view" value "Against free swing"
 click button "Save session" in "Geist studio"
 wait for label "Geist status" value "Saved private session · *"
-click button "Reset lesson" in "Geist studio"
-wait for label "Geist status" value "Fresh pendulum*"
-click button "Restore session" in "Geist studio"
-wait for label "Geist status" value "Restored session · *"
+click button "Preview controller" in "Geist studio"
+wait for label "Geist status" value "Preview · *"
+click button "Keep controller" in "Geist studio"
+wait for label "Geist status" value "Kept controller · *"
 tree

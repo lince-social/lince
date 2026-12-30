@@ -557,8 +557,8 @@ fn pendulum(scene: &mut Scene, pivot: [f64; 3], length: f64, angle: f64, radius:
     let [x, y, z] = pivot;
     let (s, c) = angle.sin_cos();
     let end = [x + length * s, y, z - length * c];
-    bar(scene, pivot, end, 0.015, STEEL);
-    scene.add(sphere(), pivot, [0.075; 3], STEEL);
+    bar(scene, pivot, end, 0.024, WHITE);
+    scene.add(sphere(), pivot, [0.082; 3], WHITE);
     scene.add(sphere(), end, [(2. * radius) as f32; 3], tint);
 }
 
@@ -1551,7 +1551,7 @@ fn pair(active: f64, rule: f64) -> Arc<ScaleView> {
                 STEEL,
             );
         }
-        pendulum(&mut scene, pivot, 1., q, 0.10, color);
+        pendulum(&mut scene, pivot, 1., q, 0.125, color);
     }
     scene.view(SIZE, [0., -4.1, 1.4], [0., 0., 1.3], 0.68)
 }

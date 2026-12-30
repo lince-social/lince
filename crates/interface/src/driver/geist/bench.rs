@@ -17,7 +17,7 @@ pub(crate) const ENTRY: Entry = Entry {
     kind: "laboratory.geist",
     name: "Geist studio",
     description: "Teach a pendulum, test a controller and compare simulated experiments in private.",
-    size: [906., 682.],
+    size: [1020., 682.],
     group: StoreGroup::Castles,
 };
 

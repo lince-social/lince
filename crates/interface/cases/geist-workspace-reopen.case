@@ -1,0 +1,21 @@
+case geist_workspace_reopen
+after "geist_workspace"
+tags geist workspace
+output 1920x1200
+timeout 120
+patience 30
+data "geist-workspace"
+
+relaunch
+wait for button "Reopen controller" in "Geist studio"
+click button "Reopen controller" in "Geist studio"
+wait for label "Geist status" value "Reopened controller · *"
+click button "Undo controller" in "Geist studio"
+wait for label "Geist status" value "Restored previous controllers · *"
+click button "Restore session" in "Geist studio"
+wait for label "Geist status" value "Restored session · *"
+click button "Next epoch" in "Geist studio"
+wait for label "Geist status" value "Training · *"
+click button "Test both" in "Geist studio"
+wait for label "Geist status" value "Test at +45.0°*"
+tree

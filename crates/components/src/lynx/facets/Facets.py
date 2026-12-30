@@ -205,19 +205,32 @@ piece(
     [(0, 1, 3), (1, 2, 3), (2, 0, 3), (0, 1, 4), (1, 2, 4), (2, 0, 4)],
 )
 eye_start = len(faces)
+eye_profile = [
+    (21, 651, 651),
+    (27, 651.6, 656.9),
+    (33, 652.2, 661.4),
+    (36, 649.6, 663.1),
+    (41, 648.0, 665.4),
+    (46, 648.8, 667.0),
+    (50, 651.7, 667.9),
+    (52, 655.2, 668.2),
+    (61, 660.6, 668.0),
+    (70, 666, 666),
+]
+blink_points = {}
 for sign in [-1, 1]:
     pairs = []
-    for k in range(10):
-        t = k / 9
-        x = sign * (21 + 49 * t)
-        mid = 649 + 17 * t + 2 * t * t
-        half = 5.4 * (4 * t * (1 - t)) ** 0.68
+    for offset, lower, upper in eye_profile:
+        x = sign * offset
+        t = (offset - 21) / 49
+        mid = 651 + 13 * t + 2 * t * t
 
         def corner(z, x=x):
             return point((x, front(x, z) - 2.1, z), "head")
 
-        low = corner(mid - half)
-        high = corner(mid + half) if half else low
+        low = corner(lower)
+        high = corner(upper) if lower != upper else low
+        blink_points[low] = blink_points[high] = (x, front(x, mid) + 0.55, mid)
         pairs.append((low, high))
     for (a, b), (c, d) in itertools.pairwise(pairs):
         if a != b:
@@ -272,11 +285,8 @@ for j, row in enumerate(weights):
         groups[i].add([j], v, "REPLACE")
 original.shape_key_add(name="Open")
 lids = original.shape_key_add(name="Blink")
-for i in {idx for tri in faces[eye_start:] for idx in tri}:
-    x, y, z = geometry.vertices[i].co * 1000.0
-    t = (abs(x) - 21.0) / 49.0
-    mid = 649.0 + 17.0 * t + 2.0 * t * t
-    lids.data[i].co = (x * 0.001, (front(x, mid) + 0.55) * 0.001, mid * 0.001)
+for i, position in blink_points.items():
+    lids.data[i].co = Vector(position) * 0.001
 arm = original.modifiers.new("Motion", "ARMATURE")
 arm.object = rig
 rig.show_in_front = False

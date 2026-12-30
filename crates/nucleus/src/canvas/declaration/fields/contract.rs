@@ -123,6 +123,7 @@ pub fn reviewed_copy(kind: &str) -> bool {
     matches!(
         kind,
         "square"
+            | "lynx"
             | "practice"
             | "ailuros-workbench"
             | "geist"

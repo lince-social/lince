@@ -10,21 +10,32 @@ Extension @desk-example "lince.workspace" {
         {
             id "practice"
             kind "practice"
-            center [-124 0]
-            size [1010 710]
+            center [-162 0]
+            size [934 740]
             config {
                 lesson "Desk"
                 inputs "{}"
             }
         }
         {
+            id "window"
+            kind "lynx"
+            center [474 -157]
+            size [310 426]
+            config {
+                window true
+                style "white"
+                behavior "{\"mode\":\"quiet\",\"pose\":\"sit\",\"paw\":false,\"mind\":false}"
+            }
+        }
+        {
             id "guide"
             kind "text-sand"
-            center [512 -183]
-            size [234 344]
+            center [474 133]
+            size [310 126]
             state { areas [{
-                text "ONE RECORD\n\n1. Set repair. Watch the open repair count.\n\n2. Mark done. Check the Fact and the log. Undo.\n\n3. Use the Reader to set a return-wire challenge.\n\nNext · Replay the same visit after midnight."
-                size 15
+                text "AT THE WINDOW\nClick the Lynx. Open a thread in Fiote Castle and choose Manifest Lynx from its menu. Voice settings opens local speech setup."
+                size 14
                 wrap true
                 editable false
             }] }
@@ -33,10 +44,10 @@ Extension @desk-example "lince.workspace" {
         {
             id "log"
             kind "editable-sand"
-            center [512 183]
-            size [234 344]
+            center [474 290]
+            size [310 160]
             state { areas [{
-                text "PROJECT NOTES\n\nAssertion changed\nResult count\n\nReading page\nLearner answer\n\nTime logged\nNext reminder\n\nBackup match"
+                text "PROJECT NOTES\n\nRepair and result count\nReading and learner answer\nTime logged and next reminder\nBackup match"
                 size 15
                 wrap true
                 editable true

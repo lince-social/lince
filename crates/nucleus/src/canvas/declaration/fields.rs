@@ -44,6 +44,7 @@ pub fn slug(kind: &str) -> String {
 
 pub fn keys(kind: &str) -> &'static [&'static str] {
     match kind {
+        "lynx" => &["lynx.style", "lynx.window", "lynx.behavior"],
         "laboratory.practice" => &["practice.lesson", "practice.inputs", "practice.progress"],
         "laboratory.ailuros_workbench" => &[
             "bench.supply", "bench.jumper", "bench.target", "bench.load", "bench.tracks",
@@ -99,6 +100,12 @@ pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
             (
                 (*key).into(),
                 match *key {
+                    "lynx.style" => api::Setting::Choice {
+                        default: "white".into(),
+                        values: ["white","ghost","black"].into_iter().map(String::from).collect(),
+                    },
+                    "lynx.window" => api::Setting::Boolean { default: false },
+                    "lynx.behavior" => api::Setting::Text { default: String::new(), max_bytes: 2048 },
                     "practice.lesson" => api::Setting::Choice {
                         default: "Commons".into(),
                         values: ["Commons", "Village", "Matter", "Motion", "Studio", "Desk", "Showoff"]
@@ -224,6 +231,7 @@ pub fn field(key: &str) -> &str {
 
 pub fn owner(kind: &str) -> Option<&'static str> {
     match kind {
+        "lynx" => Some("lynx"),
         "practice" => Some("laboratory.practice"),
         "ailuros-workbench" => Some("laboratory.ailuros_workbench"),
         "geist" => Some("laboratory.geist"),

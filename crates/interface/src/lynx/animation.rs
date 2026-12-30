@@ -14,7 +14,7 @@ use std::{
 const EDGE: u32 = 512;
 
 pub(super) struct Studio {
-    tx: mpsc::Sender<Option<(StreamWriter, Arc<Animal>)>>,
+    tx: mpsc::Sender<Option<(StreamWriter, Arc<Animal>, bool)>>,
     pub wake: Arc<Wake>,
 }
 
@@ -36,14 +36,14 @@ impl Studio {
         Ok(Self { tx, wake })
     }
 
-    pub fn video(&self, animal: Arc<Animal>) -> MediaSource {
+    pub fn video(&self, animal: Arc<Animal>, window: bool) -> MediaSource {
         let tx = self.tx.clone();
         let wake = self.wake.clone();
         MediaSource::new([EDGE; 2], move || {
             let (mut writer, source) = media::stream(Arc::new(MediaClock::new()), wake.clone());
             writer.configure(Layout::new(EDGE, EDGE, PixelFormat::Rgba8)?);
             writer.clock().play(lince_wire::now_ns(), 0);
-            tx.send(Some((writer, animal.clone()))).ok()?;
+            tx.send(Some((writer, animal.clone(), window))).ok()?;
             wake.notify();
             Some(source)
         })
@@ -57,6 +57,8 @@ struct Screen {
     edge: u32,
     presented: Option<u64>,
     due: Option<Instant>,
+    window: bool,
+    backdrop: Option<super::window::Window>,
 }
 
 impl Screen {
@@ -104,25 +106,37 @@ impl Screen {
         self.presented = Some(revision);
         drop(state);
         painter.draw(frame, edge as usize, memory.bytes_mut());
+        if self.window {
+            super::window::composite(
+                &mut self.backdrop,
+                painter.palette,
+                edge as usize,
+                memory.bytes_mut(),
+            );
+        }
         self.writer
             .publish(memory, self.writer.clock().at(lince_wire::now_ns()), None);
         self.due
     }
 }
 
-fn paint(rx: mpsc::Receiver<Option<(StreamWriter, Arc<Animal>)>>, wake: Arc<Wake>) {
+fn paint(rx: mpsc::Receiver<Option<(StreamWriter, Arc<Animal>, bool)>>, wake: Arc<Wake>) {
     let mut painter = Painter::default();
     let mut views = Vec::new();
     loop {
         wake.arm();
         for job in rx.try_iter() {
-            let Some((writer, animal)) = job else { return };
+            let Some((writer, animal, window)) = job else {
+                return;
+            };
             views.push(Screen {
                 writer,
                 animal,
                 edge: EDGE,
                 presented: None,
                 due: None,
+                window,
+                backdrop: None,
             });
         }
         views.retain(|v| !v.writer.consumer_gone());

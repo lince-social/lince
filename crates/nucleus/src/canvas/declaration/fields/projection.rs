@@ -82,6 +82,11 @@ pub fn simulation(value: &Value) -> bool {
 pub fn accepts(key: &str, setting: &api::Setting, value: &Value) -> bool {
     setting.accepts(value)
         && match key {
+            "lynx.behavior" => value.as_str().is_some_and(|s| s.is_empty() ||
+                serde_json::from_str::<Value>(s).is_ok_and(|v| v.as_object().is_some_and(|fields| {
+                    fields.keys().all(|key| matches!(key.as_str(),"mode"|"pose"|"hold_seconds"|"glance_seconds"|"weights"|"radius"|"paw"|"mind"|"objects"))
+                        && !super::super::project::safety::private(&v)
+                }))),
             "sand.areas" => value
                 .as_str()
                 .and_then(|raw| serde_json::from_str(raw).ok())

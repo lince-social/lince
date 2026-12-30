@@ -93,3 +93,42 @@ fn study_must_be_known() {
         .is_err()
     );
 }
+
+#[test]
+fn desk_includes_a_quiet_unbound_lynx_and_rejects_private_bindings() {
+    let source = EXAMPLES.iter().find(|(name, _)| *name == "Desk").unwrap().1;
+    let def = Definition::parse(source).unwrap();
+    let copy = def.copy(&nucleus::new_uid("request")).unwrap();
+    let resident = copy
+        .operations()
+        .iter()
+        .find_map(|op| {
+            if let Mutation::AddWithMetadata {
+                component: Component::Native { kind, settings, .. },
+                ..
+            } = op
+                && kind == "lynx"
+            {
+                Some(settings)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(resident["lynx.window"], true);
+    assert_eq!(resident["lynx.style"], "white");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(resident["lynx.behavior"].as_str().unwrap())
+            .unwrap()["pose"],
+        "sit"
+    );
+    for (field, value) in [
+        ("fiote", "\"secret\""),
+        ("thread", "\"private\""),
+        ("listen", "true"),
+        ("style", "\"unrecognised\""),
+    ] {
+        let invalid = source.replace("style \"white\"", &format!("{field} {value}"));
+        assert!(Definition::parse(&invalid).is_err());
+    }
+}

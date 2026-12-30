@@ -102,6 +102,9 @@ pub(super) fn restore(settings: &[(Text, Value)]) -> Result<Rules, String> {
     let Value::Text(saved) = value else {
         return Err("Lynx behavior must be JSON text".into());
     };
+    if saved.is_empty() {
+        return Ok(Rules::default());
+    }
     let fields = serde_json::from_str(saved).map_err(|e| e.to_string())?;
     merge(Rules::default(), operation("configure", &fields)?)
 }

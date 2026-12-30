@@ -2,6 +2,7 @@ mod animation;
 mod companion;
 pub(crate) use companion::{binding, connect, install, switched};
 mod rules;
+mod window;
 
 use animation::Studio;
 use lince_components::lynx::{Action, Command, Lynx, Mode, Objects, Palette, Posture, Rules};
@@ -274,7 +275,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
         w.set_ext(studio.clone());
         studio
     };
-    let video = studio.video(handle.body.clone());
+    let video = studio.video(handle.body.clone(),handle.window);
     *handle.wake.borrow_mut() = Some(studio.wake.clone());
     let state = handle.body.state.lock().unwrap();
     let status = w.signal((state.lynx.rules().mode, state.lynx.paused()));

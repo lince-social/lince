@@ -1,0 +1,44 @@
+case desk_lynx
+tags workspace practice lynx fiote
+output 1920x1200
+timeout 180
+patience 22
+data "desk-lynx"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Desk.sandbox"
+wait for button "Review Desk.sandbox"
+click button "Review Desk.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+camera 0 0 zoom 1.25
+wait for button "Connect Fiote"
+expect button "Listen here" absent
+sleep 1
+snapshot "sill"
+click button "Open Fiote Castle beside Lynx"
+camera 0 0 zoom 1
+wait for group "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
+wait for button "Thread menu" in "Fiote Castle"
+click button "Thread menu" in "Fiote Castle"
+wait for button "Manifest Lynx"
+click button "Manifest Lynx"
+wait for button "Listen here"
+wait for button "Listen across Lince"
+wait for label "Fiote voice" value "Mic off*"
+expect button "Stop listening to Fiote" absent
+settle 0.3
+snapshot "paired"
+click button "Voice settings"
+wait for button "Check microphone (3 seconds)" in "Fiote Castle"
+wait for button "Test speaker" in "Fiote Castle"
+expect button "Stop listening to Fiote" absent
+snapshot "voice"
+tree

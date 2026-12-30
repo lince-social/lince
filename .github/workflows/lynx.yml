@@ -11,6 +11,7 @@ on:
           - checks
           - facets
           - desktop
+          - companion
           - runtime
           - portraits
           - shapes
@@ -51,8 +52,31 @@ env:
   BLENDER: /nix/store/qww21131mx2llj1igcirgxr1w1hznrdx-blender-5.3.1
 
 jobs:
+  companion:
+    if: inputs.review == 'companion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      BUILD_TARGET: x86_64-unknown-linux-gnu
+      LINCE_BUILD_ENVIRONMENT: "1"
+      LINCE_CI_LINKER: mold
+      LINCE_REVISION: ${{ github.sha }}
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      RUST_MIN_STACK: "33554432"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-toolchain
+      - uses: ./.github/actions/rust-artifacts
+      - name: Check Desk copies, Lynx controls, speech routing and live sharing
+        run: |
+          source .github/scripts/design-home.sh
+          cargo test --locked --no-fail-fast -p nucleus -p transport --test practice_workspaces --test workspace_live
+          cargo test --locked --no-fail-fast --lib -p lince-sync -p lince-fiote-castle -p lince-media-components -p lince-components -p lince-cell-services -p lince-interface -- lynx:: workspace:: companion:: manifest_uses_fiotes calls::fiotes speech::listening
   desktop:
-    if: inputs.review == 'desktop'
+    if: inputs.review == 'desktop' || inputs.review == 'companion'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -80,11 +104,16 @@ jobs:
           docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_MIN_STACK \
             -v "$PWD/target/debug/lince:/work/lince:ro" \
             -v "$PWD/target/lynx/desktop:/work/results" \
-            -v "$PWD/crates/interface/cases/lynx-habit.case:/work/lynx.case:ro" \
+            -v "$PWD/crates/interface/cases:/work/cases:ro" \
+            -e REVIEW=${{ inputs.review }} \
             -v "$PWD/.github/scripts/design-home.sh:/work/home.sh:ro" \
             -w /work lince-desktop-test bash -ec '
               source ./home.sh
-              ./lince drive --host headless --pictures results/shots --report results/desktop.json lynx.case
+              cases=(cases/lynx-habit.case)
+              if [[ $REVIEW == companion ]]; then
+                cases+=(cases/desk-lynx{,-reopen}.case cases/desk-workspace{,-reopen}.case)
+              fi
+              ./lince drive --host headless --pictures results/shots --report results/desktop.json "${cases[@]}"
             '
           cd target/lynx/desktop/shots/lynx_habit
           cmp rest.png held.png
@@ -100,7 +129,7 @@ jobs:
           if-no-files-found: error
 
   review:
-    if: inputs.review != 'desktop'
+    if: inputs.review != 'desktop' && inputs.review != 'companion'
     strategy:
       fail-fast: false
       matrix:

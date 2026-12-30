@@ -85,7 +85,7 @@ function createFacets(canvas,ground,data){
  out vec4 color;
  void main(){
    if(eyes){
-     color=style==2 ? vec4(1.) : vec4(0.,0.,0.,1.);
+     color=style!=0 ? vec4(1.) : vec4(0.,0.,0.,1.);
      return;
    }
    vec3 n=normalize(cross(dFdx(position),dFdy(position)));
@@ -101,7 +101,7 @@ function createFacets(canvas,ground,data){
    float ground=.85+.15*smoothstep(.0,.145,position.z);
    float tone=(.47+.236*top+.31*light+.143*bounce+.062*shine+.039*edge)*ground;
    if(style==1){
-     float opacity=.39+.21*light+.28*edge+.10*shine;
+     float opacity=.18+.12*light+.32*edge+.08*shine;
      vec3 ice=mix(vec3(.57,.835,1.),vec3(.984,1.,1.),clamp(tone*1.68-.73,0.,1.));
      ice+=vec3(-.08,.06,.16)*edge+vec3(.05)*shine;
      color=vec4(min(vec3(1.),ice)*opacity,opacity);

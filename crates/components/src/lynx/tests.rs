@@ -31,6 +31,7 @@ fn turning_and_changing_style_do_not_unpause() {
             > 3000
     );
     assert!(ice.as_chunks::<4>().0.iter().all(|p| p[2] <= p[3]));
+    assert!(ice.as_chunks::<4>().0.iter().any(|p| p == &[255; 4]));
     lynx.act(Action::Style).unwrap();
     let black = picture(&mut lynx, 192);
     assert!(black.as_chunks::<4>().0.iter().any(|p| p == &[255; 4]));

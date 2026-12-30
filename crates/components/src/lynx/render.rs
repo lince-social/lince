@@ -114,7 +114,7 @@ impl View {
                 [v, v, v, 255]
             }
             Style::Ice => {
-                let alpha = (0.39 + 0.21 * light + 0.28 * edge + 0.1 * gloss) * 255.;
+                let alpha = (0.18 + 0.12 * light + 0.32 * edge + 0.08 * gloss) * 255.;
                 let t = (tone * 1.68 - 0.73).clamp(0., 1.);
                 let red = (0.57 + 0.414 * t - 0.08 * edge + 0.05 * gloss).min(1.);
                 let green = (0.835 + 0.165 * t + 0.06 * edge + 0.05 * gloss).min(1.);
@@ -360,7 +360,7 @@ impl Raster {
             let v = tri.map(|k| self.projected[k as usize]);
             let color = if i < mesh.body {
                 view.shade(v.map(|q| q.world))
-            } else if style == Style::Black {
+            } else if style != Style::White {
                 [255; 4]
             } else {
                 [0, 0, 0, 255]

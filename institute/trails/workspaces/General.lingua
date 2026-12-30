@@ -1,3 +1,7 @@
+Import "Lineup.lingua"
+
+Import "Commons.lingua"
+
 Import "Showoff.lingua"
 
 Import "Scale.lingua"
@@ -27,9 +31,11 @@ Workspace Store and shared presets (
 ) { r_19Q7GZJY2AK3JBQQ5MKH881K6P
 Find an entire working example beside Sands and Castles. Choose a Lince preset, save your own, browse a contact’s collection or opt into the world catalog. Make a private copy to change it, or visit a live workspace with its host’s permission.
 
-Choose a proposal below to open its checklist. The Store tasks follow the list. Each Record leads to the next one in review order through `#workspace-examples`.
+Start with [Nine workspaces and Showoff](Lineup.lingua#r_3JNFGYFZH0XSR4HXBDQM95KVH5) for the proposed shelf, first actions, optional branches and acceptance checks. Open [Commons · Global industry](Commons.lingua#r_71SNXAXC5NZW273C42RBHGR0H0) to follow a driver board from an overseas shipment into a factory and out to the street. Compare supplies and reconcile the delivery in two practice Cells.
 
-## Workspace proposals
+The 67 numbered Records below are workflows grouped into those ten packages. Keep their original numbers when discussing a task. Follow `#workspace-examples` for the original review order, or jump to the Workspace Store tasks below.
+
+## Workflow proposals
 
 ### Start here
 
@@ -132,12 +138,13 @@ Choose a proposal below to open its checklist. The Store tasks follow the list. 
 
 ### Showoff and local presets
 
-- [ ] Add **Workspaces** alongside **Sands** and **Castles** in the [Sand Store](../../../crates/workspace/src/edit.rs). Keep **In this workspace** for finding existing items. Reuse the search field. Choosing a workspace opens its preview and leaves the current canvas alone.
-- [ ] Point the **Lince** source at `institute/workspaces/` by default. Discover `.sandbox` packages there, including `Scale.sandbox`. Keep the editable `Workspace.lingua` definition, parts, sample data, preview and assets together in each package. Ship the same directory with installed Lince so it works offline without a checkout.
+- [x] Expose bundled Workspaces through the [Sand Store](../../../crates/workspace/src/edit.rs) and [review flow](../../../crates/interface/src/workspace/config/import.rs). Search for Scale or Geist and review a private copy.
+- [ ] Test all ten activities with the same search field. Keep **In this workspace** for finding existing items. Choosing a workspace opens its preview and leaves the current canvas alone.
+- [ ] Point the **Lince** source at `institute/workspaces/` by default. Keep the bundled Scale and Geist examples available and discover added `.sandbox` packages there at runtime. Keep the editable `Workspace.lingua` definition, parts, sample data, preview and assets together in each package. Ship the same directory with installed Lince so it works offline without a checkout.
 - [ ] Add **Mine** for saved custom presets and user-selected folders. Let people save a workspace as a template, edit it, duplicate it and remove a source. Keep automatic checkpoints and private workspaces out of the catalog.
 - [ ] Use [Lingua workspace definitions](../../../crates/nucleus/examples/Workspace.lingua) and [named template inputs](../../../crates/nucleus/src/canvas/declaration/project/template.rs). Describe the title, one-line activity, tags, author, revision, preview, dependencies, size and credits. Check that files stay inside their package and that missing components or assets are explained before opening.
 - [ ] Reuse the [setup preview](../../../crates/interface/src/workspace/config/import.rs) to review local Records, Proteins and applications before creating a [private copy](../../../crates/nucleus/src/canvas/declaration/copy.rs). Give it fresh identities, preserve internal links and keep rules, physics and devices inactive until started. Browsing must never run setup or launch an app.
-- [ ] Ship [01 · Showoff, an interactive tour of Lince](Showoff.lingua#r_3WE91CBWAZWJ89D6ZKTJYHVVRT) as the first preset. Let the Laboratory tour open the same workspace as the Store.
+- [ ] Ship [01 · Showoff, an interactive tour of Lince](Showoff.lingua#r_3WE91CBWAZWJ89D6ZKTJYHVVRT) as the introductory preset. Let the Laboratory tour open the same workspace as the Store.
 
 ### Search across contacts and the world
 
@@ -155,7 +162,7 @@ Choose a proposal below to open its checklist. The Store tasks follow the list. 
 - [ ] On a fresh offline Cell, find Showoff from both entry points. Add a second preset on disk, find it by activity, rename it and remove it while the Store is open. Break one file and check that the rest stay searchable.
 - [ ] With World off, verify that local and contact search work without contacting a public directory. Opt in, publish one example publicly, find it from an unrelated Cell and withdraw it. Verify that the same author’s private and contact-only listings never appear.
 - [ ] Save a custom preset, share it with one of two contacts and verify what each sees. Publish another workspace under the same title. Exercise both copy and visit, disconnect one source, revoke access during preview and withdraw the listing. Extend the [existing catalog tests](../../../crates/engine/tests/workspace_sync/presentation.rs).
-- [ ] For each numbered workspace, ship a small editable example, a clear first action, a visible expected result, a failure to provoke and a way to reset just the example. Provide sample input or replay for hardware, network and model-dependent steps. Label simulated and live inputs.
+- [ ] For each of the nine presets and Showoff, ship a small editable example, a clear first action, a visible expected result, a failure to provoke and a way to reset just the example. Provide sample input or replay for hardware, network and model-dependent steps. Label simulated and live inputs.
 - [ ] Add a repeatable [desktop case](../../../crates/interface/cases/showoff.case) that opens the preset through the Store, makes the key change, checks the result and reopens the saved copy. Check off the workspace once another person can reproduce the workflow and keep their own version.
 
 [Workspace in Lince](../Lince.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ)

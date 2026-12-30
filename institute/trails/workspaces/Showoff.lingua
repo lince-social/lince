@@ -8,15 +8,37 @@ Open the same editable Showoff from Laboratory or the Sand Store. Try one real a
 
 ## The porch light
 
-- [ ] Put a repair request on the map and follow it through [02 · Scale — From the Observable Universe to a Millimetre](Scale.lingua#r_7BQQDY61CQJ47ZY9ZYDYA34XMC) to the front door.
-- [ ] Walk into [04 · Model a 3D house with Geist inside](Places.lingua#r_7J2WBRSZ8J1JKAK1AGAWEHADA7) and find the lamp that stays dark when a visitor arrives.
-- [ ] Take the circuit to [03 · Electronics lab, from loose parts to a simulated circuit](Ailuros.lingua#r_4B0YKECM92H88F1EP1GWP67FT2), fix the jumper and repeat the visit. Watch the light come on and close the request.
+Start with a dark porch, a single repair request and a passing visitor. The scene stays editable throughout. Each step changes the same house or the evidence attached to the same repair. Offer **Try it**, **Explore** and **Resume**. Keep the nine step markers small and the optional feature list closed.
+
+[Sketch of the successful visitor test](sketches/Showoff.png) · [Plans for the nine specialist presets](Lineup.lingua#r_3JNFGYFZH0XSR4HXBDQM95KVH5)
+
+### Find the failure
+
+- [ ] **Scale.** Follow the mapped Need down to a front door in Porto Alegre. Bookmark the lamp and inspect its mounting point. Return to the saved view after visiting the map.
+- [ ] **Village.** Open the house plan beside the porch. Move the doorway and walk through it. Replay the visit and see that the light stays dark.
+- [ ] **Commons.** Select the lit streetlight L057 across the road. Trace its driver to a local replacement lot in the [industrial order](Commons.lingua#r_71SNXAXC5NZW273C42RBHGR0H0). Follow a spare compatible test board from the later imported stock to a local repairer. Confirm one practice Transfer. Keep the installed streetlight and its receipt intact.
+
+### Make the repair
+
+- [ ] **Matter.** Compare two bracket orientations under the same load. Pick the lower deflection and attach the measured result to the work order.
+- [ ] **Ailuros.** Compare the porch wiring with the test board, move the misplaced jumper and check the voltage at the lamp. Restore the fault to prove the measurement follows the wire.
+- [ ] **Geist.** Replay the same sensor approach with a controller enabled and disabled. Keep one rule. Check a second approach and verify that a stale reading cannot trigger it.
+
+### Test and share
+
+- [ ] **Studio.** Bind a switch to the light and save a Castle. Place a second copy on the house wall. Confirm each binding operates only its chosen light.
+- [ ] **Motion.** Move the lynx along the original path. Trigger light and sound on entry, then move the path outside the Area and replay. Show the difference even with audio muted.
+- [ ] **Desk.** Attach the successful trial and receipt to the repair Record. Mark it done and inspect the board, work log and Calendar. Undo and reopen at the same stop.
 
 ## Build the tour
 
-- [ ] Make **01 Showoff** the first preset. Route the [Laboratory button](../../../crates/interface/cases/showoff.case) and Store card to the same definition. Carry over the [existing scene](../../../crates/interface/src/driver/showoff.rs) with its note, Time Castle, map, physics Area, shader mesh, sculpture, Domains and bracket room. Let people resume their copy or start fresh.
+- [ ] Package the introductory tour as **Showoff.sandbox**. Route the [Laboratory button](../../../crates/interface/cases/showoff.case) and Store card to the same definition. Carry over the [existing scene](../../../crates/interface/src/driver/showoff.rs) with its note, Time Castle, map, physics Area, shader mesh, sculpture, Domains and bracket room. Let people resume their copy or start fresh.
 - [ ] Package Showoff’s sample Records and assets. Try a [Practice Cell](../../../crates/interface/src/practice.rs) for the examples so resetting them leaves personal data alone. Check the opening layout against the current 256-operation copy limit. Load deeper examples on demand.
 - [ ] Give every feature family a short stop with one action, a visible result and a link to its full workspace. Offer [tour controls](../../../crates/interface/src/driver/tour.rs) to take over, resume or return, with a reduced-motion option.
+
+- [ ] Give each stop an independent bundled starting state for people who skip ahead. Label sample events separately from the learner’s own actions. Returning from an optional full workspace restores the selected object, time, edits and camera.
+- [ ] Keep a searchable index for other features, including the physics playground, shader and bracket. Show one working action per family inside Showoff. Opening the specialist preset is optional.
+- [ ] Test the tour straight through and out of order with the network off. Interrupt it during the transfer, reopen, resume twice and verify exactly one receipt. Reset just the tour. Confirm that independent workspace copies survive.
 
 [All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [02 · Scale — From the Observable Universe to a Millimetre](Scale.lingua#r_7BQQDY61CQJ47ZY9ZYDYA34XMC)
 } r_3WE91CBWAZWJ89D6ZKTJYHVVRT

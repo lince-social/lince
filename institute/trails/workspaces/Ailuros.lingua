@@ -151,6 +151,7 @@
     #workspace-examples "Geist.lingua#r_4YAR381PZ0WV0X4KFKZMF9YYVN"
 ) { r_15EWAZFB25B817AKHM301434F1
 - [ ] Package a modular Ailuros design with parts and tests. [Reopen it as a second builder](../../../crates/interface/cases/ailuros-independent-handoff.case), replace a module and check which services still run offline and which tests need repeating.
+- [ ] Qualify a replacement driver for the [Commons assembly line](Commons.lingua#r_1KY6G5BD22Z0P53BTHNGWDZA49). Hand off the part revision, drawing, pinout and test result. Try a cheaper part that fits the enclosure but fails the electrical check.
 
 [All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [24 · Teach Geist to swing a pendulum](Geist.lingua#r_4YAR381PZ0WV0X4KFKZMF9YYVN)
 } r_15EWAZFB25B817AKHM301434F1

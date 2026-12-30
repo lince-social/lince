@@ -91,6 +91,7 @@
 ) { r_3EBM5BC4C25TCNM5KQSQWDEAF4
 - [ ] Seed [simulated Cells](../../../crates/simulation/src/fixtures/transfer.rs) with Needs, donations, trades, loans and recurring work.
 - [ ] Interrupt the network for a week, reconnect and compare balances and Karma runs against an uninterrupted replay.
+- [ ] Start with the [Commons streetlight order](Commons.lingua#r_71SNXAXC5NZW273C42RBHGR0H0). Rehearse the delays across suppliers, the factory and the city, then add the neighborhood cases one at a time. Reconcile a partial receipt before replaying a whole month.
 
 [All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [64 · Ask Fiote for a village and rebuild just the watermill](Projects.lingua#r_5GWJ33TC5067KMR1R9JSFASQ3N)
 } r_3EBM5BC4C25TCNM5KQSQWDEAF4

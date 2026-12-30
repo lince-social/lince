@@ -345,6 +345,9 @@ iris = material("Nocturnal Purple", purple, eye=True)
 glow = material("Light", (1.0, 1.0, 1.0), eye=True)
 geometry.materials.append(white)
 geometry.materials.append(iris)
+geometry.materials.append(iris)
+for i in range(whisker_start, eye_start):
+    geometry.polygons[i].material_index = 2
 original = bpy.data.objects.new("White", geometry)
 groups = [original.vertex_groups.new(name=key) for key in bones]
 for j, row in enumerate(weights):
@@ -395,7 +398,7 @@ for n, (label, coat, eyes, background) in enumerate(
     cat.visible_shadow = label != "Ghost"
     for obj in [cat, camera, *lights]:
         studio.collection.objects.link(obj)
-    for slot, mat in zip(cat.material_slots, [coat, eyes]):
+    for slot, mat in zip(cat.material_slots, [coat, eyes, iris if label == "White" else coat]):
         slot.link = "OBJECT"
         slot.material = mat
     studio.camera = camera

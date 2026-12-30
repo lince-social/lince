@@ -1,0 +1,16 @@
+case village_workspace_reopen
+after "village_workspace"
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-village"
+
+relaunch
+wait for group "Practice bench"
+camera 0 0 zoom 1.25
+wait for label "Passage" in "Practice bench" value "Inside*1100 mm*"
+click button "Narrow door" in "Practice bench"
+click button "Walk through" in "Practice bench"
+wait for label "Passage" in "Practice bench" value "Blocked*"
+tree

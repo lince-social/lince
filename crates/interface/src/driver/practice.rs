@@ -1,5 +1,7 @@
 mod art;
 mod commons;
+mod matter;
+mod village;
 
 use crate::store::{self, ComponentKinds, Entry};
 use art::*;
@@ -142,6 +144,8 @@ fn declare(
         return false;
     }
     match value(settings, "practice.lesson") {
+        "Village" => bind::<village::House>(w, item, title, settings, pid),
+        "Matter" => bind::<matter::Sample>(w, item, title, settings, pid),
         _ => bind::<commons::Order>(w, item, title, settings, pid),
     }
     true
@@ -445,8 +449,12 @@ impl<T: Lesson> Screen<'_, T> {
         });
     }
     fn tool(&mut self, name: &str) {
-        if let Some(&entry) = store::KINDS.iter().find(|e| e.name == name) {
+        if let Some(&entry) = store::KINDS
+            .iter()
+            .find(|e| e.name == name || e.kind == name)
+        {
             let (item, note) = (self.item, self.note);
+            let name = entry.name;
             look::button(self.w, self.row, name, move |w| {
                 let child = store::native_item(&entry);
                 let text = if store::add_beside(w, child, item) {

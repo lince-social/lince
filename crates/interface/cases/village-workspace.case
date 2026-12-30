@@ -1,0 +1,54 @@
+case village_workspace
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-village"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Village.sandbox"
+wait for button "Review Village.sandbox"
+click button "Review Village.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+click button "Dismiss"
+camera 0 0 zoom 1.25
+click button "Walk through" in "Practice bench"
+wait for label "Passage" in "Practice bench" value "Blocked*"
+click button "Widen door" in "Practice bench"
+click button "Walk through" in "Practice bench"
+wait for label "Passage" in "Practice bench" value "Inside*1100 mm*"
+settle 0.3
+snapshot "house"
+click button "Move opening" in "Practice bench"
+click button "Walk through" in "Practice bench"
+wait for label "Passage" in "Practice bench" value "Blocked*"
+click button "Line up" in "Practice bench"
+click button "Walk through" in "Practice bench"
+wait for label "Passage" in "Practice bench" value "Inside*"
+click button "Survey" in "Practice bench"
+click button "Register baseline" in "Practice bench"
+click button "Fill floor gap" in "Practice bench"
+click button "Compare depth" in "Practice bench"
+click button "Accept chair" in "Practice bench"
+wait for label "Survey check" in "Practice bench" value "*20 mm*Chair updated*"
+settle 0.3
+snapshot "survey"
+click button "Valley" in "Practice bench"
+click button "Move riverbank" in "Practice bench"
+click button "Apply Fiote refit" in "Practice bench"
+click button "Carve passage" in "Practice bench"
+click button "Remove support" in "Practice bench"
+click button "End" in "Practice bench"
+wait for label "Construction" in "Practice bench" value "*Support missing*"
+settle 0.3
+snapshot "bridge"
+click button "Discard trial" in "Practice bench"
+wait for label "Construction" in "Practice bench" value "*Support in place*"
+click button "House" in "Practice bench"
+tree

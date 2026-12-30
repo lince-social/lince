@@ -550,6 +550,18 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/commons-workspace-reopen.case"),
     ),
     (
+        "village-workspace.case",
+        include_str!("../../cases/village-workspace.case"),
+    ),
+    (
+        "village-workspace-reopen.case",
+        include_str!("../../cases/village-workspace-reopen.case"),
+    ),
+    (
+        "matter-workspace.case",
+        include_str!("../../cases/matter-workspace.case"),
+    ),
+    (
         "geist-workspace.case",
         include_str!("../../cases/geist-workspace.case"),
     ),

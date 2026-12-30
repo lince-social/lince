@@ -4,10 +4,20 @@ use nucleus::canvas::{
 };
 use std::collections::BTreeMap;
 
-const EXAMPLES: &[(&str, &str)] = &[(
-    "Commons",
-    include_str!("../../../institute/workspaces/Commons.sandbox/Workspace.lingua"),
-)];
+const EXAMPLES: &[(&str, &str)] = &[
+    (
+        "Commons",
+        include_str!("../../../institute/workspaces/Commons.sandbox/Workspace.lingua"),
+    ),
+    (
+        "Village",
+        include_str!("../../../institute/workspaces/Village.sandbox/Workspace.lingua"),
+    ),
+    (
+        "Matter",
+        include_str!("../../../institute/workspaces/Matter.sandbox/Workspace.lingua"),
+    ),
+];
 
 #[test]
 fn each_preset_copies_without_an_installation_or_external_inputs() {

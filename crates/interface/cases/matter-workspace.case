@@ -1,0 +1,52 @@
+case matter_workspace
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-matter"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Matter.sandbox"
+wait for button "Review Matter.sandbox"
+click button "Review Matter.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+click button "Dismiss"
+camera 0 0 zoom 1.25
+click button "Pin result" in "Practice bench"
+click button "Rotate 45°" in "Practice bench"
+wait for label "Beam result" in "Practice bench" value "45°*10 N*Matched load*"
+settle 0.3
+snapshot "beam"
+click button "Load 20 N" in "Practice bench"
+wait for label "Beam result" in "Practice bench" value "*Unmatched load*"
+click button "Undo" in "Practice bench"
+click button "Original axis" in "Practice bench"
+click button "Isotropic control" in "Practice bench"
+click button "Rotate 45°" in "Practice bench"
+wait for label "Beam result" in "Practice bench" value "*0.000 mm*"
+click button "Particles" in "Practice bench"
+click button "Relax pair" in "Practice bench"
+click button "Start reaction" in "Practice bench"
+click button "End" in "Practice bench"
+wait for label "Mass balance" in "Practice bench" value "A 7*B 993*Total 1000*"
+settle 0.3
+snapshot "particles"
+click button "Stress" in "Practice bench"
+click button "Heat to 180 °C" in "Practice bench"
+click button "Release" in "Practice bench"
+click button "Quench" in "Practice bench"
+click button "Swap layup" in "Practice bench"
+click button "Open interface" in "Practice bench"
+wait for label "Layup" in "Practice bench" value "*Delaminated*"
+settle 0.3
+snapshot "layup"
+click button "Duct" in "Practice bench"
+click button "Change length" in "Practice bench"
+wait for label "Duct flow" in "Practice bench" value "*343.0 Hz*"
+tree

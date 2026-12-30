@@ -18,7 +18,7 @@ wait for label "Active solvers" in "Ailuros Project" value "1 electrical group(s
 click button "Use simpler behavior" in "Ailuros Project"
 wait for label "Simulation detail" in "Ailuros Project" value "all 1 copy(ies) run the timed light *"
 wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 1 live timer(s) *"
-emit "ailuros-room" number 255
+click button "Fill to 256 lamps" in "Ailuros Project"
 wait for label "Room placements" in "Ailuros Project" value "256 copy(ies) of *"
 wait for label "Simulation detail" in "Ailuros Project" value "all 256 copy(ies) run the timed light *"
 click button "Pause" in "Ailuros Project"

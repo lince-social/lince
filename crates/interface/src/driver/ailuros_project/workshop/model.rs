@@ -22,6 +22,8 @@ pub(super) struct Setup {
     pub delay: i64,
     pub traction: i64,
     pub cargo: bool,
+    pub flange: i64,
+    pub radius: i64,
 }
 
 impl Default for Setup {
@@ -38,6 +40,8 @@ impl Default for Setup {
             delay: 0,
             traction: 100,
             cargo: false,
+            flange: 8,
+            radius: 2,
         }
     }
 }
@@ -57,6 +61,8 @@ impl Setup {
                 ("bench.steering", Value::Int(v @ -40..=40)) => s.steering = *v,
                 ("bench.delay", Value::Int(v @ 0..=400)) => s.delay = *v,
                 ("bench.traction", Value::Int(v @ 50..=100)) => s.traction = *v,
+                ("bench.flange", Value::Int(v @ 4..=12)) => s.flange = *v,
+                ("bench.radius", Value::Int(v @ 1..=3)) => s.radius = *v,
                 ("bench.cargo", Value::Bool(v)) => s.cargo = *v,
                 _ => {}
             }
@@ -77,7 +83,21 @@ impl Setup {
             ("bench.delay".into(), Value::Int(self.delay)),
             ("bench.traction".into(), Value::Int(self.traction)),
             ("bench.cargo".into(), Value::Bool(self.cargo)),
+            ("bench.flange".into(), Value::Int(self.flange)),
+            ("bench.radius".into(), Value::Int(self.radius)),
         ]
+    }
+
+    pub fn pinout(self) -> [&'static str; 4] {
+        if self.reversed {
+            ["STIM", "GND", "VCC", "TIMER"]
+        } else {
+            ["VCC", "GND", "STIM", "TIMER"]
+        }
+    }
+
+    pub fn powered(self) -> bool {
+        self.supply && !self.bridge && !self.reversed
     }
 
     pub fn board(self) -> Result<Board, String> {
@@ -118,11 +138,7 @@ impl Setup {
         let design = doc.design();
         let connected = routing::connectivity(design, B43_DRIVE)?.connected();
         let chip = &design.parts[&design.instances[&3].part];
-        let candidate = if self.reversed {
-            ["STIM", "GND", "VCC", "TIMER"]
-        } else {
-            ["VCC", "GND", "STIM", "TIMER"]
-        };
+        let candidate = self.pinout();
         let mut mismatches = Vec::new();
         for (id, terminal) in &chip.terminals {
             let presented = candidate
@@ -153,8 +169,7 @@ impl Setup {
     pub fn capture(self, board: &Board) -> Result<Vec<Reading>, String> {
         let mut lamp = Lamp::new(1).map_err(electrical)?;
         lamp.load(self.load as f64).map_err(electrical)?;
-        lamp.supply(self.supply && !self.bridge && !self.reversed)
-            .map_err(electrical)?;
+        lamp.supply(self.powered()).map_err(electrical)?;
         lamp.return_path(self.jumper).map_err(electrical)?;
         (0..180)
             .map(|tick| {
@@ -194,6 +209,8 @@ impl Setup {
             return Err("Release or open-return check failed.".into());
         }
         let doc = &board.doc;
+        let cover = super::cover::Cover::fit(self, doc)?;
+        cover.check()?;
         let bytes = Package::bind(doc, 1)?.save()?;
         let reopened = Package::reopen(&bytes)?;
         let pin = reopened.probe(&reopened.source()?, "out")?;
@@ -203,13 +220,14 @@ impl Setup {
         let files = fabrication::export(doc, doc.revision())?;
         let review = fabrication_review::compare(doc, &files)?;
         let report = format!(
-            "B43 · {} parts · {} terminals · {} nets · J2 pad {} on DRIVE\n{} Ω · {:.2} mA · pulse, release and open return passed",
+            "B43 · {} parts · {} terminals · {} nets · J2 pad {} on DRIVE\n{} Ω · {:.2} mA · pulse, release and open return passed\nJ2 clearance {:.1} mm · cover fits",
             review.packages,
             review.terminals,
             review.nets,
             pin.pad,
             self.load,
-            trace[60].amps * 1000.
+            trace[60].amps * 1000.,
+            cover.gap
         );
         Ok(Kit {
             report,
@@ -232,24 +250,6 @@ pub(super) struct Kit {
     pub report: String,
     pub bytes: Vec<u8>,
     pub files: fabrication::Files,
-}
-
-impl Kit {
-    pub fn export(&self) -> Result<String, String> {
-        let folder = tempfile::Builder::new()
-            .prefix("ailuros-repair-")
-            .tempdir()
-            .map_err(|e| e.to_string())?;
-        let write = |name: &str, bytes: &[u8]| {
-            std::fs::write(folder.path().join(name), bytes).map_err(|e| e.to_string())
-        };
-        for (name, text) in &self.files {
-            write(name, text.as_bytes())?;
-        }
-        write("movement.json", &self.bytes)?;
-        write("acceptance.txt", self.report.as_bytes())?;
-        Ok(format!("Exported repair kit · {}", folder.keep().display()))
-    }
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]

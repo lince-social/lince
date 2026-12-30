@@ -35,7 +35,7 @@ fn ailuros_copies_have_independent_placements_and_no_external_inputs() {
                     assert_eq!(settings["bench.jumper"], false);
                     assert_eq!(settings["bench.tracks"], 3);
                     assert_eq!(settings["bench.load"], 100);
-                    assert_eq!(settings.len(), 11);
+                    assert_eq!(settings.len(), 13);
                 } else {
                     let areas: serde_json::Value =
                         serde_json::from_str(settings["sand.areas"].as_str().unwrap()).unwrap();
@@ -57,6 +57,8 @@ fn bench_rejects_unsafe_or_unbounded_preset_values() {
     for (field, bad) in [
         ("load 100", "load 0"),
         ("tracks 3", "tracks 4"),
+        ("flange 8", "flange 3"),
+        ("radius 2", "radius 0"),
         ("delay 0", "delay -1"),
         ("steering 0", "steering 41"),
         ("traction 100", "traction 101"),

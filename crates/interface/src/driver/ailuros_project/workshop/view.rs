@@ -97,7 +97,7 @@ fn silk(c: &mut Canvas, at: Point, label: &str, color: Ink) {
 pub(super) fn sensor(s: Setup, trace: &[Reading], i: usize) -> Arc<[u8]> {
     let mut c = background();
     let sample = trace[i];
-    let powered = s.supply && !s.bridge && !s.reversed;
+    let powered = s.powered();
     c.rect([89, 26], [466, 194], SOCKET, true);
     c.rect([86, 20], [463, 188], [63, 84, 95, 255], true);
     c.rect([88, 22], [461, 184], [36, 54, 66, 255], true);
@@ -389,5 +389,94 @@ pub(super) fn rover(path: &[Frame], i: usize, brake: usize) -> Arc<[u8]> {
     for side in [-1., 1.] {
         stroke(&mut c, point(-7., side * 8.), point(6., 0.), 2, PAPER);
     }
+    c.done()
+}
+
+pub(super) fn cover(cover: &super::cover::Cover) -> Arc<[u8]> {
+    let mut c = background();
+    let centre = cover.span / 2.;
+    let translate = |[x, z]: [f64; 2]| {
+        [
+            306 + ((x - centre) * 10.).round() as i64,
+            175 - (z * 10.).round() as i64,
+        ]
+    };
+    let color = if cover.check().is_ok() { AMBER } else { RED };
+    c.rect([48, 175], [564, 178], METAL, true);
+    for x in [2., cover.span - 2.] {
+        c.rect(
+            translate([x - 1., 0.]),
+            translate([x + 1., 1.4]),
+            METAL,
+            true,
+        );
+    }
+    c.rect(
+        translate([0., 1.4]),
+        translate([cover.span, 3.]),
+        [42, 125, 103, 255],
+        true,
+    );
+    c.line(translate([0., 3.]), translate([cover.span, 3.]), MINT);
+    for (x, z) in [(5., 5.), (10., 5.5), (15., 4.5), (20., 5.)] {
+        c.rect(
+            translate([x - 1.5, 3.]),
+            translate([x + 1.5, z]),
+            GRID,
+            true,
+        );
+        c.rect(
+            translate([x - 1.5, 3.]),
+            translate([x + 1.5, z]),
+            METAL,
+            false,
+        );
+    }
+    for line in cover.section.windows(2) {
+        stroke(&mut c, translate(line[0]), translate(line[1]), 5, MINT);
+    }
+    let x = cover.socket;
+    c.rect(
+        translate([x - 2., 3.]),
+        translate([x + 2., 8.]),
+        color,
+        true,
+    );
+    let [u, v] = translate([x, 6.]);
+    silk(&mut c, [u - 8, v - 5], "J2", SOCKET);
+    for y in [8., 8. + cover.gap] {
+        c.line(translate([x + 2., y]), translate([x + 4., y]), PAPER);
+    }
+    c.line(
+        translate([x + 3., 8.]),
+        translate([x + 3., 8. + cover.gap]),
+        color,
+    );
+    let flat = &cover.flat;
+    let scale = 7.;
+    let project = |x: f64| 306 + ((x - flat.length / 2.) * scale).round() as i64;
+    let left = project(0.);
+    let right = project(flat.length);
+    let low = 269 - (flat.stock.width * scale / 2.) as i64;
+    let high = 538 - low;
+    c.rect([left, low], [right, high], GRID, true);
+    c.rect([left, low], [right, high], PAPER, false);
+    for bend in &flat.bends {
+        let x = project(bend.station);
+        let half = (scale
+            * (bend.bend.inside_radius + flat.stock.k * flat.stock.thickness)
+            * std::f64::consts::FRAC_PI_4)
+            .round() as i64;
+        c.rect(
+            [x - half, low + 1],
+            [x + half, high - 1],
+            [82, 83, 68, 255],
+            true,
+        );
+        for y in (low..high).step_by(10) {
+            c.line([x, y], [x, y + 5], AMBER);
+        }
+    }
+    silk(&mut c, [294, 264], "B43", PAPER);
     c.done()
 }

@@ -628,6 +628,18 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let said = super::duplicate(w, &shared, 1);
             v.say(w, said);
         });
+        let v = view.clone();
+        look::button(w, row, "Fill to 256 lamps", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let current = shared.work.room.borrow().placements.len();
+            if current >= 256 {
+                return v.say(w, "The room already has at least 256 lamps.");
+            }
+            let said = super::duplicate(w, &shared, (256 - current) as u64);
+            v.say(w, said);
+        });
     }
 }
 

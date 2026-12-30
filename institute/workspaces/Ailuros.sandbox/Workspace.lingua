@@ -24,6 +24,8 @@ Extension @ailuros-workshop "lince.workspace" {
                 delay 0
                 traction 100
                 cargo false
+                flange 8
+                radius 2
             }
         }
         {
@@ -32,7 +34,7 @@ Extension @ailuros-workshop "lince.workspace" {
             center [520 -177]
             size [232 328]
             state { areas [{
-                text "THE DARK LAMP\n\n1. Pass target. The gate rises. Why is the lamp dark?\n\n2. Move jumper. Check the current, then unplug the supply.\n\n3. Restore power. Try a different load.\n\nNext · Route the board or drive the rover."
+                text "THE DARK LAMP\n\n1. Pass target. The gate rises. Why is the lamp dark?\n\n2. Move jumper. Check the current, then unplug the supply.\n\n3. Restore power. Try a different load.\n\nNext · Route the board, fit the cover or drive the rover."
                 size 15
                 wrap true
                 editable false
@@ -45,7 +47,7 @@ Extension @ailuros-workshop "lince.workspace" {
             center [520 173]
             size [232 336]
             state { areas [{
-                text "REPAIR LOG\n\nGate voltage\nCurrent at 100 Ω\nCurrent at 200 Ω\n\nBoard defect\nFailed pin\nRelease checks\n\nRover stop distance\nWith delayed input\n\nNext change"
+                text "REPAIR LOG\n\nGate voltage\nCurrent at 100 Ω\nCurrent at 200 Ω\n\nBoard defect\nFailed pin\nJ2 clearance\n\nRover stop distance\nWith delayed input\n\nNext change"
                 size 16
                 wrap true
                 editable true

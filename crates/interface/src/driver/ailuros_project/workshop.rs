@@ -1,3 +1,5 @@
+mod cover;
+mod handoff;
 mod model;
 mod view;
 
@@ -142,6 +144,7 @@ fn declare(
 enum Page {
     Sensor,
     Board,
+    Cover,
     Rover,
     Instruments,
     Workshop,
@@ -166,6 +169,7 @@ fn mount(w: &mut World, item: ItemId, root: NodeIdx, bench: Bench) {
     for (label, p) in [
         ("Sensor bench", Page::Sensor),
         ("Board", Page::Board),
+        ("Cover", Page::Cover),
         ("Rover", Page::Rover),
         ("Instruments", Page::Instruments),
         ("Workshop", Page::Workshop),
@@ -226,6 +230,7 @@ fn mount(w: &mut World, item: ItemId, root: NodeIdx, bench: Bench) {
             let result = match p {
                 Page::Sensor => sensor(w, controls, output, bench, s),
                 Page::Board => board(w, controls, output, bench, s),
+                Page::Cover => cover::show(w, controls, output, item, bench, s),
                 Page::Rover => rover(w, controls, output, bench, s),
                 _ => unreachable!(),
             };
@@ -375,11 +380,7 @@ fn sensor(
         let n = bench.action(w, row, &format!("{load} Ω"), move |s| s.load = load);
         look::set_button_selected(w, n, load == s.load);
     }
-    let rail = if s.supply && !s.bridge && !s.reversed {
-        5
-    } else {
-        0
-    };
+    let rail = if s.powered() { 5 } else { 0 };
     let jumper = if s.jumper { "GND" } else { "spare row" };
     readout(w, left, "Probe", move |_| {
         format!(
@@ -480,25 +481,25 @@ fn board(
         },
         |s| s.reversed = !s.reversed,
     );
-    let pads = if s.reversed {
-        "11  STIM    12  GND    13  VCC    14  TIMER"
-    } else {
-        "11  VCC    12  GND    13  STIM    14  TIMER"
-    };
-    note(w, left, pads);
+    let [a, b, c, d] = s.pinout();
+    note(
+        w,
+        left,
+        &format!("11  {a}    12  {b}    13  {c}    14  {d}"),
+    );
     let row = look::wrap_row(w, left);
-    let report=w.signal(Arc::<str>::from("Run acceptance to test the lamp and reopen the output package. Export repeats these checks."));
-    for (caption, export) in [("Run acceptance", false), ("Export repair kit", true)] {
+    let report = w.signal(Arc::<str>::from("Run acceptance after every change."));
+    look::button(w, row, "Run acceptance", move |w| {
+        let result = match s.qualify() {
+            Ok(kit) => format!("Passed · {}", kit.report),
+            Err(e) => format!("Blocked · {e}"),
+        };
+        w.set(report, result.into());
+    });
+    for (caption, issue) in [("Export for diagnosis", false), ("Export repair kit", true)] {
         look::button(w, row, caption, move |w| {
-            let result = s.qualify().and_then(|kit| {
-                if export {
-                    kit.export()
-                } else {
-                    Ok(format!("Passed · {}", kit.report))
-                }
-            });
-            let text = result.unwrap_or_else(|e| format!("Blocked · {e}"));
-            w.set(report, text.into());
+            let result = handoff::export(s, issue).unwrap_or_else(|e| format!("Blocked · {e}"));
+            w.set(report, result.into());
         });
     }
     readout(w, left, "Acceptance", move |w| w.get(report));
@@ -521,7 +522,7 @@ fn board(
     note(
         w,
         right,
-        "The repair kit contains fabrication layers, parts, placement, a reopenable movement module and its test report. Export writes a new temporary folder.",
+        "Export for diagnosis shares the circuit and settings, including faults. The repair kit repeats acceptance and adds fabrication files. Both write a new temporary .sandbox folder with a blank log.",
     );
     Ok(())
 }
@@ -533,7 +534,7 @@ fn rover(
     bench: Bench,
     s: Setup,
 ) -> Result<(), String> {
-    look::heading(w, left, "03   /   Stopping test");
+    look::heading(w, left, "04   /   Stopping test");
     note(
         w,
         left,
@@ -627,7 +628,6 @@ fn rover(
 fn workshop(w: &mut World, parent: NodeIdx, item: ItemId) {
     use crate::driver::{
         bound_hatch, bracket_editor, filter_bench, firmware_mcu, mechanism, motor_bench,
-        sheet_pattern, shop_drawing,
     };
     look::heading(w, parent, "Build beside the bench");
     note(
@@ -643,12 +643,7 @@ fn workshop(w: &mut World, parent: NodeIdx, item: ItemId) {
         ),
         (
             "Enclosure and fabrication",
-            &[
-                bracket_editor::ENTRY,
-                bound_hatch::ENTRY,
-                sheet_pattern::ENTRY,
-                shop_drawing::ENTRY,
-            ][..],
+            &[bracket_editor::ENTRY, bound_hatch::ENTRY][..],
         ),
         (
             "Motion and loads",
@@ -672,7 +667,7 @@ fn workshop(w: &mut World, parent: NodeIdx, item: ItemId) {
     note(
         w,
         parent,
-        "Start an Ailuros Project for the part library, schematic editor, lamp arrays and project revisions. Use Instruments for quick experiments without adding a Castle.",
+        "In Ailuros Project, name a new project, choose Place in Workspace, then Use simpler behavior and Fill to 256 lamps. Select copy 17 and cut its power. The other lamps keep running.",
     );
 }
 

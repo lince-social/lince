@@ -13635,6 +13635,21 @@
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
      "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
+    },
+    {
+     "claim": "Replay the workbench rover using a repaired sensor and a failed return",
+     "kind": "process",
+     "test": {
+      "case": "ailuros_sandbox_reopen"
+     },
+     "positive": "Reopen a saved pin mismatch, restore the driver, fit the cover and delay the stop signal by 300 ms",
+     "failure": "Move the lamp return back to the spare row and repeat the stopping test",
+     "expected": "The delayed pulse commands braking during the 1.3 s interval and a lost pulse triggers the backup at 2 s",
+     "independent": "Compare the reported stop source and command time with the 1 s target and independent 2 s timeout",
+     "units": "ms",
+     "tolerance": "10 ms motor sample interval",
+     "evidence": "Saved bench configuration, acceptance report and rover snapshot",
+     "limits": "r_0WRYH17C6QBKZGPNT28V9F90KQ"
     }
    ]
   },
@@ -28853,6 +28868,21 @@
      "units": "state",
      "tolerance": "exact",
      "evidence": "Revision, exact test name, input values and first differing assertion",
+     "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
+    },
+    {
+     "claim": "Move the return lead on the portable sensor bench",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_sandbox"
+     },
+     "positive": "Import Ailuros.sandbox, pass a target, reconnect the return and double the lamp resistance",
+     "failure": "Leave the lead on the spare row and then remove supply power",
+     "expected": "The gate rises on the spare row, current recovers after repair and the pulse decays by 180 ms",
+     "independent": "Compare displayed current with 5 V divided by the lamp resistance plus two 0.1 Ω switches",
+     "units": "mA and ms",
+     "tolerance": "49.90 and 24.98 mA at display precision",
+     "evidence": "Open return and repaired snapshots, scope readings, undo and redo",
      "limits": "r_X594MQHMQ68XCM1BF846C9BKA2"
     }
    ]

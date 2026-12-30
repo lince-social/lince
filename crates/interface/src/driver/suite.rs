@@ -2901,6 +2901,8 @@ mod tests {
             "the Protein case runs first"
         );
         let fast = [
+            "ailuros_sandbox",
+            "ailuros_sandbox_reopen",
             "ailuros_project_round_trip",
             "ailuros_project_reopen",
             "ailuros_native_bench",
@@ -3247,6 +3249,7 @@ mod tests {
             ("ailuros_loaded_probe_reopen", "ailuros_loaded_probe"),
             ("ailuros_new_part_reopen", "ailuros_new_part"),
             ("ailuros_coupon_assignment_reopen", "ailuros_coupon_assignment"),
+            ("ailuros_sandbox_reopen", "ailuros_sandbox"),
             ("ailuros_project_reopen", "ailuros_project_round_trip"),
             ("ailuros_native_bench_reopen", "ailuros_native_bench"),
             ("ailuros_component_behavior_reopen", "ailuros_component_behavior"),

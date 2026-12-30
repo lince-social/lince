@@ -46,7 +46,7 @@ pub fn keys(kind: &str) -> &'static [&'static str] {
         "laboratory.ailuros_workbench" => &[
             "bench.supply", "bench.jumper", "bench.target", "bench.load", "bench.tracks",
             "bench.bridge", "bench.reversed", "bench.steering", "bench.delay", "bench.traction",
-            "bench.cargo",
+            "bench.cargo", "bench.flange", "bench.radius",
         ],
         "laboratory.geist" => &["geist.study", "geist.angle"],
         "boards.calendar" => &[
@@ -100,6 +100,8 @@ pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
                     "bench.supply" => api::Setting::Boolean { default: true },
                     "bench.jumper" | "bench.target" | "bench.bridge" | "bench.reversed"
                     | "bench.cargo" => api::Setting::Boolean { default: false },
+                    "bench.flange" => api::Setting::Integer { default: 8, min: 4, max: 12 },
+                    "bench.radius" => api::Setting::Integer { default: 2, min: 1, max: 3 },
                     "bench.load" => api::Setting::Integer { default: 100, min: 50, max: 400 },
                     "bench.tracks" => api::Setting::Integer { default: 3, min: 0, max: 3 },
                     "bench.steering" => api::Setting::Integer { default: 0, min: -40, max: 40 },

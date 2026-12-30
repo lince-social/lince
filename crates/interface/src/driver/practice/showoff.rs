@@ -449,7 +449,14 @@ impl Tour {
         for n in ["Domains", "Laboratory", "Time Castle", "Lynx"] {
             u.tool(n);
         }
-        u.chart("Nine stops    /    One request",a,"Index",format!("{count} stops   ·   Current {}",STOPS[self.index()].0),"Open playground for the original physics Area, map, sculpture, shader and bracket room. Return through Workspaces.");
+        let noun = if count == 1 { "stop" } else { "stops" };
+        u.chart(
+            "Nine stops    /    One request",
+            a,
+            "Index",
+            format!("{count} {noun}   ·   Current {}", STOPS[self.index()].0),
+            "Open playground for the original physics Area, map, sculpture, shader and bracket room. Return through Workspaces.",
+        );
     }
     fn proof(&self, u: &mut Screen<Self>) {
         u.group("Work order    /    Porch 01");

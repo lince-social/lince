@@ -53,4 +53,6 @@ wait for label "Recovery" in "Practice bench" value "*Backup match false*"
 click button "Restore backup" in "Practice bench"
 wait for label "Recovery" in "Practice bench" value "*Backup match true*"
 click button "Reader" in "Practice bench"
+wait for label "Reading" in "Practice bench" value "Page 2*Retorno*Passed*"
+settle 0.4
 tree

@@ -73,12 +73,17 @@ fn component(kind: &str, at: [f64; 2], size: Option<[f32; 2]>) -> Option<NewItem
     })
 }
 
-fn sand(kind: &str, text: &str, editable: bool, at: [f64; 2], size: [f32; 2]) -> NewItem {
+fn card(area: TextArea, at: [f64; 2], size: [f32; 2]) -> NewItem {
+    let kind = if area.editable {
+        crate::sands::EDITABLE
+    } else {
+        crate::sands::TEXT
+    };
     let def = SandDef {
-        areas: vec![TextArea::new(editable, text)],
+        areas: vec![area],
         ..SandDef::default()
     };
-    let title = text.lines().next().unwrap_or("Note");
+    let title = def.areas[0].text.lines().next().unwrap_or("Note");
     NewItem {
         placement: new_placement(
             Content::Native {
@@ -94,17 +99,7 @@ fn sand(kind: &str, text: &str, editable: bool, at: [f64; 2], size: [f32; 2]) ->
 }
 
 fn note(text: &str, editable: bool, at: [f64; 2], size: [f32; 2]) -> NewItem {
-    sand(
-        if editable {
-            crate::sands::EDITABLE
-        } else {
-            crate::sands::TEXT
-        },
-        text,
-        editable,
-        at,
-        size,
-    )
+    card(TextArea::new(editable, text), at, size)
 }
 
 fn pebble(i: usize, uid: &str) -> NewItem {
@@ -330,12 +325,22 @@ fn tour() -> Result<Vec<NewItem>, String> {
                 out.push(bench);
             }
             "text-sand" | "editable-sand" => {
-                let text = item
+                let area = item
                     .state
                     .get("areas")
-                    .and_then(|a| a[0]["text"].as_str())
+                    .and_then(|a| a.get(0))
                     .ok_or("Missing tour card")?;
-                out.push(note(text, item.kind == "editable-sand", at, size));
+                let text = area["text"].as_str().ok_or("Missing tour text")?;
+                let mut content = TextArea::new(item.kind == "editable-sand", text);
+                content.text_size = area["size"].as_f64().map(|s| s as f32);
+                content.wrap = area["wrap"].as_bool().unwrap_or(true);
+                let mut entry = card(content, at, size);
+                let tokens = crate::theme::overrides(&item.tokens)?;
+                let json = serde_json::to_string(&tokens).map_err(|e| e.to_string())?;
+                entry
+                    .settings
+                    .push((crate::theme::ITEM_KEY.into(), Value::Text(json.into())));
+                out.push(entry);
             }
             _ => return Err("Unsupported tour item".into()),
         }

@@ -1,0 +1,35 @@
+case showoff_index
+tags workspace practice
+output 1280x800
+timeout 80
+patience 12
+data "practice-showoff-index"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Showoff.sandbox"
+wait for button "Review Showoff.sandbox"
+click button "Review Showoff.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+settle 0.5
+snapshot "home"
+click button "Take over" in "Practice bench"
+click button "Index" in "Practice bench"
+click field "Feature search" in "Practice bench"
+type "supply chain"
+key Tab
+click button "Find" in "Practice bench"
+wait for label "Index" value "1 stop *"
+settle 0.5
+snapshot "index"
+click button "Commons" in "Practice bench"
+click button "Load earlier steps" in "Practice bench"
+click button "Confirm transfer" in "Practice bench"
+click button "Resume tour" in "Practice bench"
+wait for label "Repair tour" value "Stop 1*1 receipt*"
+tree

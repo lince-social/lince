@@ -27,4 +27,5 @@ click button "Next stop" in "Practice bench"
 click button "Confirm transfer" in "Practice bench"
 click button "Replay receipt" in "Practice bench"
 wait for label "Repair tour" in "Practice bench" value "*1 receipt*TW80-001*"
+settle 0.4
 tree

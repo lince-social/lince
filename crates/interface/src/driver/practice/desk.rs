@@ -11,8 +11,8 @@ use protein::{
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Task {
-    uid: String,
-    fixture: String,
+    task_id: String,
+    fixture_id: String,
     pub(super) repair: bool,
     pub(super) done: bool,
     pub(super) evidence: bool,
@@ -25,8 +25,8 @@ pub(super) struct Task {
 impl Default for Task {
     fn default() -> Self {
         Self {
-            uid: nucleus::new_uid("r"),
-            fixture: nucleus::new_uid("r"),
+            task_id: nucleus::new_uid("r").split_off(2),
+            fixture_id: nucleus::new_uid("r").split_off(2),
             repair: false,
             done: false,
             evidence: false,
@@ -46,16 +46,16 @@ impl Task {
         }
     }
     pub(super) fn source(&self) -> String {
-        let uid = if nucleus::valid_uid(&self.uid, "r") {
-            &self.uid
-        } else {
-            "r_00000000000000000000000001"
+        let record = |id: &str, fallback: u8| {
+            let uid = format!("r_{id}");
+            if nucleus::valid_uid(&uid, "r") {
+                uid
+            } else {
+                format!("r_{fallback:026}")
+            }
         };
-        let lamp = if nucleus::valid_uid(&self.fixture, "r") {
-            &self.fixture
-        } else {
-            "r_00000000000000000000000002"
-        };
+        let uid = record(&self.task_id, 1);
+        let lamp = record(&self.fixture_id, 2);
         let topic = if self.repair { "repair" } else { "reading" };
         let status = if self.done { "done" } else { "open" };
         let note = self
@@ -496,6 +496,17 @@ impl Lesson for Desk {
         }
     }
 }
+#[test]
+fn local_lesson_ids_become_record_links_only_in_the_exported_document() {
+    let task = Task::default();
+    let settings = serde_json::to_string(&task).unwrap();
+    assert!(!settings.contains("r_"));
+    let restored: Task = serde_json::from_str(&settings).unwrap();
+    assert_eq!(restored.source(), task.source());
+    assert_ne!(Task::default().source(), task.source());
+    assert_ne!(restored.task_id, restored.fixture_id);
+}
+
 #[test]
 fn changing_an_assertion_updates_protein() {
     let mut task = Task::default();

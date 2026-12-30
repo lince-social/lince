@@ -48,4 +48,5 @@ snapshot "layup"
 click button "Duct" in "Practice bench"
 click button "Change length" in "Practice bench"
 wait for label "Duct flow" in "Practice bench" value "*343.0 Hz*"
+settle 0.4
 tree

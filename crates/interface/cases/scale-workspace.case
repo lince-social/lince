@@ -16,6 +16,9 @@ wait for button "Create private copy"
 click button "Create private copy"
 edit off
 wait for button "Destinations"
+wait for label "Spatial position" value "01 / 31*Observable Universe*"
+settle 0.8
+snapshot "universe"
 click button "Destinations"
 wait for button "01   Observable Universe"
 click button "›"

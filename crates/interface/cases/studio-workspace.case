@@ -46,4 +46,6 @@ wait for label "Surface" in "Practice bench" value "Table*released*x 74%*"
 settle 0.3
 snapshot "table"
 click button "Control" in "Practice bench"
+wait for label "Connections" in "Practice bench" value "Porch on*Street off*"
+settle 0.4
 tree

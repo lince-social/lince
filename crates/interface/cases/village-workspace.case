@@ -50,4 +50,6 @@ snapshot "bridge"
 click button "Discard trial" in "Practice bench"
 wait for label "Construction" in "Practice bench" value "*Support in place*"
 click button "House" in "Practice bench"
+wait for label "Passage" in "Practice bench" value "Inside*1100 mm*"
+settle 0.4
 tree

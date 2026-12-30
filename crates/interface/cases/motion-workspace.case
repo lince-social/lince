@@ -45,4 +45,6 @@ click button "Action" in "Practice bench"
 wait for label "Arcade" in "Practice bench" value "*canvas*Cabinet 1*Throws 1*"
 click button "Jump" in "Practice bench"
 click button "Go to mark" in "Practice bench"
+wait for label "Jump" in "Practice bench" value "Frame 4*Log hit*"
+settle 0.4
 tree

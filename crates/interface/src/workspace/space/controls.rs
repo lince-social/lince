@@ -7,7 +7,7 @@ use lince_content::{
         Visual, rgba,
     },
     text::keys::keysym,
-    world::BodyHit,
+    world::{BodyHit, ShellEvent},
 };
 use lince_controls::look;
 use lince_wire::ValuePhase;
@@ -566,14 +566,40 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         },
     );
     events(w, picture, h);
+    let stamp = lince_wire::now_ns();
+    let surface = Rc::downgrade(h);
+    w.on_shell(Rc::new(move |w, event| {
+        if let ShellEvent::Presented {
+            item, stamp: id, ..
+        } = *event
+            && id == stamp
+            && let Some(h) = surface.upgrade()
+            && h.item == item
+        {
+            h.refresh(w);
+        }
+    }));
+    let initial = Cell::new(true);
     let c = h.clone();
     w.effect(move |w| {
+        if w.item_demand(c.item).0 == lince_wire::Lod::Hidden {
+            return;
+        }
         w.get(c.generation);
         let [x, y] = w.item_size(c.item);
         let factor = (2048. / x.max(y)).min(1.);
         let size = [x, y].map(|a| (factor * a).round().clamp(1., 2048.) as u32);
-        let view = render::draw(&c.data.borrow(), &c.camera.borrow(), size, c.moving.get());
+        let first = initial.replace(false);
+        let view = render::draw(
+            &c.data.borrow(),
+            &c.camera.borrow(),
+            size,
+            first || c.moving.get(),
+        );
         w.update_scale_view(picture, view);
+        if first {
+            w.watch_presentation(c.item, stamp);
+        }
     });
     let area = w.owner_node(
         area,

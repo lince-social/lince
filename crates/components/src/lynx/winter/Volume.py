@@ -648,6 +648,23 @@ def craniofacial(p):
     )
     y += cheeks * 1.56 * bell(z + 0.31 * (d - 46.0), 633.0, 5.21) * bell(d, 56.0, 20.0)
     x += np.sign(x) * 3.46 * bell(z, 608.0, 36.0) * bell(y, -494.0, 51.0) * smooth(d, 70.0, 103.0)
+    lip = bell(d, 12.0, 32.0) * bell(z, 556.0, 16.0)
+    lower = bell(d, 0.0, 41.0) * bell(z, 544.0, 22.0)
+    y += muzzle * (6.216 * lip + 8.36 * lower)
+    y -= muzzle * bell(z, 576.0, 14.0) * (2.69 * bell(d, 5.0, 11.0) + 4.92 * bell(d, 26.0, 15.0))
+    y += muzzle * bell(d, 4.0, 16.0) * bell(z, 594.0, 9.71) * 1.74
+    y -= muzzle * bell(d, 21.0, 11.3) * bell(z, 599.0, 12.71) * 4.43
+    y += muzzle * bell(d, 2.0, 14.4) * bell(z, 626.0, 21.2) * 6.84
+    y += muzzle * bell(d, 21.0, 15.2) * bell(z, 625.0, 20.3) * 2.98
+    z += muzzle * bell(z, 541.0, 19.0) * bell(d, 1.0, 33.0) * 2.86
+    z -= cheeks * bell(z, 561.0, 22.0) * bell(d, 51.0, 27.0) * 2.99
+    y -= cheeks * bell(d, 5.0, 29.0) * (2.092 * bell(z, 674.0, 19.0) + 5.68 * bell(z, 665.0, 11.4))
+    y -= cheeks * bell(d, 52.0, 24.0) * bell(z - 0.173 * (d - 44.0), 673.0, 13.5) * 4.82
+    y += cheeks * bell(d, 48.0, 18.0) * bell(z - 0.231 * (d - 44.0), 655.0, 10.5) * 1.88
+    x += np.sign(x) * 2.11 * smooth(d, 58.0, 83.0) * bell(z, 632.0, 32.0) * bell(y, -529.0, 30.0)
+    x -= np.sign(x) * 3.43 * smooth(d, 54.0, 87.0) * bell(z, 598.0, 39.0) * bell(y, -511.0, 49.0)
+    y -= cheeks * bell(z, 616.0, 26.0) * bell(d, 47.0, 22.0) * 4.52
+    y -= cheeks * bell(z, 588.0, 18.0) * bell(d, 50.0, 16.0) * 5.12
     return np.column_stack([x, y, z])
 
 

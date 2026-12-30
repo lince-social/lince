@@ -100,7 +100,7 @@ def stream(p, n, part):
     beard = smooth(-y, 467.0, 544.0) * smooth(z, 591.0, 539.0)
     axis = mix(axis, pack(0.374 * side, 0.332, -1.583), beard)
     taper = smooth(-y, 343.0, 461.0) * bell(z, 597.0, 87.0) * smooth(d, 53.0, 104.0)
-    axis = mix(axis, pack(0.711 * side, 0.604 + 0.296 * bell(z, 604.0, 26.0), -1.17), 0.897 * taper)
+    axis = mix(axis, pack(0.664 * side, 0.572 + 0.272 * bell(z, 604.0, 26.0), -1.241), 0.944 * taper)
     outside = smooth(d, 61.0, 104.0) * bell(z, 627.0, 22.0) * smooth(-y, 474.0, 531.0)
     axis = mix(axis, pack(0.776 * side, 0.818, -0.651), 0.923 * outside)
     axis = mix(
@@ -115,7 +115,7 @@ def stream(p, n, part):
         ),
         smooth(y, 74.0, 173.0) * smooth(z, 576.0, 374.0) * smooth(z, 189.0, 376.0) * smooth(d, 66.0, 121.0),
     )
-    turbulence = 0.111 * nearfield(p, 23.0, 61) + 0.098 * nearfield(p, 41.0, 62)
+    turbulence = 0.125 * nearfield(p, 23.0, 61) + 0.114 * nearfield(p, 41.0, 62)
     axis += np.cross(n, axis) * turbulence[:, None]
 
     def flatten(axis):
@@ -126,9 +126,9 @@ def stream(p, n, part):
 
 
 def orbital_gap(x, z):
-    u = (abs(x) - 42.16) / 16.67
+    u = (abs(x) - 42.32) / 16.93
     lo, hi = corners(np.clip(u, -0.996, 0.996))
-    gap = np.maximum(np.maximum(lo - z, z - hi), abs(u) * 16.67 - 16.67)
+    gap = np.maximum(np.maximum(lo - z, z - hi), abs(u) * 16.93 - 16.93)
     return gap
 
 
@@ -167,18 +167,24 @@ def root_shape(p, n, part):
         * bell(z, 542.0, 13.0)
         * (4.63 * bell(d, 0.0, 48.0) + 3.11 * bell(d, 31.0, 29.0))
     )
-    length += 9.46 * bell(z, 551.0, 43.0) * bell(y, -483.0, 66.0) * smooth(d, 34.0, 79.0)
+    length += 11.97 * bell(z, 551.0, 43.0) * bell(y, -483.0, 66.0) * smooth(d, 34.0, 79.0)
     length += 4.26 * bell(z, 444.0, 98.0) * bell(y, -396.0, 59.0) * smooth(d, 112.0, 47.0)
-    length += 3.17 * bell(z, 714.0, 26.0) * smooth(-y, 426.0, 491.0)
-    length -= front * bell(z, 565.0, 5.8) * bell(d, 25.0, 29.0) * 2.8
+    length += 5.17 * bell(z, 714.0, 26.0) * smooth(-y, 426.0, 491.0)
+    length -= front * bell(z, 565.0, 6.43) * bell(d, 26.0, 29.0) * 2.26
+    length += front * (
+        1.83 * bell(z, 575.0, 9.1) * bell(d, 31.0, 19.0) + 1.36 * bell(z, 609.0, 11.53) * bell(d, 22.0, 21.0)
+    )
+    length += front * bell(d, 31.0, 36.0) * bell(z, 677.0, 13.0) * 1.76
+    length += smooth(-y, 425, 502) * bell(d, 73.0, 23.0) * bell(z, 571.0, 32.0) * 8.32
+    length += 1.77 * bell(z, 672.0, 51.0) * bell(y, -407.0, 128.0)
     length += bell(z, 657.0, 26.0) * bell(d, 81.0, 22.0) * front * 4.17
     length -= smooth(z, 98.0, 54.0) * smooth(z, 11.0, 34.0) * 1.86
     distance = orbital_gap(x, z)
     lash = smooth(distance, 19.0, 1.97) * front
     length += lash * (np.maximum(1.4, distance * 0.745) - length)
     length = np.maximum(1.0, np.where(tail, 41.0, length * (0.973 + 0.053 * curl)))
-    width = 0.166 * (1 - 0.217 * front + 0.038 * lower - 0.133 * cap - 0.081 * sock)
-    width *= 1.0 - 0.446 * front * smooth(d, 69, 39) * smooth(z, 636, 590)
+    width = 0.1584 * (1 - 0.176 * front + 0.058 * lower - 0.107 * cap - 0.098 * sock)
+    width *= 1.0 - 0.389 * front * smooth(d, 69, 39) * smooth(z, 636, 590)
     height = (
         0.373
         + 0.038 * seed2
@@ -197,7 +203,7 @@ def root_shape(p, n, part):
         + 0.077 * crown * seed3
         + 0.119 * nearfield(p, 2.97, 94)
     )
-    angle *= 1.0 - 0.389 * sock
+    angle *= 1.0 - 0.313 * sock + 0.186 * front
     return length, width, np.clip(height, 0.175, 0.797), angle, seed1
 
 
@@ -301,12 +307,22 @@ def pigment(p, part):
     cream = smooth(z, 397.0, 349.0) * smooth(232.0 - abs(y), 33.0, 94.0)
     lift = smooth(tone, 0.66, 0.912)
     fade = (1.0 - 0.61 * f) * (1.0 - 0.61 * lift)
-    tone -= 0.087 * fade + 0.039 * legs * lower + 0.032 * sock
-    tone -= 0.046 * sideburn + 0.029 * neckroot + 0.023 * crest + 0.057 * stifle + 0.018 * crown
-    tone -= 0.066 * front * bell(z, 687.0, 49.0) + 0.021 * front * bell(z, 630.0, 23.0)
-    tone += 0.049 * cream + 0.033 * bibwhite + 0.011 * bell(y, -299.0, 74.0) * bell(z, 429.0, 64.0)
-    charcoal += 0.057 * fade + 0.033 * stifle + 0.012 * crown + 0.021 * legs * lower - 0.052 * bibwhite
+    tone -= 0.061 * fade + 0.026 * legs * lower + 0.05 * sock
+    tone -= 0.052 * sideburn + 0.014 * neckroot + 0.014 * crest + 0.024 * stifle + 0.029 * crown
+    tone -= 0.052 * front * bell(z, 687.0, 49.0) + 0.019 * front * bell(z, 630.0, 23.0)
+    tone += 0.038 * cream + 0.013 * bibwhite + 0.011 * bell(y, -299.0, 74.0) * bell(z, 429.0, 64.0)
+    charcoal += 0.031 * fade + 0.019 * stifle + 0.023 * crown + 0.014 * legs * lower - 0.035 * bibwhite
     charcoal -= 0.011 * sock + 0.027 * cream
+    dew = bell(z, 512.0, 41.0) * bell(y, -463.0, 49.0) * smooth(d, 101.0, 34.0)
+    shins = bell(z, 213.0, 89.0) * smooth(-y, 145.0, 272.0)
+    stifles = bell(y, 239.0, 109.0) * smooth(z, 378.0, 558.0) * smooth(d, 43.0, 117.0)
+    shoulder = bell(y, -313.0, 113.0) * bell(z, 488.0, 109.0) * smooth(d, 55.0, 123.0)
+    tone += 0.026 * shoulder + 0.031 * stifles - 0.032 * dew - 0.031 * shins
+    tone -= 0.018 * front * bell(z, 551.0, 37.0) + 0.046 * upper * bell(z, 295.0, 61.0) * smooth(
+        y, 124.0, 268.0
+    )
+    tone += 0.019 * bell(z, 671.0, 26.0) * smooth(-y, 458.0, 509.0)
+    charcoal -= 0.023 * shoulder + 0.034 * stifles - 0.012 * shins - 0.022 * dew
     end = smooth(y - 0.198 * (z - 479) + 3.55 * n2, 461, 504)
     tone = np.where(tail, (1.0 - end) * 0.699 + end * (0.212 + 0.019 * n2), tone)
     K = tail * end
@@ -626,7 +642,7 @@ def groom_bind(body, count):
     soft_tissue(m, p, part)
     t = stream(p, n, part)
     adjust = coat_adjust(p, part)
-    t = unit(t + np.cross(n, t) * (0.834 * np.sign(p[:, 0]) * np.clip(adjust[:, 0], -0.49, 0.49))[:, None])
+    t = unit(t + np.cross(n, t) * (0.875 * np.sign(p[:, 0]) * np.clip(adjust[:, 0], -0.49, 0.49))[:, None])
     tri = np.empty((len(m.loop_triangles), 3), np.int32)
     m.loop_triangles.foreach_get("vertices", tri.ravel())
     a0, b0, c0 = p[tri].transpose(1, 0, 2)
@@ -647,6 +663,7 @@ def groom_bind(body, count):
     )
     likelihood *= 1.0 - smooth(orbital_gap(x, z), 3.11, 0.692) * smooth(-y, 525, 560)
     area *= likelihood
+    rng = np.random.default_rng(166871)
     ids = rng.choice(len(area), size=count, p=area / area.sum())
     a, b, c = tri[ids].T
     weights = rng.dirichlet([1.0, 1.0, 1.0], count).astype(np.float32)
@@ -670,9 +687,9 @@ def groom_bind(body, count):
     turn, dye, fleck = sample(adjust).T
     dye = np.clip(dye, -0.223, 0.191)
     fleck = np.clip(fleck, -0.241, 0.458)
-    base += dye * 0.524
-    coal += 0.113 * fleck - 0.266 * dye
-    W *= 1.0 + 0.143 * fleck
+    base += dye * 0.497
+    coal += 0.095 * fleck - 0.244 * dye
+    W *= 1.0 + 0.187 * fleck
     x, y, z = q.T
     pale = (
         0.869 * smooth(z, 174.0, 43.0)
@@ -680,7 +697,14 @@ def groom_bind(body, count):
         + 0.897 * bell(z, 581, 28) * smooth(-y, 439.0, 571.0)
         + 0.51 * bell(z, 623.0, 41.0) * smooth(-y, 461.0, 547.0)
     )
-    warm = np.clip(pale + 0.643 * smooth(z, 529, 376) * smooth(-y, 202, 317), 0.0, 1.0)
+    warm = np.clip(
+        pale
+        + 0.691 * smooth(z, 529, 376) * smooth(-y, 202, 317)
+        + 0.439 * bell(z, 527.0, 84.0) * smooth(-y, 346.0, 447.0)
+        + 0.134 * bell(z, 600.0, 37.0) * smooth(-y, 419.0, 476.0),
+        0.0,
+        1.0,
+    )
     blaze = bell(z, 544.0, 10.1) * 0.728 * smooth(-y, 468.0, 561.0)
     lash = bell(abs(x), 42.0, 16.0) * bell(z - 0.278 * (abs(x) - 43), 642.7, 5.221) * smooth(-y, 510, 574)
     attrwarm = pack(warm, smooth(z, 93.0, 42.0), np.maximum(blaze, 0.694 * lash))

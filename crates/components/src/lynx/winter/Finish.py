@@ -30,5 +30,5 @@ def microface(tag, scale, strength, distance):
     g.links.new(bump.outputs["Normal"], bs.inputs["Normal"])
 
 
-microface("Rhinarium", 1634, 0.508, 0.000247)
+microface("Rhinarium", 1320, 0.611, 0.000346)
 microface("Lid", 1364, 0.289, 0.000179)

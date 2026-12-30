@@ -71,8 +71,8 @@ floor_fill()
 
 
 for label, pos, power, w, h in [
-    ("North window", (-1.66, -2.37, 1.361), 9.58, 0.468, 0.276),
-    ("East window", (0.79, -2.92, 1.395), 7.41, 0.409, 0.223),
+    ("North window", (-1.66, -2.37, 1.361), 12.35, 0.346, 0.239),
+    ("East window", (0.79, -2.92, 1.395), 8.77, 0.332, 0.149),
 ]:
     if D.objects.get(label):
         o = D.objects[label]

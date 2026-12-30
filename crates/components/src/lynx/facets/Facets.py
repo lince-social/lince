@@ -26,7 +26,7 @@ body.modifiers.clear()
 print("Loaded", len(bones), "bones", len(body.data.vertices), "vertices", flush=True)
 
 
-def shape_muzzle(points):
+def shape_muzzle(points, faces):
     landmarks = [
         ((1, -635, 577), (0, 574)),
         ((0, -618, 567), (0, 570)),
@@ -37,15 +37,30 @@ def shape_muzzle(points):
             ((side * 12, -641, 581), (side * 14, 582)),
             ((side * 31, -630, 572), (side * 30, 572)),
             ((side * 30, -610, 558), (side * 28, 560)),
-            ((side * 46, -618, 575), (side * 46, 575)),
-            ((side * 43, -592, 559), (side * 42, 559)),
         ])
-    for source, (x, z) in landmarks:
+
+    def nearest(source):
         center = Vector(source) * 0.001
         index = min(range(len(points)), key=lambda i: (Vector(points[i]) - center).length_squared)
-        if (Vector(points[index]) - center).length < 0.009:
-            y = -644 + 0.8 * (582 - z) + 0.2 * abs(x) + 0.6 * max(0, abs(x) - 30)
-            points[index] = list(Vector((x, y, z)) * 0.001)
+        if (Vector(points[index]) - center).length >= 0.006:
+            raise ValueError(f"Missing muzzle landmark {source}")
+        return index
+
+    for source, (x, z) in landmarks:
+        index = nearest(source)
+        y = -644 + 0.8 * (582 - z) + 0.2 * abs(x)
+        points[index] = list(Vector((x, y, z)) * 0.001)
+
+    center = nearest((0, -634, 570))
+    upper = nearest((30, -630, 572))
+    lower = nearest((28, -621, 560))
+    cheek = nearest((46, -619, 575))
+    jaw = nearest((41, -598, 560))
+    patch = {center, upper, lower, cheek, jaw}
+    indices = [i for i, face in enumerate(faces) if patch.issuperset(face)]
+    faces_to_match = [[center, lower, upper], [cheek, upper, lower], [cheek, lower, jaw]]
+    for i, face in zip(indices, faces_to_match, strict=True):
+        faces[i] = face
 
 
 def reduce_body():
@@ -90,7 +105,7 @@ def reduce_body():
 
 
 points, weights, faces = reduce_body()
-shape_muzzle(points)
+shape_muzzle(points, faces)
 print(
     "Reduced",
     len(points),

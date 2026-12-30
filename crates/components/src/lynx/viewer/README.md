@@ -1,30 +1,34 @@
-# Lynx files to keep
+# Lynx viewers
 
-The two editable projects take **47.62 MiB** together. White, Ice and Black share one mesh with 723 vertices and 1,362 triangles. Select a scene in Blender to switch styles. Material Preview or Rendered shows Ice's transparency. All three use the 74-bone rig and the 595-frame timeline from Silver.
+The small player needs only Python 3 and the tracked [playback file](../facets.bin) to build. The resulting HTML is self-contained. Open it in a WebGL 2 browser. It starts playing unless the device requests reduced motion. Drag to turn, scroll to zoom and press Space to pause. Left and right arrows step through frames. Use **Light & detail** to compare the three mesh resolutions or leave selection on Automatic.
 
-| Project or input | Bytes | MiB | Purpose |
-| --- | ---: | ---: | --- |
-| `$LYNX_REALISTIC/lynx_v4.blend` | 46,237,515 | 44.10 | Archived winter model |
-| [lynx_facets.blend](../lynx_facets.blend) | 3,699,137 | 3.53 | All three low-poly styles |
+```sh
+lynx=crates/components/src/lynx
+mkdir -p trash
+python3 "$lynx/viewer/Build.py" trash/lynx-low.html --compact
+```
 
-V1 through V4 live in the [external archive](../README.md#building-the-taiga-scene). Only the winter generator needs V1 and V3. The generator for the low-poly base mesh reads V4.
+| Keep | Bytes | Purpose |
+| --- | ---: | --- |
+| [lynx_facets.blend](../lynx_facets.blend) | 2,461,614 | Editable White, Ice and Black scenes |
+| [facets.bin](../facets.bin) | 412,818 | All three styles, three resolutions and ten animations |
+| [facets](../facets) and [winter](../winter) | | Geometry, motion generation and export code |
 
-The local **trash/lynx.html** and **trash/lynx-view/** travel together. They take **115.76 MiB** outside Git, including the rendered gallery, reference images, silent clip and playback data. Keep the six original numbered PNGs and **eurasian_lynx_walking.mp4** in **trash/** to regenerate the gallery. These inputs total **23.34 MiB**. The Blender autosave and generated files under **target/** are separate from the tracked projects.
+The close mesh has 1,083 vertices and 2,082 triangles. Medium uses 1,162 triangles and Distant uses 682. The three styles share the mesh buffers. The walk contains ten independently timed strides, with a separate **Start & stop** clip that includes the first and last steps.
 
-## Rebuilding the viewer
+## Full gallery
 
-Use Blender 5.3.1, Python 3 and FFmpeg. The gallery takes the extracted **daylight** and **turns** artifacts from the [Lynx workflow](../../../../../.github/workflows/lynx.yml). Point the last two arguments at their extraction directories. The existing **trash/lynx-view/** directory also works for both arguments when reusing the gallery. Run from the repository root.
+The local **trash/lynx.html** uses its adjacent **lynx-view** folder and loads Silver from the [external archive](../README.md#building-the-taiga-scene) only when selected. The Renders and Compare tabs show the original winter version. Walk study pairs each section of the reference video with a stride at that camera angle. Silver keeps its own shorter timeline.
+
+Keep the six numbered reference PNGs and **eurasian_lynx_walking.mp4** in **trash/** to rebuild. Use FFmpeg and the extracted daylight and turns artifacts from [Lynx studio](../../../../../.github/workflows/lynx.yml). The existing **trash/lynx-view** folder also works for the last two arguments. If the archived playback file is missing, bake it first with [the winter exporter](../README.md#v4-runtime-data).
 
 ```sh
 archive="${LYNX_REALISTIC:-$HOME/git/lynx-realistic}"
 lynx=crates/components/src/lynx
-out=target/lynx/viewer
-mkdir -p "$out"
-blender -b --factory-startup --python-exit-code 1 -P "$lynx/viewer/Facets.py" -- "$archive/lynx_v4.blend" "$out"
-blender -b "$archive/lynx_v4.blend" --python-exit-code 1 -P "$lynx/winter/Bake.py" -- "$out/lynx.bin"
 python3 "$lynx/viewer/Build.py" trash/lynx.html \
-  --binary "$out/lynx.bin" --facets "$out/facets.json" --poses "$lynx/winter/Poses.py" \
-  --references trash --day "$out/daylight" --turns "$out/turns"
+  --binary "$archive/playback/lynx.bin" --external-silver "$archive/playback/model.js" \
+  --poses "$lynx/winter/Poses.py" --references trash \
+  --day trash/lynx-view --turns trash/lynx-view
 ```
 
-The low-poly mesh and joint transforms load first. Selecting Silver loads the larger winter cache. Renders and Compare show the original winter project. The low-poly variants are available in Blender and the HTML viewer. The in-app asset stays unchanged.
+For a portable gallery, omit `--external-silver` and copy the HTML with its adjacent folder. Use `--single` to embed the entire gallery in one large file. Pass `--facets PATH` to preview an experimental playback file.

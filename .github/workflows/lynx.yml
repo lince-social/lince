@@ -9,6 +9,7 @@ on:
         default: portraits
         options:
           - checks
+          - facets
           - runtime
           - portraits
           - shapes
@@ -53,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((inputs.review == 'checks' || inputs.review == 'runtime') && '[1]' || inputs.part != 'all' && format('[{0}]', inputs.part) || '[1,2,3]') }}
+        part: ${{ fromJSON((inputs.review == 'checks' || inputs.review == 'facets' || inputs.review == 'runtime') && '[1]' || inputs.part != 'all' && format('[{0}]', inputs.part) || '[1,2,3]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -62,7 +63,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: crates/components/src/lynx
       - name: Read the archived winter inputs
-        if: ${{ inputs.review != 'runtime' || inputs.runtime_from == '' }}
+        if: ${{ inputs.review != 'facets' && (inputs.review != 'runtime' || inputs.runtime_from == '') }}
         uses: actions/checkout@v7
         with:
           ref: a81e2e740488201fe04efe53042991f5196fda9e
@@ -99,9 +100,13 @@ jobs:
           export XDG_STATE_HOME="$HOME/state" XDG_DATA_HOME="$HOME/data"
           export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache" XDG_RUNTIME_DIR="$HOME/run"
           install -d -m 700 "$HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
-          bash "$LYNX/winter/review.sh" target/lynx "$REVIEW" "$QUALITY" "$PART"
+          if [[ $REVIEW == facets ]]; then
+            bash "$LYNX/facets/review.sh" target/lynx
+          else
+            bash "$LYNX/winter/review.sh" target/lynx "$REVIEW" "$QUALITY" "$PART"
+          fi
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && inputs.review != 'checks' && inputs.review != 'runtime' }}
+        if: ${{ !cancelled() && inputs.review != 'checks' && inputs.review != 'runtime' && inputs.review != 'facets' }}
         with:
           name: lynx-${{ inputs.review }}-${{ matrix.part }}
           path: target/lynx/review

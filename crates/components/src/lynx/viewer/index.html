@@ -55,6 +55,10 @@
     <div class="row"><strong id="lightHeadline">Lighting</strong><button id="closeSettings" class="icon" title="Close" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="row"><label for="sun">Key light</label><output for="sun" id="sunValue"></output></div>
     <input id="sun" type="range" min="-180" max="180" step="1" value="-47">
+    <div id="facetControls">
+     <label class="row">Mesh detail <select id="detail"><option value="auto">Automatic</option><option value="0">Close</option><option value="1">Medium</option><option value="2">Distant</option></select></label>
+     <div class="row">On screen <output id="faces" for="detail"></output></div>
+    </div>
     <div id="groomControls"><div class="row"><label for="tint">Violet reflection</label><output for="tint" id="tintValue"></output></div>
     <input id="tint" type="range" min="0" max="150" step="1" value="100">
     <label class="row check"><input type="checkbox" id="shimmer" checked> Iridescence</label>
@@ -108,16 +112,16 @@
 <dialog id="info">
  <form method="dialog"><button class="icon" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></form>
  <h2>Taiga</h2>
- <p>White, Ice and Black share a low-poly mesh and the original Blender animation. Choose Silver to see the winter coat. Renders and Compare show that version with the full Cycles groom.</p>
+ <p>White, Ice and Black share a mesh and a ten-stride walk. Select Start &amp; stop to see the lynx set off and settle. Light &amp; detail lets you compare the three mesh resolutions. <span class="galleryOnly">Choose Silver to see the winter coat. Renders and Compare show that version with the full Cycles groom.</span></p>
  <dl>
  <dt>Orbit</dt><dd>Drag with one finger or the left mouse button</dd>
  <dt>Pan</dt><dd>Shift + drag, right drag, or two fingers</dd>
  <dt>Zoom</dt><dd>Scroll, pinch, or use + and −</dd>
  <dt>Playback</dt><dd>Space to play, ← and → to step through frames</dd>
- <dt>Compare</dt><dd>Drag the divider, scroll to zoom, then pan both images together. Double-click to reset.</dd>
+ <dt class="galleryOnly">Compare</dt><dd class="galleryOnly">Drag the divider, scroll to zoom, then pan both images together. Double-click to reset.</dd>
  </dl>
- <p>In Walk study, the clip and the model share a stride phase. The camera tracks on the live footage. You can rotate the 3D view independently.</p>
- <p id="credit"></p>
+ <p class="galleryOnly">In Walk study, the clip and the model share a stride phase. The camera tracks on the live footage. You can rotate the 3D view independently.</p>
+ <p class="galleryOnly" id="credit"></p>
 </dialog>
 <script src="scene.js"></script>
 <script src="library.js"></script>

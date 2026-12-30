@@ -2,6 +2,7 @@ import argparse
 import ast
 import base64
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -21,11 +22,7 @@ def inline(mime, p):
     return "data:" + mime + ";base64," + base64.b64encode(p.read_bytes()).decode("ascii")
 
 
-def build(args):
-    src = Path(__file__).resolve().parent
-    target = args.output.resolve()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    pack = target.parent / (target.stem + "-view")
+def gallery(args, target, pack):
     pack.mkdir(parents=True, exist_ok=True)
 
     def include(path, mime="image/png"):
@@ -53,17 +50,10 @@ def build(args):
         "photos": [],
         "note": args.note,
     }
-    facets = json.loads(args.facets.read_text())
-    with args.binary.open("rb") as f:
-        f.seek(98 if new else 96)
-        names = [f.read(88).split(b"\0")[0].decode() for _ in range(joints)]
-        if names != facets["bones"]:
-            raise ValueError("Mismatched armature")
-        motion = f.read(frames * joints * 48)
-        if len(motion) != frames * joints * 48:
-            raise ValueError("Truncated animation")
-        facets["motion"] = base64.b64encode(motion).decode("ascii")
-    info["facets"] = facets
+    if args.external_silver:
+        if args.single:
+            raise ValueError("A single-file viewer embeds its winter model")
+        info["geometry"] = Path(os.path.relpath(args.external_silver.resolve(), target.parent)).as_posix()
     expr = ast.parse(args.poses.read_text()).body[0]
     if not isinstance(expr, ast.Assign) or not isinstance(expr.value, ast.Call):
         raise TypeError("Expected the six Blender pose rows")
@@ -74,15 +64,39 @@ def build(args):
     def daylight(short, view):
         copy = args.day / (short + ".png")
         if copy.is_file():
-            return include(copy)
+            return copy
         native = next(args.day.rglob("snow-" + view + ".png"), None)
         if native is None:
             raise FileNotFoundError("Missing snow-" + view + ".png")
-        return include(native)
+        return native
 
     views = ["01_walk", "02_rest", "03_leap", "04_seated", "05_swat", "06_reach"]
     for i, (label, clip, key, frame, angle) in enumerate(NAMES):
         source = next(args.references.glob(f"*-{i + 1}.png"))
+        snow = daylight(key, views[i])
+        thumb = pack / (key + "-thumb.jpg")
+        if not thumb.exists() or thumb.stat().st_mtime < snow.stat().st_mtime:
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-i",
+                    str(snow),
+                    "-vf",
+                    "scale=320:240:force_original_aspect_ratio=decrease",
+                    "-frames:v",
+                    "1",
+                    "-q:v",
+                    "3",
+                    "-threads",
+                    "1",
+                    str(thumb),
+                ],
+                check=True,
+            )
         page = {
             "title": label,
             "clip": clip,
@@ -90,8 +104,9 @@ def build(args):
             "camera": poses[i][:6],
             "tall": i in [3, 5],
             "source": include(source),
-            "snow": daylight(key, views[i]),
-            "head": daylight((key if i else "") + "face", f"face_{i + 1}"),
+            "snow": include(snow),
+            "thumb": include(thumb, "image/jpeg"),
+            "head": include(daylight((key if i else "") + "face", f"face_{i + 1}")),
         }
         if args.turns:
             counterpart = next(args.turns.rglob("neutral-" + angle + ".png"), None)
@@ -124,6 +139,19 @@ def build(args):
             check=True,
         )
     info["movie"] = include(film, "video/mp4")
+    return info
+
+
+def build(args):
+    src = Path(__file__).resolve().parent
+    target = args.output.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    pack = target.parent / (target.stem + "-view")
+    facets = args.facets.read_bytes()
+    if facets[:4] != b"LXF1":
+        raise ValueError("Check the compact lynx playback file")
+    info = {"photos": []} if args.compact else gallery(args, target, pack)
+    info["facets"] = base64.b64encode(facets).decode("ascii")
     page = (src / "index.html").read_text()
     attrs = (
         "const library="
@@ -136,7 +164,11 @@ def build(args):
         "studio.js": (src / "studio.js").read_text(),
         "library.js": attrs,
     }
-    geometry = 'window.geometry="' + base64.b64encode(args.binary.read_bytes()).decode("ascii") + '";'
+    geometry = (
+        ""
+        if args.compact
+        else 'window.geometry="' + base64.b64encode(args.binary.read_bytes()).decode("ascii") + '";'
+    )
     if args.single:
         for name, script in bundle.items():
             if name == "library.js":
@@ -147,7 +179,17 @@ def build(args):
             "<style>" + (src / "studio.css").read_text() + "</style>",
         )
     else:
-        bundle["model.js"] = geometry
+        if args.external_silver:
+            silver = args.external_silver.resolve()
+            silver.parent.mkdir(parents=True, exist_ok=True)
+            if silver.suffix != ".js":
+                raise ValueError("Choose a JavaScript file for Silver")
+            if not silver.exists() or silver.read_text() != geometry:
+                temporary = silver.with_suffix(".js.part")
+                temporary.write_text(geometry)
+                temporary.replace(silver)
+        else:
+            bundle["model.js"] = geometry
         bundle["studio.css"] = (src / "studio.css").read_text()
         for name, body in bundle.items():
             dst = pack / name
@@ -158,17 +200,25 @@ def build(args):
     tmp = target.with_suffix(".html.part")
     tmp.write_text(page)
     tmp.replace(target)
-    print(target, frames, "frames", joints, "bones", len(info["photos"]), "comparisons")
+    print(target, len(facets), "model bytes", len(info["photos"]), "comparisons")
 
 
 def options():
     p = argparse.ArgumentParser()
     p.add_argument("output", type=Path)
-    for name in ["binary", "poses", "references", "day", "turns", "facets"]:
-        p.add_argument("--" + name, type=Path, required=name != "turns")
+    p.add_argument("--facets", type=Path, default=Path(__file__).resolve().parents[1] / "facets.bin")
+    p.add_argument("--compact", action="store_true", help="Create a standalone low-poly player")
+    for name in ["binary", "poses", "references", "day", "turns"]:
+        p.add_argument("--" + name, type=Path)
     p.add_argument("--note", default="")
+    p.add_argument("--external-silver", type=Path)
     p.add_argument("--single", action="store_true")
-    return p.parse_args()
+    args = p.parse_args()
+    if args.compact:
+        args.single = True
+    elif not all((args.binary, args.poses, args.references, args.day)):
+        p.error("The gallery requires --binary, --poses, --references and --day")
+    return args
 
 
 if __name__ == "__main__":

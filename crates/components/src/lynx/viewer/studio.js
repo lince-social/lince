@@ -5,10 +5,15 @@ const use=(id,icon)=>el(id).querySelector("use").setAttribute("href","#i-"+icon)
 const click=(id,fn)=>el(id).addEventListener("click",fn)
 const pressed=(node,value)=>node.setAttribute("aria-pressed",String(value))
 const pick=(id,values)=>el(id).replaceChildren(...values.map(([value,name])=>new Option(name,value)))
-const hasWalk=library.frames>=595
+const actor=unpackFacets(decodeBase64(library.facets))
+delete library.facets
+let silverTimeline=false
+const compact=!library.geometry
+document.body.toggleAttribute("data-compact",compact)
+const hasWalk=compact||library.frames>=595
 const actions={
- stride:["Snow walk",507,564,-72,5],
- snow:["Start & stop",451,595,-63,5],
+ stride:["Snow walk",1+actor.begin,actor.end,-72,5],
+ snow:["Start & stop",451,actor.frames,-63,5],
  idle:["Standing",1,72,-42,6],
  approach:["Approach",73,144,-22,5],
  lie:["Lie down",201,236,62,6],
@@ -18,7 +23,7 @@ const actions={
  leap:["Leap",169,200,-86,3],
  swat:["Low swat",145,168,68,4],
  reach:["High swat",407,450,42,11],
- all:["All actions",1,library.frames,-54,5]
+ all:["All actions",1,actor.frames,-54,5]
 }
 if(!hasWalk){delete actions.stride;delete actions.snow}
 const shots=library.photos
@@ -29,13 +34,14 @@ const segments=[
  ["Passing",7.933,9.127,-106,6],
  ["Moving away",9.127,10.337,-122,8]
 ]
-const still={clip:hasWalk?"stride":"approach",frame:hasWalk?524:109,light:-47,sheen:1,quality:"auto",coat:"silver",focus:"body",yaw:-35,pitch:6,zoom:1,dx:0,dy:0}
+const still={clip:hasWalk?"stride":"approach",frame:hasWalk?524:109,light:-47,sheen:1,quality:"auto",coat:"silver",focus:"body",yaw:-55,pitch:6,zoom:1,dx:0,dy:0}
 let state={...still},mode="model",model=null,draw=null,playing=false,turning=false,shot=0,layout="wipe",version="snow",imageZoom=1,panX=0,panY=0,split=50,segment=1
 let last=0,position=0,rate=1,loop=0,dirty=false,cooling=0,graphic=null,beforeStudy=null,gaitClock=NaN
 const video=el("clip")
 const photo=()=>shots[shot]
 const isLive=()=>mode==="model"||mode==="gait"
 function setMode(m){
+ if(compact)return
  if(!["gait","model","renders","compare"].includes(m))return
  if(mode===m&&m!=="model")return
  stop()
@@ -81,6 +87,7 @@ function highlight(){
  $all(".shot").forEach((button,k)=>pressed(button,k===shot))
 }
 function showShot(k,open=false){
+ if(compact)return
  shot=(k+shots.length)%shots.length
  highlight()
  const button=el("film").children[shot]
@@ -113,21 +120,58 @@ function setRate(){
 }
 function timeline(){
  if(mode==="gait"){
-  return hasWalk?[507,535]:[97,120]
+  if(silverTimeline)return hasWalk?[507,535]:[97,120]
+  const i=[1,2,3,6,7][segment]
+  return [1+actor.begin+Math.round(actor.contacts[i]),actor.begin+Math.round(actor.contacts[i+1])]
  }
  return actions[state.clip].slice(1,3)
+}
+function setTimeline(silver){
+ if(silver===silverTimeline)return
+ const [from,to]=timeline(),fraction=position/(to-from+1)
+ const stride=actions.stride,travel=actions.snow
+ const remap=view=>{
+  if(!view||view.frame<451)return
+  const f=view.frame
+  if(f>=stride[1]&&f<stride[2]+1){
+   const t=f-stride[1],contacts=actor.contacts
+   if(silver){
+    const i=contacts.findIndex(q=>q>t)-1
+    view.frame=507+29*((i%2)+(t-contacts[i])/(contacts[i+1]-contacts[i]))
+   }else{
+    const i=Math.floor(t/29)
+    view.frame=1+actor.begin+contacts[i]+((t%29)/29)*(contacts[i+1]-contacts[i])
+   }
+  }else if(f>stride[2]){
+   const t=(f-stride[2]-1)/(travel[2]-stride[2])
+   view.frame=silver?565+31*t:actor.end+1+(actor.frames-actor.end)*t
+  }
+ }
+ remap(state)
+ if(mode==="gait")remap(beforeStudy)
+ silverTimeline=silver
+ if(hasWalk){
+  stride[1]=silver?507:1+actor.begin
+  stride[2]=silver?564:actor.end
+  travel[2]=silver?595:actor.frames
+ }
+ actions.all[2]=silver?library.frames:actor.frames
+ const [a,b]=timeline()
+ if(mode==="gait")state.frame=a+fraction*(b-a+1)
+ if(silver)state.frame=Math.floor(state.frame)
+ updateInputs()
 }
 function updateInputs(){
  el("motion").value=state.clip
  el("segment").value=segment
  const [a,b]=timeline()
  el("time").max=b-a
- position=between(state.frame-a,0,b-a)
+ position=between(state.frame-a,0,b-a+.999999)
  updateTime()
 }
 function updateTime(){
  const [a,b]=timeline()
- const value=Math.round(state.frame)-a
+ const value=Math.floor(state.frame)-a
  el("time").value=value
  el("track").style.setProperty("--progress",(100*value/Math.max(1,b-a))+"%")
  el("counter").textContent=String(value+1).padStart(2,"0")+" / "+(b-a+1)
@@ -144,7 +188,7 @@ function updateTime(){
 function scrub(value){
  const [a,b]=timeline()
  stop()
- position=(value+(b-a+1))%(b-a+1)
+ position=Number.isFinite(value)?((value%(b-a+1))+(b-a+1))%(b-a+1):0
  state.frame=a+Math.floor(position)
  if(mode==="gait")syncVideo()
  updateTime();redraw()
@@ -210,16 +254,23 @@ function tick(ms){
     video.currentTime=begin+((video.currentTime-end)%(end-begin))
    }
    position=between((video.currentTime-begin)/(end-begin),0,.999999)*n
-  }else position=(position+dt*rate*library.fps)%n
-  const frame=a+Math.floor(position)
-  if(frame!==state.frame){state.frame=frame;updateTime();dirty=true}
+  }else position=(position+dt*rate*(silverTimeline?library.fps:actor.fps))%n
+  const frame=a+(silverTimeline?Math.floor(position):position)
+  if(frame!==state.frame){
+   const changed=Math.floor(frame)!==Math.floor(state.frame)
+   state.frame=frame
+   if(changed)updateTime()
+   dirty=true
+  }
  }
  if(turning){state.yaw+=dt*23;dirty=true}
  const dynamic=turning||playing||ms<cooling
  if(!dynamic&&cooling){cooling=0;dirty=true}
  if(dirty){
   dirty=false
+  const previous=graphic
   graphic=draw(state,dynamic)
+  if(!silverTimeline&&graphic!==previous)el("faces").textContent=graphic.toLocaleString("en")+" triangles"
   const v=((state.yaw%360)+360)%360
   el("dial").querySelector("i").style.transform="rotate("+(-v)+"deg)"
   el("azimuth").textContent=Math.round(v>=180?v-360:v)+"°"
@@ -237,6 +288,7 @@ function displayColor(){
  state.sheen=el("shimmer").checked?+el("tint").value/100:0
  state.coat=el("coat").checked?"silver":"clay"
  state.quality=el("quality").value
+ state.detail=el("detail").value
  el("tint").disabled=!el("shimmer").checked||!el("coat").checked
  el("shimmer").disabled=!el("coat").checked
  redraw(true)
@@ -387,7 +439,7 @@ function setup(){
  el("segment").onchange=()=>selectSegment(+el("segment").value)
  el("rate").onchange=setRate
  el("time").oninput=()=>scrub(+el("time").value)
- for(const id of ["sun","tint","quality","shimmer","coat"])el(id).oninput=displayColor
+ for(const id of ["sun","tint","quality","detail","shimmer","coat"])el(id).oninput=displayColor
  for(const item of $all("[data-tab]"))item.onclick=()=>setMode(item.dataset.tab)
  for(const item of $all("button[data-layout]"))item.onclick=()=>{layout=item.dataset.layout;updateImage()}
  for(const item of $all("button[data-at]"))item.onclick=()=>{const [a,b]=timeline();scrub(Math.round(+item.dataset.at*(b-a+1)))}
@@ -406,7 +458,7 @@ function setup(){
  click("resetSettings",()=>{
   el("sun").value=-47;el("tint").value=100
   el("shimmer").checked=el("coat").checked=true
-  el("quality").value="auto"
+  el("quality").value=el("detail").value="auto"
   displayColor()
  })
  click("pose",()=>showShot(shot,true))
@@ -454,6 +506,10 @@ function setup(){
  displayColor()
  el("credit").textContent="The six snowy concepts and the live Eurasian lynx clip are your references. The clip has no audio in this study. "+library.note
  const options=new URLSearchParams(location.search)
+ if(["0","1","2"].includes(options.get("detail"))){
+  el("detail").value=options.get("detail")
+  displayColor()
+ }
  if(options.has("view"))setMode(options.get("view"))
  if(options.has("shot"))showShot(between(Math.floor(Number(options.get("shot"))||1)-1,0,5))
  if(options.has("action"))changeAction(options.get("action"),false)
@@ -463,7 +519,7 @@ function setup(){
 }
 function viewerError(error){
  el("spinner").hidden=true
- el("rendererror").textContent="The interactive view needs WebGL 2. Renders and Compare remain available. "+error.message
+ el("rendererror").textContent="The interactive view needs WebGL 2. "+(compact?"":"Renders and Compare remain available. ")+error.message
  el("rendererror").hidden=false
  el("play").disabled=true
  draw=null
@@ -475,18 +531,20 @@ function decodeBase64(s){
 }
 let original=null,low=null,loading=false
 function switchStyle(name){
- if(!["black","white","ice","silver"].includes(name))name="white"
+ if((compact&&name==="silver")||!["black","white","ice","silver"].includes(name))name="white"
  const silver=name==="silver"
  document.body.dataset.style=name
  for(const item of $all("[data-variant]"))pressed(item,item.dataset.variant===name)
  el("facets").hidden=silver
  el("animal").hidden=!silver
  el("groomControls").hidden=!silver
- el("lightTitle").textContent=el("lightHeadline").textContent=silver?"Coat & light":"Lighting"
+ el("facetControls").hidden=silver
+ setTimeline(silver)
+ el("lightTitle").textContent=el("lightHeadline").textContent=silver?"Coat & light":"Light & detail"
  el("rendererror").hidden=true
  try{
   if(!silver){
-   if(!low)low=createFacets(el("facets"),el("ground"),library.facets)
+   if(!low)low=createFacets(el("facets"),el("ground"),actor)
    draw=low
   }else{
    if(!original&&!model&&!window.geometry){
@@ -530,4 +588,6 @@ for(const id of ["animal","facets"]){
   if(!canvas.hidden)switchStyle(document.body.dataset.style)
  })
 }
-switchStyle(new URLSearchParams(location.search).get("style"))
+const query=new URLSearchParams(location.search)
+switchStyle(query.get("style"))
+if(query.get("play")==="1"||(compact&&!query.has("play")&&!query.has("frame")&&!matchMedia("(prefers-reduced-motion: reduce)").matches))play()

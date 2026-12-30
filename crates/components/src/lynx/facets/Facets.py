@@ -1,5 +1,4 @@
 import itertools
-import json
 import sys
 from pathlib import Path
 
@@ -9,7 +8,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 source, output = (Path(p).resolve() for p in sys.argv[sys.argv.index("--") + 1 :])
-output.mkdir(parents=True, exist_ok=True)
+if not bpy.app.background or output.exists() or output.suffix != ".blend":
+    raise ValueError("Use a new background output file")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 with bpy.data.libraries.load(str(source)) as (_, data):
@@ -23,12 +23,12 @@ rig.hide_set(False)
 body.hide_viewport = False
 body.hide_set(False)
 body.modifiers.clear()
-print("Loaded", len(bones), len(body.data.vertices), body.matrix_world, rig.matrix_world, flush=True)
+print("Loaded", len(bones), "bones", len(body.data.vertices), "vertices", flush=True)
 
 
 def reduce_body():
     mod = body.modifiers.new("Planes", "DECIMATE")
-    mod.ratio = 1240 / (len(body.data.polygons) * 2)
+    mod.ratio = 1960 / (len(body.data.polygons) * 2)
     mod.use_collapse_triangulate = True
     graph = bpy.context.evaluated_depsgraph_get()
     obj = body.evaluated_get(graph)
@@ -40,13 +40,25 @@ def reduce_body():
         p = v.co.copy()
         d = min(1, max(0, (p.y + 0.593) * 14), max(0, p.z * 14))
         p += v.normal * (0.001 + 0.006 * d)
+        if p.z < 0.028:
+            reach = (-0.300 if p.y < 0.0 else 0.314) - p.y
+            sole = max(0.0, reach - 0.078) * 0.61
+            p.z = max(sole, p.z - 0.0025 * max(0.0, 1.0 - p.z / 0.028))
         points.append(list(p))
         w = [
             (bones.index(groups[g.group]), g.weight)
             for g in v.groups
             if groups[g.group] in bones and g.weight > 0.001
         ]
-        w = sorted(w, key=lambda entry: -entry[1])[:4]
+        if p.z < 0.006:
+            suffix = "_L" if p.x > 0.0 else "_R"
+            if p.y < 0.0:
+                pad, tip = "forepaw", "front_toes"
+            else:
+                pad, tip = "hindpaw", "hind_toes"
+            r = max(0.0, min(1.0, (reach - 0.038) / 0.027))
+            w = [(bones.index(pad + suffix), 1.0 - r), (bones.index(tip + suffix), r)]
+        w = sorted((b for b in w if b[1] > 0.0001), key=lambda entry: -entry[1])[:4]
         total = sum(v for i, v in w)
         assert total > 0
         weights.append([(i, val / total) for i, val in w])
@@ -223,21 +235,13 @@ bm.free()
 for face in geometry.polygons:
     face.material_index = int(face.index >= eye_start)
     face.use_smooth = False
-faces = [list(p.vertices) for p in geometry.polygons]
-record = {
-    "points": [[round(x, 6) for x in p] for p in points],
-    "weights": [[[b, round(v, 6)] for b, v in row] for row in weights],
-    "faces": faces,
-    "bones": bones,
-    "eyes": eye_start,
-}
-(output / "facets.json").write_text(json.dumps(record, separators=(",", ":")))
 print("Facets", len(points), len(faces), "triangles", eye_start, "body", flush=True)
 
 
 def material(name, color, alpha=1.0, eye=False):
     m = bpy.data.materials.new(name)
-    m.use_nodes = True
+    if not m.node_tree:
+        m.use_nodes = True
     m.diffuse_color = (*color, alpha)
     nodes = m.node_tree.nodes
     p = nodes.get("Principled BSDF")
@@ -266,6 +270,13 @@ groups = [original.vertex_groups.new(name=key) for key in bones]
 for j, row in enumerate(weights):
     for i, v in row:
         groups[i].add([j], v, "REPLACE")
+original.shape_key_add(name="Open")
+lids = original.shape_key_add(name="Blink")
+for i in {idx for tri in faces[eye_start:] for idx in tri}:
+    x, y, z = geometry.vertices[i].co * 1000.0
+    t = (abs(x) - 21.0) / 49.0
+    mid = 649.0 + 17.0 * t + 2.0 * t * t
+    lids.data[i].co = (x * 0.001, (front(x, mid) + 0.55) * 0.001, mid * 0.001)
 arm = original.modifiers.new("Motion", "ARMATURE")
 arm.object = rig
 rig.show_in_front = False
@@ -315,13 +326,6 @@ for n, (label, coat, eyes, background) in enumerate(
     studio.render.resolution_x = 1440
     studio.render.resolution_y = 900
     studio.render.fps = 24
-    studio.frame_end = 595
-    for track in rig.animation_data.nla_tracks:
-        for strip in track.strips:
-            studio.timeline_markers.new(
-                strip.name.replace("_", " ").capitalize(), frame=int(strip.frame_start)
-            )
-    studio.frame_set(515)
     studio.view_layers[0].objects.active = cat
     for obj in [rig, camera, *lights]:
         obj.hide_set(True, view_layer=studio.view_layers[0])
@@ -338,7 +342,7 @@ for screen in bpy.data.screens:
             space.region_3d.view_distance = 1.8
             space.region_3d.view_location = (0.0, -0.03, 0.421)
             space.region_3d.view_perspective = "ORTHO"
-bpy.data.orphans_purge(do_recursive=True)
-print([s.name for s in bpy.data.scenes], len(bpy.data.actions), len(bpy.data.meshes), flush=True)
-bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(output / "lynx_facets.blend"), compress=True)
+script = Path(__file__).resolve().with_name("Animate.py")
+scope = {"__file__": str(script), "__name__": "facets"}
+exec(compile(script.read_text(), str(script), "exec"), scope)
+scope["rebuild"](output)

@@ -99,6 +99,8 @@ def layout(v):
         return b(k, point(parent, rest), r, rest)
 
     pel = ry(p["lean"] * 0.4) @ rx(p["pelvis"])
+    if v.shape[-1] == len(keys) + 6:
+        pel = rz(v[..., -4]) @ ry(v[..., -3]) @ pel
     sp = rz(p["look"] * 0.44) @ ry(p["lean"] * 0.75) @ rx(p["spine"])
     ch = rz(p["look"]) @ ry(p["lean"]) @ rx(p["chest"])
     ne = rz(p["pan"]) @ rx(p["neck"])
@@ -574,7 +576,7 @@ def flat(v, x=0.0, y=0.0):
 
 
 def world(v):
-    h = position(v[..., : len(keys)])
+    h = position(v)
     D = np.column_stack([v[:, -2:], np.zeros(len(v))])
     return {k: t + D for k, t in h.items()}
 

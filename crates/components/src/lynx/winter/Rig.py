@@ -205,7 +205,7 @@ def muscles(H, R, B, G, v):
         H["deltoid" + s] += np.array([sign * 2.96, -2.66, 2.27]) * sitting
 
         top = np.array([sign * 55.0, -193.0, 658.0])
-        elevated = len(v) == len(keys) + 4
+        elevated = len(v) in (len(keys) + 4, len(keys) + 6)
         pressure = v[len(keys) + (sign < 0)] if elevated else 0.0
         slide = flex(pressure, 0.0, 1.0)
         carry = place("ribcage", top) + R["chest"] @ np.array(
@@ -480,5 +480,6 @@ def key_actions():
     C.view_layer.update()
 
 
-configure()
-key_actions()
+if __name__ == "__main__":
+    configure()
+    key_actions()

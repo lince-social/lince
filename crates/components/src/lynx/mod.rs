@@ -1,8 +1,9 @@
+mod model;
 mod render;
 
+use model::{Model, Skeleton};
+use render::{Framing, Raster};
 use std::time::Duration;
-
-use render::{Model, Raster};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -14,11 +15,20 @@ pub enum Action {
     Rest,
     Left,
     Right,
+    Style,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Style {
+    White,
+    Ice,
+    Black,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Motion {
     Sequence,
+    SetOff,
     Walk,
     Swat,
     Jump,
@@ -31,11 +41,15 @@ enum Motion {
 pub struct Lynx {
     model: &'static Model,
     raster: Raster,
+    pose: Skeleton,
+    style: Style,
     motion: Motion,
+    after_rise: Motion,
     paused: bool,
-    frame: usize,
+    frame: f64,
     yaw: f32,
-    remainder: Duration,
+    transition: f32,
+    previous: Framing,
 }
 
 impl Default for Lynx {
@@ -44,11 +58,15 @@ impl Default for Lynx {
         Self {
             model,
             raster: Raster::default(),
-            motion: Motion::Sequence,
+            pose: Skeleton::default(),
+            style: Style::White,
+            motion: Motion::Walk,
+            after_rise: Motion::Idle,
             paused: false,
-            frame: (model.starts[1] + model.fps * 3 / 2).min(model.starts[2] - 1),
-            yaw: -0.31,
-            remainder: Duration::ZERO,
+            frame: (model.begin + 17) as f64,
+            yaw: -0.87,
+            transition: 1.,
+            previous: Framing::default(),
         }
     }
 }
@@ -58,20 +76,32 @@ impl Lynx {
         use Motion::*;
         let s = self.model.starts;
         match self.motion {
-            Sequence => (s[0], s[9], Sequence),
+            Sequence => (s[0], s[10], Sequence),
             Idle => (s[0], s[1], Idle),
-            Walk => (s[1], s[2], Walk),
+            SetOff => (s[9], self.model.begin, Walk),
+            Walk => (self.model.begin, self.model.end, Walk),
             Swat => (s[2], s[3], Idle),
             Jump => (s[3], s[4], Idle),
             LieDown => (s[4], s[5], Rest),
             Rest => (s[5], s[6], Rest),
-            GetUp => (s[6], s[7], Idle),
+            GetUp => (s[6], s[7], self.after_rise),
         }
     }
 
-    fn start(&mut self, motion: Motion) {
+    fn sample(&mut self) -> Framing {
+        let t = self.transition;
+        let amount = t * t * (3. - 2. * t);
+        self.pose.sample(self.model, self.frame as f32, amount);
+        self.previous
+            .blend(Framing::at(self.model, self.frame as f32), amount)
+    }
+
+    fn switch(&mut self, motion: Motion) {
+        self.previous = self.sample();
+        self.pose.hold();
+        self.transition = 0.;
         self.motion = motion;
-        self.frame = self.range().0;
+        self.frame = self.range().0 as f64;
     }
 
     pub fn act(&mut self, action: Action) {
@@ -79,20 +109,40 @@ impl Lynx {
             Action::Left => self.yaw -= 0.17,
             Action::Right => self.yaw += 0.17,
             Action::Pause => self.paused = !self.paused,
-            action => {
+            Action::Style => {
+                self.style = match self.style {
+                    Style::White => Style::Ice,
+                    Style::Ice => Style::Black,
+                    Style::Black => Style::White,
+                }
+            }
+            Action::Play => {
                 self.paused = false;
-                self.remainder = Duration::ZERO;
-                match action {
-                    Action::Play => self.motion = Motion::Sequence,
-                    Action::Walk => self.start(Motion::Walk),
-                    Action::Swat => self.start(Motion::Swat),
-                    Action::Jump => self.start(Motion::Jump),
-                    Action::Rest => {
-                        let down =
-                            (self.model.starts[4]..self.model.starts[6]).contains(&self.frame);
-                        self.start(if down { Motion::GetUp } else { Motion::LieDown });
-                    }
+                self.motion = Motion::Sequence;
+            }
+            _ => {
+                self.paused = false;
+                let next = match action {
+                    Action::Walk => Motion::SetOff,
+                    Action::Jump => Motion::Jump,
+                    Action::Swat => Motion::Swat,
+                    Action::Rest => Motion::LieDown,
                     _ => unreachable!(),
+                };
+                let s = &self.model.starts;
+                if (s[4]..s[7]).contains(&(self.frame as usize)) {
+                    self.after_rise = if next == Motion::LieDown {
+                        Motion::Idle
+                    } else {
+                        next
+                    };
+                    if self.motion != Motion::GetUp {
+                        self.switch(Motion::GetUp);
+                    }
+                } else if next != Motion::SetOff
+                    || !matches!(self.motion, Motion::SetOff | Motion::Walk)
+                {
+                    self.switch(next);
                 }
             }
         }
@@ -106,15 +156,13 @@ impl Lynx {
         if self.paused {
             return;
         }
-        self.remainder += elapsed.min(Duration::from_millis(250));
-        let tick = Duration::from_secs_f64(1.0 / self.model.fps as f64);
-        while self.remainder >= tick {
-            self.remainder -= tick;
-            self.frame += 1;
-            let (_, end, next) = self.range();
-            if self.frame >= end {
-                self.start(next);
-            }
+        let seconds = elapsed.as_secs_f64().min(0.25);
+        self.transition = (self.transition + seconds as f32 / 0.16).min(1.);
+        self.frame += seconds * self.model.fps as f64;
+        let (_, end, next) = self.range();
+        if self.frame >= end as f64 {
+            self.motion = next;
+            self.frame = self.frame - end as f64 + self.range().0 as f64;
         }
     }
 
@@ -122,70 +170,12 @@ impl Lynx {
         if edge == 0 {
             return;
         }
-        self.raster
-            .draw(self.model, self.frame, self.yaw, edge, rgba);
+        let framing = self.sample();
+        self.raster.draw(
+            self.model, &self.pose, framing, self.yaw, self.style, edge, rgba,
+        );
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pause_holds_the_pose_while_the_view_can_turn() {
-        let mut l = Lynx::default();
-        l.act(Action::Pause);
-        let mut pixels = vec![0; 192 * 192 * 4];
-        l.draw(192, &mut pixels);
-        assert!(
-            pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .filter(|p| p[3] != 0)
-                .count()
-                > 4_000
-        );
-        let original = pixels.clone();
-        l.advance(Duration::from_secs(1));
-        l.draw(192, &mut pixels);
-        assert_eq!(original, pixels);
-        l.act(Action::Right);
-        l.draw(192, &mut pixels);
-        assert_ne!(original, pixels);
-    }
-
-    #[test]
-    fn sequence_includes_both_new_actions_before_looping() {
-        let mut l = Lynx::default();
-        let starts = l.model.starts;
-        let tick = Duration::from_secs_f64(1.0 / l.model.fps as f64);
-        for i in [7, 8, 9] {
-            l.frame = starts[i] - 1;
-            l.advance(tick);
-            assert_eq!(l.frame, starts[i] % starts[9]);
-            assert_eq!(l.motion, Motion::Sequence);
-        }
-        l.start(Motion::GetUp);
-        l.frame = starts[7] - 1;
-        l.advance(tick);
-        assert_eq!(l.motion, Motion::Idle);
-    }
-
-    #[test]
-    fn transitions_play_once_and_rest_holds_until_get_up() {
-        let mut l = Lynx::default();
-        for (action, expected) in [
-            (Action::Jump, Motion::Idle),
-            (Action::Swat, Motion::Idle),
-            (Action::Rest, Motion::Rest),
-            (Action::Rest, Motion::Idle),
-        ] {
-            l.act(action);
-            for _ in 0..10 {
-                l.advance(Duration::from_millis(250));
-            }
-            assert_eq!(l.motion, expected);
-        }
-    }
-}
+mod tests;

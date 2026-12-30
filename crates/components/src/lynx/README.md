@@ -1,6 +1,39 @@
 # Lynx
 
-Open **Lynx** in the Sands section of the store. Scroll over the animal or use the turn buttons. Pause holds the pose while you turn. Click to swat. **Rest** lowers the animal and a second press gets it back up. **Sequence** includes the seated pose and the upward swat.
+Open **Lynx** in the Sands section of the store. Use **Style** to cycle between White, Ice and Black, and scroll over the animal to turn the camera. Pausing holds the current pose while you turn or change style. Click to swat. **Rest** lowers the lynx and a second press gets it back up. **Walk** from rest plays the rise before the first step. **Sequence** plays all ten clips.
+
+## Low-poly project
+
+The Sand and the [offline viewer](viewer/README.md) share [facets.bin](facets.bin). The editable [Blender project](lynx_facets.blend) has three scenes using the same mesh, 74-bone armature, eyelid shape key and NLA track. Choose Material Preview or Rendered for translucent Ice. Playback opens inside a preview range of ten strides at frames 507–796. Clear the preview range with Alt P over the Timeline to see all 856 frames including the entrance and stop at 451–856.
+
+[Motion.py](facets/Motion.py) sets the stride durations, distances and per-paw contact offsets. Modify `main_line` for shoulder and trunk movement, attention shifts, ears or tail. Change `trace` for touchdown, wrist rotation, toe roll and clearance. The solver places each support paw against the moving ground before smoothing the swing. The walk action stores distance in metres and contact times in frames. The cycle covers 8.677 m in 290 frames at 24 fps. All styles share the same performance.
+
+Run these commands from the repository root with Blender 5.3.1. Use a new destination for each Blender save. Export the existing project directly to preserve manual edits.
+
+```sh
+lynx=crates/components/src/lynx
+out=target/lynx/facets
+mkdir -p "$out"
+blender -b "$lynx/lynx_facets.blend" --python-exit-code 1 -P "$lynx/facets/Bake.py" -- "$out/facets.bin"
+```
+
+To regenerate the actions after changing the motion source, start with the tracked project. This replaces the NLA performance and blink curves in the new copy.
+
+```sh
+blender -b "$lynx/lynx_facets.blend" --python-exit-code 1 -P "$lynx/facets/Animate.py" -- "$out/animated.blend"
+blender -b "$out/animated.blend" --python-exit-code 1 -P "$lynx/facets/Bake.py" -- "$out/facets.bin"
+```
+
+To recreate the base mesh and the actions together, use the archived V4 body once.
+
+```sh
+archive="${LYNX_REALISTIC:-$HOME/git/lynx-realistic}"
+blender -b --factory-startup --python-exit-code 1 -P "$lynx/facets/Facets.py" -- "$archive/lynx_v4.blend" "$out/fresh.blend"
+```
+
+Copy the chosen project and its matching bake into this directory together. The manual **Lynx studio → facets** check replays the saved and regenerated projects, measures vertex error against Blender, checks contact and loop continuity, and times the optimized Rust renderer. It uses the tracked low-poly project without the archive.
+
+The compact file stores three indexed meshes. Their 16-byte vertices hold position, four joint indices and weights, and eyelid offsets. Reduction protects the ears, cheek planes, muzzle and eyes and reprojects the lids onto each smaller face. Only 69 joints contribute to playback. The exporter fits sparse cubic curves and packs differences in groups of eight keys. The Sand shares one decoded model and reuses each view's pose and depth buffers. The browser keeps the meshes on the GPU and uploads 69 joint transforms when the pose changes. Both interpolate between the Blender frames.
 
 ## Building the Taiga scene
 
@@ -10,7 +43,7 @@ The realistic scenes live in a separate archive at `$HOME/git/lynx-realistic`. S
 archive="${LYNX_REALISTIC:-$HOME/git/lynx-realistic}"
 lynx=crates/components/src/lynx
 mkdir -p "$archive"
-git archive a81e2e740488201fe04efe53042991f5196fda9e "$lynx/lynx.blend" "$lynx/lynx_v2.blend" "$lynx/lynx_v3.blend" "$lynx/lynx_v4.blend" "$lynx/lynx.bin" | tar -xk --strip-components=4 -C "$archive"
+git archive a81e2e740488201fe04efe53042991f5196fda9e "$lynx/lynx.blend" "$lynx/lynx_v2.blend" "$lynx/lynx_v3.blend" "$lynx/lynx_v4.blend" "$lynx/lynx.bin" "$lynx/mod.rs" "$lynx/render.rs" "$lynx/export.py" | tar -xk --strip-components=4 -C "$archive"
 ```
 
 The files in [winter](winter) build the fourth version in Blender 5.3.1. The starting scene supplies the original clips. The V3 project supplies the two packed reference photographs. The builder copies the source into Blender text blocks. You can work from the directory or edit the embedded blocks and use **Rebuild.py** from that file. Both paths require a fresh output filename.
@@ -110,7 +143,7 @@ lynx=crates/components/src/lynx
 blender -b "$archive/lynx_v3.blend" --python-exit-code 1 -P "$lynx/export.py" -- "$archive/lynx.bin"
 ```
 
-Keep the V3 playback file with the archived scene. The exporter reads all nine timeline markers, sampled joint transforms, the skinned guides, the mask and the five reflection settings. The Sand draws one stroke per guide and blends its guard and down colors during export. A perspective camera follows the jump and eases back for the ground strike. The light is fixed in world space. It approximates the two reflections at eligible tips using the deformed strand direction and the light-view half vector. The stream stops drawing while hidden and can redraw a paused frame from a different angle.
+Keep the V3 playback file with the archived scene. The exporter reads all nine timeline markers, sampled joint transforms, the skinned guides, the mask and the five reflection settings. The archived V3 renderer draws one stroke per guide and blends its guard and down colors during export. A perspective camera follows the jump and eases back for the ground strike. The light is fixed in world space. It approximates the two reflections at eligible tips using the deformed strand direction and the light-view half vector. The stream stops drawing while hidden and can redraw a paused frame from a different angle.
 
 ## Rebuilding and checking the model
 

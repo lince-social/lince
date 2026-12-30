@@ -22,11 +22,11 @@ use std::{
 };
 
 const EDGE: u32 = 512;
-const PERIOD: Duration = Duration::from_nanos(1_000_000_000 / 24);
+const PERIOD: Duration = Duration::from_nanos(1_000_000_000 / 60);
 pub const ENTRY: crate::store::Entry = crate::store::Entry {
     kind: "lynx",
     name: "Lynx",
-    description: "Turn a winter lynx to see the iridescence of its fur. Play a walk, paw strike, jump or rest.",
+    description: "Watch a low-poly lynx walk, swat, jump and rest. Switch between White, Ice and Black.",
     size: [560., 538.],
     group: lince_workspace::model::StoreGroup::Sands,
 };
@@ -44,7 +44,9 @@ fn animate(mut writer: StreamWriter, input: mpsc::Receiver<Action>, wake: Arc<Wa
         for action in input.try_iter() {
             lynx.act(action);
             dirty = true;
-            last = None;
+            if lynx.paused() || action == Action::Pause {
+                last = None;
+            }
         }
         let mut wait = None;
         if !writer.shown() {
@@ -125,7 +127,7 @@ fn build(w: &mut World, _: ItemId, root: NodeIdx) {
                     let was_paused = w.get(paused);
                     w.set(paused, !was_paused);
                 }
-                Action::Left | Action::Right => {}
+                Action::Left | Action::Right | Action::Style => {}
                 _ => w.set(paused, false),
             }
         }
@@ -179,6 +181,7 @@ fn build(w: &mut World, _: ItemId, root: NodeIdx) {
         ("Jump", "Jump", Action::Jump),
         ("Rest", "Lie down or get up", Action::Rest),
         ("Sequence", "Play the sequence", Action::Play),
+        ("Style", "Cycle through White, Ice and Black", Action::Style),
     ] {
         let play = send.clone();
         let b = look::named_button(w, row, caption, name, move |w| play(w, action));

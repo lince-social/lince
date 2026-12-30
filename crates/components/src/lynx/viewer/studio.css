@@ -237,7 +237,7 @@ body[data-style=ice] #hint{color:#f0f7fe}
 body[data-mode=gait] #stage .caption{top:auto;bottom:14px}
 body[data-mode=gait] #variants{top:14px;left:14px}
 body[data-mode=gait] #variants button{padding:0 9px;font-size:12px}
-#groomControls .row{font-size:13px}
+#facetControls .row,#groomControls .row{font-size:13px}
 @media(max-width:740px),(max-height:600px){
  #variants{top:12px;left:10px;padding:3px}
  #variants button{padding:0 9px;height:27px;font-size:12px;gap:5px}
@@ -255,3 +255,6 @@ body[data-mode=gait] #variants button{padding:0 9px;font-size:12px}
  #corner{gap:3px}
  #corner button{padding:0 6px}
 }
+
+body[data-compact] :is(nav,footer,.galleryOnly,[data-variant=silver]){display:none}
+body[data-compact] header{display:flex;justify-content:space-between;height:clamp(48px,8vh,80px)}

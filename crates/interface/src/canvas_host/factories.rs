@@ -22,7 +22,6 @@ fn registered(kind: &str) -> Option<&'static BTreeMap<String, api::Setting>> {
 pub(super) fn registry() -> Vec<api::Descriptor> {
     let mut out: Vec<_> = crate::store::KINDS
         .iter()
-        .filter(|e| e.kind != crate::records::RELATION)
         .map(|e| api::Descriptor {
             kind: slug(e.kind),
             name: e.name.into(),
@@ -124,6 +123,7 @@ pub(super) fn saved_key<'a>(kind: &str, key: &'a str) -> &'a str {
         ("records.protein-castle", "name") => "protein.name",
         ("records.protein-castle", "slug") => "protein.slug",
         ("records.protein-castle", "query") => "protein.query",
+        (crate::records::RELATION | crate::records::ORBIT, "query") => crate::records::AREA_PROTEIN,
         _ => key,
     }
 }
@@ -340,6 +340,32 @@ fn capture_base(s: &Scene, p: &Placement) -> Result<api::Component, String> {
         {
             area::capture(s, p)?
         }
+        Content::Area if setting(s, p.pid, "area.layout") == Some("relation") => {
+            let kind = if s
+                .settings
+                .contains_key(&(p.pid, crate::areas::ORBIT.into()))
+            {
+                crate::records::ORBIT
+            } else {
+                crate::records::RELATION
+            };
+            let Some(raw) = setting(s, p.pid, crate::records::AREA_PROTEIN) else {
+                return Ok(native("surface", Default::default(), Vec::new()));
+            };
+            let mut bindings = BTreeSet::new();
+            let Ok(query) = serde_json::from_str::<Json>(raw) else {
+                return Ok(native("surface", Default::default(), Vec::new()));
+            };
+            references(&query, &mut bindings);
+            if raw.len() > 65536 || bindings.len() > 32 {
+                return Ok(native("surface", Default::default(), Vec::new()));
+            }
+            native(
+                &slug(kind),
+                BTreeMap::from([("query".into(), json!(raw))]),
+                bindings.into_iter().collect(),
+            )
+        }
         Content::Model { source } | Content::Splat { source }
             if lince_scene::spatial::is_asset_id(source) =>
         {
@@ -480,6 +506,41 @@ pub(super) fn build(
                 .iter()
                 .find(|e| slug(e.kind) == *kind)
                 .ok_or("This component has no native factory.")?;
+            if matches!(e.kind, crate::records::RELATION | crate::records::ORBIT) {
+                let mut item = crate::store::single_item(e);
+                let mut graph = item.area.take().ok_or("Missing relation area.")?;
+                graph.pid = pid;
+                if let Some(raw) = fields
+                    .get("query")
+                    .and_then(Json::as_str)
+                    .filter(|q| !q.is_empty())
+                {
+                    let value: Json =
+                        serde_json::from_str(raw).map_err(|_| "Invalid relation query.")?;
+                    let mut ids = BTreeSet::new();
+                    references(&value, &mut ids);
+                    if ids.iter().any(|id| !bindings.contains(id)) {
+                        return Err("Include the relation query's Record UIDs in bindings.".into());
+                    }
+                    let query: protein::Protein =
+                        serde_json::from_value(value).map_err(|_| "Invalid relation Protein.")?;
+                    if query.source != protein::Source::Record || query.aggregate.is_some() {
+                        return Err("Use a local Record query for the relation graph.".into());
+                    }
+                    protein::validate(&query).map_err(|e| e.to_string())?;
+                    item.settings
+                        .retain(|(k, _)| k.as_ref() != crate::records::AREA_PROTEIN);
+                    item.settings
+                        .push((crate::records::AREA_PROTEIN.into(), Value::Text(raw.into())));
+                }
+                p.content = Content::Area;
+                p.summary.title = e.name.into();
+                return Ok(NewItem {
+                    placement: p,
+                    area: Some(graph),
+                    settings: item.settings,
+                });
+            }
             p.content = Content::Native {
                 kind: e.kind.into(),
             };

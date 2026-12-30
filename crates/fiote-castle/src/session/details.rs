@@ -911,7 +911,7 @@ pub(super) fn outside(p: &Rc<Panel>, w: &mut World, body: NodeIdx, data: &Status
         caption(
             w,
             body,
-            "Closed. Another app can reach this thread once you open it.",
+            "Opening shares this thread’s enabled Fiote tools with the connected app, including any project files, commands and workspace access you allow. Only share the token with a trusted app.",
         );
         let row = settings::parts::buttons(w, body);
         p.send_button(

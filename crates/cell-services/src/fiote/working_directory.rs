@@ -231,16 +231,32 @@ impl Host {
         record: &str,
         thread: &str,
     ) -> Result<Option<Project>, String> {
+        Ok(self
+            .project_with_owner(record, thread)
+            .await?
+            .map(|(project, _)| project))
+    }
+
+    pub(super) async fn project_with_owner(
+        &self,
+        record: &str,
+        thread: &str,
+    ) -> Result<Option<(Project, String)>, String> {
         if let Some(project) = self.project(record, thread)? {
-            return validated_project(project).map(Some);
+            return Ok(Some((validated_project(project)?, record.into())));
         }
         Ok(self
             .effective_working_directory(record)
             .await?
-            .map(|(directory, _)| Project {
-                directory,
-                access: "commands".into(),
-                policy: ProjectPolicy::default(),
+            .map(|(directory, owner)| {
+                (
+                    Project {
+                        directory,
+                        access: "commands".into(),
+                        policy: ProjectPolicy::default(),
+                    },
+                    owner,
+                )
             }))
     }
 
@@ -391,6 +407,7 @@ impl Host {
         save(&self.path(record)?, &config)?;
         if changed {
             self.folder_grants.clear_record(record);
+            self.close_tools_for(record, None).await;
             self.agents
                 .close_record_except(record, &runs::replies_of(&running, record))
                 .await;

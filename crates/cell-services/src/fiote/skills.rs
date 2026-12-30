@@ -408,9 +408,19 @@ impl Library {
         })
     }
 
-    pub fn register(&self, native: &transport::native::NativeTools, registry: &mut Registry) {
+    pub fn register(
+        &self,
+        native: &transport::native::NativeTools,
+        registry: &mut Registry,
+        workspace: Option<&str>,
+    ) {
         if self.options.lince_tools {
             native.register(registry);
+            if self.options.workspace
+                && let Some(who) = workspace
+            {
+                native.register_workspace(registry, who);
+            }
         }
         if self.options.skills {
             registry.register(self.clone());

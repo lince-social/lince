@@ -2953,6 +2953,109 @@ async fn remote_sessions_cannot_configure_or_trigger_local_fiote() {
 }
 
 #[tokio::test]
+async fn thread_mcp_shares_enabled_tools_and_loses_access_when_the_project_changes() {
+    use fiote::config::{Project, ProjectGoal};
+    let (host, _, root, record, thread) = fixture(false).await;
+    let mut desktop = host.engine.attach_workspace();
+    skills::Library::configure(
+        &host.directory,
+        &record,
+        json!({
+            "lince_tools":true, "workspace":true, "disabled_tools":["lince_geist","write_file"]
+        }),
+    )
+    .unwrap();
+    let native = Session::local(
+        host.engine.clone(),
+        Arc::new(LaneHub::new()),
+        nucleus::new_uid("agent-tools"),
+    )
+    .into_native_tools(transport::native::Context {
+        agent: record.clone(),
+        record: record.clone(),
+        thread: thread.clone(),
+    })
+    .with_fiote_service(host.clone())
+    .for_mcp_thread();
+    let mut project = Project {
+        directory: root.path().to_owned(),
+        access: "edit".into(),
+        policy: Default::default(),
+    };
+    let (tools, _, _) = host
+        .thread_tools(&native, Some(&project), Some("Test via MCP"))
+        .unwrap();
+    let definitions = tools.definitions();
+    let enabled = |name: &str| definitions.iter().any(|tool| tool.name == name);
+    for name in [
+        "lince_workspace",
+        "fiote_skills",
+        "lince_query",
+        "lince_fiotes",
+        "lince_delegate",
+        "lince_handoffs",
+        "read_file",
+        "create_file",
+    ] {
+        assert!(enabled(name), "{name}");
+    }
+    for name in ["lince_geist", "write_file", "run_command"] {
+        assert!(!enabled(name), "{name}");
+    }
+    let inspect = tools.run("lince_workspace", json!({"op":"inspect"}));
+    tokio::pin!(inspect);
+    let call = tokio::select! {
+        call = desktop.recv() => call.unwrap(),
+        early = &mut inspect => panic!("No desktop request: {early}"),
+    };
+    assert_eq!(call.thread, thread);
+    assert_ne!(call.record, record);
+    host.engine.revoke_canvas_requests(&record, &thread);
+    assert!(call.live.load(std::sync::atomic::Ordering::Acquire));
+    call.reply
+        .send(Ok(json!({"revision":"checked","pieces":[]})))
+        .unwrap();
+    assert_eq!(inspect.await["ok"], true);
+    let delegate = definitions
+        .iter()
+        .find(|tool| tool.name == "lince_delegate")
+        .unwrap();
+    assert!(delegate.schema["properties"]["source_message"].is_object());
+    let missing = tools
+        .run("lince_delegate", json!({"request_id":"a","target":record}))
+        .await;
+    assert!(
+        missing["error"]
+            .as_str()
+            .unwrap()
+            .contains("source_message")
+    );
+    project.policy.goal = ProjectGoal::Investigate;
+    let (limited, _, _) = host
+        .thread_tools(&native, Some(&project), Some("Test via MCP"))
+        .unwrap();
+    let limited = limited.definitions();
+    assert!(limited.iter().any(|tool| tool.name == "read_file"));
+    assert!(
+        !limited
+            .iter()
+            .any(|tool| tool.name == "create_file" || tool.name.starts_with("lince_"))
+    );
+    host.open_tools(&record, &thread).await.unwrap();
+    assert_eq!(host.tool_connections(&record).await.len(), 1);
+    host.handle(Request::ThreadProject {
+        record: record.clone(),
+        thread,
+        directory: root.path().into(),
+        access: "read".into(),
+        policy: None,
+    })
+    .await
+    .unwrap();
+    assert!(host.tool_connections(&record).await.is_empty());
+}
+
+#[tokio::test]
 async fn agent_tools_open_without_a_model_provider_and_lock_revokes_them() {
     let engine = Arc::new(Engine::open_memory().await.unwrap());
     let directory = tempfile::tempdir().unwrap();

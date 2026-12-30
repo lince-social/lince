@@ -97,7 +97,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     note(
         w,
         top,
-        "Pair an agent on this computer with this Cell. Each pairing works across restarts, independently of Fiote conversations and models.",
+        "Pair a local agent with this Cell across restarts. To allow workspace requests, choose All Records, Read Records and Change Records. Review requests in a local Fiote conversation.",
     );
     let row = buttons(w, top);
     let refresh = page.clone();
@@ -284,6 +284,21 @@ fn form(w: &mut World, parent: NodeIdx, page: &Rc<Page>, client: &Value) {
     only_when(w, selected, move |w| !w.get(all));
     let read = permission(w, parent, "Read Records", new || settings["read"] == true);
     let write = permission(w, parent, "Change Records", settings["write"] == true);
+    let desktop = section(w, parent, "");
+    let workspace = permission(
+        w,
+        desktop,
+        "Access the active workspace",
+        settings["workspace"] == true,
+    );
+    note(
+        w,
+        desktop,
+        "The agent can ask to inspect and edit the desktop, place Store items and save sketches. Review requests in Lince. For project tools and delegation, open a connection from a Fiote thread.",
+    );
+    only_when(w, desktop, move |w| {
+        w.get(all) && w.get(read) && w.get(write)
+    });
     let automation = section(w, parent, "");
     note(
         w,
@@ -335,6 +350,7 @@ fn form(w: &mut World, parent: NodeIdx, page: &Rc<Page>, client: &Value) {
             request["name"] = w.field_text(name).unwrap_or_default().into();
             request["permissions"] = json!({
                 "records":selection, "read":w.get(read), "write":w.get(write),
+                "workspace":all && w.get(read) && w.get(write) && w.get(workspace),
                 "karma":all && w.get(karma), "manage_commands":all && w.get(manage),
                 "execute_commands":all && w.get(execute)
             });

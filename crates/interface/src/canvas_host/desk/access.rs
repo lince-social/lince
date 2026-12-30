@@ -151,14 +151,12 @@ pub(super) fn offer_placement(
     send: tokio::sync::mpsc::Sender<Work>,
 ) {
     let access = state(w);
-    let anchor = access
-        .subjects
-        .borrow()
-        .get(&work.call.thread)
-        .filter(|turn| turn.ws == work.grant.ws)
-        .and_then(|turn| turn.conversation);
-    let Some(anchor) = anchor else {
-        return work.fail("Send the request from the Fiote Castle to place an item beside it.");
+    let anchor = match access.subjects.borrow().get(&work.call.thread) {
+        Some(turn) if turn.ws != work.grant.ws => {
+            return work.fail("The conversation moved. Inspect the workspace again.");
+        }
+        Some(turn) => turn.conversation,
+        None => None,
     };
     let workspace_name = work.grant.label.clone();
     work.placement = Some((anchor, entry));
@@ -257,7 +255,7 @@ fn decline(w: &mut World, key: &Key, reason: &str) {
         if reason == WorkspaceCall::STOPPED {
             b.grant.interrupt();
         }
-        b.text = "Castle placement cancelled".into();
+        b.text = "Store placement cancelled".into();
         prompt.work.fail(reason);
         drop(rows);
         bump(w, &s);
@@ -267,7 +265,7 @@ fn decline(w: &mut World, key: &Key, reason: &str) {
     remove(w, key, reason);
 }
 
-fn remove(w: &mut World, key: &Key, reason: &str) {
+pub(super) fn remove(w: &mut World, key: &Key, reason: &str) {
     let s = state(w);
     if let Some(b) = s.rows.borrow_mut().remove(key) {
         b.grant.revoke();
@@ -296,12 +294,9 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
         return;
     }
     if let Some((anchor, _)) = p.work.placement {
-        if !s
-            .subjects
-            .borrow()
-            .get(&key.1)
-            .is_some_and(|turn| turn.ws == b.grant.ws && turn.conversation == Some(anchor))
-        {
+        let subjects = s.subjects.borrow();
+        let turn = subjects.get(&key.1);
+        if turn.is_some_and(|t| t.ws != b.grant.ws) || turn.and_then(|t| t.conversation) != anchor {
             p.work
                 .fail("The conversation moved. Ask again from the intended Fiote.");
             drop(rows);
@@ -317,7 +312,7 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
         p.work.grant = b.grant.clone();
     }
     b.text = if p.work.placement.is_some() {
-        "Placing Castle…"
+        "Placing item…"
     } else {
         "Inspecting…"
     }
@@ -445,12 +440,17 @@ pub(crate) fn controls(w: &mut World, parent: NodeIdx, thread: String, show: Con
         let rows = s.rows.borrow();
         let mut waiting = rows
             .iter()
-            .filter(|((_, t), b)| *t == thread && b.pending.as_ref().is_some_and(|p| p.work.live()))
+            .filter(|((_, t), b)| {
+                (*t == thread || nucleus::valid_uid(t, "mcp"))
+                    && b.pending.as_ref().is_some_and(|p| p.work.live())
+            })
             .collect::<Vec<_>>();
         waiting.sort_by_key(|(_, b)| b.order);
         let count = waiting.len();
         let held = rows.iter().filter(|((_, t), b)| {
-            *t == thread && b.pending.is_none() && b.grant.live.load(Ordering::Acquire)
+            (*t == thread || nucleus::valid_uid(t, "mcp"))
+                && b.pending.is_none()
+                && b.grant.live.load(Ordering::Acquire)
         });
         let locate = match show {
             Controls::Held(near) if held.clone().nth(1).is_some() => Some(near),
@@ -494,10 +494,17 @@ fn banner(
             "Inspect and visit tabs"
         };
         let label = match p.work.placement {
-            Some((_, entry)) => format!(
-                "{} asks to place {} to the right of the Fiote that sent this request.",
-                b.who, entry.name
-            ),
+            Some((anchor, entry)) => {
+                let request = &p.work.call.request;
+                let location = edits::placement_description(request, anchor);
+                let protein = request["protein"]
+                    .as_str()
+                    .map_or_else(String::new, |name| format!(" using Protein {name}"));
+                format!(
+                    "{} asks to place {}{protein} {location}.",
+                    b.who, entry.name
+                )
+            }
             None => format!(
                 "{} asks to create, edit and save sketches · {} · {scope}",
                 b.who, p.workspace_name
@@ -526,7 +533,7 @@ fn banner(
             let pid = choice
                 .as_ref()
                 .map(|c| c.pid)
-                .or_else(|| p.work.placement.map(|(anchor, _)| anchor));
+                .or_else(|| p.work.placement.and_then(|(anchor, _)| anchor));
             let label = choice.as_ref().map_or_else(
                 || {
                     p.work.placement.map_or_else(

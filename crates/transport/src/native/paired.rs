@@ -11,6 +11,8 @@ use super::{Kind, error};
 pub struct Permissions {
     pub read: bool,
     pub write: bool,
+    #[serde(default)]
+    pub workspace: bool,
     pub karma: bool,
     pub manage_commands: bool,
     pub execute_commands: bool,
@@ -19,6 +21,9 @@ pub struct Permissions {
 
 impl Permissions {
     pub fn validate(&self) -> Result<(), String> {
+        if self.workspace && (!self.read || !self.write || self.records.is_some()) {
+            return Err("Workspace access requires reading and changing all Records.".into());
+        }
         if !self.read && (self.write || self.karma) {
             return Err("Allow reading Records before changing them or managing Karma.".into());
         }
@@ -215,11 +220,26 @@ mod tests {
         Permissions {
             read: true,
             write: false,
+            workspace: false,
             karma: false,
             manage_commands: false,
             execute_commands: false,
             records: None,
         }
+    }
+
+    #[test]
+    fn workspace_access_requires_explicit_unscoped_permission() {
+        let mut old = serde_json::to_value(reader()).unwrap();
+        old.as_object_mut().unwrap().remove("workspace");
+        let mut p: Permissions = serde_json::from_value(old).unwrap();
+        assert!(!p.workspace);
+        p.workspace = true;
+        assert!(p.validate().is_err());
+        p.write = true;
+        p.validate().unwrap();
+        p.records = Some(vec![nucleus::new_uid("r")]);
+        assert!(p.validate().is_err());
     }
 
     #[test]
@@ -274,6 +294,73 @@ mod tests {
         p.karma = false;
         p.records = Some(vec![]);
         assert!(p.validate().is_err());
+    }
+
+    #[cfg(all(feature = "mcp", unix))]
+    #[tokio::test]
+    async fn desktop_pairing_resolves_saved_proteins_and_reconnects_without_reusing_consent() {
+        let engine = std::sync::Arc::new(engine::Engine::open_memory().await.unwrap());
+        let mut desktop = engine.attach_workspace();
+        let mut client = Client {
+            id: nucleus::new_uid("mcp"),
+            name: "Local editor".into(),
+            permissions: Permissions {
+                write: true,
+                ..reader()
+            },
+        };
+        let register = |client: Client| {
+            let session = super::super::NativeTools::paired(engine.clone(), client);
+            let mut tools = fiote::tools::Registry::default();
+            session.register(&mut tools);
+            (session, tools)
+        };
+        let (_, restricted) = register(client.clone());
+        assert!(
+            !restricted
+                .definitions()
+                .iter()
+                .any(|t| t.name == "lince_workspace")
+        );
+        client.permissions.workspace = true;
+        let (session, tools) = register(client.clone());
+        assert!(
+            tools
+                .definitions()
+                .iter()
+                .any(|t| t.name == "lince_workspace")
+        );
+        let query = json!({"source":"record","fields":["head","links"],"include":{"links":{"kinds":["*"],"direction":"both","depth":1}},"limit":1000});
+        engine
+            .act(
+                Action::SaveProtein {
+                    slug: "workspace-lince".into(),
+                    head: "Workspace Lince".into(),
+                    ast: query.clone(),
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        let ask = tools.run("lince_workspace", json!({"op":"place","name":"Relation Orbit","side":"left","protein":"workspace-lince","revision":"rev"}));
+        tokio::pin!(ask);
+        let call = tokio::select! {
+            call = desktop.recv() => call.unwrap(),
+            early = &mut ask => panic!("No desktop request: {early}"),
+        };
+        assert_eq!(call.request["resolved_query"], query);
+        assert_eq!(call.request["side"], "left");
+        assert_eq!(call.who, "Local editor via MCP");
+        call.reply
+            .send(Err(engine::canvas::WorkspaceCall::DECLINED.into()))
+            .unwrap();
+        assert_eq!(ask.await["declined"], true);
+        session.close().await;
+        let end = desktop.try_recv().unwrap();
+        assert_eq!(end.request["op"], "disconnect");
+        assert_eq!(end.thread, call.thread);
+        let (other, _) = register(client);
+        assert_ne!(other.context().thread, call.thread);
     }
 
     #[test]

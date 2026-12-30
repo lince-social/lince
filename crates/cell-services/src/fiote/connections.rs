@@ -2,9 +2,52 @@ use super::*;
 
 pub(super) struct Opened {
     pub connection: transport::mcp::Connection,
+    project_owner: Option<String>,
 }
 
 impl Host {
+    pub(super) fn thread_tools(
+        &self,
+        native: &transport::native::NativeTools,
+        project: Option<&fiote::config::Project>,
+        workspace: Option<&str>,
+    ) -> Result<(Registry, skills::Library, ProjectScope), String> {
+        let context = native.context();
+        let library = skills::Library::load(&self.directory, &context.record)?;
+        let (mut tools, scope) = if let Some(project) = project {
+            let scope = self.turn_scope(&context.record, &context.thread, project)?;
+            (Registry::for_scoped_thread_project(project, scope)?, scope)
+        } else {
+            (Registry::default(), ProjectScope::Folder)
+        };
+        if project.is_some_and(|p| p.policy.goal == fiote::config::ProjectGoal::Investigate) {
+            tools.retain(|name| library.permits(name));
+        } else {
+            library.register(native, &mut tools, workspace);
+        }
+        Ok((tools, library, scope))
+    }
+
+    pub(super) async fn close_tools_for(&self, record: &str, thread: Option<&str>) {
+        let closed = {
+            let mut connections = self.connections.lock().await;
+            let keys: Vec<_> = connections
+                .iter()
+                .filter(|((id, fiote), open)| match thread {
+                    Some(thread) => id == thread && fiote == record,
+                    None => fiote == record || open.project_owner.as_deref() == Some(record),
+                })
+                .map(|(key, _)| key.clone())
+                .collect();
+            keys.into_iter()
+                .filter_map(|key| connections.remove(&key))
+                .collect::<Vec<_>>()
+        };
+        for open in closed {
+            open.connection.close().await;
+        }
+    }
+
     pub(super) async fn tool_connections(
         &self,
         record: &str,
@@ -55,10 +98,11 @@ impl Host {
                     .into(),
             );
         }
-        let context = self
+        let (context, who) = self
             .engine
             .access_scope(true, async {
-                self.record(record)
+                let person = self
+                    .record(record)
                     .await
                     .map_err(engine::EngineError::Consequence)?;
                 let thread_row = self
@@ -113,22 +157,19 @@ impl Host {
                     )
                     .map_err(engine::EngineError::Consequence)?;
                 }
-                if self
-                    .record(&author)
-                    .await
-                    .map_err(engine::EngineError::Consequence)?
-                    .kind
-                    != RecordKind::Person.as_str()
-                {
+                if person.kind != RecordKind::Person.as_str() {
                     return Err(engine::EngineError::Consequence(
                         "The agent author is not a Person Record.".into(),
                     ));
                 }
-                Ok(transport::native::Context {
-                    agent: author,
-                    record: record.into(),
-                    thread: thread.into(),
-                })
+                Ok((
+                    transport::native::Context {
+                        agent: author,
+                        record: record.into(),
+                        thread: thread.into(),
+                    },
+                    person.head,
+                ))
             })
             .await
             .map_err(words)?;
@@ -139,14 +180,23 @@ impl Host {
             nucleus::new_uid("agent-tools"),
         )
         .into_native_tools(context)
-        .with_instructions(instructions);
-        let mut registry = Registry::default();
-        skills::Library::load(&self.directory, record)?.register(&native, &mut registry);
+        .with_instructions(instructions)
+        .with_fiote_service(Arc::new(self.clone()))
+        .for_mcp_thread();
+        let (project, project_owner) = self.project_with_owner(record, thread).await?.unzip();
+        let (registry, _, _) =
+            self.thread_tools(&native, project.as_ref(), Some(&format!("{who} via MCP")))?;
         if registry.definitions().is_empty() {
             return Err("No tools are enabled for this Fiote.".into());
         }
         let connection = transport::mcp::Connection::open_with_tools(native, registry).await?;
-        connections.insert((thread.into(), record.into()), Opened { connection });
+        connections.insert(
+            (thread.into(), record.into()),
+            Opened {
+                connection,
+                project_owner,
+            },
+        );
         Ok(())
     }
 }

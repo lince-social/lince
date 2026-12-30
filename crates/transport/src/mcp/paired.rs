@@ -329,6 +329,7 @@ mod tests {
                 permissions: Permissions {
                     read: true,
                     write: false,
+                    workspace: false,
                     karma: false,
                     manage_commands: false,
                     execute_commands: false,

@@ -61,20 +61,37 @@ impl NativeTool {
                         to_value(service.discover(offset, limit).await.map_err(Consequence)?)
                     }
                     Kind::Delegate => {
+                        let mut arguments = arguments;
+                        let message = if native.mcp_session.is_some() {
+                            arguments
+                                .as_object_mut()
+                                .and_then(|fields| fields.remove("source_message"))
+                                .and_then(|value| {
+                                    value
+                                        .as_str()
+                                        .filter(|id| nucleus::valid_uid(id, "r"))
+                                        .map(str::to_owned)
+                                })
+                                .ok_or_else(|| {
+                                    consequence("Supply source_message from this conversation.")
+                                })?
+                        } else {
+                            native
+                                .source_message
+                                .read()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .as_deref()
+                                .map(str::to_owned)
+                                .ok_or_else(|| {
+                                    consequence("This turn has no source Message for handoff.")
+                                })?
+                        };
                         let input = from_value(arguments).map_err(consequence)?;
-                        let message = native
-                            .source_message
-                            .read()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .clone()
-                            .ok_or_else(|| {
-                                consequence("This turn has no source Message for handoff.")
-                            })?;
                         let source = Source {
                             fiote: native.context.record.clone(),
                             author: native.context.agent.clone(),
                             thread: native.context.thread.clone(),
-                            message: message.to_string(),
+                            message,
                         };
                         to_value(service.delegate(source, input).await.map_err(Consequence)?)
                     }

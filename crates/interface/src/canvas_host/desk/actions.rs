@@ -409,14 +409,27 @@ impl Session {
             Some("edit") if req["pieces"][0]["parts"].is_array() => "Component updated",
             _ => "Sketch updated",
         });
-        if let Some((_, entry)) = work.placement
+        if let Some((anchor, entry)) = work.placement
             && verified
+            && let Some(item) = plan
+                .created
+                .values()
+                .next()
+                .and_then(|id| scene.placements.get(id))
         {
-            result["status"] = json!(format!(
-                "Placed {} to the right of the conversation",
-                entry.name
-            ));
-            result["placed"] = json!({"name":entry.name, "kind":entry.kind, "side":"right"});
+            let location = edits::placement_description(req, anchor);
+            let [x, y, _] = item.pos.to_units();
+            result["status"] = json!(format!("Placed {} {location}", entry.name));
+            let mut placed = json!({"name": entry.name, "kind":entry.kind, "x":x, "y":y});
+            if let Some(side) = req.get("side") {
+                placed["side"] = side.clone();
+            } else if anchor.is_some() && req.get("x").is_none() {
+                placed["side"] = "right".into();
+            }
+            if let Some(protein) = req.get("protein") {
+                placed["protein"] = protein.clone();
+            }
+            result["placed"] = placed;
         }
         result["receipt"] = json!(alias);
         result["flushed"] = json!(receipt.persistence == api::Persistence::Saved);
@@ -430,7 +443,8 @@ impl Session {
                 undone: false,
                 anchor: work
                     .placement
-                    .map(|(id, _)| (id, edits::fingerprint(scene, id))),
+                    .and_then(|(id, _)| id)
+                    .map(|id| (id, edits::fingerprint(scene, id))),
                 created: plan
                     .created
                     .values()

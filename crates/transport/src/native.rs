@@ -7,6 +7,7 @@ pub mod paired;
 mod reads;
 mod receipts;
 mod text;
+pub mod workspace;
 
 use std::{
     collections::BTreeMap,
@@ -76,6 +77,7 @@ pub struct NativeTools {
     geist_closed: Arc<tokio::sync::Notify>,
     source_message: Arc<RwLock<Option<Arc<str>>>>,
     assistant: Option<Arc<dyn crate::fiote::Service>>,
+    mcp_session: Option<Arc<str>>,
 }
 
 impl fmt::Debug for NativeTools {
@@ -98,8 +100,8 @@ impl NativeTools {
         );
         let context = Context {
             agent: client.id.clone(),
-            record: String::new(),
-            thread: String::new(),
+            record: client.id.clone(),
+            thread: new_uid("mcp"),
         };
         Self::build(engine, session, context, Some(Arc::new(client)))
     }
@@ -130,7 +132,12 @@ impl NativeTools {
             geist_closed: Arc::default(),
             source_message: Default::default(),
             assistant: None,
+            mcp_session: None,
         }
+    }
+
+    pub fn context(&self) -> &Context {
+        &self.context
     }
 
     pub fn with_instructions(mut self, instructions: String) -> Self {
@@ -141,6 +148,15 @@ impl NativeTools {
     pub fn with_fiote_service(mut self, service: Arc<dyn crate::fiote::Service>) -> Self {
         self.assistant = Some(service);
         self
+    }
+
+    pub fn for_mcp_thread(mut self) -> Self {
+        self.mcp_session = Some(new_uid("mcp").into());
+        self
+    }
+
+    fn workspace_agent(&self) -> &str {
+        self.mcp_session.as_deref().unwrap_or(&self.context.agent)
     }
 
     pub fn set_source_message(&self, uid: Option<&str>) {
@@ -193,6 +209,9 @@ impl NativeTools {
                 kind,
             });
         }
+        if let Some(client) = &self.client {
+            self.register_workspace(registry, &format!("{} via MCP", client.name));
+        }
         if self.assistant.is_some() && self.client.is_none() {
             for kind in [Kind::Fiotes, Kind::Delegate, Kind::Handoffs] {
                 registry.register(NativeTool {
@@ -203,15 +222,43 @@ impl NativeTools {
         }
     }
 
+    pub fn register_workspace(&self, registry: &mut Registry, who: &str) {
+        if self.engine.workspace_attached()
+            && self.client.as_ref().is_none_or(|client| {
+                client.permissions.workspace && client.permissions.validate().is_ok()
+            })
+        {
+            registry.register(workspace::Desktop {
+                native: self.clone(),
+                record: self
+                    .mcp_session
+                    .as_deref()
+                    .unwrap_or(&self.context.record)
+                    .into(),
+                who: who.into(),
+            });
+        }
+    }
+
     pub async fn close(&self) {
-        self.closed.store(true, Ordering::Release);
+        if self.closed.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.engine
+            .revoke_canvas_requests(self.workspace_agent(), &self.context.thread);
+        if let Some(session) = self
+            .mcp_session
+            .as_deref()
+            .or_else(|| self.client.as_ref().map(|client| client.id.as_str()))
+        {
+            self.engine
+                .disconnect_workspace(session, &self.context.thread);
+        }
         if self.client.is_some() {
             self.state.lock().await.closed = true;
             return;
         }
         self.geist_closed.notify_waiters();
-        self.engine
-            .revoke_canvas_requests(&self.context.agent, &self.context.thread);
         let result = fiote_origin(
             &self.context.agent,
             &self.context.thread,
@@ -301,7 +348,15 @@ struct NativeTool {
 #[async_trait::async_trait]
 impl Tool for NativeTool {
     fn definition(&self) -> ToolDefinition {
-        self.kind.definition()
+        let mut definition = self.kind.definition();
+        if matches!(self.kind, Kind::Delegate) && self.native.mcp_session.is_some() {
+            definition.schema["properties"]["source_message"] = serde_json::json!({
+                "type":"string", "description":"UID of the Message in this thread that the person wants handed off."
+            });
+            definition.schema["required"] =
+                serde_json::json!(["request_id", "target", "source_message"]);
+        }
+        definition
     }
 
     async fn run(&self, arguments: Value) -> Result<Value, String> {

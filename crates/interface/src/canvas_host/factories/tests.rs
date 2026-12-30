@@ -87,10 +87,7 @@ fn every_catalogue_owner_has_one_bounded_contract_with_no_unclassified_settings(
         panic!()
     };
     assert_eq!(contracts.len(), descriptors.len());
-    for entry in crate::store::KINDS
-        .iter()
-        .filter(|e| e.kind != crate::records::RELATION)
-    {
+    for entry in crate::store::KINDS {
         let name = slug(entry.kind);
         let contract = &contracts[&name];
         assert_eq!(contract.version, fields::version());

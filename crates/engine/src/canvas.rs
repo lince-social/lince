@@ -552,6 +552,42 @@ impl Broker {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkspaceSide {
+    Left,
+    Right,
+    Above,
+    Below,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WorkspacePosition {
+    Auto,
+    Beside(WorkspaceSide),
+    At([f64; 2]),
+}
+
+impl WorkspacePosition {
+    pub fn parse(request: &serde_json::Value) -> Result<Self, &'static str> {
+        match (request.get("side"), request.get("x"), request.get("y")) {
+            (None, None, None) => Ok(Self::Auto),
+            (Some(side), None, None) => serde_json::from_value(side.clone())
+                .map(Self::Beside)
+                .map_err(|_| "Use left, right, above or below for side."),
+            (None, Some(x), Some(y)) => {
+                let coordinate = |v: &serde_json::Value| {
+                    v.as_f64()
+                        .filter(|n| n.is_finite() && n.abs() <= (1u64 << 52) as f64)
+                        .ok_or("Use numeric workspace coordinates within ±2^52 units.")
+                };
+                Ok(Self::At([coordinate(x)?, coordinate(y)?]))
+            }
+            _ => Err("Choose a side or specify both x and y, without a side."),
+        }
+    }
+}
+
 pub struct WorkspaceCall {
     pub record: String,
     pub who: String,
@@ -627,6 +663,21 @@ impl Engine {
             .workspace
             .lock()
             .is_ok_and(|slot| slot.as_ref().is_some_and(|tx| !tx.is_closed()))
+    }
+
+    pub fn disconnect_workspace(&self, session: &str, thread: &str) {
+        if let Ok(slot) = self.canvas.workspace.lock()
+            && let Some(tx) = slot.as_ref()
+        {
+            let _ = tx.try_send(WorkspaceCall {
+                record: session.into(),
+                thread: thread.into(),
+                who: String::new(),
+                request: serde_json::json!({"op":"disconnect"}),
+                live: Default::default(),
+                reply: oneshot::channel().0,
+            });
+        }
     }
 
     pub async fn ask_workspace(

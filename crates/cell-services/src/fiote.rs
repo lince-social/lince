@@ -21,6 +21,7 @@ use std::{
 use runs::{Automatic, InThread, Input, Runs, Target, Waiting};
 use tokio::sync::{Mutex, watch};
 use transport::fiote::Service;
+use transport::native::workspace as workspace_tool;
 
 mod activations;
 mod agents;
@@ -53,7 +54,6 @@ mod timeline;
 mod usage;
 mod voice;
 mod working_directory;
-mod workspace_tool;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Configuration {
@@ -629,9 +629,10 @@ impl Host {
         self.agents
             .close_record_except(record, &runs::replies_of(&running, record))
             .await;
-        if previous.as_ref().is_some_and(|old| {
+        let changed_access = previous.as_ref().is_some_and(|old| {
             old.settings.directory != settings.directory || old.agent.is_some() != agent.is_some()
-        }) {
+        });
+        if changed_access {
             self.folder_grants.clear_record(record);
         }
         save(
@@ -643,6 +644,9 @@ impl Host {
             },
         )?;
         drop(running);
+        if changed_access {
+            self.close_tools_for(record, None).await;
+        }
         Ok(Stored { settings, notes })
     }
 
@@ -1317,6 +1321,7 @@ impl Host {
             } => {
                 self.set_project(&record, &thread, directory, access, policy)
                     .await?;
+                self.close_tools_for(&record, Some(&thread)).await;
                 record
             }
             Request::WorkingDirectory { record, directory } => {
@@ -1333,6 +1338,7 @@ impl Host {
             } => {
                 self.set_project_access(&record, thread.as_deref(), &directory, scope, confirmed)
                     .await?;
+                self.close_tools_for(&record, thread.as_deref()).await;
                 record
             }
             Request::Create { head } => {
@@ -1424,17 +1430,7 @@ impl Host {
                 }
                 skills::Library::configure(&self.directory, &record, settings)?;
                 self.agents.close_record(&record).await;
-                let mut connections = self.connections.lock().await;
-                let keys = connections
-                    .keys()
-                    .filter(|(_, fiote)| fiote == &record)
-                    .cloned()
-                    .collect::<Vec<_>>();
-                for key in keys {
-                    if let Some(open) = connections.remove(&key) {
-                        open.connection.close().await;
-                    }
-                }
+                self.close_tools_for(&record, None).await;
                 record
             }
             Request::RefreshInstructions { record, thread } => {
@@ -2116,16 +2112,7 @@ impl Host {
         };
         let system = self.session_instructions(&record.uid, thread).await?;
         let mut tools = Registry::default();
-        let scope = if let Some(project) = &project {
-            self.turn_scope(&record.uid, thread, project)?
-        } else {
-            fiote::config::ProjectScope::Folder
-        };
-        let mut model_tools = if let Some(project) = &project {
-            Registry::for_scoped_thread_project(project, scope)?
-        } else {
-            Registry::default()
-        };
+        let mut model_tools = Registry::default();
         let native = transport::Session::local(
             self.engine.clone(),
             Arc::new(transport::LaneHub::new()),
@@ -2140,29 +2127,12 @@ impl Host {
         let native = native.with_fiote_service(Arc::new(self.clone()));
         native.register(&mut tools);
         if with_tools {
-            let library = skills::Library::load(&self.directory, &record.uid)?;
-            let investigate = project
-                .as_ref()
-                .is_some_and(|p| p.policy.goal == fiote::config::ProjectGoal::Investigate);
-            if !investigate {
-                if library.options.lince_tools
-                    && library.options.workspace
-                    && forwarded.is_none()
-                    && task.is_none()
-                    && self.engine.workspace_attached()
-                {
-                    model_tools.register(workspace_tool::Desktop {
-                        engine: self.engine.clone(),
-                        agent: config.author.clone(),
-                        record: record.uid.clone(),
-                        who: record.head.clone(),
-                        thread: thread.into(),
-                    });
-                }
-                library.register(&native, &mut model_tools);
-            } else {
-                model_tools.retain(|name| library.permits(name));
-            }
+            let (registry, library, scope) = self.thread_tools(
+                &native,
+                project.as_ref(),
+                (forwarded.is_none() && task.is_none()).then_some(record.head.as_str()),
+            )?;
+            model_tools = registry;
             model_tools.startup = self
                 .startup_context(
                     thread,

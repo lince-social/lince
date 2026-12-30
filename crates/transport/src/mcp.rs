@@ -74,6 +74,9 @@ fn server_info(tools: &[Tool]) -> ServerConfig {
     let config = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
     let visible = |name: &str| tools.iter().any(|tool| tool.name == name);
     let mut hints = Vec::new();
+    if visible("lince_workspace") {
+        hints.push("Use lince_workspace to inspect the active desktop and place Store items. Wait for the operator’s approval in Lince.");
+    }
     if visible("fiote_skills") {
         hints.push("Use fiote_skills to list skills and read only those needed for the task.");
     }
@@ -132,13 +135,11 @@ impl ServerHandler for Handler {
             .activity
             .as_ref()
             .map(|(log, grant)| (log, paired::operation(&request, &self.definitions, grant)));
-        let result = self
-            .tools
-            .run(
-                &request.name,
-                Value::Object(request.arguments.unwrap_or_default()),
-            )
-            .await;
+        let result = tokio::select! {
+            biased;
+            () = self.closed.cancelled() => json!({"ok":false,"error":"This Lince connection is closed."}),
+            result = self.tools.run(&request.name, Value::Object(request.arguments.unwrap_or_default())) => result,
+        };
         #[cfg(unix)]
         if let Some((activity, operation)) = event {
             activity.record(&operation, result["ok"] == true);

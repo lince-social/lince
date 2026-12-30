@@ -115,25 +115,27 @@ impl State {
         let protein = match (args.protein, args.saved) {
             (Some(protein), None) => protein,
             (None, Some(name)) => {
-                let selector = if valid_uid(&name, "r") {
-                    json!({"uid_eq":name})
-                } else {
-                    json!({"slug_eq":name})
-                };
-                let lookup = from_value(json!({
-                    "source":"record","where":[selector,{"kind_eq":"protein"}],
-                    "fields":["uid","extension"],"include":{"extension":{"namespace":"lince.protein"}},"limit":1
-                }))
-                .map_err(error)?;
-                let result = self.subscribe(lookup).await?;
-                let ast = first_row(result)
-                    .map(take_extension)
-                    .ok_or("The saved Protein is missing or is not visible to this session.")?;
-                from_value(ast).map_err(error)?
+                serde_json::from_value(self.saved_protein(&name).await?).map_err(error)?
             }
             _ => return Err("Supply either protein or saved.".into()),
         };
         self.subscribe(protein).await
+    }
+
+    pub(super) async fn saved_protein(&mut self, name: &str) -> Result<Value, String> {
+        let selector = if valid_uid(name, "r") {
+            json!({"uid_eq":name})
+        } else {
+            json!({"slug_eq":name})
+        };
+        let lookup = from_value(json!({
+            "source":"record","where":[selector,{"kind_eq":"protein"}],
+            "fields":["uid","extension"],"include":{"extension":{"namespace":"lince.protein"}},"limit":1
+        }))
+        .map_err(error)?;
+        first_row(self.subscribe(lookup).await?)
+            .map(take_extension)
+            .ok_or_else(|| "The saved Protein is missing or is not visible to this session.".into())
     }
 
     async fn subscribe(&mut self, mut protein: Protein) -> Result<Value, String> {

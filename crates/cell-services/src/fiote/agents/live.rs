@@ -28,8 +28,8 @@ pub(super) fn configured(mut config: acp::Config, path: &Path) -> Result<acp::Co
 }
 
 pub(super) async fn runtime(
-    sessions: &Mutex<HashMap<(String, String), Arc<Runtime>>>,
-    engine: &Arc<Engine>,
+    host: &Host,
+    workspace: Option<&str>,
     record: &str,
     author: &str,
     thread: &str,
@@ -39,8 +39,11 @@ pub(super) async fn runtime(
     library: &skills::Library,
     startup: &[(String, String)],
 ) -> Result<Arc<Runtime>, String> {
+    let sessions = &host.agents.sessions;
+    let desktop =
+        workspace.is_some() && library.options.workspace && host.engine.workspace_attached();
     let context = fiote::conversation::fingerprint_bytes(
-        &serde_json::to_vec(&(system, &library.options, startup, config.scope))
+        &serde_json::to_vec(&(system, &library.options, startup, config.scope, desktop))
             .map_err(|e| e.to_string())?,
     );
     let key = (thread.to_string(), record.to_string());
@@ -67,7 +70,7 @@ pub(super) async fn runtime(
     }
     let connection = acp::Connection::open(config).await?;
     let external = transport::Session::local(
-        engine.clone(),
+        host.engine.clone(),
         Arc::new(transport::LaneHub::new()),
         nucleus::new_uid("agent-tools"),
     )
@@ -76,10 +79,11 @@ pub(super) async fn runtime(
         record: record.into(),
         thread: thread.into(),
     })
-    .with_instructions(system.to_string());
+    .with_instructions(system.to_string())
+    .with_fiote_service(Arc::new(host.clone()));
     let mut registry = Registry::default();
     if !config.isolated() {
-        library.register(&external, &mut registry);
+        library.register(&external, &mut registry, workspace);
     }
     let server = if registry.definitions().is_empty() {
         None
@@ -350,8 +354,8 @@ impl Host {
             .startup_context(thread, None, &library, config.scope)
             .await?;
         runtime(
-            &self.agents.sessions,
-            &self.engine,
+            self,
+            Some(&self.record(&record).await?.head),
             &record,
             &saved.author,
             thread,

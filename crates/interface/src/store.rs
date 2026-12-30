@@ -850,8 +850,6 @@ pub(crate) fn add_item_in(w: &mut World, kind: &str, workspace: Option<u8>) -> b
         return false;
     };
     let (items, groups) = match kind {
-        crate::records::RELATION => (vec![crate::records::relation_area()], Vec::new()),
-        crate::records::ORBIT => (vec![crate::records::orbit_area()], Vec::new()),
         "kanban" => {
             let (items, group) = crate::canvas_host::kanban::store_board();
             (items, vec![group])
@@ -865,7 +863,7 @@ pub(crate) fn add_item_in(w: &mut World, kind: &str, workspace: Option<u8>) -> b
             let (items, group) = place(e.name, starting_settings(e.kind));
             (items, vec![group])
         }
-        _ => (vec![native_item(e)], Vec::new()),
+        _ => (vec![single_item(e)], Vec::new()),
     };
     hand_over(w, items, groups, workspace, move |adder, request| {
         match workspace {
@@ -873,6 +871,14 @@ pub(crate) fn add_item_in(w: &mut World, kind: &str, workspace: Option<u8>) -> b
             None => adder.send(request),
         }
     })
+}
+
+pub(crate) fn single_item(e: &Entry) -> NewItem {
+    match e.kind {
+        crate::records::RELATION => crate::records::relation_area(),
+        crate::records::ORBIT => crate::records::orbit_area(),
+        _ => native_item(e),
+    }
 }
 
 pub(crate) fn native_item(e: &Entry) -> NewItem {

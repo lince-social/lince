@@ -1,5 +1,6 @@
 use super::*;
 use crate::adding::{NewItem, new_placement};
+use engine::canvas::{WorkspacePosition as Position, WorkspaceSide as Side};
 use lince_controls::theme::{Token, TokenOverrides, TokenValue};
 use lince_sands::sand::TextArea;
 use lince_scene::{Group, NewPlacement, PlacementValue, Value as Setting, WorldPos, ZAt};
@@ -174,13 +175,52 @@ pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) 
             let [x, y, _] = p.pos.to_units();
             [x + (p.natural[0] as f64 + size[0]) * 0.5 + 32., y]
         });
-    free_near(scene, ws, [x, y], size, Direction::Nearest)
+    free_near(scene, ws, [x, y], size, None)
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Direction {
-    Nearest,
-    Right,
+fn destination(
+    scene: &Scene,
+    ws: Pid,
+    anchor: Option<Pid>,
+    size: [f64; 2],
+    position: Position,
+) -> Result<[f64; 2], String> {
+    if let Position::At(point) = position {
+        return Ok(point);
+    }
+    let (mut origin, bounds) = match anchor {
+        Some(id) => {
+            let p = scene
+                .placements
+                .get(&id)
+                .filter(|p| {
+                    p.workspace == ws
+                        && p.pin.is_none()
+                        && p.room.is_none()
+                        && p.orientation.is_none()
+                })
+                .ok_or("Choose an anchor on the flat workspace or specify an exact x and y.")?;
+            let [x, y, _] = p.pos.to_units();
+            ([x, y], p.natural.map(f64::from))
+        }
+        None => {
+            let [x, y, _] = scene.workspaces[&ws].cameras.flat.centre.to_units();
+            ([x, y], [0., 0.])
+        }
+    };
+    let side = match position {
+        Position::Beside(side) => side,
+        _ if anchor.is_some() => Side::Right,
+        _ => return Ok(free_near(scene, ws, origin, size, None)),
+    };
+    let (axis, sign) = match side {
+        Side::Left => (0, -1.),
+        Side::Right => (0, 1.),
+        Side::Above => (1, -1.),
+        Side::Below => (1, 1.),
+    };
+    origin[axis] += sign * ((bounds[axis] + size[axis]) * 0.5 + 32.);
+    Ok(free_near(scene, ws, origin, size, Some(side)))
 }
 
 fn free_near(
@@ -188,7 +228,7 @@ fn free_near(
     ws: Pid,
     origin: [f64; 2],
     size: [f64; 2],
-    direction: Direction,
+    direction: Option<Side>,
 ) -> [f64; 2] {
     let space = &scene.workspaces[&ws];
     let occupied = space
@@ -196,14 +236,15 @@ fn free_near(
         .iter()
         .filter_map(|id| scene.placements.get(id))
         .filter_map(|p| {
-            if matches!(p.content, Content::Area)
-                || (direction == Direction::Right && p.pin.is_some())
+            if (matches!(p.content, Content::Area)
+                && super::super::setting(scene, p.pid, "area.layout") != Some("relation"))
+                || (direction.is_some() && p.pin.is_some())
             {
                 return None;
             }
             let [px, py, _] = p.pos.to_units();
             let [mut w, mut h] = p.natural.map(f64::from);
-            if direction == Direction::Right && p.orientation.is_some() {
+            if direction.is_some() && p.orientation.is_some() {
                 w = w.hypot(h).hypot(f64::from(p.depth));
                 h = w;
             }
@@ -219,13 +260,13 @@ pub(crate) fn free_beside(
     occupied: impl Iterator<Item = [f64; 4]>,
 ) -> [f64; 2] {
     let origin = [x + half_width + size[0] * 0.5 + 32., y];
-    vacant(origin, size, Direction::Nearest, occupied)
+    vacant(origin, size, None, occupied)
 }
 
 fn vacant(
     [x, y]: [f64; 2],
     size: [f64; 2],
-    direction: Direction,
+    direction: Option<Side>,
     occupied: impl Iterator<Item = [f64; 4]>,
 ) -> [f64; 2] {
     let mut across = Vec::new();
@@ -233,14 +274,14 @@ fn vacant(
     for [px, py, w, h] in occupied {
         let dx = (size[0] + w) * 0.5 + 16.;
         let dy = (size[1] + h) * 0.5 + 16.;
-        if (py - y).abs() < dy {
+        if !matches!(direction, Some(Side::Above | Side::Below)) && (py - y).abs() < dy {
             across.push((px - dx, px + dx));
         }
-        if direction == Direction::Nearest && (px - x).abs() < dx {
+        if !matches!(direction, Some(Side::Left | Side::Right)) && (px - x).abs() < dx {
             down.push((py - dy, py + dy));
         }
     }
-    fn nearest(at: f64, mut spans: Vec<(f64, f64)>, direction: Direction) -> f64 {
+    fn nearest(at: f64, mut spans: Vec<(f64, f64)>, direction: Option<Side>) -> f64 {
         spans.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut run: Option<(f64, f64)> = None;
         for (lo, hi) in spans {
@@ -256,7 +297,9 @@ fn vacant(
         }
         match run {
             Some((lo, hi)) if lo < at && at < hi => {
-                if direction == Direction::Nearest && at - lo < hi - at {
+                if matches!(direction, Some(Side::Left | Side::Above))
+                    || (direction.is_none() && at - lo < hi - at)
+                {
                     lo
                 } else {
                     hi
@@ -266,11 +309,11 @@ fn vacant(
         }
     }
     let side = nearest(x, across, direction);
-    if direction == Direction::Right {
+    if matches!(direction, Some(Side::Left | Side::Right)) {
         return [side, y];
     }
     let vertical = nearest(y, down, direction);
-    if (side - x).abs() <= (vertical - y).abs() * 1.5 {
+    if direction.is_none() && (side - x).abs() <= (vertical - y).abs() * 1.5 {
         [side, y]
     } else {
         [x, vertical]
@@ -350,7 +393,7 @@ fn arrange(
     }
     let width = columns.iter().map(|c| c[0] + GAP).sum::<f64>() - GAP;
     let height = columns.iter().map(|c| c[1]).fold(0., f64::max);
-    let [x, y] = free_near(scene, ws, origin, [width, height], Direction::Nearest);
+    let [x, y] = free_near(scene, ws, origin, [width, height], None);
     let mut left = x - width / 2.;
     let mut starts = Vec::new();
     for [width, height] in columns {
@@ -368,10 +411,11 @@ fn arrange(
     Ok(())
 }
 
-pub(super) fn store_castle(request: &Value) -> Result<crate::store::Entry, &'static str> {
+pub(super) fn store_entry(request: &Value) -> Result<crate::store::Entry, &'static str> {
+    Position::parse(request)?;
     let name = request["name"]
         .as_str()
-        .ok_or("Choose a Store Castle")?
+        .ok_or("Choose a Store item")?
         .trim()
         .to_lowercase();
     fn base(name: &str) -> &str {
@@ -379,48 +423,80 @@ pub(super) fn store_castle(request: &Value) -> Result<crate::store::Entry, &'sta
             .or_else(|| name.strip_suffix(" sand"))
             .unwrap_or(name)
     }
-    let mut matches = crate::store::KINDS.iter().filter(|e| {
-        e.group == lince_workspace::model::StoreGroup::Castles
-            && (e.kind == name || base(&e.name.to_lowercase()) == base(&name))
+    let exact = |e: &crate::store::Entry| e.kind == name || e.name.to_lowercase() == name;
+    let has_exact = crate::store::KINDS.iter().any(exact);
+    let mut matches = crate::store::KINDS.iter().filter(|entry| {
+        if has_exact {
+            exact(entry)
+        } else {
+            base(&entry.name.to_lowercase()) == base(&name)
+        }
     });
     let entry = *matches
         .next()
-        .ok_or("No built-in Castle with that name. Use the exact Store name.")?;
+        .ok_or("No built-in Sand or Castle with that name. Use the exact Store name.")?;
     if matches.next().is_some() {
-        return Err("Several Castles match. Ask which Store entry to use.");
+        return Err("Several Store items match. Ask which Store entry to use.");
     }
     if matches!(
         entry.kind,
-        crate::files::COMMAND | crate::records::RELATION | "kanban" | crate::fiote::KIND
+        crate::files::COMMAND | "kanban" | crate::fiote::KIND
     ) || snapshot::protected_kind(entry.kind)
     {
-        return Err("This Castle needs its own setup. Place it from the Store.");
+        return Err("This item needs its own setup. Place it from the Store.");
+    }
+    if request.get("protein").is_some() != request.get("resolved_query").is_some()
+        || (request.get("protein").is_some()
+            && !matches!(entry.kind, crate::records::ORBIT | crate::records::RELATION))
+    {
+        return Err("Choose Relation Orbit or Relation Castle with a saved Protein.");
     }
     Ok(entry)
 }
 
-fn place_right(
+pub(super) fn placement_description(request: &Value, anchor: Option<Pid>) -> String {
+    let target = if anchor.is_some() {
+        "the conversation"
+    } else {
+        "the view centre"
+    };
+    match Position::parse(request) {
+        Ok(Position::At([x, y])) => format!("at ({x}, {y})"),
+        Ok(Position::Beside(Side::Left)) => format!("to the left of {target}"),
+        Ok(Position::Beside(Side::Above)) => format!("above {target}"),
+        Ok(Position::Beside(Side::Below)) => format!("below {target}"),
+        Ok(Position::Auto) if anchor.is_none() => format!("near {target}"),
+        Ok(_) => format!("to the right of {target}"),
+        Err(_) => "at an invalid location".into(),
+    }
+}
+
+fn place(
     scene: &Scene,
     ws: Pid,
-    anchor: Pid,
+    anchor: Option<Pid>,
     entry: &crate::store::Entry,
+    request: &Value,
 ) -> Result<NewItem, String> {
-    let source = scene
-        .placements
-        .get(&anchor)
-        .filter(|p| {
-            p.workspace == ws
-                && kind(p) == Some(crate::fiote::KIND)
-                && p.pin.is_none()
-                && p.room.is_none()
-                && p.orientation.is_none()
-        })
-        .ok_or("The sending Fiote must be on this flat workspace. Send the request again there.")?;
-    let [cx, y, _] = source.pos.to_units();
-    let size = entry.size.map(f64::from);
-    let start = cx + (f64::from(source.natural[0]) + size[0]) / 2. + 32.;
-    let [x, y] = free_near(scene, ws, [start, y], size, Direction::Right);
-    let mut item = crate::store::native_item(entry);
+    if let Some(id) = anchor
+        && scene.placements.get(&id).and_then(kind) != Some(crate::fiote::KIND)
+    {
+        return Err("The sending Fiote is unavailable. Inspect again.".into());
+    }
+    let mut item = crate::store::single_item(entry);
+    if let Some(query) = request.get("resolved_query") {
+        let key = crate::records::AREA_PROTEIN;
+        item.settings.retain(|(k, _)| k.as_ref() != key);
+        item.settings
+            .push((key.into(), Setting::Text(query.to_string().into())));
+    }
+    let [x, y] = destination(
+        scene,
+        ws,
+        anchor,
+        item.placement.natural.map(f64::from),
+        Position::parse(request)?,
+    )?;
     item.placement.workspace = ws;
     item.placement.pos = WorldPos::from_units([x, y, 0.]);
     Ok(item)
@@ -539,7 +615,7 @@ impl Session {
             pieces.push(piece);
         }
         Ok(
-            json!({"revision":self.revision(scene),"pieces":pieces,"origin":self.origin,"coordinates":"centres in workspace units relative to origin, y increases down","tones":["ink","paper","accent"],"view":if self.grant.images.load(Ordering::Acquire){"shared on request"}else{"controls only, sketch view not shared"}}),
+            json!({"revision":self.revision(scene),"pieces":pieces,"origin":self.origin,"coordinates":"edit piece centres are relative to origin. Place and add use absolute workspace centres. Positive y is down.", "view_centre": &scene.workspaces[&self.grant.ws].cameras.flat.centre.to_units()[..2],"tones":["ink","paper","accent"],"view":if self.grant.images.load(Ordering::Acquire){"shared on request"}else{"controls only, sketch view not shared"}}),
         )
     }
 
@@ -941,7 +1017,10 @@ impl Session {
                     v.max(i.placement.natural[k] as f64 + 2. * i.placement.pos.to_units()[k].abs());
             }
         }
-        let at = free(scene, self.grant.ws, self.grant.subject, size);
+        let at = match Position::parse(request)? {
+            Position::Auto => free(scene, self.grant.ws, self.grant.subject, size),
+            position => destination(scene, self.grant.ws, self.grant.subject, size, position)?,
+        };
         for mut i in items {
             let p = &mut i.placement;
             p.workspace = self.grant.ws;
@@ -977,10 +1056,10 @@ impl Session {
                 let (anchor, entry) = work
                     .placement
                     .ok_or("Confirm this Store placement first.")?;
-                if store_castle(r)? != entry {
-                    return Err("The requested Castle changed. Ask again.".into());
+                if store_entry(r)? != entry {
+                    return Err("The requested Store item changed. Ask again.".into());
                 }
-                let item = place_right(scene, self.grant.ws, anchor, &entry)?;
+                let item = place(scene, self.grant.ws, anchor, &entry, r)?;
                 pieces.placed.insert(item.placement.pid);
                 Ok(vec![add(item)])
             }
@@ -1016,9 +1095,9 @@ impl Session {
                         .created
                         .iter()
                         .any(|(&id, digest)| fingerprint(scene, id) != *digest)
-                    || !receipt
+                    || receipt
                         .anchor
-                        .is_some_and(|(id, digest)| fingerprint(scene, id) == digest)
+                        .is_some_and(|(id, digest)| fingerprint(scene, id) != digest)
                 {
                     return Err("This placement is no longer confirmed. Inspect the workspace again before making a change.".into());
                 }

@@ -54,7 +54,7 @@ impl Grant {
 
 pub(super) struct Work {
     call: WorkspaceCall,
-    placement: Option<(Pid, crate::store::Entry)>,
+    placement: Option<(Option<Pid>, crate::store::Entry)>,
     grant: Grant,
     generation: u64,
 }
@@ -270,7 +270,7 @@ fn candidates(
         return Err("Select one of the matching items first".into());
     }
     if choices.is_empty() && !q.is_empty() {
-        return Err("No shareable match. To place a built-in Castle beside this Fiote, inspect without a subject, then use place with the Store name and revision.".into());
+        return Err("No shareable match. To place a Store Sand or Castle, inspect without a subject, then use place with the Store name and revision.".into());
     }
     if choices.is_empty() && !view.selected.is_empty() {
         return Err(
@@ -285,6 +285,15 @@ impl Desk {
         self.sessions
             .retain(|_, s| s.grant.live.load(Ordering::Acquire));
         let key = (call.record.clone(), call.thread.clone());
+        if call.request["op"] == "disconnect" && nucleus::valid_uid(&call.record, "mcp") {
+            if let Some(session) = self.sessions.remove(&key) {
+                session.grant.revoke();
+            }
+            if let Some(poster) = &self.poster {
+                poster.post(move |w| access::remove(w, &key, "MCP connection closed."));
+            }
+            return;
+        }
         if let Some(s) = self.sessions.get(&key) {
             let work = Work {
                 call,
@@ -299,7 +308,7 @@ impl Desk {
                 let Some(poster) = &self.poster else {
                     return work.fail("The desktop is unavailable.");
                 };
-                let entry = match edits::store_castle(&work.call.request) {
+                let entry = match edits::store_entry(&work.call.request) {
                     Ok(entry) => entry,
                     Err(e) => return work.fail(e),
                 };

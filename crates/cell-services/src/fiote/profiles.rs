@@ -273,6 +273,7 @@ impl Host {
                         author: record.into(),
                     },
                 )?;
+                self.close_tools_for(record, None).await;
                 Ok(None)
             }
         }

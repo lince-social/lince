@@ -468,7 +468,11 @@ impl Host {
                 author,
                 agent: Some(config),
             },
-        )
+        )?;
+        if changed {
+            self.close_tools_for(record, None).await;
+        }
+        Ok(())
     }
 
     pub(super) async fn authenticate_agent(
@@ -570,9 +574,10 @@ impl Host {
             .startup_context(thread, None, &library, config.scope)
             .await?;
         let saved_session = self.run_path("agent-session", thread, &record.uid);
+        let workspace = forwarded.is_none().then_some(record.head.as_str());
         let runtime = live::runtime(
-            &self.agents.sessions,
-            &self.engine,
+            self,
+            workspace,
             &record.uid,
             &author,
             thread,
@@ -641,7 +646,7 @@ impl Host {
         )?;
         let mut available = Registry::default();
         if runtime.server.is_some() {
-            library.register(&runtime.tools, &mut available);
+            library.register(&runtime.tools, &mut available, workspace);
         }
         available.startup = startup;
         self.context_preview(thread, &record.uid)?.agent(

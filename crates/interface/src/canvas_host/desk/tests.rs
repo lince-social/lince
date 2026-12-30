@@ -91,7 +91,7 @@ fn change_with_placement(
     s: &mut Session,
     lib: &castles::Library,
     mut r: Value,
-    placement: Option<(Pid, crate::store::Entry)>,
+    placement: Option<(Option<Pid>, crate::store::Entry)>,
 ) -> Answer {
     if r.get("revision").is_none() {
         r["revision"] = json!(s.inspect(&d.scene)?["revision"]);
@@ -188,6 +188,91 @@ fn add_fiote(d: &mut Desktop, at: [f64; 2]) -> Pid {
 }
 
 #[test]
+fn store_sands_follow_the_requested_direction_even_when_blocked() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    for (side, axis, sign) in [
+        ("left", 0, -1.),
+        ("right", 0, 1.),
+        ("above", 1, -1.),
+        ("below", 1, 1.),
+    ] {
+        let (mut d, mut s) = setup();
+        let origin = [5000., -5000.];
+        let anchor = add_fiote(&mut d, origin);
+        let mut previous = 0.;
+        for id in ["first", "second"] {
+            let request = json!({"op":"place","name":"Square Sand","side":side,"request_id":id});
+            let entry = edits::store_entry(&request).unwrap();
+            let result =
+                change_with_placement(&mut d, &mut s, &lib, request, Some((Some(anchor), entry)))
+                    .unwrap();
+            assert_eq!(result["verified"], true);
+            assert_eq!(result["placed"]["side"], side);
+            let point = [
+                result["placed"]["x"].as_f64().unwrap(),
+                result["placed"]["y"].as_f64().unwrap(),
+            ];
+            assert_eq!(point[1 - axis], origin[1 - axis]);
+            let distance = sign * (point[axis] - origin[axis]);
+            assert!(distance >= previous + entry.size[axis] as f64);
+            previous = distance;
+        }
+    }
+}
+
+#[test]
+fn a_reviewed_orbit_without_a_sender_preserves_its_position_and_query() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let query = json!({
+        "source":"record","where":[{"all":[{"under":{"record":"workspace-examples","kind":"c_01JA0000000000000000000101","include_self":true}}]}],
+        "fields":["uid","slug","head","quantity","kind","links"],
+        "include":{"links":{"kinds":["*"],"direction":"both","depth":1},"trail_root":"workspace-examples"},
+        "limit":1000
+    });
+    let request = json!({
+        "op":"place","name":"Relation Orbit","x":-2400.5,"y":-125.25,
+        "protein":"workspace-lince","resolved_query":query,
+        "request_id":"orbit","revision":s.revision(&d.scene)
+    });
+    let entry = edits::store_entry(&request).unwrap();
+    let result =
+        change_with_placement(&mut d, &mut s, &lib, request.clone(), Some((None, entry))).unwrap();
+    assert_eq!(result["verified"], true);
+    assert_eq!(result["placed"]["protein"], "workspace-lince");
+    assert!(result["placed"].get("side").is_none());
+    let id = *s.pieces.placed.first().unwrap();
+    let graph = &d.scene.placements[&id];
+    assert_eq!(graph.pos.to_units(), [-2400.5, -125.25, 0.]);
+    assert!(matches!(graph.content, Content::Area));
+    assert_eq!(d.scene.areas[&id].shape, lince_scene::Shape::Ellipse);
+    assert!(
+        d.scene
+            .settings
+            .contains_key(&(id, crate::areas::ORBIT.into()))
+    );
+    let raw = super::super::setting(&d.scene, id, crate::records::AREA_PROTEIN).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(raw).unwrap(), query);
+    let replay = change(&mut d, &mut s, &lib, request).unwrap();
+    assert_eq!(replay["placement_current"], true);
+    assert_eq!(replay["placed"], result["placed"]);
+    assert_eq!(s.pieces.placed.len(), 1);
+    assert_eq!(
+        change(
+            &mut d,
+            &mut s,
+            &lib,
+            json!({"op":"undo","receipt":"orbit","request_id":"remove"})
+        )
+        .unwrap()["verified"],
+        true
+    );
+    assert!(!d.scene.placements.contains_key(&id));
+}
+
+#[test]
 fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation() {
     let dir = tempfile::tempdir().unwrap();
     let lib = castles::Library::new(dir.path());
@@ -205,7 +290,7 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
     );
     let request = json!({"op":"place","name":"Demeter sand","request_id":"place1",
         "revision":s.revision(&d.scene)});
-    let entry = edits::store_castle(&request).unwrap();
+    let entry = edits::store_entry(&request).unwrap();
     assert_eq!(entry, crate::demeter::ENTRY);
     let before = d.scene.placements.clone();
     assert!(change(&mut d, &mut s, &lib, request.clone()).is_err());
@@ -215,7 +300,7 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
             &mut s,
             &lib,
             request.clone(),
-            Some((selected, entry))
+            Some((Some(selected), entry))
         )
         .is_err()
     );
@@ -225,14 +310,19 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
             &mut s,
             &lib,
             request.clone(),
-            Some((anchor, crate::fiote::ENTRY))
+            Some((Some(anchor), crate::fiote::ENTRY))
         )
         .is_err()
     );
     assert_eq!(before, d.scene.placements);
-    let result =
-        change_with_placement(&mut d, &mut s, &lib, request.clone(), Some((anchor, entry)))
-            .unwrap();
+    let result = change_with_placement(
+        &mut d,
+        &mut s,
+        &lib,
+        request.clone(),
+        Some((Some(anchor), entry)),
+    )
+    .unwrap();
     assert_eq!(result["verified"], true);
     assert_eq!(result["placed"]["name"], "Demeter Castle");
     assert_eq!(s.pieces.placed.len(), 1);
@@ -281,15 +371,15 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
 #[test]
 fn native_placement_is_exact_and_undo_preserves_manual_changes() {
     for name in ["Dem", "Fiote Castle", "nonexistent Castle", "kanban"] {
-        assert!(edits::store_castle(&json!({"name":name})).is_err());
+        assert!(edits::store_entry(&json!({"name":name})).is_err());
     }
     let dir = tempfile::tempdir().unwrap();
     let lib = castles::Library::new(dir.path());
     let (mut d, mut s) = setup();
     let anchor = add_fiote(&mut d, [1400., 80.]);
     let request = json!({"op":"place","name":"Demeter","request_id":"place1"});
-    let entry = edits::store_castle(&request).unwrap();
-    change_with_placement(&mut d, &mut s, &lib, request, Some((anchor, entry))).unwrap();
+    let entry = edits::store_entry(&request).unwrap();
+    change_with_placement(&mut d, &mut s, &lib, request, Some((Some(anchor), entry))).unwrap();
     let id = *s.pieces.placed.first().unwrap();
     let item = d.scene.placements.get_mut(&id).unwrap();
     assert_eq!(item.pos.to_units(), [2232., 80., 0.]);

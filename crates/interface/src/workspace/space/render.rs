@@ -4,6 +4,8 @@ use lince_world::{math::DVec3 as V, scale::frame::Rel};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
+const MAX_INDICES: usize = 1_048_576;
+
 type Colour = V;
 
 fn rgb(n: u32) -> Colour {
@@ -41,7 +43,7 @@ impl Draw {
     }
 
     fn face(&mut self, [a, b, c, d]: [u32; 4]) {
-        if self.indices.len() + 12 > 1_048_576 {
+        if self.indices.len() + 12 > MAX_INDICES {
             return;
         }
         self.indices
@@ -49,7 +51,7 @@ impl Draw {
     }
 
     fn quad(&mut self, points: [V; 4], col: [Colour; 4]) {
-        if self.vertices.len() + 4 > 240000 || self.indices.len() + 12 > 1_048_576 {
+        if self.vertices.len() + 4 > 240000 || self.indices.len() + 12 > MAX_INDICES {
             return;
         }
         let i = self.vertices.len() as u32;
@@ -252,7 +254,11 @@ impl Draw {
         let scale = if detailed { 2.2 } else { 1. };
         let cap = if self.moving { 40. } else { 78. };
         let rings = ((px.sqrt() * scale * 1.8).clamp(4., cap * scale)) as u32;
-        let rings = rings.min(128);
+        let remaining = ((MAX_INDICES - self.indices.len()) / 36).isqrt() as u32;
+        let rings = rings.min(128).min(remaining);
+        if rings < 4 {
+            return;
+        }
         let steps = (rings * 3).max(12);
         if self.vertices.len() + ((rings + 1) * steps) as usize > 218000 {
             return;
@@ -383,6 +389,7 @@ pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView>
         moving,
     };
     draw.background(s, v, &refs);
+    let mut visible = Vec::new();
     for (i, (n, &f)) in s.nodes.iter().zip(&refs).enumerate() {
         if n.form == Form::Frame {
             continue;
@@ -391,13 +398,17 @@ pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView>
         if !draw.visible(f.trans, r) {
             continue;
         }
-        let px = draw.focal * r / f.trans.length().max(1e-35);
-        if px < 0.42
-            || (n.form == Form::Ring && r > unit * 32.)
-            || (f.trans.length() - r) / unit > 2e6
-        {
+        let distance = f.trans.length();
+        let px = draw.focal * r / distance.max(1e-35);
+        if px < 0.42 || (n.form == Form::Ring && r > unit * 32.) || (distance - r) / unit > 2e6 {
             continue;
         }
+        visible.push((i, distance, px));
+    }
+    visible.sort_by(|a, b| a.1.total_cmp(&b.1));
+    for (i, _, px) in visible {
+        let n = &s.nodes[i];
+        let f = refs[i];
         let mut c = rgb(n.colour);
         if v.selected == Some(i) {
             c = c.lerp(rgb(0xffcd5e), 0.22);

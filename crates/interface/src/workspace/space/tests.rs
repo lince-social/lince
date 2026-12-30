@@ -85,6 +85,25 @@ fn all_stops_render_within_stage_limits() {
 }
 
 #[test]
+fn foreground_detail_survives_a_full_scene_at_both_resolutions() {
+    let scene = sample();
+    for name in ["Ball · 40 mm", "Millimetre inlay"] {
+        let dest = scene.destinations.iter().find(|d| d.name == name).unwrap();
+        for size in [[960, 600], [1920, 1200]] {
+            let draw = render::draw(&scene, &dest.view, size, false);
+            let mesh = &draw.instances[0].mesh;
+            assert!(
+                mesh.indices.iter().any(|&i| {
+                    let [x, y, z] = mesh.vertices[i as usize].pos;
+                    x.hypot(y) < 0.03 && (0.6..=1.).contains(&-z)
+                }),
+                "{name} at {size:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn local_up_and_free_plane_are_independent_of_global_up() {
     let mut s = sample();
     let planet = s.nodes.iter().position(|n| n.atmosphere.is_some()).unwrap();
@@ -173,7 +192,16 @@ fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
     let (_ext, adder) = crate::adding::Ext::new(None, 0, pid, None).unwrap();
     let components = lince_workspace::Workspace::install(d.w(), Default::default());
     let _ops = super::super::install(d.w(), &components, feed, adder);
-    let surface = d.w().ext::<Surfaces>().unwrap().0.borrow()[0].clone();
+    let surfaces = d.w().ext::<Surfaces>().unwrap();
+    assert!(surfaces.mounted.borrow().is_empty());
+    d.send(lince_wire::UiEvent::ItemBlock {
+        first: 100,
+        count: 64,
+    });
+    d.pump();
+    d.w().run_timers(lince_wire::now_ns() + 20_000_000);
+    let surface = surfaces.mounted.borrow()[0].clone();
+    assert!((100..164).contains(&surface.item));
     d.place(surface.item, [0., 0.], [1280., 720.], Lod::Live);
     d.w().build_item(surface.item);
     d.pump();

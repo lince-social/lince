@@ -1,0 +1,15 @@
+case scale_workspace_reopen
+after "scale_workspace"
+tags workspace scale
+output 1920x1200
+timeout 180
+patience 12
+data "scale-shelf-workspace"
+
+relaunch
+edit off
+wait for label "Spatial position" value "* / 32*Orbit*2.600 mm*"
+click button "Destinations"
+click button "›"
+wait for button "32   Ball return"
+tree

@@ -575,6 +575,17 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         let view = render::draw(&c.data.borrow(), &c.camera.borrow(), size, c.moving.get());
         w.update_scale_view(picture, view);
     });
+    let area = w.owner_node(
+        area,
+        NodeKind::Box,
+        Layout {
+            dir: Dir::Free,
+            ..Layout::default()
+        }
+        .w(Fill(1.))
+        .h(Fill(1.)),
+        Visual::NONE,
+    );
     let c = h.clone();
     w.effect(move |w| {
         w.get(c.generation);

@@ -41,7 +41,10 @@ pub(crate) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
 }
 
 #[derive(Default)]
-struct Surfaces(RefCell<Vec<Rc<Surface>>>);
+struct Surfaces {
+    mounted: RefCell<Vec<Rc<Surface>>>,
+    waiting_for_items: Cell<bool>,
+}
 
 struct Surface {
     pid: Pid,
@@ -82,7 +85,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
         return;
     };
     let feed = sh.feed.borrow();
-    let mut mounted = surfaces.0.borrow_mut();
+    let mut mounted = surfaces.mounted.borrow_mut();
     mounted.retain(|surface| {
         let keep = feed.workspaces.iter().any(|ws| {
             ws.pid == surface.pid
@@ -126,9 +129,17 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
         let Ok(data) = Space::decode(raw) else {
             continue;
         };
-        let item = w
-            .alloc_item()
-            .unwrap_or_else(lince_controls::screen::next_item);
+        let Some(item) = w.alloc_item() else {
+            if !surfaces.waiting_for_items.replace(true) {
+                w.after(16_000_000, |w| {
+                    if let (Some(surfaces), Some(sh)) = (w.ext::<Surfaces>(), w.ext::<Shared>()) {
+                        surfaces.waiting_for_items.set(false);
+                        sync(w, &sh);
+                    }
+                });
+            }
+            return;
+        };
         let view = data
             .camera
             .clone()
@@ -193,8 +204,8 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
 pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
     let Some(sh) = w.ext::<Shared>() else { return };
     let raw = raw.map(|raw| {
-        if let Some(mounted) = w.ext::<Surfaces>()
-            && let Some(host) = mounted.0.borrow().iter().find(|m| m.pid == pid)
+        if let Some(surfaces) = w.ext::<Surfaces>()
+            && let Some(host) = surfaces.mounted.borrow().iter().find(|m| m.pid == pid)
             && let Ok(mut space) = Space::decode(&raw)
         {
             let mut view = host.camera.borrow().clone();
@@ -218,8 +229,8 @@ pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
         ws.space = raw
     }
     sync(w, &sh);
-    if let Some(mounted) = w.ext::<Surfaces>()
-        && let Some(host) = mounted.0.borrow().iter().find(|m| m.pid == pid)
+    if let Some(surfaces) = w.ext::<Surfaces>()
+        && let Some(host) = surfaces.mounted.borrow().iter().find(|m| m.pid == pid)
     {
         host.remember();
     }

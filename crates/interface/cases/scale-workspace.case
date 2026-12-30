@@ -1,0 +1,43 @@
+case scale_workspace
+tags workspace scale
+output 1920x1200
+timeout 180
+patience 12
+data "scale-shelf-workspace"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Scale.sandbox"
+wait for button "Review Scale.sandbox"
+click button "Review Scale.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+edit off
+wait for button "Destinations"
+click button "Destinations"
+wait for button "01   Observable Universe"
+click button "›"
+click button "›"
+click button "›"
+click button "22   Millimetre inlay"
+wait for label "Spatial position" value "22 / 31*Millimetre inlay*Orbit*2.600 mm*"
+settle 0.5
+snapshot "inlay"
+click button "Edit"
+click field "Destination name"
+type "Ball return"
+click button "Save destination"
+wait for label "Spatial position" value "22 / 32*Millimetre inlay*"
+click button "Destinations"
+wait for button "24   Sun"
+click button "24   Sun"
+wait for label "Spatial position" value "24 / 32*Sun*Orbit*"
+click button "Destinations"
+click button "›"
+click button "32   Ball return"
+wait for label "Spatial position" value "32 / 32*Ball return*Orbit*2.600 mm*"
+settle 0.5
+snapshot "returned"
+tree

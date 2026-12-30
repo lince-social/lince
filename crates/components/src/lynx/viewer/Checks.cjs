@@ -27,6 +27,28 @@ assert.equal(life.configure({weights:[92,7,3]}),false)
 assert.equal(life.configure({hold_seconds:[30,20]}),false)
 assert.equal(life.configure({objects:[[1,1],[1.1,1]]}),false)
 assert.ok(life.configure({mode:"directed"}))
+assert.ok(life.act("push"))
+const original=frame(.39).objects[0]
+assert.equal(original.y,life.arrangement[0][1])
+assert.ok(frame(.12).objects[0].y<original.y-.2)
+frame(.6)
+assert.ok(life.act("mind_pull"))
+frame(2)
+assert.ok(life.act("pull"))
+const scoop=frame(.53)
+assert.equal(scoop.contact,"pull")
+const paw=life.actor.names.indexOf("forepaw_R")*12+8
+const height=pose[paw]*-.084+pose[paw+1]*-.3+pose[paw+2]*.045+pose[paw+3]
+assert.ok(height>.15)
+assert.ok(frame(.53).objects[0].y>-.5)
+assert.ok(life.configure({objects:[[0,2.69]]}))
+assert.ok(life.act("mind_pull"))
+for(let i=0;i<120;i++){
+ const {x,y}=frame(1/60).objects[0]
+ assert.ok(Math.hypot(x,y)>.71)
+}
+assert.equal(frame(.01).motion,"standing")
+assert.ok(life.configure({objects:life.defaults.objects}))
 assert.ok(life.act("lie"))
 assert.equal(frame(.7).motion,"lying_down")
 assert.ok(life.act("sit"))

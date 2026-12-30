@@ -221,7 +221,7 @@ fn both_contact_and_mind_actions_move_the_same_object() {
     let mut l = with_mode(Mode::Directed);
     l.act(Action::Push).unwrap();
     let start = l.scene().objects.positions()[0];
-    run(&mut l, 0.42);
+    run(&mut l, 0.395);
     assert_eq!(l.scene().objects.positions()[0], start);
     run(&mut l, 0.66);
     let pushed = l.scene().objects.positions()[0];
@@ -245,6 +245,64 @@ fn both_contact_and_mind_actions_move_the_same_object() {
     };
     l.configure(rules).unwrap();
     assert!(l.act(Action::MindPush).is_err() && l.act(Action::Pull).is_err());
+}
+
+#[test]
+fn paw_contacts_and_retrieval_keep_the_ball_outside_the_mesh() {
+    use Action::*;
+    for (action, point) in [
+        (Push, ARRANGEMENT[0]),
+        (Pull, ARRANGEMENT[0]),
+        (Pull, [-0.143, -0.676]),
+        (Swat, ARRANGEMENT[0]),
+        (Swat, [0.034, -0.65]),
+        (Jump, ARRANGEMENT[0]),
+        (Lie, [0.101, -0.644]),
+        (Stand, [-0.103, -0.645]),
+        (MindPull, [0., 2.69]),
+    ] {
+        let rules = Rules {
+            mode: Mode::Directed,
+            pose: if action == Stand {
+                Posture::Lie
+            } else {
+                Posture::Stand
+            },
+            objects: Objects::new(&[point]).unwrap(),
+            ..Rules::default()
+        };
+        let mut lynx = Lynx::new(rules, 12146).unwrap();
+        let mut pose = Skeleton::default();
+        lynx.act(action).unwrap();
+        let mut closest = f32::INFINITY;
+        for _ in 0..=192 {
+            let scene = lynx.scene();
+            pose.perform(lynx.model, scene.sample, scene.gaze, scene.blink);
+            let [x, y] = scene.objects.positions()[0];
+            for v in &lynx.model.meshes[0].vertices {
+                let [a, b, c] = v.skin(&pose.joints, pose.blink);
+                let d2 = (x - a).powi(2) + (y - b).powi(2) + (scene.lift + 0.066 - c).powi(2);
+                closest = closest.min(d2);
+            }
+            if lynx.wake_after().is_none() {
+                break;
+            }
+            run(&mut lynx, 1. / 96.);
+        }
+        assert!(
+            closest > 0.059_f32.powi(2),
+            "{action:?} {point:?} overlap at {} m",
+            closest.sqrt()
+        );
+        if matches!(action, Push | Pull) || (action == Swat && point == ARRANGEMENT[0]) {
+            assert!(
+                closest < 0.076_f32.powi(2),
+                "{action:?} missed at {} m",
+                closest.sqrt()
+            );
+            assert_ne!(point, lynx.scene().objects.positions()[0]);
+        }
+    }
 }
 
 #[test]

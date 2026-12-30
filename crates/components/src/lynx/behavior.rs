@@ -1,4 +1,6 @@
-use super::gait::{Ground, Sample, Walk, add, bearing, facing, length, scale, smooth, sub, turn};
+use super::gait::{
+    Ground, Sample, Walk, add, bearing, facing, length, rotate, scale, smooth, sub, turn,
+};
 use super::play::{self, Objects, Rolling};
 use super::skeleton::Rig;
 use std::f32::consts::FRAC_PI_2;
@@ -432,7 +434,7 @@ impl Behavior {
         if paw
             && self
                 .radius()
-                .is_some_and(|r| length(self.objects.get(i)) > r + 0.685)
+                .is_some_and(|r| length(self.objects.get(i)) > r + length(play::ARRANGEMENT[0]))
         {
             return None;
         }
@@ -516,7 +518,17 @@ impl Behavior {
             match cmd.action {
                 Sit => self.start_motion(score, Motion::Seating),
                 Lie => self.start_motion(score, Motion::Lowering),
-                Swat => self.start_motion(score, Motion::Swat),
+                Swat => {
+                    let reach = play::reach(self.start, self.heading);
+                    if self.rules.paw
+                        && let Some(i) = self.objects.nearest(reach)
+                        && length(sub(self.objects.get(i), reach)) < 0.075
+                    {
+                        self.contact = Some(Action::Push);
+                        self.active = Some(i);
+                    }
+                    self.start_motion(score, Motion::Swat);
+                }
                 Reach => self.start_motion(score, Motion::Reach),
                 Jump => self.start_motion(score, Motion::Jump),
                 Play => self.start_motion(score, Motion::Sequence),
@@ -753,22 +765,32 @@ impl Behavior {
             lift: 0.,
             distance_view: 0.,
             show_objects: (self.rules.paw || self.rules.mind)
+                && self.motion != Motion::Sequence
                 && !matches!(self.rules.mode, Mode::Quiet | Mode::Static),
         };
         if let Some(path) = &self.route {
             (scene.sample, scene.position, scene.heading) = path.at(score, t);
             scene.distance_view = smooth(t / 1.46) * smooth((path.duration - t) / 1.46);
         }
+        if self.contact.is_none() {
+            play::avoid(&mut scene, score, self.motion);
+        }
         if let (Some(action), Some(index)) = (self.contact, self.active) {
             let start = self.objects.get(index);
             let mind = matches!(action, Action::MindPush | Action::MindPull);
             let push = matches!(action, Action::Push | Action::MindPush);
             let target = play::toss(self.start, self.heading, start, push, mind);
-            let end = self.objects.move_to(index, target, self.radius());
-            let (at, lift) = play::in_flight(start, end, t, push, mind);
+            let end = self.objects.move_to(index, target, None);
+            let (at, lift) = play::in_flight(self.start, start, end, t, push, mind);
             scene.objects.set(index, at);
             scene.lift = lift;
-            if mind {
+            if !mind {
+                let offset = rotate(
+                    sub(start, play::reach(self.start, self.heading)),
+                    -self.heading,
+                );
+                play::guide(&mut scene.sample, offset, t, !push);
+            } else {
                 let focus = smooth(t / 0.48) * smooth((2. - t) / 0.48);
                 gaze = turn(self.heading, bearing(sub(start, self.start))).clamp(-0.52, 0.52);
                 scene.gaze = focus * gaze;

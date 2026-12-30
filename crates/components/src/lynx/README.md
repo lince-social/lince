@@ -23,7 +23,7 @@ The Sand saves a JSON profile under `lynx.behavior`. The shared [controller](beh
 }
 ```
 
-The three weights are percentages per decision. By default 90% stay in place, sometimes changing posture, 7% walk and 3% play. Disabled play falls back to staying put. Each hold is sampled separately. Sitting lasts 1.36 times the base interval and lying lasts 2.25 times as long. A glance or blink leaves the hold running. Objects are local to the Sand. Give up to four initial positions in metres, at least 20 cm apart, between 0.65 and 12 m from home. Use an empty array to remove them. Their order determines the amber, jade, iris and rose indices. The lynx starts at the origin facing negative Y.
+The three weights are percentages per decision. By default 90% stay in place, sometimes changing posture, 7% walk and 3% play. Disabled play falls back to staying put. Each hold is sampled separately. Sitting lasts 1.36 times the base interval and lying lasts 2.25 times as long. A glance or blink leaves the hold running. Objects are local to the Sand. Give up to four initial positions in metres, at least 20 cm apart, between 0.65 and 12 m from home. Use an empty array to remove them. Their order determines the amber, jade, iris and rose indices. The lynx starts at the origin facing negative Y. A swat can hit a ball within reach. A paw pull scoops the ball back. A mind pull guides it around the animal. The home boundary limits the lynx. A hard push can send an object beyond that boundary. Use a mind pull to bring it back or select Roam. Sequence shows the authored clips without play objects.
 
 ### Geist and Fiote control
 

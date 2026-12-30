@@ -108,12 +108,21 @@ jobs:
             -e REVIEW=${{ inputs.review }} \
             -v "$PWD/.github/scripts/design-home.sh:/work/home.sh:ro" \
             -w /work lince-desktop-test bash -ec '
-              source ./home.sh
-              cases=(cases/lynx-habit.case)
+              result=0
+              run_cases() (
+                source ./home.sh
+                local report=$1
+                shift
+                ./lince drive --host headless --pictures results/shots --report "results/$report.json" "$@"
+              )
+              run_cases desktop cases/lynx-habit.case || result=1
               if [[ $REVIEW == companion ]]; then
-                cases+=(cases/desk-lynx{,-reopen}.case cases/desk-sharing.case cases/desk-workspace{,-reopen}.case)
+                run_cases connection cases/desk-lynx{,-reopen}.case || result=1
+                run_cases conversation cases/desk-talk.case || result=1
+                run_cases sharing cases/desk-sharing.case || result=1
+                run_cases practice cases/desk-workspace{,-reopen}.case || result=1
               fi
-              ./lince drive --host headless --pictures results/shots --report results/desktop.json "${cases[@]}"
+              exit "$result"
             '
           cd target/lynx/desktop/shots/lynx_habit
           cmp rest.png held.png

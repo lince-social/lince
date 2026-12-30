@@ -1,17 +1,31 @@
 use super::*;
 use lince_content::style::Dir;
 
-fn resident(w:&mut W,elem:Node,style:&str) {
-    use lince_components::lynx::{Lynx,Mode,Painter,Posture,Rules};
+fn resident(w: &mut W, elem: Node, style: &str) {
+    use lince_components::lynx::{Lynx, Mode, Painter, Posture, Rules};
     use lince_content::image::ImageFit;
-    let mut cat=Lynx::new(Rules{mode:Mode::Static,pose:Posture::Sit,..Default::default()},1).unwrap();
+
+    let mut cat = Lynx::new(
+        Rules { mode: Mode::Static, pose: Posture::Sit, ..Default::default() },
+        1,
+    ).unwrap();
     cat.set_style(style);
-    let size=[144,144];
-    let mut pixels=vec![0;144*144*4];
-    Painter::default().draw(cat.view(),144,&mut pixels);
-    let key=w.image_canvas(size);
-    w.image(elem, LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),Visual::NONE,key,ImageFit::Contain);
-    w.set_image_pixels(key,size,pixels.into());
+    let size = [144, 144];
+    let key = w.image_canvas(size);
+    w.image(
+        elem,
+        LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),
+        Visual::NONE,
+        key,
+        ImageFit::Contain,
+    );
+    w.effect(move |w| {
+        let mut pixels = vec![0; 144 * 144 * 4];
+        let mut painter = Painter::default();
+        painter.palette = lince_components::look::lynx_palette(w, None);
+        painter.draw(cat.view(), 144, &mut pixels);
+        w.set_image_pixels(key, size, pixels.into());
+    });
 }
 
 fn bounds(value: &Value) -> Option<[f32; 4]> {

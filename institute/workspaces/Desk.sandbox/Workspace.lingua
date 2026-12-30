@@ -1,5 +1,5 @@
 Desk (@desk-example: 0) { r_719B8E2R20N1K6R43NG0DQEHDM
-Edit a Lingua Record and see the Protein query, task board and weekly log follow. Read a circuit manual, set a challenge and rehearse recovery.
+Edit one Record across the board, graph and weekly log. Try the circuit manual and recovery exercise. Click the Lynx by the window to talk with a Fiote.
 } r_719B8E2R20N1K6R43NG0DQEHDM
 
 Extension @desk-example "lince.workspace" {
@@ -20,8 +20,8 @@ Extension @desk-example "lince.workspace" {
         {
             id "window"
             kind "lynx"
-            center [474 -157]
-            size [310 426]
+            center [474 -134]
+            size [310 472]
             config {
                 window true
                 style "white"
@@ -31,10 +31,10 @@ Extension @desk-example "lince.workspace" {
         {
             id "guide"
             kind "text-sand"
-            center [474 133]
-            size [310 126]
+            center [474 165]
+            size [310 98]
             state { areas [{
-                text "AT THE WINDOW\nClick the Lynx. Open a thread in Fiote Castle and choose Manifest Lynx from its menu. Voice settings opens local speech setup."
+                text "AT THE WINDOW\nClick the Lynx to open Fiote Castle. In a thread, choose Manifest Lynx from the menu. Set up speech in Voice settings."
                 size 14
                 wrap true
                 editable false
@@ -44,8 +44,8 @@ Extension @desk-example "lince.workspace" {
         {
             id "log"
             kind "editable-sand"
-            center [474 290]
-            size [310 160]
+            center [474 299]
+            size [310 142]
             state { areas [{
                 text "PROJECT NOTES\n\nRepair and result count\nReading and learner answer\nTime logged and next reminder\nBackup match"
                 size 15

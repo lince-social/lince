@@ -158,6 +158,19 @@ fn declare(
 #[derive(Default)]
 struct Pairs(RefCell<HashMap<String, ItemId>>);
 
+pub(crate) fn partner(w: &World, at: ItemId, pid: Pid) -> Option<(ItemId, Rc<Panel>)> {
+    let id = w
+        .ext::<Pairs>()?
+        .0
+        .borrow()
+        .get(&pid.to_string())
+        .copied()?;
+    if !w.items.contains_key(&id) || w.is_inert(id) || w.cell_source(id) != w.cell_source(at) {
+        return None;
+    }
+    Some((id, castle(w, id)?))
+}
+
 fn linked_lynx(w: &World, item: ItemId) -> Option<String> {
     w.ext::<Pairs>()?
         .0
@@ -172,20 +185,12 @@ pub(crate) fn beside(
     pid: Pid,
     who: Option<&lince_fiote_castle::session::Companion>,
     voice: bool,
-    left: bool,
 ) {
     if w.is_inert(at) {
         return;
     }
     let link = pid.to_string();
-    if let Some(id) = w
-        .ext::<Pairs>()
-        .and_then(|pairs| pairs.0.borrow().get(&link).copied())
-        && let Some(existing) = castle(w, id)
-        && w.items.contains_key(&id)
-        && !w.is_inert(id)
-        && w.cell_source(id) == w.cell_source(at)
-    {
+    if let Some((id, existing)) = partner(w, at, pid) {
         if voice {
             existing.open_voice(w);
         } else if let Some(who) = who {
@@ -219,7 +224,7 @@ pub(crate) fn beside(
     }
     let (mut items, group) = placed("Fiote Castle", settings);
     let from = w.untrack(|w| w.item_size(at));
-    let dx = (f64::from(from[0] + SIZE[0]) / 2. + BESIDE) * if left { -1. } else { 1. };
+    let dx = f64::from(from[0] + SIZE[0]) / 2. + BESIDE;
     for item in &mut items {
         item.placement.pos.offset[0] = dx;
     }

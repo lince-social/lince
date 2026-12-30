@@ -1,8 +1,8 @@
 case desk_sharing
 tags workspace practice lynx sync
 output 1920x1200
-timeout 180
-patience 22
+timeout 60
+patience 12
 data "desk-sharing"
 
 edit on
@@ -13,6 +13,7 @@ type "Desk.sandbox"
 wait for button "Review Desk.sandbox"
 click button "Review Desk.sandbox"
 wait for button "Create private copy"
+settle 0.35
 click button "Create private copy"
 wait for group "Practice bench"
 edit off

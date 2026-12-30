@@ -7,6 +7,10 @@ use lince_fiote_castle::session::{
 
 pub(crate) fn install(w: &mut World) {
     voice::install(w);
+    w.set_ext(Rc::new(voice::Partner(Rc::new(|w, at| {
+        let pid = find(w, at)?.pid;
+        Some(crate::fiote::partner(w, at, pid)?.1)
+    }))));
     w.set_ext(Rc::new(lince_workspace::toolbar::VoiceIndicator(Rc::new(
         voice::toolbar,
     ))));
@@ -101,14 +105,7 @@ pub(crate) fn connect(w: &mut World, from: ItemId, link: &str, who: &Companion) 
 }
 
 pub(super) fn open(w: &mut World, item: ItemId, h: &Handle, setup: bool) {
-    crate::fiote::beside(
-        w,
-        item,
-        h.pid,
-        h.link.who.borrow().as_ref(),
-        setup,
-        h.window,
-    );
+    crate::fiote::beside(w, item, h.pid, h.link.who.borrow().as_ref(), setup);
 }
 
 fn activity(w: &mut World, item: ItemId, body: NodeIdx, who: &Companion) {
@@ -191,11 +188,15 @@ fn read_replies(w: &mut World, row: NodeIdx, item: ItemId, thread: u64, fiote: S
             if let Some(prior) = output.take() {
                 w.forget_run(prior);
             }
+            let devices = voice::devices(w, item);
+            if devices.muted {
+                return;
+            }
             let cmd = Command {
                 owner: item.to_string(),
                 view: format!("reader-{thread}"),
                 microphone: None,
-                speaker: None,
+                speaker: devices.speaker,
                 op: Operation::Read {
                     text: text.to_string(),
                     voice: String::new(),
@@ -227,39 +228,62 @@ pub(super) fn header(w: &mut World, parent: NodeIdx, item: ItemId, h: &Rc<Handle
     }
     let parent = look::column(w, parent, 4.);
     let handle = h.clone();
-    w.effect(move|w|{
+    w.effect(move |w| {
         w.get(handle.link.changed);
-        w.untrack(|w|{
-            let selected=handle.link.who.borrow().clone();
-            let row=look::wrap_row(w,parent);
-            let h=handle.clone();
-            if let Some(who)=&selected{look::name_tag(w,row,&who.name);}
-            look::button(w,row,if selected.is_some(){"Conversation"}else{"Connect Fiote"},move|w|open(w,item,&h,false));
-            let h=handle.clone();
-            look::button(w,row,"Voice settings",move|w|open(w,item,&h,true));
-            if let Some(shared)=w.ext::<lince_sync::workspace::OpenSharedWorkspaces>(){
-                look::button(w,row,"Share workspace",move|w|(shared.0)(w,""));
+        w.untrack(|w| {
+            let selected = handle.link.who.borrow().clone();
+            let row = look::wrap_row(w, parent);
+            if let Some(who) = &selected {
+                look::name_tag(w, row, &who.name);
             }
-            if let Some(who)=selected{
-                let h=handle.clone();
-                look::button(w,row,"Disconnect",move|w|h.link.set(w,item,None));
-                if let Some(page)=w.ext::<ThreadPage>() && let Some(thread)=(page.record)(w,item,&who.thread){
-                    let (scope,name)=(w.current_scope(),w.rt.event_name(OPEN_CALL));
-                    read_replies(w,row,item,thread,who.fiote.clone());
-                    let requested=who.fiote.clone();
-                    let b=look::button(w,row,"Audio call",move|w|{
-                        voice::stop(w,item);
-                        lince_media_components::calls::fiotes::suggest(w, thread, &requested);
-                        w.emit(scope,name,Rc::new(CallRequest{thread,intent:Intent::Audio}));
-                    });
-                    w.part_key(b,"geist-authority");
-                    look::tip(w,b,"Choose your person, start the thread call, then invite this Fiote under Fiotes.",false);
-                }
-                activity(w,item,parent,&who);
-                voice::controls(w,parent,item,who);
+            let label = if selected.is_some() {
+                "Conversation"
+            } else {
+                "Connect Fiote"
+            };
+            let h = handle.clone();
+            look::button(w, row, label, move |w| open(w, item, &h, false));
+            let h = handle.clone();
+            look::button(w, row, "Voice settings", move |w| open(w, item, &h, true));
+            if let Some(shared) = w.ext::<lince_sync::workspace::OpenSharedWorkspaces>() {
+                look::button(w, row, "Share workspace", move |w| (shared.0)(w, ""));
             }
+            let Some(who) = selected else { return };
+            let h = handle.clone();
+            look::button(w, row, "Disconnect", move |w| h.link.set(w, item, None));
+            if let Some(page) = w.ext::<ThreadPage>()
+                && let Some(thread) = (page.record)(w, item, &who.thread)
+            {
+                read_replies(w, row, item, thread, who.fiote.clone());
+                call_button(w, row, item, thread, who.fiote.clone());
+            }
+            activity(w, item, parent, &who);
+            voice::controls(w, parent, item, who);
         });
     });
+}
+
+fn call_button(w: &mut World, row: NodeIdx, item: ItemId, thread: u64, requested: String) {
+    let (scope, name) = (w.current_scope(), w.rt.event_name(OPEN_CALL));
+    let b = look::button(w, row, "Audio call", move |w| {
+        voice::stop(w, item);
+        lince_media_components::calls::fiotes::suggest(w, thread, &requested);
+        w.emit(
+            scope,
+            name,
+            Rc::new(CallRequest {
+                thread,
+                intent: Intent::Audio,
+            }),
+        );
+    });
+    w.part_key(b, "geist-authority");
+    look::tip(
+        w,
+        b,
+        "Choose your person, start the thread call, then invite this Fiote under Fiotes.",
+        false,
+    );
 }
 
 #[test]
@@ -279,4 +303,78 @@ fn only_record_and_thread_pairs_can_bind_and_microphone_state_is_never_saved() {
     );
     settings.retain(|(k, _)| &**k != "lynx.thread");
     assert!(restored(&settings).is_none());
+}
+
+#[test]
+fn reading_skips_history_partial_text_and_other_speakers() {
+    use lince_content::{
+        bus::{Body, Envelope, Row, Snapshot, Value as Field},
+        harness::headless_content,
+        text::{FontDb, face_from_bytes},
+    };
+    let mut fonts = FontDb::default();
+    let lato = include_bytes!("../../../../institute/assets/fonts/Lato/Lato-Regular.ttf");
+    fonts.push(face_from_bytes(Arc::new(lato.to_vec()), 0).unwrap());
+    let (mut content, _block) = headless_content(Arc::new(fonts)).unwrap();
+    let w = &mut content.w;
+    for (id, name) in crate::fields::FIELDS {
+        w.schema.insert(name, id);
+    }
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let replies = heard.clone();
+    let parent = w.current_scope();
+    let scope = w.new_scope_in(parent);
+    w.within(scope, |w| {
+        lince_boards::threads::follow_replies(w, 7, "lynx".into(), move |_, text| {
+            replies.borrow_mut().push(text.to_string());
+        });
+    });
+    w.flush();
+    let sub = *w.store.subs.keys().next().unwrap();
+    let send = |w: &mut World, rev, messages: &[(u64, &str, &str, &str)]| {
+        let rows: Vec<Row> = messages
+            .iter()
+            .map(|&(id, name, state, text)| {
+                let mut row = Row {
+                    key: id,
+                    record: id,
+                    rev,
+                    values: Default::default(),
+                };
+                for (key, value) in [("author", name), ("body", text), ("message_state", state)] {
+                    row.values
+                        .push((crate::fields::id(key).unwrap(), Field::Text(value.into())));
+                }
+                row.values.push((
+                    crate::fields::id("created_at").unwrap(),
+                    Field::Text(id.to_string().into()),
+                ));
+                row
+            })
+            .collect();
+        let total = rows.len() as u32;
+        w.apply_envelope(&Envelope {
+            stamp: rev,
+            body: Body::Snapshot(Box::new(Snapshot {
+                sub,
+                rev,
+                total,
+                keys: rows.iter().map(|r| r.key).collect::<Vec<_>>().into(),
+                window: 0..total,
+                rows: rows.into(),
+            })),
+        });
+        w.flush();
+    };
+    let prior = (1, "lynx", "finished", "History");
+    let other = (2, "elsewhere", "finished", "An unrelated reply");
+    let reply = (3, "lynx", "finished", "Any time.");
+    send(w, 1, &[prior]);
+    send(w, 2, &[(3, "lynx", "writing", "Any"), other, prior]);
+    assert!(heard.borrow().is_empty());
+    send(w, 3, &[reply, other, prior]);
+    send(w, 4, &[reply, other, prior]);
+    assert_eq!(heard.borrow().as_slice(), &["Any time."]);
+    w.dispose(scope);
+    assert!(!w.store.subs.contains_key(&sub));
 }

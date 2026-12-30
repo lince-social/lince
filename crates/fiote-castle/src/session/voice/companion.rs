@@ -1,6 +1,27 @@
 use super::*;
 use lince_content::reactive::ScopeId;
 
+pub struct Partner(pub Rc<dyn Fn(&World, ItemId) -> Option<Rc<Panel>>>);
+
+#[derive(Default)]
+pub struct Devices {
+    pub microphone: Option<String>,
+    pub speaker: Option<String>,
+    pub muted: bool,
+}
+
+pub fn devices(w: &World, item: ItemId) -> Devices {
+    let Some(panel) = w.ext::<Partner>().and_then(|p| (p.0)(w, item)) else {
+        return Devices::default();
+    };
+    let state = panel.voice.borrow();
+    Devices {
+        microphone: state.mic.clone(),
+        speaker: state.speaker.clone(),
+        muted: state.muted,
+    }
+}
+
 struct Active {
     panel: Rc<Panel>,
     across: bool,
@@ -124,7 +145,14 @@ fn start(w: &mut World, item: ItemId, who: &Companion, across: bool, speak: bool
     let panel = w.within(scope, |w| {
         Panel::new(w, item, &who.fiote, &who.thread, &view)
     });
-    panel.voice.borrow_mut().automatic = speak;
+    {
+        let io = devices(w, item);
+        let mut state = panel.voice.borrow_mut();
+        state.mic = io.microphone;
+        state.speaker = io.speaker;
+        state.muted = io.muted;
+        state.automatic = speak;
+    }
     let request = Operation::Listen {
         mode: "Addressed".into(),
         target: Some(who.fiote.clone()),
@@ -275,8 +303,14 @@ mod tests {
         let scope = w.kept_scope(1);
         w.within(scope, |w| w.on_cleanup(|w| stop(w, 1)));
         assert!(!listening(w));
+        let setup = Panel::new(w, 1, "", "", "partner");
+        setup.voice.borrow_mut().mic = Some("Headset".into());
+        setup.voice.borrow_mut().speaker = Some("Headphones".into());
+        w.set_ext(Rc::new(Partner(Rc::new(move |_, _| Some(setup.clone())))));
         start(w, 1, &who(), false, true);
         let (id, cmd) = request(w);
+        assert_eq!(cmd.microphone.as_deref(), Some("Headset"));
+        assert_eq!(cmd.speaker.as_deref(), Some("Headphones"));
         assert!(
             matches!(cmd.op,Operation::Listen{target:Some(ref target),mode:ref m,routing:false} if target==&who().fiote && m=="Addressed")
         );

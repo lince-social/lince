@@ -1,6 +1,14 @@
 # Lynx
 
-Open **Lynx** in Sands. Use **Style** to choose White, Ghost or Black. Scroll over the animal to turn the camera. **Pause** holds the exact pose while you change style or view. Click the animal to swat. **Stand**, **Sit** and **Lie down** lead to held poses. A new instruction waits for a safe footfall or the end of a transition. **Sequence** plays the animation study once.
+Open **Lynx** in Sands. Use **Style** to choose White, Ghost or Black. Scroll over the animal to turn the camera. **Pause** holds the exact pose while you change style or view. Click the animal to open Fiote Castle beside it. Use **Swat** to strike. **Stand**, **Sit** and **Lie down** lead to held poses. A new instruction waits for a safe footfall or the end of a transition. **Sequence** plays the animation study once.
+
+The lighter and darker of `SandBackground` and `SandInk` supply the two coat colors. `Accent` supplies White’s eyes and Ghost’s hue. White keeps light whiskers. Ghost has 10% base opacity, light eyes and no ground shadow. A mind action reverses the eye color. Style is saved in `lynx.style`. Automatic detail changes with display size and intentional zoom. A turn or a paw strike uses the same triangle list at a fixed detail level.
+
+### Meet a Fiote
+
+Follow [Desk’s walkthrough](../../../../institute/workspaces/Desk.sandbox/README.md#talk-to-the-lynx) or open **Thread menu → Manifest Lynx** from a conversation in Fiote Castle. The linked Lynx shows the Fiote’s name with a shortcut back to the thread. **Disconnect** drops the link and stops its microphone. **Read replies** uses local speech for new, finished messages from the chosen Fiote. **Listen here** and **Listen across Lince** use the addressed voice assistant. A new session always starts with the microphone off.
+
+The compact `lynx.window` layout shows the animal against the mountains and hides the movement controls. [Desk.sandbox](../../../../institute/workspaces/Desk.sandbox/Workspace.lingua) starts with this layout, Quiet behavior and a seated pose. Private Fiote and thread identifiers stay in the user’s own copy. A shared publication carries only the style.
 
 ## Behavior
 

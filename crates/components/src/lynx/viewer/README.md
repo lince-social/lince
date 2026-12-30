@@ -24,17 +24,17 @@ The close mesh has 1,143 vertices and 2,178 triangles, including six tapered whi
 
 ## Full gallery
 
-The local **trash/lynx.html** uses its adjacent **lynx-view** folder and loads Silver from the [external archive](../README.md#building-the-taiga-scene) only when selected. The Renders and Compare tabs show the original winter version. Walk study pairs each section of the reference video with a stride at that camera angle. Silver keeps its own shorter timeline.
+The local **gallery/lynx.html** in the archive uses its adjacent **lynx-view** folder and loads Silver from the [external archive](../README.md#building-the-taiga-scene) only when selected. The Renders and Compare tabs show the original winter version. Walk study pairs each section of the reference video with a stride at that camera angle. Silver keeps its own shorter timeline.
 
-Keep the six numbered reference PNGs and **eurasian_lynx_walking.mp4** in **trash/** to rebuild. Use FFmpeg and the extracted daylight and turns artifacts from [Lynx studio](../../../../../.github/workflows/lynx.yml). The existing **trash/lynx-view** folder also works for the last two arguments. If the archived playback file is missing, bake it first with [the winter exporter](../README.md#v4-runtime-data).
+Keep the six numbered reference PNGs and **eurasian_lynx_walking.mp4** in **references/** in the archive to rebuild. Use FFmpeg and the extracted daylight and turns artifacts from [Lynx studio](../../../../../.github/workflows/lynx.yml). The existing **gallery/lynx-view** folder also works for the last two arguments. If the archived playback file is missing, bake it first with [the winter exporter](../README.md#v4-runtime-data).
 
 ```sh
 archive="${LYNX_REALISTIC:-$HOME/git/lynx-realistic}"
 lynx=crates/components/src/lynx
-python3 "$lynx/viewer/Build.py" trash/lynx.html \
+python3 "$lynx/viewer/Build.py" "$archive/gallery/lynx.html" \
   --binary "$archive/playback/lynx.bin" --external-silver "$archive/playback/model.js" \
-  --poses "$lynx/winter/Poses.py" --references trash \
-  --day trash/lynx-view --turns trash/lynx-view
+  --poses "$lynx/winter/Poses.py" --references "$archive/references" \
+  --day "$archive/gallery/lynx-view" --turns "$archive/gallery/lynx-view"
 ```
 
 For a portable gallery, omit `--external-silver` and copy the HTML with its adjacent folder. Use `--single` to embed the entire gallery in one large file. Pass `--facets PATH` to preview an experimental playback file.

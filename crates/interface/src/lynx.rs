@@ -17,7 +17,7 @@ use lince_content::{
 };
 use lince_controls::{
     look,
-    theme::{self, Token, TokenValue},
+    theme::{self, Token},
 };
 use lince_scene::{Pid, Text, Value};
 use lince_wire::Wake;
@@ -224,24 +224,9 @@ enum Choice {
 }
 
 fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
-    let themes = theme::themes(w);
     let themed = handle.clone();
     w.effect(move |w| {
-        themes.track(w);
-        let color = |t| match themes.resolve(Some(item), t).0 {
-            TokenValue::Color([r, g, b, _]) => [r, g, b],
-            _ => unreachable!(),
-        };
-        let mut pair = [color(Token::SandBackground), color(Token::SandInk)];
-        pair.sort_by_key(|&[r, g, b]| {
-            2126 * u32::from(r) + 7152 * u32::from(g) + 722 * u32::from(b)
-        });
-        let [dark, light] = pair;
-        let palette = Palette {
-            light,
-            dark,
-            accent: color(Token::Accent),
-        };
+        let palette = lince_components::look::lynx_palette(w, Some(item));
         let mut state = themed.body.state.lock().unwrap();
         if state.palette != palette {
             state.palette = palette;
@@ -292,10 +277,14 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
         LayoutStyle::default()
             .w(Sizing::Fill(1.))
             .h(Sizing::Fill(1.)),
-        Visual {
-            fill: theme::mixed(Token::SandBackground, Token::SandInk, 6),
-            radius: look::RADIUS,
-            ..Visual::NONE
+        if handle.window {
+            Visual::NONE
+        } else {
+            Visual {
+                fill: theme::mixed(Token::SandBackground, Token::SandInk, 6),
+                radius: look::RADIUS,
+                ..Visual::NONE
+            }
         },
         &video,
         ImageFit::Contain,

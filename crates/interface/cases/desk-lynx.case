@@ -1,8 +1,8 @@
 case desk_lynx
 tags workspace practice lynx fiote
 output 1920x1200
-timeout 180
-patience 22
+timeout 60
+patience 12
 data "desk-lynx"
 
 edit on
@@ -13,6 +13,7 @@ type "Desk.sandbox"
 wait for button "Review Desk.sandbox"
 click button "Review Desk.sandbox"
 wait for button "Create private copy"
+settle 0.35
 click button "Create private copy"
 wait for group "Practice bench"
 edit off
@@ -22,7 +23,7 @@ expect button "Listen here" absent
 sleep 1
 snapshot "sill"
 click button "Open Fiote Castle beside Lynx"
-camera 0 0 zoom 1
+camera 925 -60 zoom 1.2
 wait for group "Fiote Castle"
 wait for button "Thread 1*" in "Fiote Castle"
 click button "Thread 1*" in "Fiote Castle"
@@ -31,6 +32,8 @@ click button "Thread menu" in "Fiote Castle"
 wait for button "Manifest Lynx"
 click button "Manifest Lynx"
 wait for button "Listen here"
+wait for button "Read new replies aloud"
+wait for button "Audio call"
 wait for button "Listen across Lince"
 wait for label "Fiote voice" value "Mic off*"
 expect button "Stop listening to Fiote" absent

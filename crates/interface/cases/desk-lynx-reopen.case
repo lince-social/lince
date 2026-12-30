@@ -2,17 +2,19 @@ case desk_lynx_reopen
 after "desk_lynx"
 tags workspace practice lynx fiote
 output 1920x1200
-timeout 180
-patience 22
+timeout 60
+patience 12
 data "desk-lynx"
 
 relaunch
-camera 0 0 zoom 1
+camera 460 -50 zoom 0.8
 wait for group "Practice bench"
 wait for group "Fiote Castle"
 wait for button "Listen here"
 expect button "Stop listening to Fiote" absent
 click button "Conversation"
+settle 1
+camera 925 -60 zoom 1.2
 wait for button "Thread menu" in "Fiote Castle"
 click button "Disconnect"
 wait for button "Connect Fiote"

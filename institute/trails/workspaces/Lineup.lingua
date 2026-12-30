@@ -8,7 +8,7 @@ Choose by what you want to do. Each preset gives one feature a place to learn it
 
 [Sketches of the nine workspaces](sketches/Nine.png)
 
-Scale, Geist and Ailuros have bundled presets. The other six and the packaged tour are proposed. The numbers here are positions on the shelf. The original 01–67 workflow numbers stay stable. Each of those Records has one teaching home through the contains links. The industrial order expands Commons without renumbering the existing workflows.
+All nine presets and the [porch repair tour](../../workspaces/Showoff.sandbox/README.md) ship with Lince. In the Sand store, search for the name, review the package and choose **Create private copy**. Each guide shows what you can do today. Open boxes include follow-up work. The shelf positions below group the original 01–67 workflows without changing their numbers or Record links.
 
 1. [Scale.sandbox](Lineup.lingua#r_7M7ZVA5P1HWVVRZ11XE4F9367A) — From the cosmic web to a millimetre.
 2. [Geist.sandbox](Lineup.lingua#r_5V517E86NMKW0ARXNR8NN0K3QH) — Teach an object to respond.
@@ -30,11 +30,11 @@ Open [01 · Showoff, an interactive tour of Lince](Showoff.lingua#r_3WE91CBWAZWJ
 
 ## Ship one working path at a time
 
-- [ ] First, link the three shipped presets to the tour and preserve their import and reopen tests. Seed a single Commons order using the Ailuros repair kit. Agree on the shared board revision, unit and lot identifiers before attempting the factory view.
-- [ ] Next, let Village host the porch, Matter test its bracket and Motion supply a visitor. Keep the story playable from packaged sample inputs if a specialist workspace is absent.
-- [ ] Then use Studio to build the control, Desk to keep the evidence and Commons to reconcile a shipment. Finish the tour and test a detour into each complete example.
-- [ ] For every package, review from the Store in a fresh offline Cell. Import twice. Compare identities, internal links and state after changing just one copy. Remove the source, restart and prove both copies still open. Keep credentials, device access, real messages and private Records out of the exercise.
-- [ ] Add a desktop case for the first action, failure, undo, redo, reopening and reset. Check a narrow screen, keyboard focus, reduced motion and interruption during a calculation. Include the sample data, units, credits, an actual preview and a guide in each package. Mark a workflow complete only after someone can repeat it in a private copy.
+- [x] Link the tour to Scale, Geist and Ailuros. Use the Ailuros B43 qualification check in Commons and trace one installed board and a different spare.
+- [x] Use the Village entrance test, Matter bracket calculation and Motion visitor in Showoff. The repair runs without importing any other preset.
+- [x] Test the Studio switches, save evidence in Desk and reconcile the practice receipt in Commons. Offer a separate review of the specialist package at each stop.
+- [ ] Extend the [independent copy tests](../../../crates/interface/verification/workspaces/verify.py) to inspect every internal reference and restart with both imports open at once. Check that credentials, device access, real messages and private Records stay out of the exercise.
+- [ ] Expand the current desktop cases to cover keyboard navigation, narrow windows, reduced motion and interruption during calculations across the shelf. Refresh the [guides and previews](../../workspaces/README.md) when an exercise changes.
 
 [All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · [Industrial supply chain](Commons.lingua#r_71SNXAXC5NZW273C42RBHGR0H0)
 } r_3JNFGYFZH0XSR4HXBDQM95KVH5
@@ -161,9 +161,9 @@ Village.sandbox — Build a place you can enter (
     #contains "Projects.lingua#r_5GWJ33TC5067KMR1R9JSFASQ3N",
     #contains "Projects.lingua#r_63Y8WYVBKX8DG7208V7VBJSJ5A"
 ) { r_79VNPBM00MD60BTC8FPCCX04WT
-**Proposed.** Start beside a watermill, a wooded slope and a small house. Keep a floor plan pinned over one corner. Selecting an opening highlights the same wall in the plan and in the walkable model.
+**Available.** Open [Village.sandbox](../../workspaces/Village.sandbox/README.md) to compare the plan and eye-level route through the same opening. The visitor needs 760 mm. The first opening measures 600 mm. A survey and a valley crossing are on separate tabs.
 
-**First action.** Widen the doorway and walk through it. Let a visitor start the clock. Ask Fiote to refit the mill to a new riverbank using a recorded suggestion if needed. Keep the moved house and hand-placed furniture.
+**First action.** Choose **Walk through**, then **Widen door** and walk again. Move the opening and try the old route. Line up with the new entrance to restart the clock. In Valley, move the riverbank and apply a recorded Fiote refit.
 
 - [ ] **Bring in the site.** Register supplied photographs against measurements, check a separate point, fill a floor gap and compare a later depth capture. Accept the moved chair while preserving the handmade shelf and its attached panel.
 - [ ] **Build a crossing.** Compare sun, runoff, earthworks and tree use. Carve a passage, test the overhang, then choose a road and bridge alignment. Generate work quantities and inspect which rooms stall after a late truck.
@@ -196,9 +196,9 @@ Matter.sandbox — From a crystal to a bending beam (
     #contains "Science.lingua#r_2V8FZTA59TFCGWKVY5Z0QE2RTD",
     #contains "Science.lingua#r_1GSMEQG5QSWX04Z6SC59TCRSSM"
 ) { r_3MHTVP4XSB0R0VY2JDND2GT3X1
-**Proposed.** Show an oriented crystal above a supported beam. Put the load control beside its free end. Keep the original deflection as a ghost outline with units.
+**Available.** Open [Matter.sandbox](../../workspaces/Matter.sandbox/README.md) for a crystal and a cantilever. Pin the reference displacement before changing the orientation. Try the reaction, the heated layers and the air duct separately.
 
-**First action.** Rotate the crystal in an anisotropic sample. Apply the derived stiffness to the same beam under the same load. Show the changed displacement and the material assumptions. Save a result with its input revision.
+**First action.** At 10 N, rotate the crystal 45°. Compare the deflection with the 0° beam. Double the load to see why the comparison is no longer matched. Repeat with the isotropic control.
 
 - [ ] **Inside a sample.** Inspect an orbital, relax a small molecule and compare predicted motion with a protein specimen. Follow a tracer through a reaction or phase change. Show where the material went and report the balance.
 - [ ] **Under stress.** Reorder laminate layers, heat and release a test piece, inspect damage and compare cooling histories. Try a duct at equal flow and listen for its resonance. Keep photon, decay and thermal studies available as individual reference experiments.
@@ -230,7 +230,7 @@ Motion.sandbox — Bring the winter lynx to life (
     #contains "Motion.lingua#r_7SQRRPPQJ3P99R7M13SM45DYP2",
     #contains "Motion.lingua#r_17M7AQ9BNTPYTKH4PBAYYE3XWY"
 ) { r_5S20XHQ7X51BGJZS00FNWPK9QV
-**Proposed.** Open at paw height beside the winter lynx. Show one short clip, a scrubber and contact marks on the ground. Let a person choose the observer or the moving character.
+**Available.** Open [Motion.sandbox](../../workspaces/Motion.sandbox/README.md) at the apex of a winter lynx jump. The scrubber, trajectory and foot markers follow the same rig. Try the two rule grids and the gravity arcade after the jump.
 
 **First action.** Slow a jump, scrub the landing and move the log. Compare the contact frames with the paw trajectory. Change the light to inspect the coat.
 
@@ -264,9 +264,9 @@ Studio.sandbox — Make a reusable tool (
     #contains "Studio.lingua#r_4YT907W4J1PHCSM2MMWZHAGFJG",
     #contains "Studio.lingua#r_4V2RGAN7GEA8BFAAX7CEEYZACZ"
 ) { r_6GF8XG4ZE627G6WZQJK2GZDNRT
-**Proposed.** Begin with a blank control next to a working lamp. Keep a live preview on the canvas. Reveal properties, connections and the project editor when selected.
+**Available.** Open [Studio.sandbox](../../workspaces/Studio.sandbox/README.md) with an unbound switch and a lamp. Try the recorded Fiote request or test tracking loss with a simulated hand on a projected table.
 
-**First action.** Bind a Square to the lamp, label it, change its appearance and save a Castle. Place two copies with independent targets. Toggle one and show which connection fired.
+**First action.** Choose **Bind lamp**, change the theme, save the Castle and place two copies. Toggle one, then check the receiving lamp. **Place on canvas** places a fresh, editable set of controls.
 
 - [ ] **Build with Fiote.** Generate a small app from a prepared thread, review one edit and run a test from the terminal. Pass a fault to another agent, inspect permissions and revoke the folder. Offer the IDE, file tools, Laboratory, event inspection and resource measurements alongside the project.
 - [ ] **Move between surfaces.** Edit layout in Lingua, reconcile a conflict, tile a Park window and mount the control inside a room. Calibrate a projected table or replay a hand trace. Return to the flat canvas with the selection intact.
@@ -298,15 +298,15 @@ Desk.sandbox — From reading to a finished project (
     #contains "Community.lingua#r_4FTR0NKVRH26H61BT5R14DNZ5H",
     #contains "Projects.lingua#r_2X2NTB050E6WDNKWH0S9S112XW"
 ) { r_5AN6945G849TA9RRV021D6K7EE
-**Proposed.** Put a book and a short Trail beside a live graph. Pin a single task. The graph, reader, Todo, Kanban, Calendar and Time Castle can all focus the same Record.
+**Available.** Open [Desk.sandbox](../../workspaces/Desk.sandbox/README.md) for a private task and a porch fixture. A Protein query reads the relationship from a Lingua snapshot. The reader, weekly schedule and recovery trial share the same bench.
 
-**First action.** Change one Assertion. Watch the graph and a Protein result update together. Move the task to Done, inspect the resulting Fact and undo it.
+**First action.** Choose **Set repair** to add the task to the open result. Mark it done and undo that change. In Week, repeat a completion on device B and verify there is still only one 15-minute log.
 
 - [ ] **Learn and teach.** Read a supplied document, follow an Ontology term across languages and turn a passage into an assessment. Return to the page after a restart. Give a learner a private electronics repair challenge and reopen their revised Trail.
 - [ ] **Plan the week.** Turn a recurring Need into a Karma rule and Frequency, preview reminders and log work. Move a task through a filtered Area. Sync approved files, reconcile an offline change and rehearse backup recovery.
 - [ ] **Check the result.** Switch devices over midnight. Count one completion, one work log and the next reminder. Compare the exported Lingua with the same Record after recovery. Distinguish a layout undo from a change to the underlying task.
 
-**Showoff.** Close the repair after the visitor test, attach the evidence and see the same change on the board and calendar.
+**Showoff.** Close the repair after a successful visitor test. Check the receipt, open repair count and 15-minute visit in Evidence.
 
 ## Related workflows
 

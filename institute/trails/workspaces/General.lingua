@@ -31,7 +31,7 @@ Workspace Store and shared presets (
 ) { r_19Q7GZJY2AK3JBQQ5MKH881K6P
 Find an entire working example beside Sands and Castles. Choose a Lince preset, save your own, browse a contact’s collection or opt into the world catalog. Make a private copy to change it, or visit a live workspace with its host’s permission.
 
-Start with [Nine workspaces and Showoff](Lineup.lingua#r_3JNFGYFZH0XSR4HXBDQM95KVH5) for the proposed shelf, first actions, optional branches and acceptance checks. Open [Commons · Global industry](Commons.lingua#r_71SNXAXC5NZW273C42RBHGR0H0) to follow a driver board from an overseas shipment into a factory and out to the street. Compare supplies and reconcile the delivery in two practice Cells.
+Start with [Nine workspaces and Showoff](Lineup.lingua#r_3JNFGYFZH0XSR4HXBDQM95KVH5) for all ten bundled examples. Open [Showoff.sandbox](../../workspaces/Showoff.sandbox/README.md) for the nine-stop introduction. In [Commons · Global industry](Commons.lingua#r_71SNXAXC5NZW273C42RBHGR0H0), follow a driver board from an overseas shipment to an installed light. Compare suppliers and reconcile the delivery in a simulation of two Cells.
 
 The 67 numbered Records below are workflows grouped into those ten packages. Keep their original numbers when discussing a task. Follow `#workspace-examples` for the original review order, or jump to the Workspace Store tasks below.
 
@@ -138,13 +138,13 @@ The 67 numbered Records below are workflows grouped into those ten packages. Kee
 
 ### Showoff and local presets
 
-- [x] Expose bundled Workspaces through the [Sand Store](../../../crates/workspace/src/edit.rs) and [review flow](../../../crates/interface/src/workspace/config/import.rs). Search for Scale, Geist or Ailuros and review a private copy.
-- [ ] Test all ten activities with the same search field. Keep **In this workspace** for finding existing items. Choosing a workspace opens its preview and leaves the current canvas alone.
-- [ ] Point the **Lince** source at `institute/workspaces/` by default. Keep the bundled Scale, Geist and Ailuros examples available and discover added `.sandbox` packages there at runtime. Keep the editable `Workspace.lingua` definition, parts, sample data, preview and assets together in each package. Ship the same directory with installed Lince so it works offline without a checkout.
+- [x] Expose all ten bundled Workspaces through the [Sand store](../../../crates/workspace/src/edit.rs) and [review flow](../../../crates/interface/src/workspace/config/import.rs). Search by name or description. Choose **Create private copy** to import the example.
+- [x] [Search all ten activities](../../../crates/interface/verification/workspaces/shelf.case) using the same Store field. Cancel each review and find a Square from the original canvas under **In this workspace**.
+- [ ] The [desktop build](../../../crates/interface/build.rs) includes definitions from `institute/workspaces/`. Add runtime discovery of new .sandbox folders there and include the complete folders with installed Lince for offline use. Preserve the bundled catalog when the directory is missing.
 - [ ] Add **Mine** for saved custom presets and user-selected folders. Let people save a workspace as a template, edit it, duplicate it and remove a source. Keep automatic checkpoints and private workspaces out of the catalog.
 - [ ] Use [Lingua workspace definitions](../../../crates/nucleus/examples/Workspace.lingua) and [named template inputs](../../../crates/nucleus/src/canvas/declaration/project/template.rs). Describe the title, one-line activity, tags, author, revision, preview, dependencies, size and credits. Check that files stay inside their package and that missing components or assets are explained before opening.
 - [ ] Reuse the [setup preview](../../../crates/interface/src/workspace/config/import.rs) to review local Records, Proteins and applications before creating a [private copy](../../../crates/nucleus/src/canvas/declaration/copy.rs). Give it fresh identities, preserve internal links and keep rules, physics and devices inactive until started. Browsing must never run setup or launch an app.
-- [ ] Ship [01 · Showoff, an interactive tour of Lince](Showoff.lingua#r_3WE91CBWAZWJ89D6ZKTJYHVVRT) as the introductory preset. Let the Laboratory tour open the same workspace as the Store.
+- [x] Ship [01 · Showoff, an interactive tour of Lince](Showoff.lingua#r_3WE91CBWAZWJ89D6ZKTJYHVVRT) as the introductory preset. [Laboratory](../../../crates/interface/cases/showoff-directions.case) includes the same tour alongside the original playground.
 
 ### Search across contacts and the world
 

@@ -118,6 +118,12 @@ fn rendering_cost() {
         solo.draw(512, &mut bytes);
         save(path, &format!("{name}-moving"), 512, &bytes);
     }
+    for i in 0..29 {
+        solo.seek(507 + i);
+        solo.set_orbit(-1.57, 0.068);
+        solo.draw(512, &mut bytes);
+        save(path, &format!("flank-{i:02}"), 512, &bytes);
+    }
     solo.seek(109);
     for turn in 0..12 {
         solo.set_orbit((turn as f32 * 30.).to_radians(), 0.075);
@@ -132,7 +138,7 @@ fn extent_report(model: &Model, out: &mut String) {
     let mut outside = 0;
     let mut total = 0;
     let mut points = Vec::new();
-    for frame in 0..model.starts[9] {
+    for frame in 0..model.starts[10] {
         points.clear();
         model.surface(frame, &mut skin);
         points.extend(
@@ -190,7 +196,7 @@ fn glint_proof(path: &Path, out: &mut String) {
             let step = i as f32 - 3.;
             let yaw = -73. + if series == "turn" { step * 9. } else { 0. };
             let light = -64. + if series == "key" { step * 26. } else { 0. };
-            lynx.seek(if series == "walk" { 106 + i } else { 109 });
+            lynx.seek(if series == "walk" { 511 + i } else { 109 });
             lynx.set_orbit(yaw.to_radians(), 0.105);
             lynx.set_key_light(light.to_radians());
             lynx.set_reflection(0.);

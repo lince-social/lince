@@ -339,10 +339,21 @@ def export(target, study=False):
     bpy.context.view_layer.update()
     bones = list(rig.pose.bones)
     indices = {b.name: i for i, b in enumerate(bones)}
-    names = ["Idle", "Walk", "Swat", "Jump", "Lie down", "Rest", "Get up", "Seated", "High swat"]
+    names = [
+        "Idle",
+        "Walk",
+        "Swat",
+        "Jump",
+        "Lie down",
+        "Rest",
+        "Get up",
+        "Seated",
+        "High swat",
+        "Snow walk",
+    ]
     starts = [scene.timeline_markers[n].frame for n in names] + [scene.frame_end + 1]
     if starts[0] != 1 or any(a >= b for a, b in zip(starts, starts[1:])) or scene.frame_end >= 65535:
-        raise ValueError("Keep all nine motions in order starting at frame one")
+        raise ValueError("Keep all ten motions in order starting at frame one")
     if scene.render.fps_base != 1.0 or not 0 < len(bones) <= 256:
         raise ValueError("Need an integer rate and at most 256 joints")
     inverse = [b.bone.matrix_local.inverted() for b in bones]
@@ -369,7 +380,7 @@ def export(target, study=False):
         flush=True,
     )
     coat = Coat(body)
-    marks = [109, 156, 185, 250, 384, 429]
+    marks = [109, 156, 185, 250, 384, 429, 507, 536, 565]
     frames = sorted({1, *marks, scene.frame_end}) if study else list(range(1, scene.frame_end + 1))
     tracks = np.zeros((scene.frame_end, len(bones), 3, 4), dtype="<f4")
     samples = {}
@@ -389,8 +400,8 @@ def export(target, study=False):
         raise ValueError("Invalid armature transform")
     keep = reduce_frames(samples, starts, marks)
     header = struct.pack(
-        "<4sHH10H10f7I",
-        b"LYX4",
+        "<4sHH11H10f7I",
+        b"LYX5",
         len(bones),
         scene.render.fps,
         *starts,

@@ -148,11 +148,13 @@ impl Lynx {
     fn range(&self) -> (usize, usize, Motion) {
         use Motion::*;
         let s = self.model.starts;
+        let begin = tiles::STRIDE_START;
+        let end = begin + 2 * tiles::STRIDE_LENGTH;
         match self.motion {
-            Sequence => (s[0], s[9], Sequence),
+            Sequence => (s[0], s[10], Sequence),
             Idle => (s[0], s[1], Idle),
-            Walk => (s[1], s[1] + 48, Stride),
-            Stride => (s[1] + 24, s[1] + 48, Stride),
+            Walk => (s[9], end, Stride),
+            Stride => (begin, end, Stride),
             Swat => (s[2], s[3], Idle),
             Jump => (s[3], s[4], Idle),
             LieDown => (s[4], s[5], Rest),
@@ -242,7 +244,7 @@ impl Lynx {
     }
 
     pub fn frame_count(&self) -> usize {
-        self.model.starts[9]
+        self.model.starts[10]
     }
 
     pub fn seek(&mut self, frame: usize) -> bool {
@@ -261,7 +263,11 @@ impl Lynx {
         let offset = match actor.activity {
             Activity::Standing => 0,
             Activity::Resting => 249,
-            Activity::Walking(phase) => 96 + (phase.rem_euclid(1.) * 24.).round() as usize % 24,
+            Activity::Walking(phase) => {
+                tiles::STRIDE_START
+                    + (phase.rem_euclid(1.) * tiles::STRIDE_LENGTH as f32).round() as usize
+                        % tiles::STRIDE_LENGTH
+            }
         };
         self.frame = offset;
         self.motion = match actor.activity {
@@ -380,14 +386,14 @@ mod tests {
     }
 
     #[test]
-    fn sequence_includes_both_new_actions_before_looping() {
+    fn sequence_includes_the_snow_walk_before_looping() {
         let mut l = Lynx::default();
         let starts = l.model.starts;
         let tick = Duration::from_secs_f64(1.0 / l.model.fps as f64);
-        for i in [7, 8, 9] {
+        for i in [7, 8, 9, 10] {
             l.frame = starts[i] - 1;
             l.advance(tick);
-            assert_eq!(l.frame, starts[i] % starts[9]);
+            assert_eq!(l.frame, starts[i] % starts[10]);
             assert_eq!(l.motion, Motion::Sequence);
         }
         l.start(Motion::GetUp);
@@ -549,19 +555,19 @@ mod tests {
                 match activity {
                     Activity::Standing => 1,
                     Activity::Resting => 250,
-                    _ => 109,
+                    _ => 522,
                 }
             );
         }
-        for _ in 0..24 {
+        for _ in 0..58 {
             l.advance(tick);
         }
-        assert_eq!(l.frame(), 109);
+        assert_eq!(l.frame(), 522);
         l.act(Action::Walk);
-        for _ in 0..48 {
+        for _ in 0..114 {
             l.advance(tick);
         }
-        assert_eq!(l.frame(), 97);
+        assert_eq!(l.frame(), 507);
     }
 
     #[test]

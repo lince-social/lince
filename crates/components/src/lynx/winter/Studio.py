@@ -28,9 +28,8 @@ scene.cycles.adaptive_min_samples = 8
 scene.cycles.preview_samples = 14
 scene.cycles.use_preview_denoising = True
 scene.frame_start = 1
-scene.frame_end = 450
-scene.frame_preview_start = 97
-scene.frame_preview_end = 120
+scene.frame_preview_start = 507
+scene.frame_preview_end = 564
 scene.use_preview_range = False
 scene.frame_set(384)
 rig.data.pose_position = "POSE"

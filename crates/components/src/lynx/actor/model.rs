@@ -74,7 +74,7 @@ pub(super) struct Sheen {
 }
 
 pub(super) struct Model {
-    pub starts: [usize; 10],
+    pub starts: [usize; 11],
     pub fps: usize,
     pub head: usize,
     pub sheen: Sheen,
@@ -125,7 +125,7 @@ impl Model {
 
     fn read(data: &'static [u8]) -> Self {
         let mut r = Reader(data);
-        assert_eq!(r.take(4), b"LYX4");
+        assert_eq!(r.take(4), b"LYX5");
         let bones = usize::from(r.u16());
         let fps = usize::from(r.u16());
         let starts = std::array::from_fn(|_| usize::from(r.u16()) - 1);
@@ -148,7 +148,7 @@ impl Model {
                 }
             })
             .collect();
-        let poses = (0..bones * starts[9])
+        let poses = (0..bones * starts[10])
             .map(|_| {
                 let a = r.vector();
                 let x = r.scalar();

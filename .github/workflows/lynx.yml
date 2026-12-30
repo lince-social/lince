@@ -19,6 +19,15 @@ on:
           - daylight
           - reflections
           - comparison
+      part:
+        description: Review partition
+        type: choice
+        default: all
+        options:
+          - all
+          - "1"
+          - "2"
+          - "3"
       runtime_from:
         description: Optional Lynx runtime run ID to reuse the Blender bake for renderer tests
         type: string
@@ -44,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((inputs.review == 'checks' || inputs.review == 'runtime') && '[1]' || '[1,2,3]') }}
+        part: ${{ fromJSON((inputs.review == 'checks' || inputs.review == 'runtime') && '[1]' || inputs.part != 'all' && format('[{0}]', inputs.part) || '[1,2,3]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:

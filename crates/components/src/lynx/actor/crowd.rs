@@ -179,8 +179,9 @@ pub(super) fn roam(walkers: &mut Vec<Walker>, count: usize, seconds: f32, angle:
         let direction = if lane % 2 == 1 { 1. } else { -1. };
         let shape = 0.39 + 0.091 * (band * 2.381).sin();
         let scale = unit * (1.48 * (band * step).min(1.09));
-        let rate = 0.91 + 0.119 * (band * 2.149).sin();
-        let spin = rate * 0.526 * scale / (1.477 * unit * band * 1.141);
+        let rate =
+            (0.981 + 0.079 * (band * 2.149).sin()) * 24. / super::tiles::STRIDE_LENGTH as f32;
+        let spin = rate * super::tiles::STRIDE_METERS * scale / (1.588 * unit * band * 1.141);
         for index in first..last {
             let key = super::optics::salt(index + 117);
             let amount = |offset: u32| ((key >> offset) & 255) as f32 / 255. - 0.5;

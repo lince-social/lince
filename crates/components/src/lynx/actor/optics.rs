@@ -119,9 +119,17 @@ fn frame_size(m: &Model, index: usize) -> (V, f32) {
     let strike = smooth(p, 145., 153.) * smooth(p, 168., 159.);
     let side = m.starts[7] as f32;
     let rising = smooth(p, side, side + 34.);
-    let z = 0.435 + 0.245 * jump - 0.176 * curl + 0.092 * sit + 0.366 * reach - 0.056 * strike;
+    let snow = smooth(p, 450., 465.) * smooth(p, 595., 578.);
+    let fold = smooth(p, 379., 392.) * smooth(p, 404., 395.);
+    let z = 0.435 + 0.245 * jump - 0.176 * curl + 0.092 * sit + 0.366 * reach
+        - 0.022 * snow
+        - 0.056 * strike;
     let y = -0.057 + 0.101 * sit - 0.049 * strike - 0.013 * curl;
-    let span = 1.477 + 0.593 * jump + 0.123 * curl - 0.139 * sit + 0.365 * reach + 0.211 * strike;
+    let span = 1.477 + 0.593 * jump + 0.123 * curl - 0.079 * sit
+        + 0.365 * reach
+        + 0.093 * fold
+        + 0.111 * snow
+        + 0.211 * strike;
     (V(0., y, z), span + 0.061 * rising * reach)
 }
 

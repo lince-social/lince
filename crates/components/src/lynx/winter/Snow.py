@@ -55,8 +55,8 @@ def winter_white():
     ice = snow_noise(-843, -193, 531.0, 2.7, 0.672)
     hue = tree.nodes.new("ShaderNodeMixRGB")
     hue.location = (-271, 302)
-    hue.inputs[1].default_value = (0.327, 0.398, 0.632, 1.0)
-    hue.inputs[2].default_value = (0.861, 0.892, 0.981, 1.0)
+    hue.inputs[1].default_value = (0.301, 0.382, 0.61, 1.0)
+    hue.inputs[2].default_value = (0.917, 0.953, 0.998, 1.0)
     tree.links.new(value, hue.inputs[0])
     occlusion = tree.nodes.new("ShaderNodeAmbientOcclusion")
     occlusion.location = (-524, 23)
@@ -64,7 +64,7 @@ def winter_white():
     occlusion.samples = 4
     shadow = tree.nodes.new("ShaderNodeMixRGB")
     shadow.location = (-232, -4)
-    shadow.inputs[1].default_value = (0.161, 0.194, 0.31, 1.0)
+    shadow.inputs[1].default_value = (0.222, 0.244, 0.373, 1.0)
     tree.links.new(occlusion.outputs["AO"], shadow.inputs[0])
     tree.links.new(hue.outputs[0], shadow.inputs[2])
     tree.links.new(shadow.outputs[0], bs.inputs["Base Color"])
@@ -540,7 +540,7 @@ class Winter:
         i, j = np.meshgrid(u, v)
         x = self.cx + r.x * i + a.x * j
         y = self.cy + r.y * i + a.y * j
-        h = 0.009 + np.zeros_like(x)
+        h = 0.011 + np.zeros_like(x)
         texture = np.zeros_like(x)
         for k, (size, strength) in enumerate(
             [
@@ -559,9 +559,9 @@ class Winter:
             else:
                 h += strength * n
         near = remap(x * x + 0.84 * y * y, 0.241, 1.15)
-        h += texture * (0.284 + 0.554 * near)
+        h += texture * (0.354 + 0.639 * near)
         h += 0.041 * remap(j, 0.79, 2.72)
-        h += 0.019 * remap(abs(i), 0.69, 1.08)
+        h += 0.016 * remap(abs(i), 0.69, 1.08)
         h += 0.046 * remap(j, -1.39, -3.31)
         if self.index == 5:
             h *= 0.401 + 0.599 * remap(j, -1.4, -0.314)
@@ -573,8 +573,9 @@ class Winter:
             gain = remap(z, 0.033, 0.011)
             h += (0.00492 - h) * remap(d, 1.68, 0.41) * gain
             h -= 0.016 * np.exp(-d * d * 1.83) * gain
-            h += 0.009 * np.exp(-(((d - 1.14) / 0.221) ** 2)) * gain
-        h += 0.017 * drift(x, y, 0.118, 13) * remap(j, 0.58, 2.12)
+            h += 0.0112 * np.exp(-(((d - 1.14) / 0.273) ** 2)) * gain
+            h += 0.013 * drift(x, y, 0.014, 262) * np.exp(-(((d - 1.36) / 0.506) ** 2)) * gain
+        h += 0.027 * drift(x, y, 0.118, 13) * remap(j, 0.58, 2.12)
         if self.winter_bank:
             p = self.point(0.5 * self.w, self.h * self.line)
             slope = (p.z - self.pos.z) / (p - self.pos).dot(a)
@@ -585,7 +586,7 @@ class Winter:
             bank = np.maximum(0.659, min(2.68, b + 0.05))
             rise = remap(j, 0.866, bank + 0.591)
             cap = remap(j, bank + 1.31, bank + 0.287)
-            wanted = np.minimum(0.348, line) + 0.492 * hill
+            wanted = np.minimum(0.348, line) + 0.733 * hill
             if b < 1.18:
                 h += np.minimum(0.0, wanted - h) * blur
             else:
@@ -636,19 +637,19 @@ class Winter:
 
     def daylight(self):
         world = scene.world.node_tree.nodes["Background"]
-        world.inputs[0].default_value = (0.872, 0.884, 0.961, 1.0)
+        world.inputs[0].default_value = (0.901, 0.905, 0.974, 1.0)
         world.inputs["Strength"].default_value = 0.472
         self.cam.data.dof.use_dof = True
-        self.cam.data.dof.aperture_fstop = 55.0 if self.width > 1.1 else 88.0
+        self.cam.data.dof.aperture_fstop = 72.0 if self.width > 1.1 else 99.0
         self.cam.data.dof.focus_distance = self.focus - (
             0.42 if name.startswith("face_") and self.index == 1 else 0.205 if self.index == 1 else 0.0
         )
         self.cam.data.dof.aperture_blades = 9
         center = Vector((0.0, -0.061, 0.467))
         for k, xyz, power, width, col in [
-            ("Key", (-1.74, -1.45, 2.51), 96.0, 1.93, (1.0, 0.908, 0.781)),
-            ("Sky", (2.26, -0.87, 1.96), 57.0, 2.61, (0.897, 0.904, 1.0)),
-            ("Rim", (0.34, 2.43, 1.95), 75.0, 1.741, (1.0, 0.938, 0.901)),
+            ("Key", (-1.96, -1.39, 2.48), 104.0, 1.929, (1.0, 0.902, 0.796)),
+            ("Sky", (2.26, -0.97, 1.96), 60.0, 2.69, (0.918, 0.938, 1.0)),
+            ("Rim", (0.43, 2.42, 1.92), 77.0, 1.827, (1.0, 0.948, 0.923)),
         ]:
             a, b, c = xyz
             pos = self.right * a + self.along * b + Vector((0, 0, c))
@@ -658,9 +659,9 @@ class Winter:
             lamp.data.color = col
             aim(lamp, pos, center)
         bounce = D.objects["Bounce"]
-        bounce.data.energy = 13.76
+        bounce.data.energy = 15.21
         bounce.data.size = 2.29
-        bounce.data.color = (1.0, 0.967, 0.933)
+        bounce.data.color = (1.0, 0.943, 0.889)
         aim(bounce, center - self.along * 2.42 + Vector((0.0, 0.0, -0.223)), center)
 
     def build(self):

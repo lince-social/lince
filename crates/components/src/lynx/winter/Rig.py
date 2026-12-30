@@ -84,10 +84,10 @@ def muscles(H, R, B, G, v):
         for parent, child, name, f in [
             ("humerus", "radius", "elbow", 0.5),
             ("radius", "carpus", "wrist", 0.48),
-            ("carpus", "forepaw", "dewclaw", 0.49),
+            ("carpus", "forepaw", "dewclaw", 0.594),
             ("femur", "tibia", "knee", 0.46),
             ("tibia", "hock", "heel", 0.54),
-            ("hock", "hindpaw", "instep", 0.48),
+            ("hock", "hindpaw", "instep", 0.616),
             ("scapula", "humerus", "deltoid", 0.36),
             ("pelvis", "femur", "thigh", 0.52),
         ]:
@@ -200,7 +200,7 @@ def muscles(H, R, B, G, v):
         H["haunch" + s] += np.array([sign * 2.0, -12.0, -5.0]) * sitting
         H["triceps" + s] += np.array([sign * 6.0, -12.0, 4.0]) * crouch * (1.0 - down)
         H["elbow" + s] += np.array([sign * 1.0, -4.1, -3.0]) * crouch
-        H["instep" + s] += np.array([sign * 1.0, -3.0, 6.4]) * sitting
+        H["instep" + s] += np.array([sign * 1.0, -3.0, -4.6]) * sitting
         H["wrist" + s] += np.array([sign * 1.0, -4.3, 4.0]) * down
         H["deltoid" + s] += np.array([sign * 2.96, -2.66, 2.27]) * sitting
 
@@ -211,12 +211,12 @@ from mathutils import Matrix, Quaternion
 def ear_motion(label, j, n):
     notes = {
         "idle": (-6.0, 1.0, -8.0, -1.0),
-        "walk": (14.2, 11.24, -3.77, -37.76),
-        "rest": (5.88, 12.69, -22.97, -7.95),
-        "seated": (0.98, -8.8, -3.85, -11.06),
-        "swat": (16.3, 16.92, -35.03, -4.83),
-        "jump": (-4.65, -12.72, -27.45, -22.29),
-        "high_swat": (-19.54, 14.58, -1.64, 7.7),
+        "walk": (17.71, 12.56, -6.92, -36.16),
+        "rest": (7.81, 15.62, -25.9, -7.61),
+        "seated": (11.2, -9.22, -7.02, -8.05),
+        "swat": (18.29, 21.29, -39.39, -4.62),
+        "jump": (-4.36, -8.81, -24.03, -31.84),
+        "high_swat": (-21.44, 20.09, -4.22, 8.19),
     }
     active = dict(walk=36, swat=11, jump=16, seated=39, high_swat=22)
     u = j / n
@@ -254,8 +254,8 @@ def pose_matrices(v, pencils=(0.0, 0.0, 0.0, 0.0)):
         turn = v[keys.index("turn")]
         focus = float(ease(nod, 8.0, 29.0))
         hunting = focus * float(ease(abs(turn), 18.0, 54.0))
-        flare = 1.96 + 3.43 * focus + 18.6 * hunting + 1.88 * sign * math.tanh(turn / 29.0)
-        down = 2.71 + 5.97 * focus + 5.69 * hunting - 1.31 * sign * math.tanh(bank / 9.0)
+        flare = 0.071 + 3.28 * focus + 9.56 * hunting + 1.77 * sign * math.tanh(turn / 29.0)
+        down = 2.74 + 6.667 * focus + 10.619 * hunting - 1.41 * sign * math.tanh(bank / 9.0)
         B[name] = np.array([sign * 34.0, -616.0, 583.0])
         H[name] = H["head"] + R["head"] @ (B[name] - B["head"])
         R[name] = R["head"] @ rz(-sign * flare) @ ry(sign * down)

@@ -861,7 +861,7 @@ def lounge(j, inspect=False):
         Rfupper=8.2 * lean,
         Lfblade=-6.1 * lean,
         Rfblade=-2.1 * lean,
-        Lfcarpal=5.7 * lean,
+        Lfcarpal=17.27 * lean,
         Rfcarpal=5.9 * lean,
         Lhquad=-5.23 * lean,
         Rhquad=-5.39 * lean,
@@ -994,8 +994,8 @@ def conditioned(v, wanted, locks, mark, rounds=27):
         D1 = np.diff(np.eye(n), axis=0)
         D2 = np.diff(D1, axis=0)
         factor = np.maximum(priority, 8.0) / 12.0
-        smooth = np.kron(D2.T @ D2, np.diag(1.0 / (4.6 * factor) ** 2)) + np.kron(
-            D1.T @ D1, np.diag(1.0 / (24.9 * factor) ** 2)
+        smooth = np.kron(D2.T @ D2, np.diag(1.0 / (4.15 * factor) ** 2)) + np.kron(
+            D1.T @ D1, np.diag(1.0 / (22.85 * factor) ** 2)
         )
         pull = 1.0 / (priority * 1.69) ** 2
         fixed = np.eye(n)[frozen]
@@ -1030,6 +1030,19 @@ def conditioned(v, wanted, locks, mark, rounds=27):
             mass_matrix.reshape(n, m, n, m)[np.arange(n), :, np.arange(n), :] += M + np.diag(
                 pull + 0.0046 * (1.0 - limit) ** 2 + 1.0e-6
             )
+            delta = np.diff(q[:, :3], axis=0)
+            speed = abs(delta)
+            for i, k in zip(*np.nonzero(speed > 26.8)):
+                a = i * m + k
+                b = a + m
+                penalty = 0.00724 * (speed[i, k] - 26.8)
+                mass_matrix[a, a] += penalty
+                mass_matrix[b, b] += penalty
+                mass_matrix[a, b] -= penalty
+                mass_matrix[b, a] -= penalty
+                remove = penalty * np.sign(delta[i, k]) * (speed[i, k] - 26.8)
+                rhs[i, k] += remove
+                rhs[i + 1, k] -= remove
             inc = np.linalg.solve(mass_matrix, rhs.ravel()).reshape(n, m)
             q += inc * min(0.98, 0.69 + 0.52 * limit, 27.0 / np.max([0.01, abs(inc).max()]))
         q[frozen] = start[frozen]

@@ -67,10 +67,10 @@ class Details:
 
 
 def iris_base(x, z, s):
-    dx = x - s * 42.756
-    dz = z - 660.27
+    dx = x - s * 42.611
+    dz = z - 658.47
     a = np.arctan2(dz, dx)
-    r = np.sqrt((dx * 1.079) ** 2 + (dz * 0.976) ** 2) / 14.19
+    r = np.sqrt((dx * 1.067) ** 2 + (dz * 0.987) ** 2) / 14.48
     grain = (
         0.041 * np.sin(a * 47.0 + r * 3.0)
         + 0.026 * np.sin(111.0 * a + 0.30 * np.sin(a * 22.0) + 1.5 * r)
@@ -83,34 +83,34 @@ def iris_base(x, z, s):
         93.0 * r + 6.0 * np.sin(a * 2.76)
     ) * bell(r, 0.396, 0.138)
     gold = (
-        0.499
+        0.517
         + grain * (0.341 + 0.805 * r)
         + 0.058 * furrow
         + 0.057 * bell(r, 0.62, 0.24)
         - 0.147 * bell(r, 0.32, 0.214)
     )
-    gold *= 1.0 - 0.242 * smooth(r, 0.68, 0.91)
-    gold *= 0.543 + 0.457 * smooth(dz, 5.6, -4.1)
+    gold *= 1.0 - 0.237 * smooth(r, 0.729, 0.961)
+    gold *= 0.684 + 0.316 * smooth(dz, 6.7, -2.6)
     gold += 0.021 * bell(dz, -5.0, 5.3)
-    core = pack(gold * 1.066, gold * 0.925 - 0.024 * (0.5 - furrow), gold * 0.587 + 0.032 * furrow)
+    core = pack(gold * 1.028, gold * 0.926 - 0.017 * (0.5 - furrow), gold * 0.651 + 0.021 * furrow)
     iris = mix(core, [0.139, 0.098, 0.059], smooth(r, 0.819, 1.03))
     iris = mix(iris, [0.065, 0.05, 0.044], smooth(r, 0.91, 1.081))
-    pupil = np.sqrt(((dx + s * 0.185) / 3.195) ** 2 + ((dz - 0.132) / 3.874) ** 2)
-    return mix([0.025, 0.024, 0.026], iris, smooth(pupil, 0.837, 1.136))
+    pupil = np.sqrt(((dx + s * 0.148) / 2.784) ** 2 + ((dz - 0.052) / 3.226) ** 2)
+    return mix([0.031, 0.034, 0.039], iris, smooth(pupil, 0.837, 1.136))
 
 
 def corners(u):
-    phi = np.clip(1 - u * u, 0, 1) ** 0.717
-    c = 657.93 + 2.16 * u - 6.96 * bell(u, -1.0, 0.308) + 1.239 * bell(u, 0.817, 0.205)
-    return c - (11.489 - 0.174 * u + 1.413 * bell(u, -0.161, 0.433)) * phi, c + (
-        6.25 - 0.619 * u + 1.056 * bell(u, 0.14, 0.371)
+    phi = np.clip(1 - u * u, 0, 1) ** 0.749
+    c = 658.49 + 2.826 * u - 7.81 * bell(u, -1.0, 0.306) + 0.874 * bell(u, 0.842, 0.217)
+    return c - (10.64 - 0.823 * u + 1.31 * bell(u, -0.147, 0.372)) * phi, c + (
+        6.823 - 1.333 * u + 0.769 * bell(u, 0.017, 0.491)
     ) * phi
 
 
 def lens_y(u, z):
     dz = z - 656.87
-    arc = np.sqrt(np.maximum(6, 20.035**2 - (16.93 * u) ** 2 - (dz * 0.911) ** 2))
-    return -564.91 - arc + 6.48 * u - 0.031 * dz - 0.799 * bell(u, -0.071, 0.711) * bell(dz, 0.0, 12.9)
+    arc = np.sqrt(np.maximum(6, 21.241**2 - (16.89 * u) ** 2 - (dz * 0.924) ** 2))
+    return -563.31 - arc + 6.729 * u + 0.007 * dz - 0.771 * bell(u, -0.021, 0.839) * bell(dz, 0.0, 14.9)
 
 
 def orbital(s):
@@ -121,13 +121,13 @@ def orbital(s):
     x = s * (42.32 + 16.93 * u)
     y = np.minimum(lens_y(u, z), skin_y(x, z) - 0.492)
     iris = iris_base(x, z, s)
-    wet = smooth(v, 0.0, 0.129) * smooth(v, 1.0, 0.61)
+    wet = smooth(v, 0.0, 0.129) * smooth(v, 1.0, 0.746)
     iris *= 0.389 + 0.611 * wet[..., None]
     amber = bell(v, 0.365, 0.314) * bell(u, 0.45, 0.36)
     iris += amber[..., None] * np.array([0.038, 0.036, 0.022])
     film.place(pack(x, y, z), iris, "head", "Cornea", flip=s < 0)
     width = smooth(v, 0.0, 0.38) * smooth(v, 1.0, 0.687)
-    recess = 0.176 + (1.0 - u * u) ** 1.17 * width * (1.76 + 0.398 * bell(z, 658.0, 4.58))
+    recess = 0.125 + (1.0 - u * u) ** 1.17 * width * (1.807 + 0.441 * bell(z, 658.0, 4.58))
     inner_y = np.minimum(y + recess, skin_y(x, z) - 0.227)
     optics.place(pack(x, inner_y, z), iris, "head", "Stroma", flip=s < 0)
     a, h = np.meshgrid(np.linspace(0, 2 * pi, 124, endpoint=False), np.linspace(0, 1, 23))
@@ -140,7 +140,7 @@ def orbital(s):
     inner = smooth(u, -0.57, -0.993)
     outer = smooth(u, 0.26, 0.97)
     above = smooth(b, -0.15, 0.131)
-    width = 4.04 + 0.672 * above + 1.19 * outer + 1.374 * inner
+    width = 4.7 + 0.712 * above + 0.97 * outer + 1.216 * inner
     ex = width * (u - 0.092 * inner) + 0.87 * outer
     ez = width * (b + 0.251 * u) - 5.93 * inner
     xnew = x + s * ex * h
@@ -162,19 +162,19 @@ def orbital(s):
     )
     face_color = pack(wet_tone, wet_tone * 0.812, wet_tone * 0.735)
     lid = (
-        0.109
-        + 0.103 * (1.0 - above)
-        + 0.518 * inner
-        + 0.031 * outer
+        0.123
+        + 0.118 * (1.0 - above)
+        + 0.516 * inner
+        + 0.026 * outer
         + 0.018 * np.sin(11 * a)
         + 0.034 * bell(u, 0.416, 0.348)
     )
     wall = (
-        0.856
-        - 0.759 * inner
-        - 0.182 * above
-        - 0.058 * outer * above
-        - 0.102 * outer
+        0.927
+        - 0.772 * inner
+        - 0.288 * above
+        - 0.128 * outer * above
+        - 0.128 * outer
         + 0.047 * np.sin(21 * a + 2 * h)
         + 0.042 * np.sin(a * 34.0 + 1.73 * h)
     )
@@ -182,12 +182,12 @@ def orbital(s):
     features.place(pack(xnew, ynew, znew), tone, "head", "Lid", wrap=True, flip=s > 0)
     t = np.linspace(0, 1, 17)
     x = s * (26.4 - 4.71 * t + 0.98 * np.sin(pi * t))
-    z = 650.51 - 14.26 * t
+    z = 648.79 - 13.51 * t
     y = skin_y(x, z) - 0.341
-    features.line(pack(x, y, z), 1.671 * (1 - t) ** 0.903 + 0.049, [0.128, 0.095, 0.086], n=7, label="Lid")
+    features.line(pack(x, y, z), 1.465 * (1 - t) ** 0.903 + 0.049, [0.128, 0.095, 0.086], n=7, label="Lid")
     t = np.linspace(0, 1, 16)
     x = s * (58.76 + 13.61 * t)
-    z = 660.96 - 0.943 * t + 0.917 * np.sin(t * pi)
+    z = 661.58 - 1.254 * t + 0.997 * np.sin(t * pi)
     y = skin_y(x, z) - 0.545
     tint = 0.466 + 0.256 * t
     features.line(
@@ -223,26 +223,26 @@ def nose():
     x = 22.41 * u
 
     def shape(r):
-        lower = 581.28 + 9.41 * r**1.712 + 6.53 * r**4.134 + 6.37 * r**11
-        top = 602.269 + 1.65 * bell(r, 0.453, 0.303) - 1.72 * bell(r, 0.853, 0.168) + 2.93 * r**10
+        lower = 580.46 + 9.97 * r**1.826 + 6.27 * r**4.364 + 6.54 * r**11
+        top = 602.347 + 2.14 * bell(r, 0.453, 0.303) - 1.46 * bell(r, 0.852, 0.168) + 2.93 * r**10
         return lower, lower + (top - lower) * (1.0 - r**31)
 
     bottom, top = shape(a)
     z = bottom + (top - bottom) * t
 
     def mu(a, z):
-        dx = (a - 0.526) / 0.242
+        dx = (a - 0.528) / 0.224
         v = z - 590.87 - 1.961 * dx + 2.37 * dx * dx
-        nares = np.sqrt(dx**2 + (v / 4.95) ** 2)
+        nares = np.sqrt(dx**2 + (v / 4.13) ** 2)
         upper = bell(nares, 1.28, 0.387) * smooth(v, -1.814, 3.152)
         fissure = bell(a, 0.759, 0.163) * bell(z - 22.8 * (a - 0.741), 593.41, 1.972)
         hill = bell(a, 0.647, 0.297) * bell(z, 597.78, 6.6)
         return nares, upper, fissure, hill
 
     depth, crest, edge, hill = mu(a, z)
-    bulge = 1.64 + 4.89 * np.sin(0.109 + t * 2.946) ** 0.672
+    bulge = 1.51 + 4.263 * np.sin(0.164 + t * 2.783) ** 0.781
     bulge *= 1.0 - 0.424 * a * a
-    bulge += 4.06 * hill + 1.147 * crest
+    bulge += 3.947 * hill + 1.271 * crest
     bulge -= bell(a, 0.0, 0.046) * (0.343 + 0.658 * (1.0 - t))
     bulge *= 1.0 - 0.934 * bell(depth, 0, 0.911)
     bulge *= 1.0 - 0.397 * edge
@@ -259,7 +259,7 @@ def nose():
         + 0.088 * hill
         + 0.047 * crest
     )
-    color = pack(0.87 * pink, 0.648 * pink, 0.571 * pink)
+    color = pack(0.849 * pink, 0.661 * pink, 0.584 * pink)
     rim = np.maximum(smooth(t, 0.281, 0.077), smooth(t, 0.827, 1.034) * 0.936)
     rim = np.maximum(rim, smooth(a, 0.709, 0.946) * 0.906)
     color = mix(color, [0.176, 0.124, 0.111], rim)
@@ -304,25 +304,25 @@ def nose():
     t = np.linspace(0, 1, 26)
     z = 583.18 - t * 15.49
     x = np.zeros_like(z)
-    y = skin_y(x, z) - 0.619 - 0.412 * bell(z, 581.26, 2.346)
-    features.line(pack(x, y, z), 0.714 - 0.513 * t + 0.687 * t**4, [0.139, 0.108, 0.093], n=9, label="Lid")
+    y = skin_y(x, z) - 0.721 - 0.48 * bell(z, 581.26, 2.346)
+    features.line(pack(x, y, z), 0.826 - 0.463 * t + 0.737 * t**4, [0.139, 0.108, 0.093], n=9, label="Lid")
 
 
 def pore(j, k):
-    return 11.31 + 8.42 * k + 6.28 * j + 0.57 * math.sin(
+    return 11.68 + 8.531 * k + 5.78 * j + 0.57 * math.sin(
         k * 1.76 + j * 0.947
-    ), 574.61 + 5.815 * j + k * 0.206 + k * k * 0.181 + 0.467 * j * k + 0.523 * math.sin(k * 2.38 + j)
+    ), 574.86 + 6.02 * j + k * 0.211 + k * k * 0.192 + 0.527 * j * k + 0.523 * math.sin(k * 2.38 + j)
 
 
 def whiskers(s):
     a = np.linspace(0, 1, 63)
-    x = s * (0.01 + 46.41 * a)
-    z = 564.37 + 3.396 * bell(a, 0, 0.119) + 3.11 * a**2.61 - 1.296 * bell(a, 0.471, 0.299)
+    x = s * (0.01 + 47.81 * a)
+    z = 564.55 + 3.361 * bell(a, 0, 0.142) + 2.697 * a**2.516 - 0.862 * bell(a, 0.461, 0.342)
     y = skin_y(x, z)
-    shade = 0.168 + 0.221 * a**1.91
+    shade = 0.107 + 0.158 * a**2.13
     features.line(
-        pack(x, y - 0.367, z),
-        0.724 * (1.0 - a**1.86) + 0.204,
+        pack(x, y - 0.514, z),
+        0.949 * (1.0 - a**1.986) + 0.227,
         pack(shade, shade * 0.764, shade * 0.639),
         n=9,
         label="Lid",
@@ -336,27 +336,27 @@ def whiskers(s):
             y = skin_y(x, z)
             rot = 0.112 + 0.232 * k / 4.0 + rng.uniform(-0.11, 0.12)
             b = np.linspace(-1, 1, 10)
-            xp = x + s * b * rng.uniform(1.571, 2.389)
+            xp = x + s * b * rng.uniform(1.826, 2.612)
             zp = z + b * rot * 2.31
-            yp = skin_y(xp, zp) + 0.312
-            shade = rng.uniform(0.208, 0.369)
+            yp = skin_y(xp, zp) - 0.096
+            shade = rng.uniform(0.123, 0.262)
             features.line(
                 pack(xp, yp, zp),
-                (0.126 + 0.94 * np.sqrt(1 - b * b)) * rng.uniform(0.861, 1.21),
+                (0.139 + 1.071 * np.sqrt(1 - b * b)) * rng.uniform(0.847, 1.211),
                 [shade, 0.876 * shade, 0.74 * shade],
                 n=7,
             )
             if k == 0 and j < 2:
                 continue
-            length = rng.uniform(79.0, 135.0) + 6.38 * k - 2.739 * j
-            ext = rng.uniform(9.37, 18.42) - k * 1.43
-            retreat = rng.uniform(1.089, 1.386) + 0.083 * k - 0.097 * j
-            drop = rng.uniform(38, 72.5) + 8.29 * (2 - j)
-            lift = rng.uniform(-4.79, 8.14) + 5.49 * j + 0.891 * k
+            length = rng.uniform(83.0, 141.0) + 6.84 * k - 3.376 * j
+            ext = rng.uniform(8.76, 15.46) - k * 1.21
+            retreat = rng.uniform(1.087, 1.437) + 0.076 * k - 0.084 * j
+            drop = rng.uniform(37, 68.5) + 7.33 * (2 - j)
+            lift = rng.uniform(-5.23, 9.26) + 4.13 * j + 1.143 * k
             turn = rng.uniform(-0.192, 0.069)
             if k == 1:
-                retreat -= 0.118
-                ext += 4.19
+                retreat -= 0.069
+                ext += 2.71
                 length *= 0.857
             if k == 2 and j == 1:
                 drop *= 1.171
@@ -364,18 +364,30 @@ def whiskers(s):
             if k == 3 and j == 0:
                 lift = -4.24
                 retreat = 1.247
-            rad = rng.uniform(0.249, 0.376) * (1.0 - 0.977 * t) ** 0.818
+            rad = rng.uniform(0.226, 0.327) * (1.0 - 0.977 * t) ** 0.818
             path = pack(
-                x + s * length * (1.061 * t - 0.046 * t * t + turn * t**3),
+                x + s * length * (1.073 * t - 0.073 * t * t + turn * t**3),
                 y
                 - 0.695
                 - ext * (0.311 * t + 0.906 * np.sin(2.086 * t))
-                + retreat * length * (0.463 * t + 0.536 * t**1.917),
-                z + lift * np.sin(1.903 * t) - drop * t**1.95,
+                + retreat * length * (0.624 * t + 0.417 * t**2.182),
+                z + lift * np.sin(1.911 * t) - drop * t**2.146,
             )
-            tone = rng.uniform(0.949, 1.223)
+            tone = rng.uniform(1.033, 1.311)
             col = mix([0.27, 0.236, 0.218], [tone, tone * 0.985, tone * 0.968], smooth(t, 0.0, 0.107))
             filaments.line(path, rad, col, "vibrissa_L" if s > 0 else "vibrissa_R", n=6, label="Whisker")
+    for j in range(12):
+        x = s * rng.uniform(2.81, 36.78)
+        z = rng.uniform(550.0, 572.0)
+        y = skin_y(x, z) - 0.821
+        start = pack(x, y, z)
+        outward = rng.uniform(0.363, 0.949)
+        length = rng.uniform(8.4, 28.31)
+        side = rng.uniform(-0.276, 0.576)
+        path = start + length * pack(
+            s * (side * t + 0.153 * t * t), -outward * (t - 0.179 * t * t), -t * (0.569 + 0.45 * t)
+        )
+        filaments.line(path, 0.123 * (1.0 - 0.993 * t), [0.921, 0.903, 0.896], n=4, label="Whisker")
     for j in range(7):
         x = s * (36.0 + 6.49 * j)
         z = rng.uniform(677, 701)
@@ -404,12 +416,12 @@ def auricle(sign):
             (652, 66, -456, 20, 23),
             (665, 69, -459, 30, 29),
             (676, 71, -462, 39, 33),
-            (692, 72, -464, 41, 34),
-            (712, 75, -460, 43, 35),
-            (732, 80, -456, 44, 33),
-            (749, 85, -452, 42, 30),
-            (765, 93, -448, 37, 25),
-            (779, 101, -445, 30, 19),
+            (692, 72, -464, 45, 34),
+            (712, 75, -460, 46, 35),
+            (732, 79, -456, 43, 33),
+            (749, 85, -452, 40, 30),
+            (765, 93, -448, 36, 23),
+            (779, 101, -445, 28, 18),
             (793, 109, -443, 20, 14),
             (801, 114, -442, 15, 10),
             (806, 117, -442, 10, 6),
@@ -423,8 +435,8 @@ def auricle(sign):
         yc = yc - 18.28 - 17.39 * bell(z, 747.0, 57.0) + 4.3 * bell(z, 688.0, 34.0)
         xc = xc - 1.91 - 3.16 * bell(z, 695.0, 38.0) + 4.51 * bell(z, 749.0, 36.0)
         u, v = np.cos(a), np.sin(a)
-        axis = 0.542 + 0.113 * smooth(z, 765.0, 708.0) - 0.111 * bell(z, 792.0, 17.0)
-        d = smooth(v, 0.186, -0.146)
+        axis = 0.454 + 0.149 * smooth(z, 765.0, 706.0) - 0.051 * bell(z, 793.0, 17.0)
+        d = smooth(v, 0.291, -0.331)
         pit = smooth(z, 679.0, 712.0) * smooth(z, 809.0, 778.0)
         lobe = bell(z - 12.1 * u, 699.0, 16.83) * bell(u, 0.677, 0.383)
         rim = bell(u, 0.802, 0.134) + 0.68 * bell(u, -0.848, 0.125)
@@ -440,7 +452,7 @@ def auricle(sign):
         outside = bell(u, 0.921, 0.132) * bell(z, 752.0, 37.0)
         shell = 0.991 * w * (1.0 - 0.073 * bell(z, 698.0, 21.0))
         x = shell * u + 0.066 * w * d * rim * (1.0 - u * u)
-        bowl = v + 0.88 * d * v * v * pit * recess - 0.395 * d * pit * rim
+        bowl = v + 0.771 * d * v * v * pit * recess - 0.471 * d * pit * rim
         y = 0.844 * h * (bowl - d * (0.954 * notch + 0.567 * fold + ridge) * v * v + 0.117 * outside)
         y += (
             d
@@ -454,7 +466,7 @@ def auricle(sign):
                 - 10.94 * tragus
             )
         )
-        y -= d * 8.63 * bell(u, -0.737, 0.191) * bell(z, 748.0, 39.0)
+        y -= d * 5.42 * bell(u, -0.737, 0.191) * bell(z, 747.0, 39.0)
         x += d * (1.91 * helix - 6.11 * root + 0.72 * cup)
         x += 3.18 * bell(z, 785.0, 17.0) * bell(u, 0.65, 0.42) - 1.14 * bell(z, 790.0, 13.0) * bell(
             u, -0.79, 0.24
@@ -467,15 +479,15 @@ def auricle(sign):
         charcoal = bell(u, -0.902, 0.082) * smooth(z, 722.0, 791.0)
         bowl = bell(u, 0.219, 0.478) * bell(z, 731.0, 48.0)
         tone = (
-            0.616
-            - 0.321 * bowl
-            - 0.289 * charcoal
-            + 0.156 * rim
-            - 0.324 * outside
-            - 0.092 * lobe
-            + 0.287 * notch
+            0.648
+            - 0.237 * bowl
+            - 0.354 * charcoal
+            + 0.142 * rim
+            - 0.321 * outside
+            - 0.227 * lobe
+            + 0.354 * notch
         )
-        tone += 0.498 * helix - 0.614 * root - 0.081 * cup + 0.384 * tragus
+        tone += 0.462 * helix - 0.727 * root - 0.152 * cup + 0.393 * tragus
         tone += (
             0.026 * np.cos(u * 28.31 + z * 0.319)
             + 0.219 * fold
@@ -484,19 +496,19 @@ def auricle(sign):
         tone = np.clip(tone, 0.067, 0.949)
         inner = pack(tone * 1.021 + 0.003, tone * 0.924, tone * 0.866)
         backmask = bell(u, 0.13, 0.64) * bell(z, 734.0, 27.0)
-        back = 0.382 + 0.409 * backmask - 0.198 * smooth(z, 749.0, 799.0)
+        back = 0.313 + 0.479 * backmask - 0.146 * smooth(z, 744.0, 795.0)
         outer = pack(back, back * 0.978, back * 1.041)
-        color = mix(outer, inner, smooth(v, 0.228, -0.226))
-        seam = smooth(z, 731 + u * 14, 786 + u * 7) * smooth(-u, 0.79, 0.974) + 0.75 * smooth(
-            z, 739.0, 791.0
-        ) * smooth(u, 0.847, 0.99)
+        color = mix(outer, inner, smooth(v, 0.11, -0.364))
+        seam = smooth(z, 717 + u * 14, 775 + u * 7) * smooth(-u, 0.77, 0.954) + 0.731 * smooth(
+            z, 739.0, 787.0
+        ) * smooth(u, 0.838, 0.981)
         color = mix(color, [0.07, 0.057, 0.049], np.maximum(np.clip(seam, 0, 1), smooth(z, 799.0, 808.0)))
         return pack(sign * x1, y1, z1), color
 
     a, z = np.meshgrid(np.arange(112) * 2 * pi / 112.0, np.linspace(652, 809, 86))
     p, c = pinnaz(a, z)
     features.place(p, c, bone, "Pinna", True, sign < 0)
-    for j in range(174):
+    for j in range(187):
         t = np.linspace(0, 1, 16)
         low = rng.uniform(789.0, 805.6)
         a = rng.uniform(0.0, 2.0 * pi)
@@ -506,37 +518,37 @@ def auricle(sign):
         delta[0] *= 0.718
         delta[1] *= 0.819
         height = 807.97 - low
-        length = (rng.triangular(18.0, 44.0, 78.0) if j < 139 else rng.triangular(47.0, 70.0, 82.0)) + height
-        theta = rng.normal(0.0, 0.078)
+        length = (rng.triangular(20.0, 48.0, 77.0) if j < 146 else rng.triangular(45.0, 68.0, 82.0)) + height
+        theta = rng.normal(0.0, 0.101)
         yaw = rng.normal(0.0, 0.115)
         ph = rng.uniform(0.0, 6.28)
-        curl = rng.normal(1.0, 0.146)
+        curl = rng.normal(0.963, 0.172)
         w = t * length
         flutter = 0.45 * np.sin(3.41 * t + ph) + 0.32 * np.sin(6.76 * t + ph) + 0.139 * np.sin(13.5 * t - ph)
         base = delta[None, :] + (1.0 - np.exp(-0.036 * w))[:, None] * np.array([-0.728, -0.684, 0.0]) * delta
         radial = (
-            w * ((0.548 if sign < 0 else 0.814) + theta)
-            + curl * (0.492 if sign < 0 else -0.813) * w * w / 82.0
+            w * ((0.557 if sign < 0 else 0.849) + theta)
+            + curl * (0.419 if sign < 0 else -0.759) * w * w / 82.0
         )
         x = pivot[0] + base[:, 0] + sign * (radial + flutter) + t**3 * rng.normal(0, 5.61)
         y = pivot[1] + base[:, 1] + w * (yaw + 0.165) + 0.76 * flutter + t**3 * rng.normal(0, 4.9)
         z = pivot[2] + base[:, 2] + w * (1.009 - 0.059 * t**2) + 0.671 * flutter
         tone = rng.uniform(0.057, 0.137)
         tip = rng.uniform(0.211, 0.451)
-        if j % 7 == 1:
-            tip = rng.uniform(0.688, 0.905)
+        if j % 8 == 1:
+            tip = rng.uniform(0.768, 0.995)
         black = mix(
             [tone * 0.974, tone * 0.875, tone], [tip, tip * 0.926, tip * 0.998], smooth(t, 0.718, 0.995)
         )
-        rad = rng.uniform(0.096, 0.343) * (1.0 - t * 0.976) ** 0.716
+        rad = rng.uniform(0.106, 0.351) * (1.0 - t * 0.976) ** 0.716
         filaments.line(pack(x, y, z), rad, black, "pencil_" + which, n=4, label="Pencils")
-    for j in range(573):
+    for j in range(387):
         t = np.linspace(0, 1, 7)
         z = rng.uniform(689, 792)
         u = rng.choice([-1, 1]) * rng.uniform(0.407, 0.96)
         p, _ = pinnaz(-np.arccos(u), z)
         u0 = np.sign(u)
-        length = rng.uniform(11, 30) * (0.95 - 0.429 * smooth(z, 730, 796))
+        length = rng.uniform(8, 21) * (0.95 - 0.429 * smooth(z, 730, 796))
         dx = -0.75 * u0 + rng.normal(0, 0.21)
         dz = rng.uniform(-0.12, 0.62) - 0.32 * bell(z, 721, 29)
         dy = rng.uniform(0.186, 0.616)
@@ -553,16 +565,17 @@ def auricle(sign):
             [value, value * 0.992, value * 0.974],
             smooth(t, 0.0, 0.75),
         )
-        filaments.line(path, 0.175 * (1 - 0.965 * t), tone, bone, n=3, label="Down")
+        filaments.line(path, 0.139 * (1 - 0.965 * t), tone, bone, n=3, label="Down")
     for j in range(6):
-        count = [1701, 1927, 1781, 1291, 1129, 734][j]
+        count = [1481, 3867, 1751, 1319, 989, 867][j]
         if j == 0:
             z = rng.uniform(704, 794, count)
             z += 0.94 * np.sin(0.515 * (z - 704.0))
-            u = np.clip(rng.normal(-0.556, 0.147, count), -0.845, -0.364)
+            u = np.clip(rng.normal(-0.601, 0.121, count), -0.824, -0.426)
         elif j == 1:
-            z = rng.uniform(672, 795, count)
-            u = rng.uniform(-0.979, 0.956, count)
+            z = rng.uniform(679, 806, count)
+            a = rng.uniform(-0.403, pi + 0.391, count)
+            u = np.cos(a)
         elif j == 3:
             z = rng.uniform(654, 717, count)
             u = rng.uniform(-0.88, 0.98, count)
@@ -575,7 +588,8 @@ def auricle(sign):
         else:
             z = rng.uniform(683, 791, count)
             u = rng.choice([-1.0, 1.0], count) * rng.uniform(0.87, 0.997, count)
-        a = np.arccos(u) * (-1.0 if j != 1 else 1.0)
+        if j != 1:
+            a = -np.arccos(u)
         p, pig = pinnaz(a, z)
         v, _ = pinnaz(a + 0.009, z)
         w, _ = pinnaz(a, z + 0.37)
@@ -584,31 +598,55 @@ def auricle(sign):
             direction = pack(
                 sign * rng.uniform(0.663, 1.113, count),
                 rng.uniform(-0.452, 0.097, count),
-                rng.uniform(-0.35, 0.16, count) - 0.723 * bell(z, 726.0, 27.0) + 0.247 * np.sin(z * 0.169),
+                rng.uniform(-0.373, 0.224, count) - 0.642 * bell(z, 722.0, 24.0) + 0.283 * np.sin(z * 0.172),
             )
-            span = rng.uniform(20.0, 40.0, count) * (
-                1.0 - 0.146 * np.cos(z * 0.181) + 0.188 * np.sin(z * 0.563) + 0.121 * bell(z, 751.0, 21.0)
+            span = (
+                rng.uniform(17.0, 32.0, count)
+                * (
+                    0.814
+                    - 0.16 * np.cos(z * 0.181)
+                    + 0.139 * np.sin(z * 0.573)
+                    + 0.186 * bell(z, 751.0, 21.0)
+                )
+                * smooth(z, 804.0, 767.0)
             )
             curve = pack(
-                -0.024 * sign,
-                rng.uniform(-0.471, -0.311, count),
-                rng.uniform(0.21, 0.329, count) + 0.066 * np.sin(z * 0.218) - 0.084 * bell(z, 711.0, 17.0),
+                -0.045 * sign,
+                rng.uniform(-0.288, -0.183, count),
+                rng.uniform(0.137, 0.269, count) + 0.066 * np.sin(z * 0.218) - 0.084 * bell(z, 711.0, 17.0),
             )
             lum = (
-                rng.uniform(0.736, 1.11, count)
-                - 0.191 * bell(z, 713, 16)
-                - 0.067 * bell(u, -0.516, 0.24)
-                + 0.065 * np.cos(z * 0.73)
+                rng.uniform(0.728, 1.079, count)
+                - 0.224 * bell(z, 713, 16)
+                - 0.068 * bell(u, -0.516, 0.24)
+                + 0.086 * np.cos(z * 0.723)
             )
         elif j == 1:
-            direction = pack(
-                sign * rng.uniform(0.18, 0.51, count),
-                rng.uniform(-0.071, 0.493, count),
-                rng.uniform(0.733, 1.52, count),
+            edge = smooth(abs(u), 0.676, 0.997)
+            lay = unit(w - p)
+            direction = (
+                lay
+                + 0.313 * normal
+                + pack(
+                    sign * rng.normal(0.0, 0.204, count),
+                    rng.normal(0.039, 0.197, count),
+                    rng.uniform(0.017, 0.471, count),
+                )
             )
-            span = rng.uniform(4.0, 14.0, count)
-            curve = pack(0.18 * sign, rng.uniform(0.085, 0.36, count), rng.uniform(0.11, 0.37, count))
-            lum = rng.uniform(0.218, 0.51, count) + 0.331 * bell(z, 736, 30)
+            span = rng.uniform(7.41, 16.34, count) * (1.0 - 0.368 * smooth(z, 761.0, 809.0))
+            curve = normal * rng.uniform(0.111, 0.264, count)[:, None] + pack(
+                sign * rng.normal(0.0, 0.069, count),
+                rng.normal(0.0, 0.047, count),
+                rng.uniform(0.037, 0.136, count),
+            )
+            flash = bell(z - 5.0 * u, 740.0, 23.0) * bell(u, 0.043, 0.677)
+            lum = (
+                rng.uniform(0.262, 0.634, count)
+                + 0.356 * flash
+                - 0.093 * edge
+                - 0.187 * smooth(z, 758.0, 798.0)
+            )
+            lum += 0.223 * edge * smooth(z, 787.0, 724.0)
         elif j == 3:
             direction = pack(
                 sign * rng.uniform(-0.31, 0.49, count),
@@ -668,14 +706,15 @@ def auricle(sign):
             )
         distance = np.minimum(span, (812 - z) * 0.66)
         direction = unit(direction)
-        width = rng.uniform(0.095, 0.215, count)
+        width = rng.uniform(0.112, 0.254, count) if j == 1 else rng.uniform(0.097, 0.208, count)
         tangent = unit(np.cross(normal, direction))
         t = np.linspace(0.0, 1.0, 5)[None, :, None]
         path = p[:, None, :] + distance[:, None, None] * (
-            direction[:, None, :] * t + curve[:, None, :] * np.sin(pi * t) + 0.10 * t * normal[:, None, :]
+            direction[:, None, :] * t + curve[:, None, :] * np.sin(pi * t) + 0.152 * t * normal[:, None, :]
         )
         half = tangent[:, None, :] * width[:, None, None] * (1.0 - t * 0.94)
         ochre = 0.049 * bell(u, -0.83, 0.204) * bell(z, 734.0, 39.0) + 0.026 * bell(u, 0.82, 0.19)
+        lum = np.clip(lum, 0.064, 1.11)
         wing = pack(lum + ochre, lum * 0.992 + ochre * 0.29, lum * 0.972 - ochre * 0.441)
         tint = pig[:, None, :] + (wing - pig)[:, None, :] * (0.62 + 0.38 * smooth(t, 0.021, 0.558))
         vi = np.stack([path - half, path + half], axis=2)
@@ -732,14 +771,14 @@ def facial(p):
     tone -= 0.029 * bell(d, 111, 27) * bell(z, 672, 31)
     tone += 0.079 * bell(d, 31.0, 31.0) * bell(z, 698.0, 25.0)
     tone += 0.081 * brow + 0.078 * bell(m, 0, 22.0) * bell(ridge, 667, 5.6)
-    tone += 0.089 * bell(d, 57, 19) * bell(z, 667, 6.43)
+    tone += 0.087 * bell(d, 57, 19) * bell(z, 667, 6.43)
     tone += 0.072 * bell(d, 67, 18) * bell(z, 657, 9.74)
     tone -= 0.041 * bell(d, 67, 16.2) * bell(z - 0.14 * (d - 55), 661.0, 4.18)
-    tone -= 0.441 * bell(d, 24.0, 4.29) * bell(z - 0.657 * (d - 25), 649.0, 11.0)
+    tone -= 0.419 * bell(d, 24.0, 4.71) * bell(z - 0.657 * (d - 25), 649.0, 11.0)
     tone -= 0.226 * bell(d, 27.0, 4.12) * bell(z - 0.692 * (d - 27), 651.0, 7.0)
     tone -= 0.154 * bell(d, 22.0, 3.47) * bell(z - 0.71 * (d - 22), 640.0, 12.0)
     rim = bell(m, 1, 17) * bell(ridge, 642.6 + 4.69 * np.minimum(m * m / 219, 1.0), 4.939)
-    tone += 0.391 * rim + 0.182 * bell(m, 6, 21) * bell(ridge, 645, 8.6)
+    tone += 0.407 * rim + 0.199 * bell(m, 6, 21) * bell(ridge, 645, 8.6)
     tone -= 0.113 * bell(d, 51.0, 18.0) * bell(z - 0.332 * (d - 44), 636.1, 3.17)
     tone -= 0.099 * bell(d, 61.0, 24.0) * bell(z + 0.14 * (d - 61), 632.0, 3.72)
     tone -= 0.086 * bell(d, 72.0, 23.0) * bell(z + 0.42 * (d - 72), 621.0, 2.92)
@@ -753,15 +792,15 @@ def facial(p):
     for j in range(3):
         for k in range(5):
             u, v = pore(j, k)
-            tone -= 0.537 * bell(d, u, 3.351) * bell(z, v, 2.176)
+            tone -= 0.61 * bell(d, u, 3.526) * bell(z, v, 2.327)
     tone += 0.213 * chin + 0.084 * bell(d, 12, 33) * bell(z, 543, 10.96)
     tone -= (
-        0.507
-        * bell(d, 1.0, 42.87)
-        * bell(z - 3.39 * bell(d, 0, 5.48) - 2.96 * (np.minimum(d, 54) / 46.41) ** 2.69, 563.81, 3.437)
+        0.579
+        * bell(d, 1.0, 44.94)
+        * bell(z - 3.43 * bell(d, 0, 5.69) - 2.85 * (np.minimum(d, 54) / 47.81) ** 2.61, 563.94, 3.916)
     )
     tone -= 0.368 * bell(d, 0, 2.06) * bell(z, 577.0, 8.7)
-    tone -= 0.127 * bell(d, 27, 14.0) * bell(z, 561.0, 4.11)
+    tone -= 0.168 * bell(d, 27, 14.0) * bell(z, 561.0, 4.98)
     tone -= 0.129 * bell(d, 12.0, 22.0) * bell(z, 557.4, 4.48)
     tone -= 0.059 * bell(d, 58, 27) * bell(z, 663.0 - 0.268 * (d - 62), 4.71)
     tone += 0.066 * bell(d, 34.0, 21.0) * bell(z - 0.18 * (d - 34.0), 638.0, 5.5)
@@ -777,6 +816,21 @@ def facial(p):
     tone -= 0.053 * bell(d, 44.0, 29.0) * bell(z - 0.189 * (d - 41.0), 656.0, 9.0) * smooth(d, 56, 70)
     tone += 0.045 * bell(d, 76.0, 19.0) * bell(z, 597.0, 42.0)
     tone -= 0.067 * bell(d, 41.0, 28.0) * bell(z, 573.0, 21.0)
+    tone += 0.131 * bell(d, 33.0, 32.0) * bell(z, 580.0, 26.0) + 0.061 * bell(d, 47.0, 24.0) * bell(
+        z, 597.0, 17.0
+    )
+    tone += 0.069 * bell(d, 1.0, 21.0) * bell(z, 621.0, 17.0) + 0.09 * bell(d, 61.0, 24.0) * bell(
+        z, 637.0, 8.0
+    )
+    tone -= 0.039 * bell(d, 18.0, 11.0) * bell(z, 688.0, 38.0) + 0.076 * bell(d, 2.0, 14.0) * bell(
+        z, 713.0, 31.0
+    )
+    tone -= 0.071 * bell(d, 91.0, 11.0) * bell(z, 667.0, 36.0)
+    tone -= 0.106 * bell(d, 47.0, 21.0) * bell(z, 558.0 + 0.294 * (d - 39.0), 4.21)
+    tone -= 0.053 * bell(d, 58.0, 24.0) * bell(z, 666.0 + 0.319 * (d - 51.0), 3.67)
+    tone += 0.127 * bell(d, 78.0, 21.0) * bell(z, 619.0 - 0.419 * (d - 57.0), 6.79)
+    tone -= 0.093 * bell(d, 82.0, 31.0) * bell(z, 603.0 - 0.576 * (d - 67.0), 4.1)
+    tone += 0.083 * bell(d, 66.0, 21.0) * bell(z, 586.0 - 0.639 * (d - 67.0), 6.97)
     return np.clip(tone, 0.068, 0.976), front
 
 
@@ -851,7 +905,7 @@ for label, params in contacts.items():
     facade.data.materials.append(base_mat(label, *params))
 matids = np.concatenate([np.full(n, list(contacts).index(tag), np.int32) for tag, n in features.labels])
 facade.data.polygons.foreach_set("material_index", matids)
-eyes.data.materials[0] = base_mat("Honey • cornea", 0.228, 0.142, 0.157)
+eyes.data.materials[0] = base_mat("Honey • cornea", 0.276, 0.129, 0.099)
 wires.data.materials[0] = base_mat("Vibrissae", 0.41, 0.279)
 
 
@@ -864,10 +918,10 @@ def corneal_surface():
     g = material.node_tree
     g.nodes.clear()
     fresnel = g.nodes.new("ShaderNodeFresnel")
-    fresnel.inputs["IOR"].default_value = 1.477
+    fresnel.inputs["IOR"].default_value = 1.403
     fresnel.location = (-321, 206)
     spec = g.nodes.new("ShaderNodeBsdfAnisotropic")
-    spec.inputs["Roughness"].default_value = 0.058
+    spec.inputs["Roughness"].default_value = 0.086
     spec.location = (-321, -178)
     through = g.nodes.new("ShaderNodeBsdfTransparent")
     through.location = (-315, 21)
@@ -882,6 +936,7 @@ def corneal_surface():
     mesh = bpy.data.meshes.new("Corneal film")
     mesh.from_pydata((p * 0.001).tolist(), [], faces.tolist())
     mesh.materials.append(material)
+    mesh.polygons.foreach_set("use_smooth", np.ones(len(faces), bool))
     mesh.update()
     color(mesh, c)
     tissue.data = mesh

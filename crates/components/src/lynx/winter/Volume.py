@@ -610,6 +610,30 @@ def snowshoe(p):
 q = snowshoe(q)
 
 
+def digital_arch(p):
+    x, y, z = p.T.copy()
+    u, advance, palm, digits, pad, weight = mittens(p)
+    tuft = smooth(z, 122.0, 78.0) * smooth(z, 3.0, 18.0)
+    heel = bell(advance, -19.0, 25.0)
+    arch = smooth(advance, 5.0, 40.0) * smooth(advance, 103.0, 64.0) * smooth(z, 23.0, 66.0)
+    n = u - 0.593 + 0.011 * (advance - 68.0) + 0.022 * (z - 41.0)
+    seam = bell(n, 0.0, 3.45) + 0.95 * bell(abs(n), 25.3, 3.35)
+    cap = bell(abs(n), 12.3, 8.3) + 0.74 * bell(abs(n), 35.0, 8.39)
+    mantle = 1.163 * cap - 1.893 * seam
+    x -= np.sign(x) * tuft * 0.064 * u * smooth(advance, -17.0, 22.0)
+    y -= tuft * bell(advance, 84.0, 29.0) * bell(z, 33.0, 21.0) * (2.29 + 2.09 * cap - 1.73 * seam)
+    y += tuft * bell(advance, 96.0, 23.0) * (2.97 * smooth(abs(u), 21.0, 40.0) + 3.01 * bell(z, 6.0, 13.0))
+    y -= 3.16 * tuft * heel * bell(z, 39.0, 24.0)
+    a = 1.0 + 0.291 * smooth(y, 71.0, 210.0)
+    z += tuft * arch * a * (-6.96 - 1.9 * bell(advance, 57.0, 21.0) + mantle * 1.14)
+    z += tuft * bell(advance, 94.0, 18.0) * bell(z, 51.0, 18.0) * (2.16 + 0.61 * mantle)
+    z -= tuft * heel * bell(z, 14.0, 19.0) * 1.27
+    return np.column_stack((x, y, z))
+
+
+q = digital_arch(q * 1000.0) * 0.001
+
+
 def craniofacial(p):
     x, y, z = p.T.copy()
     d = abs(x)
@@ -665,6 +689,34 @@ def craniofacial(p):
     x -= np.sign(x) * 3.43 * smooth(d, 54.0, 87.0) * bell(z, 598.0, 39.0) * bell(y, -511.0, 49.0)
     y -= cheeks * bell(z, 616.0, 26.0) * bell(d, 47.0, 22.0) * 4.52
     y -= cheeks * bell(z, 588.0, 18.0) * bell(d, 50.0, 16.0) * 5.12
+    d = abs(x)
+    chin = smooth(-y, 548.0, 593.0) * smooth(z, 558.0, 538.0)
+    z += 2.6 * chin
+    y += 3.41 * chin
+    z -= 3.14 * cheeks * bell(d, 42.0, 22.0) * bell(z, 568.0, 23.0)
+    z -= 3.32 * cheeks * bell(z, 617.0, 39.0) * bell(d, 86.0, 23.0)
+    x += (
+        np.sign(x)
+        * muzzle
+        * bell(d, 35.0, 21.0)
+        * (2.79 * bell(z, 578.0, 11.0) + 2.08 * bell(z, 561.0, 17.0))
+    )
+    y -= muzzle * (
+        4.63 * bell(d, 27.0, 19.0) * bell(z, 576.0, 11.0) + 2.04 * bell(d, 13.0, 10.0) * bell(z, 581.0, 8.3)
+    )
+    y += muzzle * bell(d, 20.0, 18.0) * bell(z, 565.0, 3.21) * 1.89
+    y -= muzzle * bell(d, 1.0, 22.0) * bell(z, 563.0, 6.27) * 1.74
+    y -= muzzle * bell(d, 17.0, 15.7) * bell(z, 601.0, 17.0) * 1.47
+    y -= muzzle * bell(d, 11.0, 21.0) * bell(z, 642.0, 12.1) * 2.68
+    y += muzzle * bell(d, 27.0, 15.0) * bell(z, 617.0, 16.3) * 2.08
+    y -= cheeks * bell(d, 44.0, 11.0) * bell(z - 0.23 * (d - 43.0), 642.0, 10.1) * 1.83
+    y -= cheeks * bell(d, 54.0, 13.0) * bell(z, 657.0, 9.27) * 1.32
+    y += cheeks * bell(d, 41.0, 23.0) * bell(z - 0.114 * (d - 43.0), 666.0, 8.19) * 1.54
+    y -= cheeks * bell(d, 66.0, 11.0) * bell(z, 651.0, 12.0) * 2.79
+    y -= cheeks * bell(d, 69.0, 24.0) * bell(z, 616.0, 22.0) * 2.41
+    x += np.sign(x) * 3.12 * bell(d, 92.0, 29.0) * bell(y, -483.0, 54.0) * bell(z, 582.0, 51.0)
+    z -= 4.19 * bell(d, 78.0, 29.0) * bell(y, -462.0, 48.0) * bell(z, 559.0, 28.0)
+    x -= np.sign(x) * 1.98 * bell(d, 81.0, 26.0) * bell(y, -482.0, 57.0) * bell(z, 667.0, 36.0)
     return np.column_stack([x, y, z])
 
 
@@ -845,9 +897,28 @@ def diffuse(field, gain, n):
     return t
 
 
+def arch_weights(points, names, w):
+    x, y, z = points.T
+    u = abs(x) - 84.0
+    f = np.where(y < 0.0, -300.0 - y, 314.0 - y)
+    top = smooth(z, 136.0, 63.0)
+    under = smooth(z - 0.396 * f, 74.0, 11.0) * smooth(f, -42.0, 11.0)
+    arch = top * smooth(f - 0.205 * (z - 63.0), -5.0, 74.0)
+    grip = 1.0 - (1.0 - 0.491 * under) * (1.0 - 0.902 * arch)
+    grip *= smooth(z, 146.0, 58.0) * smooth(abs(y), 113.0, 212.0)
+    forward = smooth(f + 0.14 * (z - 47.0) - 0.059 * abs(u), 18.0, 75.0)
+    w *= 1.0 - grip[:, None]
+    for tag, sole, toes in [(y < 0, "forepaw", "front_toes"), (y >= 0, "hindpaw", "hind_toes")]:
+        for suffix, side in [("_L", x > 0), ("_R", x <= 0)]:
+            wt = grip * tag * side
+            w[:, names.index(sole + suffix)] += wt * (1.0 - forward)
+            w[:, names.index(toes + suffix)] += wt * forward
+    return w
+
+
 keys4, W = flesh(P)
 gain = 0.84 - 0.55 * smooth(P[:, 2], 0.205, 0.092)
-W = diffuse(W, gain, 56)
+W = arch_weights(P * 1000.0, keys4, diffuse(W, gain, 56))
 I, J = palette(W)
 
 import bmesh

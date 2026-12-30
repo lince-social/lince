@@ -360,7 +360,7 @@ impl Raster {
             let v = tri.map(|k| self.projected[k as usize]);
             let color = if i < mesh.body {
                 view.shade(v.map(|q| q.world))
-            } else if style != Style::White {
+            } else if (style != Style::White) != scene.mind_active {
                 [255; 4]
             } else {
                 [0, 0, 0, 255]

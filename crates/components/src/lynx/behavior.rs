@@ -239,6 +239,7 @@ pub struct Scene {
     pub blink: f32,
     pub objects: Objects,
     pub active: Option<u8>,
+    pub mind_active: bool,
     pub lift: f32,
     pub distance_view: f32,
     pub show_objects: bool,
@@ -762,6 +763,7 @@ impl Behavior {
             blink,
             objects: self.objects,
             active: self.active,
+            mind_active: self.motion == Motion::Mind,
             lift: 0.,
             distance_view: 0.,
             show_objects: (self.rules.paw || self.rules.mind)

@@ -81,11 +81,11 @@ function createFacets(canvas,ground,data){
  in vec3 position;
  uniform vec3 eye,key,tint;
  uniform highp int style;
- uniform bool eyes;
+ uniform int eyes;
  out vec4 color;
  void main(){
-   if(eyes){
-     color=style!=0 ? vec4(1.) : vec4(0.,0.,0.,1.);
+   if(eyes!=0){
+     color=eyes==1 ? vec4(1.) : vec4(0.,0.,0.,1.);
      return;
    }
    vec3 n=normalize(cross(dFdx(position),dFdy(position)));
@@ -192,11 +192,13 @@ function createFacets(canvas,ground,data){
    gl.uniform3fv(u.upAxis,view.up)
    gl.uniform2f(u.scale,2*view.px/w,2*view.px/h)
    gl.uniform1f(u.distanceTo,view.distance)
-   gl.uniform1i(u.style,{white:0,ice:1,black:2}[document.body.dataset.style])
+   const style=document.body.dataset.style
+   gl.uniform1i(u.style,{white:0,ice:1,black:2}[style])
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
    gl.uniform1i(u.eyes,0)
    gl.drawElements(gl.TRIANGLES,mesh.body*3,gl.UNSIGNED_SHORT,0)
-   gl.uniform1i(u.eyes,1)
+   const mind=state.life?.motion==="moving_object"
+   gl.uniform1i(u.eyes,(style!=="white")!==mind?1:2)
    gl.drawElements(gl.TRIANGLES,(mesh.faces-mesh.body)*3,gl.UNSIGNED_SHORT,mesh.body*6)
    shadow(ground,figure,view)
    if(state.life){

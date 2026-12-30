@@ -12,11 +12,11 @@ Commons.sandbox — Run a global industrial supply chain (
     #contains "Community.lingua#r_3EBM5BC4C25TCNM5KQSQWDEAF4",
     #contains "Projects.lingua#r_4Q4Y6FTFCH47W6BW9YRMM3TG0X"
 ) { r_71SNXAXC5NZW273C42RBHGR0H0
-A city needs 120 streetlights by the end of day 12. On the world map an orange line runs from Kaohsiung to a factory in Canoas, Brazil. Select **Delay the ship by 8 days**. The promised date stays put. Only 40 lights reach Porto Alegre by the deadline. Select **Why 40?** to follow a missing driver board from the quay to the idle test station. Decide whether to wait, split the order or buy the full shortfall locally.
+**Available.** Open [Commons.sandbox](../../workspaces/Commons.sandbox/README.md) in the Sand store. Porto Alegre needs 120 streetlights by day 12. Choose **Delay 8 days**. Only 40 will arrive in time. Choose **Why 40?** to see the first missed shift. Decide whether to wait or buy 40 or 80 boards locally.
 
 The opening view shows one order, one route and one decision. Keep **120 due · Day 12**, the selected lot and a common clock visible while moving between the map, factory, lamp and receipt. Use shapes and labels as well as color. Offer a list with the same selections for keyboard navigation and a jump between views with motion disabled.
 
-[Sketch of the world, factory and lamp](sketches/Commons.png)
+[Desktop view of the delayed ship](../../workspaces/Commons.sandbox/Preview.png) · [World, factory and lamp concept](sketches/Commons.png) · [Desktop exercise](../../../crates/interface/cases/commons-workspace.case)
 
 ## The exercise
 
@@ -29,10 +29,10 @@ All suppliers, times, prices, yields and transactions are invented for an offlin
 
 ## Build and review in this order
 
-- [ ] [Follow the lot across borders](Commons.lingua#r_2V1HBEADZHKS6C5Y39WA9TAB0Z). Find the first broken promise and its downstream orders.
-- [ ] [Run the line in Canoas](Commons.lingua#r_1KY6G5BD22Z0P53BTHNGWDZA49). Derive the throughput from stock, labor, testing and truck capacity.
-- [ ] [Compare supply decisions](Commons.lingua#r_57KBNTWZDC9F6JNMFXNBTVGS6D). Rehearse alternative purchases and check the effects of late stock.
-- [ ] [Reconcile deliveries between Cells](Commons.lingua#r_0N3B8CKZ7073FNMEFG5YKA32NR). Track a confirmed shipment to a receipt and prove a replay cannot double it.
+- [x] [Trace inputs around the world](Commons.lingua#r_2V1HBEADZHKS6C5Y39WA9TAB0Z). Follow TW80 through the port to the plant. Check the chip risk shared by the two board suppliers.
+- [x] [Run the line in Canoas](Commons.lingua#r_1KY6G5BD22Z0P53BTHNGWDZA49). Derive the throughput from stock, labor, testing and truck capacity.
+- [x] [Compare supply decisions](Commons.lingua#r_57KBNTWZDC9F6JNMFXNBTVGS6D). Rehearse alternative purchases and check the effects of late stock.
+- [x] [Reconcile deliveries between Cells](Commons.lingua#r_0N3B8CKZ7073FNMEFG5YKA32NR). Track a confirmed shipment to a receipt and prove a replay cannot double it.
 
 ## After the first order
 
@@ -70,7 +70,7 @@ Start with a single selectable overseas consignment. Expand it upstream by one t
 - [ ] Give each leg origin, destination, mode, planned and actual departure, transit time, handling window, capacity, freight cost, custody and evidence. Distinguish cargo at sea, customs hold, unloaded, inspected and released. Reserve only released stock. An ETA change affects forecasts only.
 - [ ] On day 1, show TW80 at sea. Plan discharge on day 4, clearance and truck on day 5, release before the day 6 shift. Delay discharge to day 12 and move the dependent events to days 13 and 14. Keep the original promises and their revisions visible side by side.
 - [ ] Select the port to see waiting lots, promised arrivals and alternate routes. Select the missed shift to highlight the affected truck and destination. Preserve camera and time on Back. Label dates in a single exercise calendar with explicit event order.
-- [ ] Expand both board suppliers to reveal a shared upstream chip supplier. Shut it down before a future production run. Confirm existing inspected lots remain usable and two nominal offers can share one risk. Explain why stock already in Curitiba still helps the current order.
+- [x] Find the shared IC7 source for Kaohsiung and Curitiba. Close the chip plant and check that a future production run is at risk while existing lots can still cover today’s order.
 
 ## Evidence and access
 
@@ -91,10 +91,10 @@ Enter Canoas from the map. A cutaway follows the lot from receiving through the 
 ## Make the order computable
 
 - [ ] Pin the revision of the lamp. Each unit consumes one driver board, one LED module, one cast housing, one lens and 2 m of cable. Seed 120 modules, 120 housings, 120 lenses and 240 m of cable. Show requirements, on hand, reserved, incoming, rejected and short by material and date. Show why 40 boards cap the first run.
-- [ ] Make day 4 the first working shift. Schedule one shift every day thereafter. Release incoming materials before the shift, build, test and dispatch before close, then acknowledge each truck the next morning. Use the deadline at the end of day 12. Keep forecasts distinct from confirmations.
-- [ ] Start with two assemblers at 12 units each per shift, a test bench for 20 and a truck for 20. In the opening exercise keep no queue between stations. Release the smallest of complete kits, remaining demand, staffed capacity, tests and dispatch places. Each day consumes only kits actually started.
-- [ ] With no disruption, make 20 lamps per day on days 4–9. Receive them on days 5–10. After the delay run only days 4–5 and 14–17. On day 6 show an empty board bin, 80 unused housings and the precise reason the line is idle.
-- [ ] With 80 replacements, halve the test bench to 10 per day. The line now runs days 4–15 and the city receives 80 lamps by day 12. Restore capacity and check the binding constraint changes again. In an advanced run expose buffers, maintenance, rework and scrap explicitly.
+- [x] Make day 4 the first working shift. Schedule one shift every day thereafter. Release incoming materials before the shift, build, test and dispatch before close, then acknowledge each truck the next morning. Use the deadline at the end of day 12. Keep forecasts distinct from confirmations.
+- [x] Start with two assemblers at 12 units each per shift, a test bench for 20 and a truck for 20. In the opening exercise keep no queue between stations. Release the smallest of complete kits, remaining demand, staffed capacity, tests and dispatch places. Each day consumes only kits actually started.
+- [x] With no disruption, make 20 lamps per day on days 4–9. Receive them on days 5–10. After the delay run only days 4–5 and 14–17. On day 6 show an empty board bin, 80 unused housings and the precise reason the line is idle.
+- [ ] Extend the working [test rack experiment](../../../crates/interface/cases/commons-workspace.case) to include buffers, maintenance, rework and scrap. With 80 replacements, halve capacity to 10 per day. Check production on days 4–15, 80 lamps received by day 12 and the new binding constraint after restoring capacity.
 
 ## Make a trace believable
 
@@ -117,10 +117,10 @@ Freeze a copy of the day 1 plan. Branch at the delay before purchasing. Scrub ev
 
 Use the regional offer before the end of day 2. Choose 0, 40 or 80 compatible boards, all released before the day 8 shift. The original order for TW80 is already paid and still arrives on day 14. The regional price is R$65 per board delivered. The overseas reference price is R$50. Keep the cash needed today separate from the premium on an equivalent quantity.
 
-- [ ] **Original schedule.** Release TW80 on day 6. Deliver 120 by day 10 with no extra spending and no spare boards.
-- [ ] **Wait.** After the eight-day delay, deliver 40 by day 12. Complete on day 18. Buy nothing extra. End with zero unused boards.
-- [ ] **Split.** Order 40 locally. Run on days 8–9 as well as 4–5 and 14–15. Deliver 80 by day 12 and all 120 by day 16. Spend R$2,600 extra, including a R$600 price premium. Keep the remaining 40 imported boards in stock.
-- [ ] **Cover the shortfall.** Order 80 locally. Run on days 4–5 and 8–11. Deliver all 120 by day 12. Spend R$5,200 extra, including a R$1,200 price premium. On day 14 put all 80 imported boards into available stock. Let the planner allocate them to a later order.
+- [x] **Original schedule.** Release TW80 on day 6. Deliver 120 by day 10 with no extra spending and no spare boards.
+- [x] **Wait.** After the eight-day delay, deliver 40 by day 12. Complete on day 18. Buy nothing extra. End with zero unused boards.
+- [x] **Split.** Order 40 locally. Run on days 8–9 as well as 4–5 and 14–15. Deliver 80 by day 12 and all 120 by day 16. Spend R$2,600 extra, including a R$600 price premium. Keep the remaining 40 imported boards in stock.
+- [ ] **Allocate the surplus.** The [80-board purchase](../../workspaces/Commons.sandbox/README.md) runs on days 4–5 and 8–11, delivers 120 lamps by day 12 and costs R$5,200 extra, including a R$1,200 premium. Let the planner reserve the 80 imported boards for a later order after their day 14 release.
 
 ## Change the question
 
@@ -144,13 +144,13 @@ Use two independent practice Cells on the same canvas. On the left the factory d
 
 - [ ] Represent the order as a Need, compatible Offers and agreed Promises. Use the [matching service](../../../crates/engine/src/trust_analysis/matching.rs) to compare units, dates, place and trust. Let the planner inspect the evidence, reject an offer and revise a proposal before both parties agree.
 - [ ] Keep allocation, reservation, physical dispatch, receipt, acceptance and settlement distinct. Show separate owner and custodian while stock travels. A forecast, signed agreement or departure alone cannot satisfy the city Need.
-- [ ] Dispatch 20 on day 4. Disconnect the city before the day 5 receipt. In that practice Cell accept 18 and hold 2 for inspection. The unmet quantity becomes 102. Reconnect and replay the same receipt twice. Both parties must still see 18 accepted and 2 held. Resolve the hold and check 100 remain. Reset to the original run.
+- [x] Dispatch the first 20. Disconnect the simulated city, accept 18 and hold 2. Reconnect and replay the receipt twice. Both views must show 18 accepted and 2 held. Release the hold and verify 100 are still needed.
 - [ ] Check [receipt history](../../../crates/engine/tests/transfer_receipts.rs), [replication](../../../crates/engine/tests/transfer_replication.rs) and [disclosure](../../../crates/engine/tests/transfer_disclosure.rs). Preserve request identity on retries. A conflicting quantity under the same request must fail visibly. Correct an accepted movement with a compensating event.
 - [ ] Switch between buyer, operator, carrier, recipient and observer. Share one delay through a practice conversation. Turn a design review into a task. Remove an observer while offline. On reconnect reject new unauthorized changes and avoid revealing private upstream evidence.
 
 ## Prove the whole journey
 
-- [ ] First test the complete order with one local practice session and replayable participants. Keep external calls, live credentials, public discovery and real purchases out of this preset. Make optional shared visits a separate choice.
+- [x] First test the complete order with one local practice session and replayable participants. Keep external calls, live credentials, public discovery and real purchases out of this preset. Make optional shared visits a separate choice.
 - [ ] Run the four schedules, the partial receipt, the constrained test rack and the recall from clean private copies. Compare balances at the supplier, warehouse, in transit, plant, rejects and destination. Verify uniqueness of physical serials, posted requests and deliveries.
 - [ ] Test the Store path through review, private copy, save, restart and offline reopen after removal of the source. Reopen on day 8 with L057 selected, verify the planned day 9 delivery and finish the run. Restart just the practice order without changing any unrelated Record.
 

@@ -150,10 +150,82 @@ fn activity(w: &mut World, item: ItemId, body: NodeIdx, who: &Companion) {
     });
 }
 
+fn read_replies(w: &mut World, row: NodeIdx, item: ItemId, thread: u64, fiote: String) {
+    use lince_fiote_castle::session::voice::{Command, INPUT, Operation};
+    let enabled = w.signal(false);
+    let b = look::bound_button(
+        w,
+        row,
+        "Read new replies aloud",
+        move |w| {
+            if w.get(enabled) {
+                "Stop reading".into()
+            } else {
+                "Read replies".into()
+            }
+        },
+        move |w| {
+            let next = !w.get(enabled);
+            w.set(enabled, next);
+        },
+    );
+    w.part_key(b, "geist-authority");
+    look::tip(
+        w,
+        b,
+        "Read new messages from this Fiote aloud while the Lynx is open. The microphone stays off.",
+        false,
+    );
+    w.effect(move |w| {
+        if !w.get(enabled) || voice::listening(w) {
+            return;
+        }
+        let output = Rc::new(Cell::new(None));
+        let old = output.clone();
+        w.on_cleanup(move |w| {
+            if let Some(id) = old.take() {
+                w.forget_run(id)
+            }
+        });
+        lince_boards::threads::follow_replies(w, thread, fiote.clone(), move |w, text| {
+            if let Some(prior) = output.take() {
+                w.forget_run(prior);
+            }
+            let cmd = Command {
+                owner: item.to_string(),
+                view: format!("reader-{thread}"),
+                microphone: None,
+                speaker: None,
+                op: Operation::Read {
+                    text: text.to_string(),
+                    voice: String::new(),
+                    volume: 100,
+                },
+            };
+            let Ok(body) = serde_json::to_string(&cmd) else {
+                return;
+            };
+            let id = w.run(Some(item), None, &format!("{INPUT}{body}"));
+            output.set(Some(id));
+            let run = output.clone();
+            w.on_run_end(id, move |w, result| {
+                if run.get() == Some(id) {
+                    run.set(None);
+                    if let RunState::Failed(reason) = result {
+                        w.notices.push(reason.clone());
+                    }
+                }
+                w.forget_run(id);
+            });
+        });
+    });
+}
+
 pub(super) fn header(w: &mut World, parent: NodeIdx, item: ItemId, h: &Rc<Handle>) {
     if w.is_inert(item) {
         return;
     }
+    let parent = look::column(w, parent, 4.);
     let handle = h.clone();
     w.effect(move|w|{
         w.get(handle.link.changed);
@@ -173,8 +245,11 @@ pub(super) fn header(w: &mut World, parent: NodeIdx, item: ItemId, h: &Rc<Handle
                 look::button(w,row,"Disconnect",move|w|h.link.set(w,item,None));
                 if let Some(page)=w.ext::<ThreadPage>() && let Some(thread)=(page.record)(w,item,&who.thread){
                     let (scope,name)=(w.current_scope(),w.rt.event_name(OPEN_CALL));
+                    read_replies(w,row,item,thread,who.fiote.clone());
+                    let requested=who.fiote.clone();
                     let b=look::button(w,row,"Audio call",move|w|{
                         voice::stop(w,item);
+                        lince_media_components::calls::fiotes::suggest(w, thread, &requested);
                         w.emit(scope,name,Rc::new(CallRequest{thread,intent:Intent::Audio}));
                     });
                     w.part_key(b,"geist-authority");

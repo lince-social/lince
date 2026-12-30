@@ -315,6 +315,7 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
             let delivered = delivery.get(uid);
             json!({
                 "uid": uid, "body": body, "author_name": author_name, "message_state": state,
+                "author": if private.is_none() && tool.is_none() {author.as_deref()} else {None},
                 "created_at": text(r, "created_at"),
                 "parts": parts.map(J::to_string), "plan": plan,
                 "tool": tool.map(|t| {

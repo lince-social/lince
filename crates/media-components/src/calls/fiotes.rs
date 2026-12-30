@@ -189,6 +189,20 @@ pub struct Controls {
     pub status: String,
 }
 
+struct Suggested(std::cell::RefCell<Option<(u64, String)>>);
+
+pub fn suggest(w: &mut World, thread: u64, uid: &str) {
+    w.set_ext(Rc::new(Suggested(std::cell::RefCell::new(Some((
+        thread,
+        uid.to_owned(),
+    ))))));
+}
+
+pub(super) fn suggested(w: &World, thread: u64) -> Option<String> {
+    let next = w.ext::<Suggested>()?.0.borrow_mut().take()?;
+    (next.0 == thread).then_some(next.1)
+}
+
 fn send(p: &Panel, w: &mut World, change: Change) {
     if !p
         .controls(w)
@@ -378,6 +392,29 @@ fn edit(w: &mut World, body: NodeIdx, p: Rc<Panel>, c: Choice) {
         profile.direct,
         &[(false, "Fiote provider"), (true, "Multimodal")],
     );
+    if c.native {
+        let preset = look::button(
+            w,
+            body,
+            "Local transcription and spoken replies",
+            move |w| {
+                w.set(listen, Listen::Local);
+                w.set(trigger, Trigger::Address);
+                w.set(speak, true);
+                w.set(followups, true);
+                w.set(memory, Memory::Recent);
+                for input in [chat, post, camera, screen, delegate, direct] {
+                    w.set(input, false);
+                }
+            },
+        );
+        look::tip(
+            w,
+            preset,
+            "Use local recognition, send addressed text to this Fiote and speak the reply. Review and invite to apply.",
+            false,
+        );
+    }
     let details = look::column(w, body, 3.);
     let fields = Rc::new(std::cell::Cell::new(None));
     let current = fields.clone();
@@ -536,7 +573,7 @@ pub(super) fn show(w: &mut World, root: NodeIdx, p: Rc<Panel>) {
             let panel = view.clone();
             let draw = view.clone();
             let list = look::column(w, col, 3.);
-            let opened = w.signal(None::<String>);
+            let opened = w.signal(panel.suggested.borrow().clone());
             look::keyed(
                 w,
                 list,

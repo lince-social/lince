@@ -111,7 +111,7 @@ jobs:
               source ./home.sh
               cases=(cases/lynx-habit.case)
               if [[ $REVIEW == companion ]]; then
-                cases+=(cases/desk-lynx{,-reopen}.case cases/desk-workspace{,-reopen}.case)
+                cases+=(cases/desk-lynx{,-reopen}.case cases/desk-sharing.case cases/desk-workspace{,-reopen}.case)
               fi
               ./lince drive --host headless --pictures results/shots --report results/desktop.json "${cases[@]}"
             '

@@ -56,6 +56,14 @@ fn short(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).take(24).collect()
 }
 
+pub fn listening(w: &mut World) -> bool {
+    let Some(bridge) = w.ext::<Bridge>() else {
+        return false;
+    };
+    w.get(bridge.changed);
+    bridge.current.borrow().is_some()
+}
+
 pub fn switched(w: &mut World) {
     if let Some(bridge) = w.ext::<Bridge>() {
         let item = bridge
@@ -83,10 +91,17 @@ pub fn stop(w: &mut World, item: ItemId) {
     let p = active.panel;
     p.voice.borrow_mut().automatic = false;
     p.cancel_inspection(w);
-    p.stop_voice(w, &p.jobs.input);
-    p.stop_voice(w, &p.jobs.output);
     if w.rt.scope_alive(active.scope) {
+        p.stop_voice(w, &p.jobs.input);
+        p.stop_voice(w, &p.jobs.output);
         w.dispose(active.scope);
+    } else {
+        for job in [p.jobs.input.take(), p.jobs.output.take()]
+            .into_iter()
+            .flatten()
+        {
+            w.forget_run(job);
+        }
     }
     w.notify(bridge.changed.id);
 }
@@ -161,9 +176,9 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, who: Companion) {
         "Speak Fiote replies",
         move |w| {
             if w.get(speak) {
-                "Voice on".into()
+                "Talk back on".into()
             } else {
-                "Voice off".into()
+                "Talk back off".into()
             }
         },
         move |w| {
@@ -218,4 +233,97 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, who: Companion) {
             None=>"Mic off · Say “Hey Fiote” after enabling listening. Set up models in Voice settings.".into()
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::bus::{Body, Envelope, Receipt, Request};
+
+    fn who() -> Companion {
+        Companion {
+            fiote: "a-local-fiote".into(),
+            thread: "specific-thread".into(),
+            name: "Frost".into(),
+            source: String::new(),
+        }
+    }
+
+    fn request(w: &World) -> (MutationId, Command) {
+        w.store
+            .out
+            .iter()
+            .rev()
+            .find_map(|v| {
+                if let Request::Run { id, spec, .. } = v {
+                    Some((
+                        *id,
+                        serde_json::from_str::<Command>(spec.strip_prefix(INPUT)?).unwrap(),
+                    ))
+                } else {
+                    None
+                }
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn companion_is_opt_in_and_only_application_listening_survives_a_switch() {
+        let mut stage = crate::session::test_stage([480., 360.], Rc::new(|_, _, _| {}));
+        let w = stage.w();
+        install(w);
+        let scope = w.kept_scope(1);
+        w.within(scope, |w| w.on_cleanup(|w| stop(w, 1)));
+        assert!(!listening(w));
+        start(w, 1, &who(), false, true);
+        let (id, cmd) = request(w);
+        assert!(
+            matches!(cmd.op,Operation::Listen{target:Some(ref target),mode:ref m,routing:false} if target==&who().fiote && m=="Addressed")
+        );
+        switched(w);
+        assert!(!listening(w));
+        assert!(w.run_state(id).is_none());
+        start(w, 1, &who(), true, true);
+        let (id, _) = request(w);
+        switched(w);
+        assert!(listening(w));
+        assert!(w.run_state(id).is_some());
+        w.remove_item(1);
+        assert!(!listening(w));
+        assert!(w.run_state(id).is_none());
+    }
+
+    #[test]
+    fn completed_replies_speak_once_and_failed_input_releases_the_microphone() {
+        let mut stage = crate::session::test_stage([480., 360.], Rc::new(|_, _, _| {}));
+        let w = stage.w();
+        install(w);
+        start(w, 1, &who(), true, true);
+        let (input, _) = request(w);
+        let panel = w
+            .ext::<Bridge>()
+            .unwrap()
+            .current
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .panel
+            .clone();
+        let receipt = json!({"state":"completed","request_id":"one"});
+        panel.spoken(w, &receipt, "Hello");
+        let (output, cmd) = request(w);
+        assert!(matches!(cmd.op,Operation::Read{text,..} if text=="Hello"));
+        panel.spoken(w, &receipt, "Hello");
+        assert_eq!(request(w).0, output);
+        w.apply_envelope(&Envelope {
+            stamp: 1,
+            body: Body::Receipt(Receipt::Done {
+                id: input,
+                result: Err("No microphone".into()),
+            }),
+        });
+        assert!(!listening(w));
+        assert!(w.run_state(output).is_none());
+        assert!(w.notices.iter().any(|s| s.as_ref() == "No microphone"));
+    }
 }

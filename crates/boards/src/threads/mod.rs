@@ -84,6 +84,60 @@ pub fn messages_query(thread: RecordId) -> Arc<str> {
     crate::queries::BoardQuery::Messages { thread }.to_query()
 }
 
+pub fn follow_replies(
+    w: &mut World,
+    thread: RecordId,
+    speaker: String,
+    mut on_reply: impl FnMut(&mut World, Arc<str>) + 'static,
+) {
+    let sub = w.own_sub();
+    let fields = ["author", "body", "message_state", "created_at"].map(|name| w.schema.id(name));
+    let [Some(author), Some(body), Some(state), Some(created)] = fields else {
+        return;
+    };
+    w.subscribe(
+        sub,
+        messages_query(thread),
+        SubDemand {
+            live: true,
+            window: 0..PAGE,
+            fields: vec![author, body, state, created].into(),
+            keys_only: false,
+        },
+    );
+    w.on_cleanup(move |w| unsubscribe(w, sub));
+    let mut seen = std::collections::BTreeSet::new();
+    let mut initialized = false;
+    w.effect(move |w| {
+        let rows = kit::sub_rows(w, sub);
+        if w.store
+            .subs
+            .get(&sub)
+            .is_none_or(|s| s.rev == 0 || s.catching_up || s.closed.is_some())
+        {
+            return;
+        }
+        let mut latest = None;
+        for &id in &rows {
+            if seen.contains(&id) || w.cell(id, state).display().as_ref() != "finished" {
+                continue;
+            }
+            seen.insert(id);
+            if initialized && latest.is_none() && w.cell(id, author).display().as_ref() == speaker {
+                let text = w.cell(id, body).display();
+                if !text.trim().is_empty() {
+                    latest = Some(text);
+                }
+            }
+        }
+        initialized = true;
+        seen.retain(|id| rows.contains(id));
+        if let Some(text) = latest {
+            w.untrack(|w| on_reply(w, text));
+        }
+    });
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThreadsDef {
     pub record: RecordId,
@@ -932,8 +986,7 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             let s = st.clone();
             w.effect(move |w| {
                 let thread = w.get(s.shown);
-                let provider =
-                    thread.and_then(|thread| (host.0)(w, s.item, s.def.record, thread));
+                let provider = thread.and_then(|thread| (host.0)(w, s.item, s.def.record, thread));
                 w.set_always(s.agent, provider.clone());
                 let Some(provider) = provider else { return };
                 let commands = s.agent_commands;

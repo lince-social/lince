@@ -141,6 +141,9 @@ fn declare(
             let (r, t) = panel.target();
             let (origin, source, compact, defaults) = panel.kept(w);
             let mut saved = fields(&r, &t);
+            if let Some(link) = linked_lynx(w, item) {
+                saved.push(("fiote.lynx".into(), Value::Text(link.into())));
+            }
             saved.push(("fiote.view".into(), Value::Text(panel.view_id().into())));
             saved.push(("fiote.source".into(), Value::Text(origin.into())));
             saved.push(("fiote.thread_source".into(), Value::Text(source.into())));
@@ -154,6 +157,14 @@ fn declare(
 }
 #[derive(Default)]
 struct Pairs(RefCell<HashMap<String, ItemId>>);
+
+fn linked_lynx(w: &World, item: ItemId) -> Option<String> {
+    w.ext::<Pairs>()?
+        .0
+        .borrow()
+        .iter()
+        .find_map(|(link, &id)| (item == id).then(|| link.clone()))
+}
 
 pub(crate) fn beside(
     w: &mut World,
@@ -424,14 +435,7 @@ fn manifest(w: &mut World, at: ItemId, who: lince_fiote_castle::session::Compani
             .push("Open a local conversation with a Fiote first".into());
         return;
     }
-    let linked = w.ext::<Pairs>().and_then(|pairs| {
-        pairs
-            .0
-            .borrow()
-            .iter()
-            .find_map(|(link, &item)| (item == at).then(|| link.clone()))
-    });
-    if let Some(link) = linked
+    if let Some(link) = linked_lynx(w, at)
         && crate::lynx::connect(w, at, &link, &who)
     {
         return;
@@ -451,12 +455,19 @@ fn manifest(w: &mut World, at: ItemId, who: lince_fiote_castle::session::Compani
         lynx.size,
         &format!("Lynx · {}", who.name),
     );
+    let link = placement.pid.to_string();
     let resident = NewItem {
         placement,
         area: None,
         settings,
     };
-    if !store::add_grouped_near(w, vec![resident], vec![], at) {
+    if store::add_grouped_near(w, vec![resident], vec![], at) {
+        if let Some(pairs) = w.ext::<Pairs>() {
+            let mut pairs = pairs.0.borrow_mut();
+            pairs.retain(|_, id| *id != at);
+            pairs.insert(link, at);
+        }
+    } else {
         w.notices
             .push("Could not place the Lynx in this workspace".into());
     }

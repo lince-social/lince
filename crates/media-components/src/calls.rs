@@ -221,6 +221,7 @@ pub struct Panel {
     pub run: Signal<Option<MutationId>>,
     pub note: Signal<Arc<str>>,
     waiting: std::cell::RefCell<Vec<Command>>,
+    suggested: std::cell::RefCell<Option<String>>,
 }
 impl Panel {
     pub fn register(self: &Rc<Self>, w: &mut World, item: ItemId, selection: Option<Selection>) {
@@ -267,6 +268,7 @@ impl Panel {
             run: w.signal(None),
             note: w.signal("".into()),
             waiting: Default::default(),
+            suggested: Default::default(),
         })
     }
 
@@ -403,6 +405,8 @@ impl Panel {
             return;
         }
         let thread = start.as_ref().map(|s| s.thread);
+        self.suggested
+            .replace(thread.and_then(|thread| fiotes::suggested(w, thread)));
         let body = serde_json::to_string(&start).expect("call ids are integers");
         let id = w.run(Some(owner), thread, &format!("media.call {body}"));
         w.set(self.run, Some(id));

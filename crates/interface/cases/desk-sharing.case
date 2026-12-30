@@ -1,0 +1,34 @@
+case desk_sharing
+tags workspace practice lynx sync
+output 1920x1200
+timeout 180
+patience 22
+data "desk-sharing"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Desk.sandbox"
+wait for button "Review Desk.sandbox"
+click button "Review Desk.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+camera 0 0 zoom 1.25
+wait for button "Connect Fiote"
+expect button "Listen here" absent
+click button "Share workspace"
+camera 0 0 zoom 0.9
+wait for button "Organ logins"
+wait for button "Users and Roles"
+wait for button "Only this viewer"
+wait for button "Only this editor"
+wait for button "Host only"
+wait for button "Draft a shared Lynx window"
+click button "Draft a shared Lynx window"
+wait for field "Workspace name" value "Desk window"
+expect button "Stop listening to Fiote" absent
+snapshot "private_draft"
+tree

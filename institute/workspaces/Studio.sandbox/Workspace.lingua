@@ -10,8 +10,8 @@ Extension @studio-example "lince.workspace" {
         {
             id "practice"
             kind "practice"
-            center [-128 0]
-            size [1090 710]
+            center [-124 0]
+            size [1010 710]
             config {
                 lesson "Studio"
                 inputs "{\"title\":\"\"}"
@@ -20,7 +20,7 @@ Extension @studio-example "lince.workspace" {
         {
             id "guide"
             kind "text-sand"
-            center [555 -183]
+            center [512 -183]
             size [234 344]
             state { areas [{
                 text "CONTROL STUDIO\n\n1. Bind the Square to the lamp. Give it a label and change the theme.\n\n2. Save Castle and place two copies. Toggle just the porch.\n\n3. Share an updated revision. Does the second target stay local?"
@@ -33,7 +33,7 @@ Extension @studio-example "lince.workspace" {
         {
             id "log"
             kind "editable-sand"
-            center [555 183]
+            center [512 183]
             size [234 344]
             state { areas [{
                 text "BUILD LOG\n\nLabel and revision\nPorch state\nStreet state\n\nTest result\nFolder access\n\nSelected control\nDrag released"

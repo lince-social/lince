@@ -30,7 +30,7 @@ pub(crate) const ENTRY: Entry = Entry {
     kind: "laboratory.practice",
     name: "Practice bench",
     description: "Explore a private, editable example with measured results and its own notebook.",
-    size: [1090., 710.],
+    size: [1010., 710.],
     group: StoreGroup::Castles,
 };
 pub(crate) const COMPONENTS: ComponentKinds = ComponentKinds {
@@ -497,10 +497,12 @@ impl<T: Lesson> Screen<'_, T> {
         look::heading(self.w, self.right, title);
         self.w.image(
             self.right,
-            LayoutStyle::default().fixed(SIZE[0] as f32, SIZE[1] as f32),
+            LayoutStyle::default()
+                .w(Sizing::Fill(1.))
+                .h(Sizing::Fixed(SIZE[1] as f32)),
             Visual::NONE,
             self.image,
-            ImageFit::Fill,
+            ImageFit::Contain,
         );
         self.w.set_image_pixels(self.image, SIZE, art.finish());
         let text: Arc<str> = summary.into();

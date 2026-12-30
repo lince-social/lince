@@ -10,8 +10,8 @@ Extension @desk-example "lince.workspace" {
         {
             id "practice"
             kind "practice"
-            center [-128 0]
-            size [1090 710]
+            center [-124 0]
+            size [1010 710]
             config {
                 lesson "Desk"
                 inputs "{}"
@@ -20,7 +20,7 @@ Extension @desk-example "lince.workspace" {
         {
             id "guide"
             kind "text-sand"
-            center [555 -183]
+            center [512 -183]
             size [234 344]
             state { areas [{
                 text "ONE RECORD\n\n1. Set repair. Watch the open repair count.\n\n2. Mark done. Check the Fact and the log. Undo.\n\n3. Use the Reader to set a return-wire challenge.\n\nNext · Replay the same visit after midnight."
@@ -33,7 +33,7 @@ Extension @desk-example "lince.workspace" {
         {
             id "log"
             kind "editable-sand"
-            center [555 183]
+            center [512 183]
             size [234 344]
             state { areas [{
                 text "PROJECT NOTES\n\nAssertion changed\nResult count\n\nReading page\nLearner answer\n\nTime logged\nNext reminder\n\nBackup match"

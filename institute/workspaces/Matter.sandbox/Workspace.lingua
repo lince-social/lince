@@ -10,8 +10,8 @@ Extension @matter-example "lince.workspace" {
         {
             id "practice"
             kind "practice"
-            center [-128 0]
-            size [1090 710]
+            center [-124 0]
+            size [1010 710]
             config {
                 lesson "Matter"
                 inputs "{\"angle\":0,\"heavy\":false}"
@@ -20,7 +20,7 @@ Extension @matter-example "lince.workspace" {
         {
             id "guide"
             kind "text-sand"
-            center [555 -183]
+            center [512 -183]
             size [234 344]
             state { areas [{
                 text "ONE MOUNTING BRACKET\n\n1. Pin the 0° result at 10 N. Rotate the crystal 45°.\n\n2. Restore the axis and repeat with the isotropic control.\n\n3. Double only the load and inspect the comparison.\n\nNext · Explore a sample or heat a laminate."
@@ -33,7 +33,7 @@ Extension @matter-example "lince.workspace" {
         {
             id "log"
             kind "editable-sand"
-            center [555 183]
+            center [512 183]
             size [234 344]
             state { areas [{
                 text "SPECIMEN NOTES\n\nMaterial\nOrientation\nApplied force\nTip displacement\n\nPinned revision\nMatched conditions\n\nTracer balance\nCooling time\nDuct frequency"

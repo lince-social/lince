@@ -10,8 +10,8 @@ Extension @motion-example "lince.workspace" {
         {
             id "practice"
             kind "practice"
-            center [-128 0]
-            size [1090 710]
+            center [-124 0]
+            size [1010 710]
             config {
                 lesson "Motion"
                 inputs "{\"frame\":30,\"mark\":30}"
@@ -20,7 +20,7 @@ Extension @motion-example "lince.workspace" {
         {
             id "guide"
             kind "text-sand"
-            center [555 -183]
+            center [512 -183]
             size [234 344]
             state { areas [{
                 text "PAW CONTACT\n\n1. Play the jump slowly. Find the first landing frame.\n\n2. At the apex, move the log and compare clearances.\n\n3. Mark a frame and try the other camera.\n\nNext · Repair the arm or enter the arcade."
@@ -33,7 +33,7 @@ Extension @motion-example "lince.workspace" {
         {
             id "log"
             kind "editable-sand"
-            center [555 183]
+            center [512 183]
             size [234 344]
             state { areas [{
                 text "SHOT LOG\n\nTakeoff\nHighest point\nFirst paw down\n\nLog clearance\nCamera\nLight\n\nGarden rule\nCabinet score"

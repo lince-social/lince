@@ -10,8 +10,8 @@ Extension @showoff-example "lince.workspace" {
         {
             id "practice"
             kind "practice"
-            center [-128 0]
-            size [1090 710]
+            center [-124 0]
+            size [1010 710]
             config {
                 lesson "Showoff"
                 inputs "{\"stop\":0}"
@@ -20,7 +20,7 @@ Extension @showoff-example "lince.workspace" {
         {
             id "guide"
             kind "text-sand"
-            center [555 -183]
+            center [512 -183]
             size [234 344]
             state { areas [{
                 text "THE PORCH LIGHT\n\nOne repair. Nine stops.\n\n1. Use the first button at each stop, then Next stop.\n\n2. The first visit should stay dark. Make the repair, then check the second visit.\n\n3. Skip via Index. Use Load earlier steps to try any stop."
@@ -33,7 +33,7 @@ Extension @showoff-example "lince.workspace" {
         {
             id "log"
             kind "editable-sand"
-            center [555 183]
+            center [512 183]
             size [234 344]
             state { areas [{
                 text "REPAIR JOURNAL\n\nLocation and door\nSupplier and receipt\nBracket result\nLamp voltage\nController rule\nSwitch test\nVisitor result\n\nEvidence attached\nTime logged"

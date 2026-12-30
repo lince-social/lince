@@ -10,8 +10,8 @@ Extension @village-example "lince.workspace" {
         {
             id "practice"
             kind "practice"
-            center [-128 0]
-            size [1090 710]
+            center [-124 0]
+            size [1010 710]
             config {
                 lesson "Village"
                 inputs "{\"wide\":false,\"x\":0,\"y\":0}"
@@ -20,7 +20,7 @@ Extension @village-example "lince.workspace" {
         {
             id "guide"
             kind "text-sand"
-            center [555 -183]
+            center [512 -183]
             size [234 344]
             state { areas [{
                 text "THE MILL HOUSE\n\n1. Try Walk through. The visitor needs 760 mm.\n\n2. Widen the door and walk again. Press Play to start the pendulum.\n\n3. Move the opening. Line up before trying again.\n\nNext · Survey the room or test a bridge."
@@ -33,7 +33,7 @@ Extension @village-example "lince.workspace" {
         {
             id "log"
             kind "editable-sand"
-            center [555 183]
+            center [512 183]
             size [234 344]
             state { areas [{
                 text "FIELD NOTES\n\nOpening width\nVisitor clearance\n\nSurvey error\nKept edits\n\nRoad length\nVolume of cut\nMissed delivery\n\nSupport trial"

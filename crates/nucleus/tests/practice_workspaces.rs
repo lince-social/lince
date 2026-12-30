@@ -43,6 +43,15 @@ fn each_preset_copies_without_an_installation_or_external_inputs() {
         assert!(template.inputs().is_empty());
         let def = template.bind(&BTreeMap::new()).unwrap();
         let def = Definition::parse(&def.render().unwrap()).unwrap();
+        for item in &def.layout.items {
+            for (axis, extent) in [1280., 800.].into_iter().enumerate() {
+                assert!(
+                    2. * item.center[axis].abs() + item.size[axis] <= extent,
+                    "{name} opens with {} outside the 1280 × 800 canvas",
+                    item.id
+                );
+            }
+        }
         let ids = || {
             let plan = def.copy(&nucleus::new_uid("request")).unwrap();
             assert!(plan.operations().len() <= 256);

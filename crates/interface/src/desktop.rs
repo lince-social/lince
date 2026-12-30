@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use lince_content::world::World;
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod park_commands;
+
 pub const FILE: &str = "park.json";
 const MAX_BYTES: u64 = 1 << 20;
 
@@ -501,29 +503,37 @@ pub fn update(
     data: &Path,
     edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
 ) -> Result<Settings, String> {
+    try_update(data, |doc| {
+        edit(doc);
+        Ok(())
+    })
+}
+
+fn try_update(
+    data: &Path,
+    edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>) -> Result<(), String>,
+) -> Result<Settings, String> {
     static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = WRITING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut doc = document(data)?;
-    edit(&mut doc);
+    edit(&mut doc)?;
     let bytes =
         serde_json::to_vec_pretty(&serde_json::Value::Object(doc)).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("park.json exceeds 1 MiB.".into());
+    }
     let settings = Settings::parse(&bytes)?;
     std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
-    let (path, tmp) = (data.join(FILE), data.join(format!("{FILE}.tmp")));
     let written = (|| -> std::io::Result<()> {
         use std::io::Write;
-        let mut file = std::fs::File::create(&tmp)?;
+        let mut file = tempfile::NamedTempFile::new_in(data)?;
         file.write_all(&bytes)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&tmp, &path)?;
+        file.as_file().sync_all()?;
+        file.persist(data.join(FILE)).map_err(|e| e.error)?;
         std::fs::File::open(data)?.sync_all()
     })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
     written.map_err(|e| e.to_string())?;
     Ok(settings)
 }
@@ -572,7 +582,7 @@ pub fn with_park_input(
 }
 
 pub fn starts_program(id: &str) -> bool {
-    Action::of_command(id).is_some() || Program::of_command(id).is_some()
+    park_commands::custom(id) || Action::of_command(id).is_some() || Program::of_command(id).is_some()
 }
 
 fn terminal_program(term: Option<std::ffi::OsString>, path: Option<std::ffi::OsString>) -> String {
@@ -701,11 +711,15 @@ fn start(w: &mut World, desktop: &Desktop, what: &str, program: Description) {
         .filter(|_| clipboard_access(what, &program))
         .map(|link| (*link).clone());
     let (x_display, poster, what) = (desktop.x_display, w.poster(), what.to_string());
+    let locked = desktop.locked.clone();
     let name = program.program.clone();
     let spawned = std::thread::Builder::new()
         .name("program".into())
         .stack_size(256 << 10)
         .spawn(move || {
+            if park_commands::custom(&what) && locked.load(Ordering::Acquire) {
+                return;
+            }
             let mut command = crate::launch::direct(
                 &program.program,
                 &program.arguments,

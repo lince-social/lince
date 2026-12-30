@@ -81,6 +81,8 @@ fn main() -> Result<(), Error> {
         }
         Some("lan") => return lince_lan::run(&args[2..]),
         Some("radio") => return radio::run(&args[2..]),
+        #[cfg(all(target_os = "linux", feature = "park"))]
+        Some("park-commands") => return lince_interface::product::park_commands(&args[2..]),
         _ => {}
     }
     if args.get(1).is_some_and(|argument| argument == "drive") {
@@ -594,6 +596,7 @@ fn print_help() {
     println!("      --language <en|pt-BR|art-x-ithkuil> Choose the interface language at startup");
     #[cfg(all(target_os = "linux", feature = "park"))]
     {
+        println!("  park-commands check|install [--directory PATH]   Read Park commands from JSON on stdin");
         println!(
             "      --park           Run Lince as the desktop session, on the displays themselves"
         );

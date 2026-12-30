@@ -753,10 +753,12 @@ fn run_window(
     let elements = crate::elements::saved(&scene, workspace);
     #[cfg(feature = "measure")]
     let elements_saved: Vec<crate::elements::Saved> = elements.clone();
+    let (park_commands, command_table, commands_problem) =
+        crate::desktop::park_commands::Registry::load(&config.data_dir);
     let mut feed = crate::workspace::Feed::from_scene(
         &scene,
         workspace,
-        crate::commands::table(),
+        command_table,
         crate::commands::bindings_path(&config.data_dir),
     );
     let workspace_sources = crate::workspace::config::Files::open(&config.data_dir,&scene);
@@ -1011,7 +1013,7 @@ fn run_window(
         },
         groups: crate::adding::saved_groups(&scene, workspace),
         chords: stage_chords,
-        repeating: crate::commands::repeating(&feed.table, opts.session),
+        repeating: crate::commands::repeating(&feed.table, opts.session, &park_commands),
         global: crate::commands::global(&feed.table, opts.session),
         input: crate::desktop::with_park_input(
             crate::input_settings::read(&crate::commands::bindings_path(&config.data_dir)),
@@ -1336,6 +1338,15 @@ fn run_window(
                 #[cfg(target_os = "linux")]
                 if let Some(link) = &automation {
                     c.w.set_ext(std::rc::Rc::new(link.clone()));
+                }
+                if let Some(why) = commands_problem {
+                    c.w.notices.push(format!("Could not load Park commands: {why}").into());
+                }
+                if desktop_session {
+                    c.w.set_ext(std::rc::Rc::new(crate::desktop::park_commands::Session {
+                        registry: park_commands,
+                        backend: content_document_cell.clone(),
+                    }));
                 }
                 crate::desktop::install(
                     &mut c.w,

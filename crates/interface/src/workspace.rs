@@ -1390,6 +1390,9 @@ fn move_workspace(w: &mut World, sh: &Shared, movement: WorkspaceMove) {
 }
 
 fn run_command(w: &mut World, components: &Workspace, path: &str) {
+    if let Some(key) = path.strip_prefix("/park/") {
+        return crate::desktop::park_commands::run(w, key);
+    }
     let Some(id) = crate::commands::id_of(path) else {
         return;
     };

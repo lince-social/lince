@@ -128,6 +128,44 @@ For Noctalia 5.8, set `launcher` to `{ "program": "noctalia", "arguments": ["msg
 
 The external commands (brightness, volume, microphone, media, screenshots, the chosen editor) are chosen under `external`, each a program as above plus `allow_when_locked`. Only hardware and media controls may be allowed while the session is locked. Brightness and volume repeat while their key is held. Programs Park starts get its Wayland socket, its Xwayland display and Wayland toolkit settings, at the process's base priority and without the capability the session may hold for its own GPU priority.
 
+## Bind your own commands
+
+Put named commands under `commands` in `park.json` or import them with the Linux desktop binary. Save a file such as `commands.json` with the commands you want to add.
+
+```json
+{
+  "commands": {
+    "open-notes": {
+      "name": "Open notes",
+      "shortcut": "Mod+Alt+N",
+      "run": {"kind": "process", "program": "xdg-open", "arguments": ["/tmp/notes.txt"]}
+    },
+    "show-date": {
+      "name": "Show the date",
+      "shortcut": "Mod+Alt+D",
+      "run": {"kind": "shell", "script": "notify-send Today \"$(date +%F)\""}
+    },
+    "refresh": {
+      "name": "Refresh the report",
+      "run": {"karma": "@refresh-report"}
+    }
+  }
+}
+```
+
+```sh
+lince park-commands check < commands.json
+lince park-commands install < commands.json
+```
+
+The check reads your current Park settings and shortcut overrides. It checks the definitions and key conflicts without opening the Cell or running any commands. Installation merges the entries into `park.json` and refuses a different definition under an existing command ID. You can also supply `terminal` or individual `external` settings to replace those choices. Both commands accept `--directory PATH` after the verb.
+
+Restart Park after changing the file. Find each command by name under **Shortcuts** or run it from **Operation** with a path such as `/park/open-notes`. Omit `shortcut` to start unbound. Changes made in **Shortcuts** take priority over the file's defaults and survive reordering. Free an occupied shortcut there before assigning it to a new command. Set `"repeat": true` to repeat a command while the key is held. Custom commands only run in an unlocked Park session.
+
+Process arguments stay literal. A shell script runs through `sh -c`. Both use Park's display environment. Only add commands you trust. A local command with `"clipboard": true` gets a dedicated Wayland clipboard connection, for example to use `wl-paste`. Leave that permission off for programs that do not need it.
+
+A `karma` reference accepts a saved Command ID or `@slug`. Each invocation goes through Karma with a new request ID, its usual permissions, execution host and history. You can edit the saved Command in Karma. To create one during import, add `"save_as": {"slug": "refresh-report"}` beside a process or shell `run` entry. The installer saves it on this Cell and stores the Karma reference in Park. An identical import reuses the Command. A different Record at the same slug stops the import. The check validates the file, while installation checks existing Records. Karma Commands use the Karma worker environment and cannot inherit a Park clipboard grant.
+
 ## Capabilities
 
 An ordinary program gets an ordinary window. The compositor's private protocols are granted per connection, never to every client:

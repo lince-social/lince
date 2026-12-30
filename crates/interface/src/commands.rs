@@ -1203,12 +1203,17 @@ pub fn program_command(index: usize, id: &str, scope: Scope, session: bool) -> O
         .map(lince_wire::screen::command::program)
 }
 
-pub fn repeating(table: &[CommandDef], session: bool) -> Vec<u32> {
+pub fn repeating(
+    table: &[CommandDef],
+    session: bool,
+    custom: &crate::desktop::park_commands::Registry,
+) -> Vec<u32> {
     table
         .iter()
         .enumerate()
         .filter(|(_, c)| {
             crate::desktop::Action::of_command(&c.id).is_some_and(crate::desktop::Action::repeats)
+                || custom.repeats(&c.id)
         })
         .filter_map(|(index, c)| program_command(index, &c.id, c.scope, session))
         .collect()
@@ -1484,10 +1489,12 @@ pub fn decode(table: &[CommandDef], bytes: &[u8]) -> Result<Bindings, String> {
             .get("command")
             .and_then(serde_json::Value::as_str)
             .ok_or("A binding names no command.")?;
-        let cmd = table
-            .iter()
-            .find(|c| &*c.id == id)
-            .ok_or_else(|| format!("Unknown command: {id}"))?;
+        let Some(cmd) = table.iter().find(|c| &*c.id == id) else {
+            if crate::desktop::park_commands::custom(id) {
+                continue;
+            }
+            return Err(format!("Unknown command: {id}"));
+        };
         if b.get("scope").and_then(serde_json::Value::as_str) != Some(cmd.scope.file()) {
             return Err(format!("{id} has the wrong input scope."));
         }

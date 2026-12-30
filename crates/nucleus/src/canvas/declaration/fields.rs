@@ -34,6 +34,7 @@ pub fn slug(kind: &str) -> String {
         "spaces.simulation" => "simulation",
         "spaces.shader" => "shader",
         "spaces.map" => "map",
+        "laboratory.practice" => "practice",
         "laboratory.ailuros_workbench" => "ailuros-workbench",
         "laboratory.geist" => "geist",
         _ => return kind.replace('.', "--"),
@@ -43,6 +44,7 @@ pub fn slug(kind: &str) -> String {
 
 pub fn keys(kind: &str) -> &'static [&'static str] {
     match kind {
+        "laboratory.practice" => &["practice.lesson", "practice.inputs", "practice.progress"],
         "laboratory.ailuros_workbench" => &[
             "bench.supply", "bench.jumper", "bench.target", "bench.load", "bench.tracks",
             "bench.bridge", "bench.reversed", "bench.steering", "bench.delay", "bench.traction",
@@ -97,6 +99,15 @@ pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
             (
                 (*key).into(),
                 match *key {
+                    "practice.lesson" => api::Setting::Choice {
+                        default: "Commons".into(),
+                        values: ["Commons", "Village", "Matter", "Motion", "Studio", "Desk", "Showoff"]
+                            .into_iter().map(String::from).collect(),
+                    },
+                    "practice.inputs" | "practice.progress" => api::Setting::Text {
+                        default: String::new(),
+                        max_bytes: 16384,
+                    },
                     "bench.supply" => api::Setting::Boolean { default: true },
                     "bench.jumper" | "bench.target" | "bench.bridge" | "bench.reversed"
                     | "bench.cargo" => api::Setting::Boolean { default: false },
@@ -213,6 +224,7 @@ pub fn field(key: &str) -> &str {
 
 pub fn owner(kind: &str) -> Option<&'static str> {
     match kind {
+        "practice" => Some("laboratory.practice"),
         "ailuros-workbench" => Some("laboratory.ailuros_workbench"),
         "geist" => Some("laboratory.geist"),
         "square" => Some("sands.square"),

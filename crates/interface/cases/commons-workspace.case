@@ -1,0 +1,57 @@
+case commons_workspace
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-commons"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Commons.sandbox"
+wait for button "Review Commons.sandbox"
+click button "Review Commons.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+click button "Dismiss"
+camera 0 0 zoom 1.25
+wait for label "Order forecast" in "Practice bench" value "120 / 120*day 10*"
+click button "Delay 8 days" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "40 / 120*day 18*"
+settle 0.3
+snapshot "delay"
+click button "Why 40?" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "*first idle shift day 6*"
+click button "Offers" in "Practice bench"
+click button "Return to day 1" in "Practice bench"
+click button "Buy 40" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "80 / 120*day 16*2600*"
+click button "Buy 80" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "120 / 120*day 12*5200*"
+settle 0.3
+snapshot "offers"
+click button "Factory" in "Practice bench"
+click button "Halve test rack" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "80 / 120*"
+click button "Undo" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "120 / 120*"
+click button "Redo" in "Practice bench"
+click button "Restore rack" in "Practice bench"
+click button "Day 8" in "Practice bench"
+settle 0.3
+snapshot "plant"
+click button "Lamp" in "Practice bench"
+wait for label "Lamp record" in "Practice bench" value "L057*Curitiba*shift day 8*truck 3*receipt day 9*"
+click button "Flag board lot" in "Practice bench"
+wait for label "Lamp record" in "Practice bench" value "*L041–L120*"
+settle 0.3
+snapshot "lamp"
+click button "Receipts" in "Practice bench"
+click button "Dispatch 20" in "Practice bench"
+click button "Disconnect city" in "Practice bench"
+click button "Accept 18 · hold 2" in "Practice bench"
+wait for label "City receipt" in "Practice bench" value "18 accepted*2 held*102 still needed*"
+tree

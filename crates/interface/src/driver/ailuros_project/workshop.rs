@@ -701,3 +701,17 @@ mod tests {
         );
     }
 }
+
+pub(crate) fn check_module(reversed: bool, jumper: bool) -> Result<(u64, f64), String> {
+    let setup = Setup {
+        target: true,
+        reversed,
+        jumper,
+        ..Setup::default()
+    };
+    let board = setup.board()?;
+    if let Some(fault) = board.fault {
+        return Err(fault);
+    }
+    Ok((board.doc.revision() as u64, setup.capture(&board)?[60].amps))
+}

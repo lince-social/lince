@@ -1,0 +1,47 @@
+Commons (@commons-example: 0) { r_6J94W6W71V83Z4M33P60K328KG
+Deliver 120 streetlights to Porto Alegre. Route overseas board lots, run shifts in Canoas, compare local purchases and reconcile receipts in two practice Cells.
+} r_6J94W6W71V83Z4M33P60K328KG
+
+Extension @commons-example "lince.workspace" {
+    version 1
+    physics false
+    rules { paused true }
+    items [
+        {
+            id "practice"
+            kind "practice"
+            center [-128 0]
+            size [1090 710]
+            config {
+                lesson "Commons"
+                inputs "{\"day\":1,\"serial\":57}"
+            }
+        }
+        {
+            id "guide"
+            kind "text-sand"
+            center [555 -183]
+            size [234 344]
+            state { areas [{
+                text "CAN WE DELIVER?\n\nPO-120. Receive 120 working lights by day 12.\n\n1. Delay the ship eight days. Why only 40?\n\n2. Compare offers on day 1. Buy 80 and find lamp L057.\n\n3. Halve the test rack. Does the truck still leave on time?"
+                size 15
+                wrap true
+                editable false
+            }] }
+            tokens { SandBackground "#153d45" SandInk "#E8F7FA" }
+        }
+        {
+            id "log"
+            kind "editable-sand"
+            center [555 183]
+            size [234 344]
+            state { areas [{
+                text "SHIFT REPORT\n\nFirst idle day\nBinding constraint\n\nBoards ordered\nExtra cash\nLast delivery\n\nL057 board lot\nRecall range\n\nReceipt T01\nStill needed"
+                size 15
+                wrap true
+                editable true
+            }] }
+            tokens { SandBackground "#1a2b3a" SandInk "#E8F7FA" }
+        }
+    ]
+}

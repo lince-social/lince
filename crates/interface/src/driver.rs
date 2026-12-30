@@ -97,6 +97,7 @@ pub mod scope;
 pub(crate) mod sensor_lamp;
 pub mod sheet_pattern;
 pub mod shop_drawing;
+pub(crate) mod practice;
 pub mod showoff;
 pub mod small_circuit;
 pub(crate) mod soil_settlement;

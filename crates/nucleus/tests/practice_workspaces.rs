@@ -1,0 +1,60 @@
+use nucleus::canvas::{
+    Component, Mutation,
+    declaration::{Definition, Template},
+};
+use std::collections::BTreeMap;
+
+const EXAMPLES: &[(&str, &str)] = &[(
+    "Commons",
+    include_str!("../../../institute/workspaces/Commons.sandbox/Workspace.lingua"),
+)];
+
+#[test]
+fn each_preset_copies_without_an_installation_or_external_inputs() {
+    for (name, source) in EXAMPLES {
+        let (_, template) =
+            Template::read((*source).into(), |_| Err("unexpected input".into())).unwrap();
+        assert!(template.inputs().is_empty());
+        let def = template.bind(&BTreeMap::new()).unwrap();
+        let def = Definition::parse(&def.render().unwrap()).unwrap();
+        let ids = || {
+            let plan = def.copy(&nucleus::new_uid("request")).unwrap();
+            assert!(plan.operations().len() <= 256);
+            let mut ids = BTreeMap::new();
+            for op in plan.operations() {
+                if let Mutation::AddWithMetadata {
+                    placement,
+                    component: Component::Native { kind, settings, .. },
+                    ..
+                } = op
+                {
+                    if kind == "practice" {
+                        assert_eq!(settings["practice.lesson"].as_str(), Some(*name));
+                        let data: serde_json::Value =
+                            serde_json::from_str(settings["practice.inputs"].as_str().unwrap())
+                                .unwrap();
+                        assert!(data.is_object());
+                    }
+                    ids.insert(kind.clone(), placement.clone());
+                }
+            }
+            ids
+        };
+        let a = ids();
+        let b = ids();
+        for k in ["practice", "text-sand", "editable-sand"] {
+            assert_ne!(a[k], b[k]);
+        }
+    }
+}
+#[test]
+fn study_must_be_known() {
+    assert!(
+        Definition::parse(
+            &EXAMPLES[0]
+                .1
+                .replace("lesson \"Commons\"", "lesson \"Another\"")
+        )
+        .is_err()
+    );
+}

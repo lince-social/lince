@@ -97,6 +97,7 @@ pub struct Contract {
 pub fn section(key: &str) -> Section {
     match key {
         "state"
+        | "practice.progress"
         | "sand.areas"
         | "calendar.month"
         | "calendar.year"
@@ -122,6 +123,7 @@ pub fn reviewed_copy(kind: &str) -> bool {
     matches!(
         kind,
         "square"
+            | "practice"
             | "ailuros-workbench"
             | "geist"
             | "text-sand"

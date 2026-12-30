@@ -1,0 +1,23 @@
+case commons_workspace_reopen
+after "commons_workspace"
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-commons"
+
+relaunch
+wait for group "Practice bench"
+camera 0 0 zoom 1.25
+wait for label "City receipt" in "Practice bench" value "18 accepted*2 held*102 still needed*"
+click button "Reconnect" in "Practice bench"
+click button "Replay receipt" in "Practice bench"
+click button "Replay receipt" in "Practice bench"
+wait for label "City receipt" in "Practice bench" value "18 accepted*2 held*102 still needed*Receipts 1"
+settle 0.3
+snapshot "receipt"
+click button "Release 2" in "Practice bench"
+wait for label "City receipt" in "Practice bench" value "20 accepted*0 held*100 still needed*"
+click button "Reset" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "120 / 120*day 10*"
+tree

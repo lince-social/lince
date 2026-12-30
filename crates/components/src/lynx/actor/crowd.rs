@@ -165,36 +165,49 @@ pub fn draw_walkers(walkers: &[Walker], width: usize, height: usize, rgba: &mut 
 
 pub(super) fn roam(walkers: &mut Vec<Walker>, count: usize, seconds: f32, angle: f32, edge: usize) {
     walkers.clear();
+    if count == 0 || edge == 0 {
+        return;
+    }
     let edge = edge as f32;
-    let across = ((count as f32).sqrt() * 0.911).round().max(1.) as usize;
-    let rows = count.div_ceil(across);
-    let step = edge / rows as f32;
-    let period = 1.014 * edge;
-    let (sin, cos) = angle.sin_cos();
-    for id in 0..count {
-        let row = id / across;
-        let fraction = (row as f32 + 0.5) / rows as f32;
-        let columns = (count - row * across).min(across);
-        let dx = period / columns as f32;
-        let key = super::optics::salt(id + 117);
-        let amount = |offset: u32| ((key >> offset) & 255) as f32 / 255.;
-        let dir = if row % 2 == 0 { 1. } else { -1. };
-        let speed = 0.844 + 0.186 * fraction;
-        let span = (0.714 + 0.282 * fraction) * step.min(dx) * (0.928 + 0.133 * amount(8));
-        let distance = seconds * speed * 0.526 * step / 1.477;
-        let offset =
-            (id % across) as f32 + 0.5 + 0.129 * (amount(0) - 0.5) + 0.094 * (row as f32).sin();
-        let x = (dx * offset + dir * distance * sin).rem_euclid(period);
-        let depth = fraction * edge + 0.159 * step * (amount(16) - 0.5);
-        let y = (depth + dir * distance * cos * 0.436).rem_euclid(period);
-        let activity = Activity::Walking((seconds * speed + amount(6)).fract());
-        let walker = Walker {
-            center: [x - 0.007 * edge, y - 0.007 * edge],
-            size: span * 1.103,
-            yaw: angle + if dir > 0. { std::f32::consts::PI } else { 0. },
-            activity,
-        };
-        walkers.push(walker);
+    let lanes = ((count as f32).sqrt() * 0.486).round().max(1.) as usize;
+    let unit = 0.5 * edge / (lanes as f32 + 0.846);
+    let mut first = 0;
+    for lane in 1..=lanes {
+        let last = count * lane * (lane + 1) / (lanes * (lanes + 1));
+        let step = TAU / (last - first).max(1) as f32;
+        let band = lane as f32;
+        let direction = if lane % 2 == 1 { 1. } else { -1. };
+        let shape = 0.39 + 0.091 * (band * 2.381).sin();
+        let scale = unit * (1.48 * (band * step).min(1.09));
+        let rate = 0.91 + 0.119 * (band * 2.149).sin();
+        let spin = rate * 0.526 * scale / (1.477 * unit * band * 1.141);
+        for index in first..last {
+            let key = super::optics::salt(index + 117);
+            let amount = |offset: u32| ((key >> offset) & 255) as f32 / 255. - 0.5;
+            let t = angle
+                + 2.218 * band
+                + direction * seconds * spin
+                + step * ((index - first) as f32 + 0.223 * amount(0));
+            let (s, c) = t.sin_cos();
+            let wobble = band * 3.08 + 3. * t;
+            let radius = band + 0.133 * wobble.cos() + 0.232 * amount(8);
+            let swell = -0.399 * wobble.sin();
+            let x = c * (1. + shape * s * s);
+            let y = s * (1. + shape * c * c);
+            let dx = -s * (1. + shape * (s * s - 2. * c * c)) * radius + x * swell;
+            let dy = c * (1. + shape * (c * c - 2. * s * s)) * radius + y * swell;
+            let depth = 0.5 + 0.922 * unit * radius * y / edge;
+            let size = scale * (0.79 + 0.229 * depth + 0.119 * amount(16));
+            let yaw = (-direction * dx).atan2(direction * dy * 1.71);
+            let phase = (rate * seconds + amount(24)).rem_euclid(1.);
+            walkers.push(Walker {
+                center: [0.5 * edge + unit * radius * x, depth * edge],
+                size,
+                yaw,
+                activity: Activity::Walking(phase),
+            });
+        }
+        first = last;
     }
     walkers.sort_unstable_by(|a, b| a.center[1].total_cmp(&b.center[1]));
 }

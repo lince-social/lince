@@ -104,16 +104,16 @@ impl Raster {
                 "pelvis" => (V(0., 0.272, 0.399), 0.304, 0.106, 0.353, 0.772),
                 "spine" => (V(0., 0., 0.365), 0.418, 0.148, 0.362, 0.750),
                 "chest" => (V(0., -0.259, 0.353), 0.316, 0.124, 0.332, 0.735),
-                "forepaw_L" => (V(0.084, -0.328, 0.012), 0.117, 0.023, 0.717, 0.163),
-                "forepaw_R" => (V(-0.084, -0.328, 0.012), 0.117, 0.023, 0.717, 0.163),
-                "hindpaw_L" => (V(0.084, 0.269, 0.012), 0.123, 0.024, 0.711, 0.166),
-                "hindpaw_R" => (V(-0.084, 0.269, 0.012), 0.123, 0.024, 0.711, 0.166),
+                "forepaw_L" => (V(0.084, -0.328, 0.012), 0.136, 0.028, 0.49, 0.108),
+                "forepaw_R" => (V(-0.084, -0.328, 0.012), 0.136, 0.028, 0.49, 0.108),
+                "hindpaw_L" => (V(0.084, 0.269, 0.012), 0.141, 0.028, 0.492, 0.109),
+                "hindpaw_R" => (V(-0.084, 0.269, 0.012), 0.141, 0.028, 0.492, 0.109),
                 _ => continue,
             };
             let world = m[i].apply(pivot);
             let shade = opacity * smooth(world.2, falloff, 0.);
             let center = camera.project(V(world.0, world.1, 0.));
-            let blur = scale * 0.13 * world.2.max(0.);
+            let blur = scale * 0.297 * world.2.max(0.);
             self.buffer
                 .shade(center, width * scale + blur, height * scale + blur, shade);
         }
@@ -126,10 +126,13 @@ impl Raster {
                 let shell = ramp(b.depth, 0.003, 0.022);
                 let inflate = (0.056 + 0.334 * shell) * (1. - 0.705 * k.fold);
                 let p = camera.project(k.point + k.normal * (b.depth * inflate));
-                let undercoat = frost(b.silver, b.warmth);
+                let undercoat = frost(
+                    b.silver + 14. * ramp(b.silver, 46., 105.) * ramp(b.silver, 219., 151.),
+                    b.warmth,
+                );
                 let shade = camera.hair_light(k.point, k.normal, k.comb, k.fold) * k.shade;
                 let color =
-                    b.color.mix(undercoat, 0.849 * shell) * (shade * (0.974 - 0.201 * shell));
+                    b.color.mix(undercoat, 0.849 * shell) * (shade * (0.982 - 0.141 * shell));
                 Point { p, color }
             }));
         self.buffer.triangles(&self.vertices, &model.triangles);
@@ -181,11 +184,11 @@ impl Raster {
                 + 0.118 * (shift - 0.5))
                 .clamp(0.03, 0.986);
             let cross = n.cross(skin.comb);
-            let curl = g[7] as i8 as f32 * (1. / 89.) + 0.488 * (rnd - 0.5);
+            let curl = g[7] as i8 as f32 * (1. / 89.) + 0.557 * (rnd - 0.5);
             let comb = (skin.comb + cross * curl).unit();
             let tangent = comb * (1. - lift * lift).sqrt() + n * lift;
             let shade = camera.hair_light(skin.point, n, tangent, skin.fold) * skin.shade;
-            let distance = length * (0.881 + 0.242 * shift);
+            let distance = length * (0.864 + 0.239 * shift);
             let depth = smooth(length, 0.002, 0.03);
             let pos = skin.point + skin.comb * (depth * 0.0032 * (rnd - 0.5));
             let mid =
@@ -194,27 +197,29 @@ impl Raster {
             let root = camera.project(pos);
             let body = camera.project(mid);
             let tip = camera.project(end);
-            let dark = g[10] as f32;
+            let tone = g[10] as f32;
+            let neutral = ramp(tone, 39., 90.) * ramp(tone, 235., 158.);
+            let dark = tone + 13.7 * neutral;
             let velvet = g[12] as f32 * (1. / 255.);
             let warm = g[13] as f32 * (1. / 255.);
             let white =
                 smooth(pale, 0.746, 0.862) * ramp(length, 0.003, 0.014) * ramp(dark, 61., 116.);
-            let tincture = if coal { -54. } else { 22. };
-            let value = (dark + (tincture + 76. * (rnd - 0.5)) * (1. - velvet)).clamp(13., 244.);
-            let base = frost((0.391 * dark + 0.347 * value) * shade, warm);
-            let main = frost((value * 0.887 + 0.247 * white * dark) * shade, warm);
+            let tincture = if coal { -44. } else { 22. };
+            let value = (dark + (tincture + 69. * (rnd - 0.5)) * (1. - velvet)).clamp(13., 244.);
+            let base = frost((0.411 * dark + 0.389 * value) * shade, warm);
+            let main = frost((value * 0.893 + 0.201 * white * dark) * shade, warm);
             let luminosity = if coal { 0.925 } else { 1.105 };
-            let top = value * luminosity + white * (234. - value * luminosity);
+            let top = value * luminosity + white * (239. - value * luminosity);
             let mut bright = frost(top * shade, warm);
             let mut body_color = main;
             if coal && white < 0.52 {
                 let (dye, weight) = sheen.reflection(n, tangent, camera, g, skin.tension, pale);
-                let mix = weight * ramp(value, 11., 57.) * (1. - white);
+                let mix = weight * ramp(value, 13., 57.) * (1. - white);
                 bright = bright.mix(dye * shade, mix);
-                body_color = main.mix(dye * shade, 0.752 * mix);
+                body_color = main.mix(dye * shade, 0.711 * mix);
             }
-            let opacity = (camera.scale * width * 4.04 / coverage).clamp(0.172, 1.634)
-                * (1.021 + 0.412 * pale);
+            let opacity = (camera.scale * width * 3.847 / coverage).clamp(0.172, 1.634)
+                * (1.012 + 0.337 * pale);
             let shaft = Point {
                 p: body,
                 color: body_color,

@@ -68,6 +68,12 @@ fn main() -> io::Result<()> {
     let mut out = BufWriter::new(file);
     let model = Model::get();
     let mut raster = Raster::default();
+    assert_eq!(model.fps, 24);
+    assert_eq!(model.starts[1] + 24, 96);
+    assert!(model.starts[5] <= 249 && 249 < model.starts[6]);
+    let [a, b] = model.joint(96, "forepaw_L").unwrap();
+    assert!(a.into_iter().chain(b).all(f32::is_finite));
+    assert_ne!(a, b);
     out.write_all(SIGNATURE)?;
     out.write_all(&[
         ROTATIONS as u8,

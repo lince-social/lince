@@ -41,6 +41,7 @@ pub enum Action {
 enum Motion {
     Sequence,
     Walk,
+    Stride,
     Swat,
     Jump,
     LieDown,
@@ -54,12 +55,12 @@ enum Motion {
 }
 
 pub const REFERENCES: [(usize, f32, f32); 6] = [
-    (109, -20.5227, 5.9237),
-    (250, 47.4083, 7.9484),
-    (185, -94.5433, 0.8514),
-    (384, -45.2958, 2.2839),
-    (156, 68.2085, 2.6935),
-    (429, 39.2617, 13.0273),
+    (109, -20.4396, 5.7995),
+    (250, 46.2112, 8.0186),
+    (185, -93.8266, 1.0388),
+    (384, -45.8289, 1.1637),
+    (156, 67.6632, 2.5914),
+    (429, 39.5500, 13.3341),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,7 +151,8 @@ impl Lynx {
         match self.motion {
             Sequence => (s[0], s[9], Sequence),
             Idle => (s[0], s[1], Idle),
-            Walk => (s[1], s[2], Walk),
+            Walk => (s[1], s[1] + 48, Stride),
+            Stride => (s[1] + 24, s[1] + 48, Stride),
             Swat => (s[2], s[3], Idle),
             Jump => (s[3], s[4], Idle),
             LieDown => (s[4], s[5], Rest),
@@ -204,9 +206,19 @@ impl Lynx {
                     Action::Play => self.motion = Motion::Sequence,
                     Action::Walk => self.start(Motion::Walk),
                     Action::Reach => self.start(Motion::Reach),
-                    Action::Stand => self.start(Motion::Idle),
+                    Action::Stand => {
+                        let s = self.model.starts;
+                        if (s[4]..s[6]).contains(&self.frame) {
+                            self.start(Motion::GetUp)
+                        } else if (s[7]..s[8]).contains(&self.frame) {
+                            self.start(Motion::Rise)
+                        } else {
+                            self.start(Motion::Idle)
+                        }
+                    }
                     Action::Sit => {
-                        self.start(if matches!(self.motion, Motion::Sit | Motion::Seated) {
+                        let s = self.model.starts;
+                        self.start(if (s[7]..s[7] + 43).contains(&self.frame) {
                             Motion::Rise
                         } else {
                             Motion::Sit
@@ -243,6 +255,23 @@ impl Lynx {
         self.motion = Motion::Sequence;
         self.remainder = Duration::ZERO;
         true
+    }
+
+    pub fn follow(&mut self, actor: Walker) {
+        let offset = match actor.activity {
+            Activity::Standing => 0,
+            Activity::Resting => 249,
+            Activity::Walking(phase) => 96 + (phase.rem_euclid(1.) * 24.).round() as usize % 24,
+        };
+        self.frame = offset;
+        self.motion = match actor.activity {
+            Activity::Standing => Motion::Idle,
+            Activity::Resting => Motion::Rest,
+            Activity::Walking(_) => Motion::Stride,
+        };
+        self.viewer.population = 1;
+        self.remainder = Duration::ZERO;
+        self.set_orbit(actor.yaw, 0.158);
     }
 
     pub fn joint(&self, name: &str) -> Option<[[f32; 3]; 2]> {
@@ -495,6 +524,44 @@ mod tests {
             }
             assert_eq!(stored, pixels);
         }
+    }
+
+    #[test]
+    fn walkers_can_be_inspected_at_the_same_phase() {
+        let mut l = Lynx::default();
+        let tick = Duration::from_secs_f64(1. / 24.);
+        for activity in [
+            Activity::Standing,
+            Activity::Resting,
+            Activity::Walking(0.5),
+        ] {
+            l.act(Action::Group);
+            l.follow(Walker {
+                center: [30., 30.],
+                size: 60.,
+                activity,
+                yaw: 0.84,
+            });
+            assert_eq!(l.viewer.population, 1);
+            assert!((l.view.yaw - 0.84).abs() < 0.001);
+            assert_eq!(
+                l.frame(),
+                match activity {
+                    Activity::Standing => 1,
+                    Activity::Resting => 250,
+                    _ => 109,
+                }
+            );
+        }
+        for _ in 0..24 {
+            l.advance(tick);
+        }
+        assert_eq!(l.frame(), 109);
+        l.act(Action::Walk);
+        for _ in 0..48 {
+            l.advance(tick);
+        }
+        assert_eq!(l.frame(), 97);
     }
 
     #[test]

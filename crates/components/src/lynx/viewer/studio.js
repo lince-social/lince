@@ -5,8 +5,9 @@ const use=(id,icon)=>el(id).querySelector("use").setAttribute("href","#i-"+icon)
 const click=(id,fn)=>el(id).addEventListener("click",fn)
 const pressed=(node,value)=>node.setAttribute("aria-pressed",String(value))
 const pick=(id,values)=>el(id).replaceChildren(...values.map(([value,name])=>new Option(name,value)))
-const actor=unpackFacets(decodeBase64(library.facets))
-delete library.facets
+const life=behavior(decodeBase64(library.player))
+delete library.player
+const actor=life.actor
 let silverTimeline=false
 const compact=!library.geometry
 document.body.toggleAttribute("data-compact",compact)
@@ -50,9 +51,11 @@ function setMode(m){
  if(mode==="gait"&&beforeStudy)state=beforeStudy
  mode=m
  document.body.dataset.mode=m
+ liveControls()
  for(const item of $all("[data-tab]"))pressed(item,item.dataset.tab===m)
  if(m==="gait"){
   beforeStudy={...state}
+  leaveLife()
   if(!video.getAttribute("src"))video.src=library.movie
   video.muted=true
   selectSegment(segment)
@@ -66,13 +69,13 @@ function resetFit(){
  pressed(el("focus"),false)
 }
 function aim(yaw,pitch){
- state.yaw=yaw;state.pitch=pitch
+ state.yaw=yaw+(state.life?.heading||0)/rad;state.pitch=pitch
  state.lens=null
  redraw()
 }
 function changeAction(key,autoplay=true){
  if(!Object.hasOwn(actions,key))return
- stop();orbit(false)
+ stop();orbit(false);leaveLife()
  state.clip=key
  const [name,start,end,yaw,pitch]=actions[key]
  state.frame=start
@@ -95,7 +98,7 @@ function showShot(k,open=false){
  if(!open&&!isLive()){updateImage();return}
  const view=photo()
  if(mode!=="model")setMode("model")
- stop();orbit(false);resetFit()
+ stop();orbit(false);resetFit();leaveLife()
  state.clip=view.clip
  state.frame=view.frame
  state.vertical=view.tall
@@ -110,10 +113,12 @@ function resetView(){
  aim(a[3],a[4])
 }
 function settings(open){
+ if(open){habits(false);showMap(false)}
  el("studioSettings").hidden=!open
  el("light").setAttribute("aria-expanded",String(open))
 }
 function setRate(){
+ if(state.life){settleLife(lifeClock());clearClock();redraw()}
  rate=+el("rate").value
  video.playbackRate=rate
  last=0
@@ -162,6 +167,7 @@ function setTimeline(silver){
  updateInputs()
 }
 function updateInputs(){
+ if(state.life){liveControls();return}
  el("motion").value=state.clip
  el("segment").value=segment
  const [a,b]=timeline()
@@ -186,6 +192,7 @@ function updateTime(){
  }
 }
 function scrub(value){
+ if(state.life)return
  const [a,b]=timeline()
  stop()
  position=Number.isFinite(value)?((value%(b-a+1))+(b-a+1))%(b-a+1):0
@@ -209,9 +216,11 @@ function selectSegment(i){
  updateInputs();scrub(0)
 }
 function play(){
- if(!isLive()||!draw)return
+ if(!isLive()||!draw||state.life&&life.rules.mode==="static")return
  if(playing){stop();return}
+ if(!state.life&&mode==="model"&&position>=timeline()[1]-timeline()[0]&&state.clip!=="stride")position=0
  playing=true;last=0
+ if(state.life){clearClock();settleLife(0)}
  use("play","pause")
  el("play").dataset.playing="true"
  el("play").setAttribute("aria-label","Pause")
@@ -222,7 +231,10 @@ function play(){
  redraw()
 }
 function stop(){
+ const since=state.life?lifeClock():0
+ clearClock()
  playing=false
+ if(state.life)settleLife(since)
  use("play","play")
  el("play").setAttribute("aria-label","Play")
  el("play").dataset.playing="false"
@@ -246,7 +258,11 @@ function tick(ms){
  if(!isLive()||!draw)return
  const dt=last?Math.min((ms-last)*.001,.12):0
  last=ms
- if(playing){
+ if(playing&&state.life){
+  const prior=state.life
+  settleLife(lifeClock())
+  if(prior.delay===0||state.life.delay===0||prior.frame!==state.frame||prior.gaze!==state.life.gaze||prior.blink!==state.life.blink)dirty=true
+ }else if(playing){
   const [a,b]=timeline(),n=b-a+1
   if(mode==="gait"){
    const [,begin,end]=segments[segment]
@@ -254,7 +270,11 @@ function tick(ms){
     video.currentTime=begin+((video.currentTime-end)%(end-begin))
    }
    position=between((video.currentTime-begin)/(end-begin),0,.999999)*n
-  }else position=(position+dt*rate*(silverTimeline?library.fps:actor.fps))%n
+  }else {
+   position+=dt*rate*(silverTimeline?library.fps:actor.fps)
+   if(state.clip==="stride")position%=n
+   else if(position>=n-1){position=n-1;stop()}
+  }
   const frame=a+(silverTimeline?Math.floor(position):position)
   if(frame!==state.frame){
    const changed=Math.floor(frame)!==Math.floor(state.frame)
@@ -264,14 +284,14 @@ function tick(ms){
   }
  }
  if(turning){state.yaw+=dt*23;dirty=true}
- const dynamic=turning||playing||ms<cooling
+ const dynamic=turning||(playing&&(!state.life||state.life.delay===0))||ms<cooling
  if(!dynamic&&cooling){cooling=0;dirty=true}
  if(dirty){
   dirty=false
   const previous=graphic
   graphic=draw(state,dynamic)
   if(!silverTimeline&&graphic!==previous)el("faces").textContent=graphic.toLocaleString("en")+" triangles"
-  const v=((state.yaw%360)+360)%360
+  const v=(((state.yaw-(state.life?.heading||0)/rad)%360)+360)%360
   el("dial").querySelector("i").style.transform="rotate("+(-v)+"deg)"
   el("azimuth").textContent=Math.round(v>=180?v-360:v)+"°"
   for(const b of $all("[data-view]")){
@@ -280,6 +300,7 @@ function tick(ms){
   }
  }
  if(dynamic&&!loop)loop=requestAnimationFrame(tick)
+ else if(!loop&&state.life)scheduleLife()
 }
 function displayColor(){
  el("sunValue").textContent=el("sun").value+"°"
@@ -435,7 +456,7 @@ function setup(){
  pick("motion",Object.entries(actions).map(([id,a])=>[id,a[0]]))
  pick("segment",segments.map((v,i)=>[i,v[0]]))
  el("play").disabled=true
- el("motion").onchange=()=>changeAction(el("motion").value)
+ setupLife()
  el("segment").onchange=()=>selectSegment(+el("segment").value)
  el("rate").onchange=setRate
  el("time").oninput=()=>scrub(+el("time").value)
@@ -482,11 +503,13 @@ function setup(){
  document.addEventListener("keydown",e=>{
   if(el("info").open||e.altKey||e.ctrlKey||e.metaKey)return
   if(e.key==="Escape")settings(false)
+  if(e.target.matches("select,input,button")&&e.code!=="Space")return
   if(e.target.matches("select,input"))return
   const step=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0
   if(step){
    e.preventDefault()
    if(e.target===el("divider")){split=between(split+step*2,0,100);syncImage()}
+   else if(state.life)aim(state.yaw-state.life.heading/rad+step*10,state.pitch)
    else if(isLive())scrub(Math.round(position)+step)
    else showShot(shot+step)
   }
@@ -500,7 +523,11 @@ function setup(){
   if(e.key>="1"&&e.key<="6")showShot(+e.key-1)
  })
  new ResizeObserver(()=>{redraw();syncImage()}).observe(document.querySelector("main"))
- document.addEventListener("visibilitychange",()=>{if(document.hidden){stop();orbit(false)}})
+ let resume=false
+ document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){resume=!!state.life&&playing;stop();orbit(false)}
+  else if(resume){resume=false;if(!playing&&state.life)play()}
+ })
  setupFilm()
  updateInputs()
  displayColor()
@@ -533,6 +560,9 @@ let original=null,low=null,loading=false
 function switchStyle(name){
  if((compact&&name==="silver")||!["black","white","ice","silver"].includes(name))name="white"
  const silver=name==="silver"
+ if(silver&&state.life){stop();leaveLife();state.clip="idle";state.frame=1;position=0}
+ el("modes").disabled=silver
+ el("modes").hidden=silver
  document.body.dataset.style=name
  for(const item of $all("[data-variant]"))pressed(item,item.dataset.variant===name)
  el("facets").hidden=silver
@@ -590,4 +620,9 @@ for(const id of ["animal","facets"]){
 }
 const query=new URLSearchParams(location.search)
 switchStyle(query.get("style"))
-if(query.get("play")==="1"||(compact&&!query.has("play")&&!query.has("frame")&&!matchMedia("(prefers-reduced-motion: reduce)").matches))play()
+const automatic=!query.has("play")&&!query.has("frame")&&!matchMedia("(prefers-reduced-motion: reduce)").matches
+if(mode==="model"&&!silverTimeline&&!["frame","action","shot"].some(k=>query.has(k))){
+ const initial=life.modes.includes(query.get("behavior"))?query.get("behavior"):"home"
+ const pose=life.postures.includes(query.get("pose"))?query.get("pose"):null
+ startLife(initial,automatic||query.get("play")==="1",pose)
+}else if(query.get("play")==="1"||(automatic&&compact))play()

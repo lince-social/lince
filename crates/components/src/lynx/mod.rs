@@ -1,12 +1,15 @@
 mod behavior;
 mod gait;
 mod model;
+mod play;
 mod render;
+mod skeleton;
 
 use behavior::Behavior;
 pub use behavior::{Action, Command, Mode, Motion, Posture, Rules, Scene};
 pub use gait::Ground;
 use model::{Model, Skeleton};
+pub use play::{ARRANGEMENT, Objects};
 use render::Raster;
 use std::time::Duration;
 

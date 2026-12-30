@@ -1,6 +1,6 @@
-use super::gait::{
-    Ground, Sample, Score, Walk, add, bearing, facing, length, mix, scale, smooth, sub, turn,
-};
+use super::gait::{Ground, Sample, Walk, add, bearing, facing, length, scale, smooth, sub, turn};
+use super::play::{self, Objects, Rolling};
+use super::skeleton::Rig;
 use std::f32::consts::FRAC_PI_2;
 
 macro_rules! names {
@@ -43,6 +43,7 @@ names!(Action {
 pub struct Command {
     pub action: Action,
     pub target: Option<Ground>,
+    pub object: Option<u8>,
 }
 
 impl From<Action> for Command {
@@ -50,6 +51,7 @@ impl From<Action> for Command {
         Self {
             action,
             target: None,
+            object: None,
         }
     }
 }
@@ -64,6 +66,7 @@ pub struct Rules {
     pub radius: f32,
     pub paw: bool,
     pub mind: bool,
+    pub objects: Objects,
 }
 
 impl Default for Rules {
@@ -77,6 +80,7 @@ impl Default for Rules {
             radius: 3.8,
             paw: true,
             mind: true,
+            objects: Objects::default(),
         }
     }
 }
@@ -107,6 +111,13 @@ impl Rules {
 
     pub fn accepts(&self, cmd: Command) -> Result<(), &'static str> {
         use Action::*;
+        if matches!(cmd.action, Push | Pull | MindPush | MindPull) {
+            if cmd.object.unwrap_or(0) as usize >= self.objects.positions().len() {
+                return Err("Choose a play object on this lynx's map");
+            }
+        } else if cmd.object.is_some() {
+            return Err("Only paw or mind actions take an object");
+        }
         if (cmd.action == Move) != cmd.target.is_some() {
             return Err("Only move takes a destination [x, y] in metres");
         }
@@ -224,10 +235,11 @@ pub struct Scene {
     pub heading: f32,
     pub gaze: f32,
     pub blink: f32,
-    pub ball: Ground,
+    pub objects: Objects,
+    pub active: Option<u8>,
     pub lift: f32,
     pub distance_view: f32,
-    pub show_ball: bool,
+    pub show_objects: bool,
 }
 
 pub struct Behavior {
@@ -238,7 +250,9 @@ pub struct Behavior {
     contact: Option<Action>,
     start: Ground,
     heading: f32,
-    ball: Ground,
+    objects: Objects,
+    active: Option<u8>,
+    rolling: Rolling,
     route: Option<Walk>,
     attention: Option<Attention>,
     glance_in: f64,
@@ -258,7 +272,9 @@ impl Behavior {
             contact: None,
             start: [0., 0.],
             heading: 0.,
-            ball: [-0.09, -0.70],
+            objects: rules.objects,
+            active: None,
+            rolling: Rolling::default(),
             route: None,
             attention: None,
             glance_in: 0.,
@@ -296,6 +312,7 @@ impl Behavior {
         self.motion = pose.into();
         self.time = 0.;
         self.contact = None;
+        self.active = None;
         self.route = None;
         self.attention = None;
         if matches!(self.rules.mode, Mode::Static | Mode::Directed) {
@@ -312,17 +329,39 @@ impl Behavior {
         }
     }
 
-    pub fn configure(&mut self, score: &Score, rules: Rules) -> Result<(), &'static str> {
+    pub fn configure(&mut self, score: &Rig, rules: Rules) -> Result<(), &'static str> {
         let old = self.rules;
-        self.rules = rules.validate()?;
-        self.pending = None;
+        let rules = rules.validate()?;
+        let current = self.scene(score);
+        if rules.objects != old.objects {
+            if self.contact.is_some() && rules.mode != Mode::Static {
+                return Err("Wait for play to finish before replacing objects");
+            }
+            self.objects = rules.objects;
+            self.active = None;
+            self.rolling.clear_velocity();
+        }
+        self.rules = rules;
+        if old.mode != rules.mode
+            || old.pose != rules.pose
+            || old.objects != rules.objects
+            || self.pending.is_some_and(|cmd| rules.accepts(cmd).is_err())
+        {
+            self.pending = None;
+            if self.contact.is_none() {
+                self.active = None;
+            }
+        }
         let pose = rules.initial();
         if rules.mode == Mode::Static {
-            let current = self.scene(score);
             self.start = current.position;
             self.heading = current.heading;
-            self.ball = current.ball;
+            if rules.objects == old.objects {
+                self.objects = current.objects;
+            }
             self.settle(rules.pose);
+        } else if rules.mode == Mode::Home && length(current.position) > rules.radius {
+            self.request(score, Action::Walk.into());
         } else if old.mode != rules.mode || old.pose != rules.pose {
             self.request(score, Action::from(pose).into());
         } else if let Some(p) = self.motion.posture() {
@@ -331,8 +370,16 @@ impl Behavior {
         Ok(())
     }
 
-    pub fn check(&self, score: &Score, cmd: Command) -> Result<(), &'static str> {
+    pub fn check(&self, score: &Rig, cmd: Command) -> Result<(), &'static str> {
         self.rules.accepts(cmd)?;
+        if matches!(cmd.action, Action::Push | Action::Pull)
+            && self.rules.mode == Mode::Home
+            && self.pick(cmd.object, true).is_none()
+        {
+            return Err(
+                "The object is beyond the home range. Pull it closer by mind or choose Roam.",
+            );
+        }
         if let Some(p) = cmd.target {
             let d = length(sub(p, self.scene(score).position));
             if !(0.5..=11.5).contains(&d) || self.motion.posture().is_none() {
@@ -342,7 +389,7 @@ impl Behavior {
         Ok(())
     }
 
-    pub fn command(&mut self, score: &Score, cmd: Command) -> Result<(), &'static str> {
+    pub fn command(&mut self, score: &Rig, cmd: Command) -> Result<(), &'static str> {
         self.check(score, cmd)?;
         match cmd.action {
             Action::Pause => self.paused = true,
@@ -356,7 +403,7 @@ impl Behavior {
         Ok(())
     }
 
-    fn request(&mut self, score: &Score, cmd: Command) {
+    fn request(&mut self, score: &Rig, cmd: Command) {
         if self.motion.posture().is_none() || self.attention.is_some() {
             self.pending = Some(cmd);
             if let Some(attention) = &mut self.attention {
@@ -376,6 +423,22 @@ impl Behavior {
         });
     }
 
+    fn radius(&self) -> Option<f32> {
+        (self.rules.mode == Mode::Home).then_some(self.rules.radius)
+    }
+
+    fn pick(&self, id: Option<u8>, paw: bool) -> Option<u8> {
+        let i = id.or_else(|| self.objects.nearest(self.start))?;
+        if paw
+            && self
+                .radius()
+                .is_some_and(|r| length(self.objects.get(i)) > r + 0.685)
+        {
+            return None;
+        }
+        Some(i)
+    }
+
     fn decision(&mut self) -> Action {
         let [idle, walk, _] = self.rules.weights;
         let roll = 100. * self.rng.next();
@@ -390,8 +453,13 @@ impl Behavior {
             if roll < (idle + walk) as f32 {
                 return Action::Walk;
             }
-            let mind = self.rules.mind && (!self.rules.paw || self.rng.next() < 0.38);
-            let near = length(sub(self.start, self.ball)) < 0.77;
+            let Some(i) = self.pick(None, false) else {
+                return self.motion.posture().unwrap().into();
+            };
+            let distance = length(sub(self.start, self.objects.get(i)));
+            let can_reach = self.rules.paw && self.pick(Some(i), true).is_some();
+            let mind = self.rules.mind && (!can_reach || distance > 7.5 || self.rng.next() < 0.38);
+            let near = distance < 0.77;
             if mind {
                 return if near {
                     Action::MindPush
@@ -399,7 +467,7 @@ impl Behavior {
                     Action::MindPull
                 };
             }
-            if self.rules.paw {
+            if can_reach && distance < 12. {
                 return if self.rng.next() < 0.54 {
                     Action::Push
                 } else {
@@ -415,7 +483,7 @@ impl Behavior {
         }
     }
 
-    fn start_motion(&mut self, score: &Score, motion: Motion) {
+    fn start_motion(&mut self, score: &Rig, motion: Motion) {
         self.motion = motion;
         self.time = 0.;
         let (a, b) = self.frames(score);
@@ -425,7 +493,7 @@ impl Behavior {
         }
     }
 
-    fn begin(&mut self, score: &Score, cmd: Command) {
+    fn begin(&mut self, score: &Rig, cmd: Command) {
         use Action::*;
         let pose = self.motion.posture().unwrap();
         if matches!(cmd.action, LookLeft | LookRight | Forward) {
@@ -460,28 +528,35 @@ impl Behavior {
                     self.walk(score, goal, dir);
                 }
                 Push | Pull => {
-                    let delta = sub(self.ball, self.start);
-                    let angle = bearing(delta);
-                    let distance = length(delta);
-                    if (distance - 0.7).abs() < 0.105 && turn(self.heading, angle).abs() < 0.29 {
+                    let Some(id) = self.pick(cmd.object, true) else {
+                        return;
+                    };
+                    let ball = self.objects.get(id);
+                    self.active = Some(id);
+                    if length(sub(ball, play::reach(self.start, self.heading))) < 0.075 {
                         self.contact = Some(cmd.action);
                         self.start_motion(score, Motion::Swat);
                     } else {
-                        let mut angle = if distance < 1.6 {
-                            angle + self.rng.side() * 1.25
-                        } else {
-                            angle
-                        };
-                        let mut goal = sub(self.ball, scale(facing(angle), 0.706));
-                        if self.rules.mode == Mode::Home && length(goal) > self.rules.radius {
-                            angle = bearing(self.ball);
-                            goal = sub(self.ball, scale(facing(angle), 0.706));
+                        let delta = sub(ball, self.start);
+                        let mut angle = bearing(delta);
+                        if length(delta) < 0.93 {
+                            angle += self.rng.side() * 1.35;
                         }
-                        self.pending = Some(cmd);
-                        self.walk(score, goal, angle + 0.128);
+                        let arm = length(play::ARRANGEMENT[0]);
+                        let mut goal = sub(ball, scale(facing(angle), arm));
+                        if self.radius().is_some_and(|r| length(goal) > r) {
+                            angle = bearing(ball);
+                            goal = sub(ball, scale(facing(angle), arm));
+                        }
+                        self.pending = Some(Command {
+                            object: Some(id),
+                            ..cmd
+                        });
+                        self.walk(score, goal, angle - bearing(play::ARRANGEMENT[0]));
                     }
                 }
                 MindPush | MindPull => {
+                    self.active = self.pick(cmd.object, false);
                     self.contact = Some(cmd.action);
                     self.start_motion(score, Motion::Mind);
                 }
@@ -490,8 +565,9 @@ impl Behavior {
         }
     }
 
-    fn walk(&mut self, score: &Score, goal: Ground, dir: f32) {
-        let radius = (self.rules.mode == Mode::Home).then_some(self.rules.radius);
+    fn walk(&mut self, score: &Rig, goal: Ground, dir: f32) {
+        let radius = self.radius();
+        self.rolling = Rolling::default();
         self.route = Some(Walk::new(
             score,
             self.start,
@@ -529,7 +605,7 @@ impl Behavior {
         (scale(facing(angle), range), angle + side * FRAC_PI_2)
     }
 
-    fn frames(&self, score: &Score) -> (usize, usize) {
+    fn frames(&self, score: &Rig) -> (usize, usize) {
         use Motion::*;
         let s = score.starts;
         let sit = s[7] + 27;
@@ -549,10 +625,13 @@ impl Behavior {
         }
     }
 
-    fn complete(&mut self, score: &Score) {
-        let approach = self.motion == Motion::Walking;
+    fn complete(&mut self, score: &Rig) {
         let landed = self.scene(score);
-        self.ball = landed.ball;
+        let outside = self.motion == Motion::Walking
+            && self
+                .radius()
+                .is_some_and(|r| length(landed.position) > r + 0.001);
+        self.objects = landed.objects;
         self.start = landed.position;
         self.heading = landed.heading;
         self.settle(match self.motion {
@@ -560,18 +639,14 @@ impl Behavior {
             Motion::Seating => Posture::Sit,
             _ => Posture::Stand,
         });
-        if let Some(cmd) = self.pending.take() {
-            if approach && matches!(cmd.action, Action::Push | Action::Pull) {
-                let delta = sub(self.ball, self.start);
-                if (length(delta) - 0.706).abs() < 0.02
-                    && turn(self.heading, bearing(delta)).abs() < 0.18
-                {
-                    self.contact = Some(cmd.action);
-                    self.start_motion(score, Motion::Swat);
-                }
-            } else {
-                self.begin(score, cmd);
+        if outside {
+            let (home, heading) = self.destination();
+            if self.pending.is_some_and(|cmd| cmd.action == Action::Walk) {
+                self.pending = None;
             }
+            self.walk(score, home, heading);
+        } else if let Some(cmd) = self.pending.take() {
+            self.begin(score, cmd);
         }
     }
 
@@ -593,7 +668,7 @@ impl Behavior {
         delay.is_finite().then_some(delay.max(0.))
     }
 
-    pub fn advance(&mut self, score: &Score, elapsed: f64) {
+    pub fn advance(&mut self, score: &Rig, elapsed: f64) {
         if self.paused || !elapsed.is_finite() {
             return;
         }
@@ -603,6 +678,20 @@ impl Behavior {
                 let dt = remaining.min(self.span - self.time);
                 remaining -= dt;
                 self.time += dt;
+                if let Some(path) = &self.route
+                    && self.rules.paw
+                    && !self.objects.positions().is_empty()
+                {
+                    let radius = self.radius();
+                    self.rolling.step(
+                        score,
+                        path,
+                        self.time as f32,
+                        &mut self.objects,
+                        self.active,
+                        radius,
+                    );
+                }
                 if self.time >= self.span - 1e-9 {
                     self.complete(score);
                 }
@@ -641,7 +730,7 @@ impl Behavior {
         }
     }
 
-    pub fn scene(&self, score: &Score) -> Scene {
+    pub fn scene(&self, score: &Rig) -> Scene {
         let (a, b) = self.frames(score);
         let t = self.time as f32;
         let frame = if self.motion == Motion::Mind {
@@ -659,53 +748,32 @@ impl Behavior {
             heading: self.heading,
             gaze,
             blink,
-            ball: self.ball,
+            objects: self.objects,
+            active: self.active,
             lift: 0.,
             distance_view: 0.,
-            show_ball: (self.rules.paw || self.rules.mind)
+            show_objects: (self.rules.paw || self.rules.mind)
                 && !matches!(self.rules.mode, Mode::Quiet | Mode::Static),
         };
         if let Some(path) = &self.route {
             (scene.sample, scene.position, scene.heading) = path.at(score, t);
             scene.distance_view = smooth(t / 1.46) * smooth((path.duration - t) / 1.46);
         }
-        if let Some(action) = self.contact {
-            let delta = sub(self.ball, self.start);
-            let d = length(delta);
-            let direction = scale(delta, 1. / d.max(0.01));
+        if let (Some(action), Some(index)) = (self.contact, self.active) {
+            let start = self.objects.get(index);
             let mind = matches!(action, Action::MindPush | Action::MindPull);
             let push = matches!(action, Action::Push | Action::MindPush);
-            let toward = if mind { 0.71 } else { 0.45 };
-            let far = if mind { d + 1.26 } else { d + 0.92 };
-            let end = add(
-                self.start,
-                scale(direction, if push { far } else { toward }),
-            );
-            let end = if self.rules.mode == Mode::Home {
-                scale(
-                    end,
-                    ((self.rules.radius - 0.25) / length(end).max(0.01)).min(1.),
-                )
-            } else {
-                end
-            };
-            let u = if mind {
-                let arc = smooth((t - 0.16) / 1.57);
-                scene.lift = 0.33 * (4. * arc * (1. - arc));
+            let target = play::toss(self.start, self.heading, start, push, mind);
+            let end = self.objects.move_to(index, target, self.radius());
+            let (at, lift) = play::in_flight(start, end, t, push, mind);
+            scene.objects.set(index, at);
+            scene.lift = lift;
+            if mind {
                 let focus = smooth(t / 0.48) * smooth((2. - t) / 0.48);
-                gaze = turn(self.heading, bearing(delta)).clamp(-0.52, 0.52);
+                gaze = turn(self.heading, bearing(sub(start, self.start))).clamp(-0.52, 0.52);
                 scene.gaze = focus * gaze;
                 scene.distance_view = focus * 0.81;
-                arc
-            } else {
-                let u = ((t - 0.45) / 0.55).clamp(0., 1.);
-                if push {
-                    1. - (1. - u).powi(3)
-                } else {
-                    smooth(u)
-                }
-            };
-            scene.ball = mix(self.ball, end, u);
+            }
         }
         scene
     }

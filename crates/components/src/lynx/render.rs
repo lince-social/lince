@@ -205,7 +205,7 @@ impl Target<'_> {
         }
     }
 
-    fn toy(&mut self, view: &View, p: Ground, lift: f32) {
+    fn toy(&mut self, view: &View, p: Ground, lift: f32, tint: [u8; 3]) {
         self.shadow(view, [p[0], p[1], lift * 0.36 + 0.01]);
         let mut points = [[0.; 3]; 12];
         for (i, point) in points.iter_mut().enumerate() {
@@ -237,9 +237,9 @@ impl Target<'_> {
                 self.triangle(
                     tri.map(|k| view.project(points[k])),
                     [
-                        (250. * lit) as u8,
-                        (174. * lit) as u8,
-                        (85. * lit) as u8,
+                        (tint[0] as f32 * lit) as u8,
+                        (tint[1] as f32 * lit) as u8,
+                        (tint[2] as f32 * lit) as u8,
                         255,
                     ],
                 );
@@ -321,7 +321,6 @@ impl Raster {
                 }
             }
         }
-        let toy = local(scene.ball);
         let level = if edge >= 420 {
             0
         } else if edge >= 204 {
@@ -344,8 +343,18 @@ impl Raster {
             let p = pose.joints[*joint].map(|[a, b, c, d]| a * x + b * y + c * 0.016 + d);
             target.shadow(&view, p);
         }
-        if scene.show_ball && length(toy) < 3. {
-            target.toy(&view, toy, scene.lift);
+        if scene.show_objects {
+            for (index, &point) in scene.objects.positions().iter().enumerate() {
+                let p = local(point);
+                if length(p) < 3. {
+                    let height = if scene.active == Some(index as u8) {
+                        scene.lift
+                    } else {
+                        0.
+                    };
+                    target.toy(&view, p, height, super::play::COLORS[index]);
+                }
+            }
         }
         for (i, tri) in mesh.triangles.iter().enumerate() {
             let v = tri.map(|k| self.projected[k as usize]);

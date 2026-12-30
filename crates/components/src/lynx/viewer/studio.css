@@ -35,7 +35,7 @@ main{overflow:hidden;position:relative;min-height:0}
 main,#stage{background:radial-gradient(ellipse at 56% 41%,#f6f6f4cc,transparent 62%),linear-gradient(158deg,#c6cece16,#bcc5cd38),linear-gradient(#d4dbdf,#e6ebea 69%,#eff1ef 79%,#d9dfe0)}
 #studio,#gallery{position:absolute;inset:0;display:flex}
 #stage,#source{position:relative;flex:1;min-width:0;overflow:hidden}
-#stage canvas{position:absolute;inset:0;width:100%;height:100%;outline-offset:-5px}
+#stage > canvas{position:absolute;inset:0;width:100%;height:100%;outline-offset:-5px}
 #animal{cursor:grab;touch-action:none;user-select:none}
 #animal:active,.drag #pictures{cursor:grabbing}
 .angle,#corner,#views,#hint,.rail{position:absolute;z-index:2;user-select:none}
@@ -258,3 +258,75 @@ body[data-mode=gait] #variants button{padding:0 9px;font-size:12px}
 
 body[data-compact] :is(nav,footer,.galleryOnly,[data-variant=silver]){display:none}
 body[data-compact] header{display:flex;justify-content:space-between;height:clamp(48px,8vh,80px)}
+
+body:not([data-life]) .resident,body[data-life] :is(#track,#counter,#hint,#prev,#next),body[data-life=static] :is(#play,#moves,#habits,#speed),body:is([data-life=static],[data-life=quiet]) :is(#mapToggle,[data-cue=walk]){display:none}
+body[data-life] .player{gap:clamp(10px,1.5vw,28px)}
+#commands{flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.5vw,26px)}
+body:not([data-life]) #commands{display:none}
+#poses{background:#e8edeb;border:1px solid var(--line);padding:3px;display:flex;align-items:center;gap:2px;border-radius:20px}
+#poses button{height:32px;min-width:57px}
+#mapToggle{border-radius:12px;height:41px}
+#mapToggle[aria-pressed=true],#saveRules{background:var(--moss);color:white}
+#status{position:absolute;bottom:27px;right:var(--pad);font-size:12px;color:#31474c;display:flex;align-items:center;gap:10px;pointer-events:none}
+body:not([data-life]) #status{display:none}
+#status b{font-weight:650}
+#due:not(:empty)::before{content:"·";margin-right:10px}
+body[data-style=ice] #status{color:#edf6fa}
+#habitat{font-size:13px;width:min(321px,calc(100% - 22px));padding:11px 18px 14px;scrollbar-width:thin}
+#behaviorHelp{color:var(--muted);line-height:1.55;font-size:12px;margin:5px 0 10px}
+#habitat input[type=number]{cursor:text;border:1px solid var(--line);border-radius:7px;background:white;font:inherit;padding:5px 3px 5px 7px;width:68px}
+#habitat fieldset{min-width:0;margin:8px 0 0;padding:6px 0 1px;border:0;border-top:1px solid var(--line)}
+#habitat legend{font-weight:620;color:var(--moss);padding:0 7px 0 0;font-size:12px}
+#habitat .weights{display:flex;gap:20px;justify-content:space-between;padding-bottom:4px}
+#habitat .weights input[type=number]{display:block;width:100%;margin-top:6px}
+#habitat .row{font-size:13px}
+#habitat .row:first-child{font-size:15px}
+#saveRules{border-radius:11px;height:34px}
+#ruleError{display:block;color:#ab322e;font-size:12px}
+#territory{position:absolute;left:var(--pad);top:77px;width:176px;border-radius:18px;box-shadow:var(--shade);padding:7px 8px 11px;background:var(--glass);backdrop-filter:blur(12px);text-align:center;z-index:3}
+#stage #map{position:static;display:block;height:auto;width:100%;aspect-ratio:1;cursor:crosshair}
+#coordinates{font-variant-numeric:tabular-nums;font-size:11px;font-weight:560;color:var(--moss);min-height:16px}
+#commands .picker select{max-width:128px}
+@media(max-width:930px){
+ #mapToggle b{display:none}
+ #poses button{padding:0 10px;min-width:0}
+ #commands{gap:8px}
+}
+@media(min-width:741px) and (max-width:830px){
+ body[data-life] .player{gap:9px}
+ body[data-life] #motion{width:139px}
+ #commands .picker select{max-width:100px;padding-left:10px}
+ #commands #poses button{padding:0 8px}
+ #mapToggle{height:38px;width:38px;padding:0}
+}
+@media(max-width:740px){
+ body[data-life] .player{display:grid;grid-template-columns:1fr auto auto;grid-template-rows:37px 36px;gap:10px;padding:9px 0}
+ body[data-life] #commands{grid-column:1/-1;grid-row:2;justify-content:space-between}
+ body[data-life] .transport{grid-column:2;grid-row:1}
+ body[data-life] #speed{grid-column:3;grid-row:1}
+ #commands .picker select{max-width:98px;font-size:12px;padding-left:8px}
+ #mapToggle{height:34px;width:34px;padding:0;flex:none}
+ #mapToggle svg{width:16px}
+ #poses{padding:2px;gap:0}
+ #poses button{font-size:11px;height:28px;padding:0 7px}
+ #status{bottom:58px;left:0;right:0;justify-content:center;font-size:11px}
+ #territory{top:55px;left:10px;width:138px}
+ body[data-life=static] .player{display:flex;min-height:52px}
+ body[data-life=static] #commands{flex:0 1 auto}
+ #habitat{right:10px}
+}
+@media(max-width:400px){
+ #commands .picker select{max-width:79px}
+ #poses button{padding:0 6px}
+ #commands{gap:4px}
+}
+@media(max-width:359px){
+ body[data-life] #commands .picker select{max-width:67px}
+ #poses button{padding:0 4px}
+ body[data-life] #corner{gap:2px}
+ body[data-life] #corner button{padding:0 5px}
+}
+@media(max-height:600px){
+ #status{display:none}
+ #territory{top:48px;width:134px;left:10px}
+}

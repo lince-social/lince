@@ -9,12 +9,26 @@
   "result": {"read":"/reads/body"},
   "actions": [
     {
-      "when": {"exists":"/event/action"},
+      "when": {"all":[{"exists":"/event/action"},{"not":{"exists":"/event/object"}}]},
       "call": {"owner":"lynx","version":1,"subject":"LYNX","member":"act","args":{"action":"stand"}},
       "slots": {
         "/action": {
           "value": {"read":"/event/action"},
           "domain": {"choice":["stand","sit","lie","walk","look_left","look_right","look_ahead","swat","jump","reach","push","pull","mind_push","mind_pull"]}
+        }
+      }
+    },
+    {
+      "when": {"all":[{"exists":"/event/object"},{"exists":"/event/action"}]},
+      "call": {"owner":"lynx","version":1,"subject":"LYNX","member":"act","args":{"action":"push","object":0}},
+      "slots": {
+        "/action": {
+          "value": {"read":"/event/action"},
+          "domain": {"choice":["push","pull","mind_push","mind_pull"]}
+        },
+        "/object": {
+          "value": {"read":"/event/object"},
+          "domain": {"integer":{"min":0,"max":3}}
         }
       }
     },

@@ -2,7 +2,7 @@ mod animation;
 mod rules;
 
 use animation::Studio;
-use lince_components::lynx::{Action, Command, Lynx, Mode, Posture, Rules};
+use lince_components::lynx::{Action, Command, Lynx, Mode, Objects, Posture, Rules};
 use lince_content::{
     image::ImageFit,
     reactive::{RtExt, Signal},
@@ -101,12 +101,16 @@ pub(crate) fn inspect(w: &World, item: ItemId) -> Option<Json> {
     Some(json!({
         "rules":rules::encode(lynx.rules()),
         "motion":lynx.motion().name(),
-        "queued":lynx.pending().map(|cmd|json!({"action":cmd.action.name(),"target":cmd.target})),
+        "queued":lynx.pending().map(|cmd|json!({"action":cmd.action.name(),"target":cmd.target,"object":cmd.object})),
         "contact":lynx.contact().map(Action::name),
         "paused":lynx.paused(),"visible":body.last.is_some(),"style":lynx.style(),
         "home":[0.,0.],"position":scene.position,"heading":scene.heading,
         "gaze":scene.gaze,"next_decision_seconds":wait,
-        "ball":{"position":scene.ball,"height":scene.lift,"visible":scene.show_ball},
+        "objects":scene.objects.positions().iter().enumerate().map(|(i,point)|json!({
+            "index":i,"position":point,"active":scene.active==Some(i as u8),
+            "height":if scene.active==Some(i as u8){scene.lift}else{0.},
+            "visible":scene.show_objects
+        })).collect::<Vec<_>>(),
         "revision":handle.body.revision.load(Ordering::Acquire)
     }))
 }

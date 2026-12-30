@@ -1,0 +1,66 @@
+case lynx_habit
+tags interface lynx
+output 1120x800
+timeout 160
+patience 22
+limit 260
+place "Lynx"
+wait for button "Cycle through White, Ice and Black" in "Lynx"
+sleep 0.7
+snapshot "home"
+click button "Directed" in "Lynx"
+click button "Lie down" in "Lynx"
+sleep 0.7
+snapshot "bend"
+sleep 1.4
+snapshot "rest"
+sleep 7.0
+snapshot "held"
+click button "Sit" in "Lynx"
+sleep 1
+snapshot "rise"
+sleep 2.5
+snapshot "sit"
+click button "Quiet" in "Lynx"
+sleep 0.5
+snapshot "quiet"
+click button "Static" in "Lynx"
+click button "Lie down" in "Lynx"
+sleep 0.6
+snapshot "still"
+sleep 3
+snapshot "still_again"
+click button "Cycle through White, Ice and Black" in "Lynx"
+sleep 0.4
+snapshot "ice"
+click button "Cycle through White, Ice and Black" in "Lynx"
+sleep 0.4
+snapshot "black"
+click button "Cycle through White, Ice and Black" in "Lynx"
+click button "Stand" in "Lynx"
+click button "Directed" in "Lynx"
+sleep 0.6
+snapshot "stand"
+click button "Push with a paw" in "Lynx"
+sleep 0.44
+snapshot "paw"
+sleep 1.1
+click button "Draw the ball closer by mind" in "Lynx"
+sleep 0.85
+snapshot "mind"
+sleep 1.6
+click button "Roam" in "Lynx"
+click button "Walk" in "Lynx"
+sleep 1.5
+snapshot "walk"
+click button "Pause or resume the lynx" in "Lynx"
+sleep 0.65
+snapshot "paused"
+sleep 1.2
+snapshot "paused_again"
+click button "Pause or resume the lynx" in "Lynx"
+sleep 0.86
+snapshot "resumed"
+click button "Home" in "Lynx"
+sleep 1.3
+snapshot "returning"

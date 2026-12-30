@@ -220,24 +220,24 @@ fn steps_travel_in_world_space_and_respect_the_home_perimeter() {
 fn both_contact_and_mind_actions_move_the_same_object() {
     let mut l = with_mode(Mode::Directed);
     l.act(Action::Push).unwrap();
-    let start = l.scene().ball;
+    let start = l.scene().objects.positions()[0];
     run(&mut l, 0.42);
-    assert_eq!(l.scene().ball, start);
+    assert_eq!(l.scene().objects.positions()[0], start);
     run(&mut l, 0.66);
-    let pushed = l.scene().ball;
+    let pushed = l.scene().objects.positions()[0];
     assert!(gait::length(pushed) > gait::length(start) + 0.8);
     l.act(Action::MindPull).unwrap();
     run(&mut l, 0.96);
     assert!(l.scene().lift > 0.2);
-    assert!(gait::length(l.scene().ball) < gait::length(pushed));
+    assert!(gait::length(l.scene().objects.positions()[0]) < gait::length(pushed));
     run(&mut l, 1.5);
     assert_eq!(l.scene().lift, 0.);
     l.act(Action::Pull).unwrap();
     run(&mut l, 1.1);
-    assert!(gait::length(l.scene().ball) < 0.55);
+    assert!(gait::length(l.scene().objects.positions()[0]) < 0.55);
     l.act(Action::MindPush).unwrap();
     run(&mut l, 2.1);
-    assert!(gait::length(l.scene().ball) > 1.);
+    assert!(gait::length(l.scene().objects.positions()[0]) > 1.);
     let rules = Rules {
         mind: false,
         paw: false,
@@ -253,7 +253,7 @@ fn a_turn_keeps_each_action_inside_the_picture() {
     let side = 128;
     for frame in [0., 108., 155., 184., 249., 383., 428., 523., 737.] {
         let mut scene = l.scene();
-        scene.show_ball = false;
+        scene.show_objects = false;
         scene.sample.frame = frame;
         for angle in 0..18 {
             l.yaw = std::f32::consts::TAU * angle as f32 / 18.;
@@ -337,4 +337,167 @@ fn measure_playback() {
             times[684] as f64 / 1e6
         );
     }
+}
+
+fn toward(target: Ground) -> Command {
+    Command {
+        action: Action::Move,
+        target: Some(target),
+        object: None,
+    }
+}
+
+#[test]
+fn feet_stay_grounded_on_short_steps_and_reversals() {
+    let model = Model::get();
+    let mut bones = Skeleton::default();
+    for target in [
+        [0., -0.53],
+        [0., -1.28],
+        [0., -1.95],
+        [0., -3.55],
+        [0., -5.9],
+        [2.35, -2.67],
+        [-3.18, 0.6],
+        [0., 3.],
+        [-0.6, 0.23],
+        [-0.1, 0.65],
+        [-0.51, -0.32],
+        [0., -8.],
+        [0., 11.45],
+    ] {
+        let mut lynx = with_mode(Mode::Directed);
+        lynx.act(toward(target)).unwrap();
+        let mut previous = [None; 4];
+        let mut heading = 0.;
+        let mut speed = 0.;
+        let mut samples = 0;
+        let mut contacts = 0;
+        loop {
+            let scene = lynx.scene();
+            bones.perform(model, scene.sample, scene.gaze, scene.blink);
+            let omega = gait::turn(heading, scene.heading);
+            assert!(
+                omega.abs() < 0.038,
+                "Turn at {target:?} frame {samples} is {omega}"
+            );
+            assert!(
+                (omega - speed).abs() < 0.012,
+                "Turning jerk at {target:?} frame {samples}"
+            );
+            heading = scene.heading;
+            speed = omega;
+            for (i, &joint) in model.paws.iter().enumerate() {
+                let x = if i % 2 == 0 { 0.084 } else { -0.084 };
+                let y = if i < 2 { -0.3 } else { 0.314 };
+                let [a, b, z] =
+                    bones.joints[joint].map(|[u, v, w, d]| x * u + y * v + 0.045 * w + d);
+                let here = gait::add(scene.position, gait::rotate([a, b], scene.heading));
+                if z < 0.0455 && bones.joints[joint][2][1].abs() < 0.032 {
+                    if let Some(before) = previous[i] {
+                        let slip = gait::length(gait::sub(here, before));
+                        assert!(slip < 0.003, "{target:?} at {samples}, paw {i} slid {slip}");
+                        contacts += 1;
+                    }
+                    previous[i] = Some(here);
+                } else {
+                    previous[i] = None;
+                }
+                if z < 0.155 {
+                    let toy = scene.objects.positions()[0];
+                    assert!(
+                        gait::length(gait::sub(here, toy)) > 0.098,
+                        "stepped into the toy at {target:?}, frame {samples} paw {i}"
+                    );
+                }
+            }
+            if lynx.motion() == Motion::Standing {
+                assert!(gait::length(gait::sub(scene.position, target)) < 0.001);
+                break;
+            }
+            run(&mut lynx, 1. / 48.);
+            samples += 1;
+            assert!(samples < 1400);
+        }
+        assert!(contacts > samples);
+        if gait::length(target) < 0.7 {
+            assert!(samples <= 250);
+        }
+    }
+}
+
+#[test]
+fn selective_play_survives_queued_cues_and_avoids_other_objects() {
+    let rules = Rules {
+        objects: Objects::new(&ARRANGEMENT).unwrap(),
+        mode: Mode::Directed,
+        ..Rules::default()
+    };
+    let mut lynx = Lynx::new(rules, 231135).unwrap();
+    let pick = |action, id| Command {
+        action,
+        object: Some(id),
+        target: None,
+    };
+    assert!(lynx.act(pick(Action::Swat, 0)).is_err());
+    assert!(lynx.act(pick(Action::Push, 4)).is_err());
+    lynx.act(pick(Action::MindPush, 1)).unwrap();
+    run(&mut lynx, 1.);
+    let snapshot = lynx.scene();
+    assert!(snapshot.lift > 0.2 && snapshot.active == Some(1));
+    assert_eq!(snapshot.objects.positions()[0], ARRANGEMENT[0]);
+    run(&mut lynx, 1.);
+    assert!(gait::length(lynx.scene().objects.positions()[1]) > 2.);
+    lynx.act(toward([0., -2.75])).unwrap();
+    run(&mut lynx, 0.86);
+    lynx.act(pick(Action::Push, 2)).unwrap();
+    assert_eq!(lynx.pending(), Some(pick(Action::Push, 2)));
+    let mut touched = false;
+    for _ in 0..1400 {
+        run(&mut lynx, 1. / 48.);
+        if lynx.contact() == Some(Action::Push) {
+            assert_eq!(lynx.scene().active, Some(2));
+            touched = true;
+        }
+        if lynx.wake_after().is_none() {
+            break;
+        }
+    }
+    assert!(touched);
+    assert!(
+        gait::length(gait::sub(
+            lynx.scene().objects.positions()[2],
+            ARRANGEMENT[2]
+        )) > 0.76
+    );
+    assert_ne!(lynx.scene().objects.positions()[0], ARRANGEMENT[0]);
+    assert_eq!(lynx.motion(), Motion::Standing);
+}
+
+#[test]
+fn home_returns_to_the_original_anchor_after_roaming() {
+    let mut lynx = with_mode(Mode::Roam);
+    lynx.act(toward([8., -5.])).unwrap();
+    run(&mut lynx, 30.);
+    let position = lynx.scene().position;
+    assert!(gait::length(position) > 9.);
+    lynx.configure(Rules::default()).unwrap();
+    assert_eq!(lynx.scene().position, position);
+    run(&mut lynx, 40.);
+    assert!(gait::length(lynx.scene().position) <= lynx.rules().radius);
+    assert!(lynx.act(toward([2., 4.])).is_err());
+}
+
+#[test]
+fn an_empty_scene_never_tries_to_play() {
+    let rules = Rules {
+        weights: [0, 0, 100],
+        objects: Objects::new(&[]).unwrap(),
+        ..Rules::default()
+    };
+    let mut lynx = Lynx::new(rules, 23547).unwrap();
+    assert!(lynx.act(Action::MindPull).is_err());
+    run(&mut lynx, 86400.);
+    assert_eq!(lynx.motion(), Motion::Standing);
+    assert_eq!(lynx.scene().position, [0., 0.]);
 }

@@ -10,6 +10,7 @@ on:
         options:
           - checks
           - facets
+          - desktop
           - runtime
           - portraits
           - shapes
@@ -50,7 +51,56 @@ env:
   BLENDER: /nix/store/qww21131mx2llj1igcirgxr1w1hznrdx-blender-5.3.1
 
 jobs:
+  desktop:
+    if: inputs.review == 'desktop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      BUILD_TARGET: x86_64-unknown-linux-gnu
+      LINCE_BUILD_ENVIRONMENT: "1"
+      LINCE_CI_LINKER: mold
+      LINCE_REVISION: ${{ github.sha }}
+      CARGO_INCREMENTAL: "0"
+      RUST_MIN_STACK: "33554432"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: reuse
+        name: Look for a matching desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/reuse-desktop.sh debug
+      - uses: ./.github/actions/dev-desktop
+        if: steps.reuse.outputs.found != 'true'
+      - name: Exercise a resident in the desktop
+        run: |
+          bash .github/test-desktop.sh --image-only
+          mkdir -p target/lynx/desktop
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_MIN_STACK \
+            -v "$PWD/target/debug/lince:/work/lince:ro" \
+            -v "$PWD/target/lynx/desktop:/work/results" \
+            -v "$PWD/crates/interface/cases/lynx-habit.case:/work/lynx.case:ro" \
+            -v "$PWD/.github/scripts/design-home.sh:/work/home.sh:ro" \
+            -w /work lince-desktop-test bash -ec '
+              source ./home.sh
+              ./lince drive --host headless --pictures results/shots --report results/desktop.json lynx.case
+            '
+          cd target/lynx/desktop/shots/lynx_habit
+          cmp rest.png held.png
+          cmp still.png still_again.png
+          cmp paused.png paused_again.png
+          if cmp -s resumed.png paused.png || cmp -s ice.png black.png; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lynx-desktop
+          path: target/lynx/desktop
+          retention-days: 7
+          if-no-files-found: error
+
   review:
+    if: inputs.review != 'desktop'
     strategy:
       fail-fast: false
       matrix:
@@ -87,6 +137,9 @@ jobs:
         run: |
           nix copy --from https://cache.nixos.org "$BLENDER"
           echo "$BLENDER/bin" >> "$GITHUB_PATH"
+      - name: Install the browser target
+        if: ${{ inputs.review == 'facets' }}
+        run: rustup target add wasm32-unknown-unknown
       - name: Rebuild and render
         shell: bash
         env:
@@ -102,9 +155,19 @@ jobs:
           install -d -m 700 "$HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
           if [[ $REVIEW == facets ]]; then
             bash "$LYNX/facets/review.sh" target/lynx
+            python3 "$LYNX/viewer/Build.py" target/lynx/lynx-low.html --compact
+            node "$LYNX/viewer/Checks.cjs" target/lynx/lynx-low.html
           else
             bash "$LYNX/winter/review.sh" target/lynx "$REVIEW" "$QUALITY" "$PART"
           fi
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.review == 'facets' }}
+        with:
+          name: lynx-viewer
+          path: target/lynx/lynx-low.html
+          retention-days: 14
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && inputs.review != 'checks' && inputs.review != 'runtime' && inputs.review != 'facets' }}
         with:

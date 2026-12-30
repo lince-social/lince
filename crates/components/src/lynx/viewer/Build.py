@@ -6,6 +6,7 @@ import os
 import shutil
 import struct
 import subprocess
+import tempfile
 from pathlib import Path
 
 NAMES = [
@@ -142,6 +143,28 @@ def gallery(args, target, pack):
     return info
 
 
+def behavior(src, facets):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        wasm = root / "player.wasm"
+        command = [
+            "rustc",
+            "--edition=2024",
+            "--crate-type=cdylib",
+            "--target=wasm32-unknown-unknown",
+            "-Copt-level=s",
+            "-Cpanic=abort",
+            "-Cstrip=symbols",
+            "-o",
+            str(wasm),
+            str(src / "Player.rs"),
+        ]
+        if sysroot := os.environ.get("LYNX_WASM_SYSROOT"):
+            command.extend(["--sysroot", sysroot])
+        subprocess.run(command, check=True, env={**os.environ, "LYNX_MODEL": str(facets.resolve())})
+        return base64.b64encode(wasm.read_bytes()).decode("ascii")
+
+
 def build(args):
     src = Path(__file__).resolve().parent
     target = args.output.resolve()
@@ -151,7 +174,7 @@ def build(args):
     if facets[:4] != b"LXF1":
         raise ValueError("Check the compact lynx playback file")
     info = {"photos": []} if args.compact else gallery(args, target, pack)
-    info["facets"] = base64.b64encode(facets).decode("ascii")
+    info["player"] = behavior(src, args.facets)
     page = (src / "index.html").read_text()
     attrs = (
         "const library="
@@ -161,6 +184,7 @@ def build(args):
     bundle = {
         "facets.js": (src / "facets.js").read_text(),
         "scene.js": (src / "scene.js").read_text(),
+        "life.js": (src / "life.js").read_text(),
         "studio.js": (src / "studio.js").read_text(),
         "library.js": attrs,
     }

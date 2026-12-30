@@ -1,11 +1,17 @@
 # Lynx viewers
 
-The small player needs only Python 3 and the tracked [playback file](../facets.bin) to build. The resulting HTML is self-contained. Open it in a WebGL 2 browser. It starts playing unless the device requests reduced motion. Drag to turn, scroll to zoom and press Space to pause. Left and right arrows step through frames. Use **Light & detail** to compare the three mesh resolutions or leave selection on Automatic.
+Build the self-contained player with Python 3, Rust and the WebAssembly standard library. The HTML runs locally in a browser with WebGL 2 and WebAssembly. It uses the desktop controller and skeleton sampler. The [Lynx studio workflow](../../../../../.github/workflows/lynx.yml) also publishes a ready-to-open `lynx-viewer` artifact on a successful **facets** review.
+
+Open the viewer in **Home range** or add `?behavior=directed&pose=lie` to start with a held pose. Choose **Behavior** to edit the timing, decision weights, radius, play objects and interaction methods for the session. Use **Map** to choose a destination. The arrows show where the lynx faces and the circle shows the home boundary. Choose **Actions** to look, swat, reach, jump or target a play object. The last command waits for the current movement to finish. See the [preset guide](../README.md#behavior).
+
+Drag to turn and scroll to zoom. Space pauses or resumes. Across the animation studies, the arrow keys step through frames. The snow walk study loops. The remaining clips finish once. **Light & detail** lets you compare the three mesh resolutions or leave selection on Automatic.
 
 ```sh
+rustup target add wasm32-unknown-unknown
 lynx=crates/components/src/lynx
 mkdir -p trash
 python3 "$lynx/viewer/Build.py" trash/lynx-low.html --compact
+node "$lynx/viewer/Checks.cjs" trash/lynx-low.html
 ```
 
 | Keep | Bytes | Purpose |

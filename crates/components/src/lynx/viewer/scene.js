@@ -354,7 +354,8 @@ class Figure {
  }
 }
 function viewFor(figure,state,w,h){
- const a=state.yaw*rad,b=state.pitch*rad
+ const live=state.life,wide=state.focus==="body"?(live?.wide||0):0
+ const a=state.yaw*rad-(live?.heading||0),b=between(state.pitch*rad+wide*.32,-1.5,1.5)
  const eye=[Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)]
  const right=[Math.cos(a),Math.sin(a),0],up=[-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b)]
  let center=[0,-.03,.419],span=1.57,height=.987,distance=5.44
@@ -370,6 +371,16 @@ function viewFor(figure,state,w,h){
  if(clip==="approach"){center=[0,-.057,.424];span=1.56;height=1.014}
  if(clip==="all"){center=[0,-.08,.684];span=2.187;height=1.732}
  if(clip==="stride"||clip==="snow"){center=[0,-.013,.408];span=1.596;height=.966}
+ if(live){
+  const f=state.frame
+  const pulse=(a,b)=>ease(a,a+(b-a)*.33,f)*ease(b,b-(b-a)*.33,f)
+  const swat=pulse(145,169),leap=pulse(169,201),sit=pulse(345,407),reach=pulse(407,451)
+  const down=ease(201,234,f)*ease(345,312,f)
+  center=[0,-.038-.07*swat-.025*reach-.045*down,.43+.19*leap+.323*reach+.084*sit-.116*down]
+  span=1.625+.204*swat+.58*leap+.28*reach+.061*down+2*wide
+  height=1.09+.39*leap+.791*reach+.166*sit-.19*down+.72*wide
+  distance+=2.8*wide
+ }
  const width=span*(.66+.34*angle)
  height+=Math.max(0,span-height)*vertical*(.53+.47*Math.abs(Math.cos(a)))
  let px=Math.min(w/width,h/height)*.953

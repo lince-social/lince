@@ -1,3 +1,4 @@
+use super::skeleton::Rig;
 pub type Ground = [f32; 2];
 
 pub struct Score {
@@ -96,140 +97,386 @@ pub struct Sample {
     pub frame: f32,
     pub blend_frame: f32,
     pub blend: f32,
+    pub(crate) paws: Option<[Paw; 4]>,
+    pub(crate) bend: f32,
 }
 
-const STEPS: usize = 64;
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Paw {
+    pub shift: [f32; 3],
+    pub yaw: f32,
+    pub pivot: Ground,
+}
+
+pub fn rotate([x, y]: Ground, heading: f32) -> Ground {
+    let (s, c) = heading.sin_cos();
+    [c * x - s * y, s * x + c * y]
+}
+
+#[derive(Clone, Copy)]
+struct Knot {
+    point: Ground,
+    yaw: f32,
+}
+
+impl Knot {
+    fn follow(self, d: f32, curvature: f32) -> Self {
+        let yaw = self.yaw + d * curvature;
+        let delta = if curvature == 0. {
+            scale(facing(yaw), d)
+        } else {
+            scale(
+                [self.yaw.cos() - yaw.cos(), self.yaw.sin() - yaw.sin()],
+                1. / curvature,
+            )
+        };
+        Self {
+            point: add(self.point, delta),
+            yaw,
+        }
+    }
+
+    fn blend(self, b: Self, t: f32) -> Self {
+        Self {
+            point: mix(self.point, b.point, t),
+            yaw: self.yaw + turn(self.yaw, b.yaw) * t,
+        }
+    }
+
+    fn to_world(self, p: Ground) -> Ground {
+        add(self.point, rotate(p, self.yaw))
+    }
+    fn local(self, p: Ground) -> Ground {
+        rotate(sub(p, self.point), -self.yaw)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Bends {
+    start: Knot,
+    left: f32,
+    right: f32,
+    first: f32,
+    middle: f32,
+    length: f32,
+}
+
+impl Bends {
+    fn route(start: Knot, goal: Knot, left: f32, right: f32) -> Option<Self> {
+        let center = |at: Knot, r: f32| add(at.point, rotate([r, 0.], at.yaw));
+        let delta = sub(center(goal, right), center(start, left));
+        let gap = length(delta);
+        if gap <= (right - left).abs() {
+            return None;
+        }
+        let angle = bearing(delta) - ((right - left) / gap).asin();
+        let arc = |a, b, r: f32| {
+            let dyaw = turn(a, b) * r.signum();
+            if dyaw.abs() < 0.0001 {
+                0.
+            } else {
+                dyaw.rem_euclid(std::f32::consts::TAU) * r.abs()
+            }
+        };
+        let first = arc(start.yaw, angle, left);
+        let middle = (gap * gap - (right - left).powi(2)).max(0.).sqrt();
+        let length = first + middle + arc(angle, goal.yaw, right);
+        Some(Self {
+            start,
+            left,
+            right,
+            first,
+            middle,
+            length,
+        })
+    }
+
+    fn at(self, d: f32) -> Knot {
+        let first = d.min(self.first);
+        let middle = (d - first).min(self.middle);
+        self.start
+            .follow(first, 1. / self.left)
+            .follow(middle, 0.)
+            .follow(d - first - middle, 1. / self.right)
+    }
+}
 
 struct Curve {
-    control: [Ground; 4],
-    arc: [f32; STEPS + 1],
+    path: Vec<Knot>,
+    length: f32,
 }
 
 impl Curve {
-    fn new(control: [Ground; 4]) -> Self {
-        let mut curve = Self {
-            control,
-            arc: [0.; STEPS + 1],
+    fn step_around(start: Knot, goal: Knot) -> Self {
+        let delta = sub(goal.point, start.point);
+        let stride = length(delta);
+        let bearing = if stride < 0.05 {
+            goal.yaw
+        } else {
+            bearing(delta)
         };
-        let mut last = control[0];
-        for i in 1..=STEPS {
-            let p = curve.at(i as f32 / STEPS as f32).0;
-            curve.arc[i] = curve.arc[i - 1] + length(sub(p, last));
-            last = p;
+        let enter = turn(start.yaw, bearing);
+        let exit = turn(bearing, goal.yaw);
+        let a = enter.abs() * 0.72;
+        let b = exit.abs() * 0.72;
+        let length = (stride + a + b).max(0.5);
+        let n = (length * 24.).ceil() as usize;
+        let roll = |d: f32| {
+            let x = d / 0.15;
+            if x <= -1. {
+                0.
+            } else if x >= 1. {
+                d
+            } else {
+                0.0375 * (1. + x).powi(2)
+            }
+        };
+        let ramp = |q: f32, span: f32| roll(q) - roll(q - span);
+        let path = (0..=n)
+            .map(|i| {
+                let s = length * i as f32 / n as f32;
+                let progress = |offset: f32, d: f32| {
+                    let t = ramp(-offset, d);
+                    (ramp(s - offset, d) - t) / (ramp(length - offset, d) - t).max(1e-6)
+                };
+                Knot {
+                    point: mix(start.point, goal.point, progress(a, stride)),
+                    yaw: start.yaw + enter * progress(0., a) + exit * progress(a + stride, b),
+                }
+            })
+            .collect();
+        Self { path, length }
+    }
+
+    fn new(start: Knot, goal: Knot, radius: Option<f32>) -> Self {
+        let mut best = None;
+        let mut cost = f32::INFINITY;
+        for r in [1.02, 0.83, 0.68] {
+            for a in [-r, r] {
+                for b in [-r, r] {
+                    let Some(path) = Bends::route(start, goal, a, b) else {
+                        continue;
+                    };
+                    let outside = if let Some(home) = radius {
+                        (1..20)
+                            .map(|i| {
+                                let p = path.at(path.length * i as f32 / 20.).point;
+                                (length(p) - home.max(length(start.point))).max(0.)
+                            })
+                            .fold(0., f32::max)
+                    } else {
+                        0.
+                    };
+                    let c = path.length + outside * 14. + (1.02 - r) * 1.35;
+                    if c < cost {
+                        cost = c;
+                        best = Some(path);
+                    }
+                }
+            }
         }
-        curve
+        let route = best.unwrap_or(Bends {
+            start,
+            left: 1.,
+            right: 1.,
+            first: 0.,
+            middle: 0.,
+            length: 0.,
+        });
+        let direct = length(sub(goal.point, start.point));
+        if route.length < 0.05 || route.length > direct * 1.74 + 1.25 {
+            return Self::step_around(start, goal);
+        }
+        let n = ((route.length * 24.).ceil() as usize).clamp(24, 1024);
+        let mut path = Vec::with_capacity(n + 1);
+        for i in 0..=n {
+            let t = i as f32 / n as f32;
+            let d = t * route.length;
+            let span = d.min(route.length - d).min(0.36);
+            let mut k = route.at(d);
+            let mut weight = 1.;
+            for j in 1..9 {
+                let t = j as f32 / 9.;
+                let w = 1. + (std::f32::consts::PI * t).cos();
+                weight += w;
+                k = k.blend(
+                    route.at(d - span * t).blend(route.at(d + span * t), 0.5),
+                    w / weight,
+                );
+            }
+            if let Some(r) = radius {
+                let limit = r.max(length(start.point) - d * 0.53);
+                k.point = scale(k.point, (limit / length(k.point).max(1e-4)).min(1.));
+            }
+            path.push(k);
+        }
+        path[0] = start;
+        path[n] = goal;
+        Self {
+            path,
+            length: route.length,
+        }
     }
 
-    fn at(&self, t: f32) -> (Ground, f32) {
-        let [a, b, c, d] = self.control;
-        let middle = mix(b, c, t);
-        let p = mix(mix(a, b, t), middle, t);
-        let q = mix(middle, mix(c, d, t), t);
-        (mix(p, q, t), bearing(sub(q, p)))
+    fn sample(&self, u: f32) -> Knot {
+        let end = self.path.len() - 1;
+        let f = u.clamp(0., 1.) * end as f32;
+        let i = (f as usize).min(end - 1);
+        self.path[i].blend(self.path[i + 1], f - i as f32)
+    }
+}
+
+struct Steps {
+    cut: f32,
+    skip: f32,
+    gap: f32,
+    distance: f32,
+    repeats: f32,
+    duration: f32,
+}
+
+impl Steps {
+    fn new(score: &Score, target: f32) -> Self {
+        let start = score.starts[9] as f32;
+        let finish = score.starts[10] as f32;
+        let length = score.distance(finish);
+        let cycle = score.distance(score.end as f32) - score.distance(score.begin as f32);
+        let repeats = ((target - length) / cycle).ceil().max(0.);
+        let extra = repeats * cycle;
+        let mut best = f32::INFINITY;
+        let mut result = None;
+        let short = [(start + 30., 349.), (start + 43., 320.)];
+        let normal = score.contacts.iter().map(|contact| {
+            let cut = score.begin as f32 + contact;
+            (cut, score.end as f32 - cut)
+        });
+        for (cut, skip) in short.into_iter().chain(normal) {
+            let gap = score.distance(cut + skip) - score.distance(cut);
+            let distance = length + extra - gap;
+            let error = if distance >= target {
+                distance - target
+            } else {
+                (target - distance) * 1.86
+            };
+            if error < best {
+                best = error;
+                let duration = (finish - skip - start + repeats * (score.end - score.begin) as f32)
+                    / score.fps as f32;
+                result = Some(Self {
+                    cut,
+                    skip,
+                    gap,
+                    distance,
+                    repeats,
+                    duration,
+                });
+            }
+        }
+        result.unwrap()
     }
 
-    fn sample(&self, distance: f32) -> (Ground, f32) {
-        let i = self.arc.partition_point(|&d| d < distance).clamp(1, STEPS);
-        let t = (distance - self.arc[i - 1]) / (self.arc[i] - self.arc[i - 1]).max(1e-6);
-        self.at(((i - 1) as f32 + t.clamp(0., 1.)) / STEPS as f32)
+    fn sample(&self, score: &Score, elapsed: f32) -> (Sample, f32) {
+        let mut t = score.starts[9] as f32 + elapsed * score.fps as f32;
+        let cycle = (score.end - score.begin) as f32;
+        let cycles = ((t - score.begin as f32) / cycle)
+            .floor()
+            .max(0.)
+            .min(self.repeats);
+        let extra =
+            cycles * (score.distance(score.end as f32) - score.distance(score.begin as f32));
+        t -= cycles * cycle;
+        let u = if self.skip > 0. && cycles == self.repeats {
+            smooth((t - self.cut + 6.) / 12.)
+        } else {
+            0.
+        };
+        let mut sample = Sample::default();
+        let mut distance = score.distance(t);
+        if u >= 1. {
+            sample.frame = t + self.skip;
+            distance = score.distance(sample.frame) - self.gap;
+        } else {
+            sample.frame = t;
+            if u > 0. {
+                sample.blend_frame = t + self.skip;
+                sample.blend = u;
+                distance += u * (score.distance(sample.blend_frame) - self.gap - distance);
+            }
+        }
+        (sample, extra + distance)
     }
 }
 
 pub struct Walk {
     curve: Curve,
-    to: f32,
-    cut: f32,
-    skip: f32,
-    distance: f32,
-    leave: f32,
-    arrive: f32,
-    heading: f32,
+    steps: Steps,
+    neutral: [[f32; 3]; 4],
     pub duration: f32,
 }
 
 impl Walk {
     pub fn new(
-        score: &Score,
+        rig: &Rig,
         start: Ground,
         heading: f32,
         goal: Ground,
         direction: f32,
         radius: Option<f32>,
     ) -> Self {
-        let delta = sub(goal, start);
-        let chord = length(delta).max(0.1);
-        let travel = bearing(delta);
-        let steer = |angle: f32| travel + turn(travel, angle).clamp(-1.17, 1.17);
-        let hand = (chord * 0.42).min(2.9);
-        let limit = |p| {
-            if let Some(r) = radius {
-                scale(p, (r / length(p).max(1e-5)).min(1.))
-            } else {
-                p
-            }
-        };
-        let a = limit(add(start, scale(facing(steer(heading)), hand)));
-        let b = limit(sub(goal, scale(facing(steer(direction)), hand)));
-        let curve = Curve::new([start, a, b, goal]);
-        let available = score.distance(score.starts[10] as f32) - score.distance(score.end as f32);
-        let target = curve.arc[STEPS];
-        let mut cut = score.begin as f32;
-        let mut distance = 0.;
-        for &contact in &score.contacts {
-            let fr = score.begin as f32 + contact;
-            let d = score.distance(fr) + available;
-            if distance == 0. || (d - target).abs() < (distance - target).abs() {
-                cut = fr;
-                distance = d;
-            }
-        }
-        let skip = score.end as f32 - cut;
-        let duration = (score.starts[10] as f32 - skip - score.starts[9] as f32) / score.fps as f32;
-        let leave = turn(heading, curve.at(0.).1);
-        let arrive = turn(curve.at(1.).1, direction);
+        let curve = Curve::new(
+            Knot {
+                point: start,
+                yaw: heading,
+            },
+            Knot {
+                point: goal,
+                yaw: direction,
+            },
+            radius,
+        );
+        let steps = Steps::new(rig, curve.length);
+        let neutral = rig.pads(Sample::default());
         Self {
+            duration: steps.duration,
+            steps,
             curve,
-            cut,
-            skip,
-            distance,
-            leave,
-            arrive,
-            heading,
-            duration,
-            to: target,
+            neutral,
         }
     }
 
-    pub fn at(&self, score: &Score, elapsed: f32) -> (Sample, Ground, f32) {
-        let t = score.starts[9] as f32 + elapsed * score.fps as f32;
-        let distance = if t < self.cut {
-            score.distance(t)
-        } else {
-            score.distance(self.cut) + score.distance(t + self.skip)
-                - score.distance(score.end as f32)
+    pub fn at(&self, rig: &Rig, elapsed: f32) -> (Sample, Ground, f32) {
+        let (mut sample, d) = self.steps.sample(rig, elapsed);
+        let total = self.steps.distance;
+        let body = self.curve.sample(d / total);
+        let pads = rig.pads(sample);
+        let bend = |q: f32| {
+            let span = 0.405;
+            let before = self.curve.sample((q - span) / total);
+            let after = self.curve.sample((q + span) / total);
+            let fade = smooth(q.min(total - q) / 0.44);
+            (turn(before.yaw, after.yaw) / (2. * span)).clamp(-1.39, 1.39) * fade
         };
-        let blend = if self.skip > 0. {
-            smooth((t - self.cut + 6.) / 12.)
-        } else {
-            0.
-        };
-        let sample = if blend >= 1. {
-            Sample {
-                frame: t + self.skip,
-                ..Sample::default()
+        sample.bend = bend(d) * 0.71;
+        sample.paws = Some(std::array::from_fn(|i| {
+            let [x, y, z] = pads[i];
+            let home = self.neutral[i][1];
+            let q = d + home - y;
+            let fade = smooth(q.min(total - q) / 0.46);
+            let center = home + ((if i < 2 { -0.30 } else { 0.314 }) - home) * fade;
+            let offset = d + center - y;
+            let anchor = self.curve.sample(offset / total);
+            let k = bend(offset);
+            let lane = x + (if i % 2 == 0 { 1. } else { -1. }) * k.abs() * 0.024;
+            let yaw = -0.71 * k * center;
+            let pivot = [0., center * 0.5];
+            let target = body.local(anchor.to_world(add(pivot, rotate([lane, center * 0.5], yaw))));
+            let height = ((self.curve.length / total).min(1.) - 1.) * (z - 0.045).max(0.) * 0.69;
+            Paw {
+                pivot: [x, y],
+                shift: [target[0] - x, target[1] - y, height],
+                yaw: turn(body.yaw, anchor.yaw + yaw),
             }
-        } else {
-            Sample {
-                frame: t,
-                blend_frame: t + self.skip,
-                blend,
-            }
-        };
-        let (pos, mut heading) = self
-            .curve
-            .sample(self.to * (distance / self.distance).clamp(0., 1.));
-        heading -= self.leave * (1. - smooth(elapsed / 0.93));
-        heading += self.arrive * (1. - smooth((self.duration - elapsed) / 1.18));
-        (sample, pos, self.heading + turn(self.heading, heading))
+        }));
+        (sample, body.point, body.yaw)
     }
 }

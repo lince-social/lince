@@ -1,6 +1,44 @@
 # Lynx
 
-Open **Lynx** in the Sands section of the store. Use **Style** to cycle between White, Ice and Black, and scroll over the animal to turn the camera. Pausing holds the current pose while you turn or change style. Click to swat. **Rest** lowers the lynx and a second press gets it back up. **Walk** from rest plays the rise before the first step. **Sequence** plays all ten clips.
+Open **Lynx** in Sands. Use **Style** to choose White, Ice or Black. Scroll over the animal to turn the camera. **Pause** holds the exact pose while you change style or view. Click the animal to swat. **Stand**, **Sit** and **Lie down** lead to held poses. A new instruction waits for a safe footfall or the end of a transition. **Sequence** plays the animation study once.
+
+## Behavior
+
+| Preset | What the lynx does |
+| --- | --- |
+| Home | Stays close to its original placement. Occasionally takes a perimeter walk or plays. Returns to that range after roaming. |
+| Roam | Uses the same habits without a home boundary. |
+| Quiet | Alternates sitting and lying down in place, with occasional glances. |
+| Static | Holds the chosen pose. Pose buttons select a still. The renderer sleeps until a change of view, style, pose or visibility. |
+| Directed | Waits for manual or authorized Geist commands. There is no autonomous decision timer. |
+
+The Sand saves a JSON profile under `lynx.behavior`. The shared [controller](behavior.rs) and [walk planner](gait.rs) use the same rules in Lince and the browser. [The studio](../../../interface/src/lynx/animation.rs) shares one worker between visible lynxes. Each one has its own clock and random stream. Hidden views suspend playback. Settled animals wake for their next glance, decision or input.
+
+```json
+{
+  "mode": "home", "pose": "stand", "radius": 3.8,
+  "hold_seconds": [45, 150], "glance_seconds": [8, 32],
+  "weights": [90, 7, 3], "paw": true, "mind": true,
+  "objects": [[-0.09, -0.716]]
+}
+```
+
+The three weights are percentages per decision. By default 90% stay in place, sometimes changing posture, 7% walk and 3% play. Disabled play falls back to staying put. Each hold is sampled separately. Sitting lasts 1.36 times the base interval and lying lasts 2.25 times as long. A glance or blink leaves the hold running. Objects are local to the Sand. Give up to four initial positions in metres, at least 20 cm apart, between 0.65 and 12 m from home. Use an empty array to remove them. Their order determines the amber, jade, iris and rose indices. The lynx starts at the origin facing negative Y.
+
+### Geist and Fiote control
+
+The local `lynx` owner exposes discovery, a `state` read, a partial `configure` operation and an `act` operation. Use version 1 and the placement UID as the subject. `state` includes the rules, pose or transition, pending command, position, heading, glance, next decision, object positions and contact. Use the [rule template](../../../interface/src/lynx/fiote.json) with the operator's chosen placement and Fiote identity. The operator selects **Directed**, replaces `LYNX` with that UID and `THREAD` with the allowed Fiote ID, installs the draft and enables the resulting binding. An approved Fiote with the Geist tool can then invoke the binding with a fresh ticket.
+
+| Event | Effect |
+| --- | --- |
+| `{}` | Read the current state |
+| `{"action":"lie"}` | Settle and stay down |
+| `{"action":"look_left"}` | Glance left and return to the held pose |
+| `{"target":[2,-1]}` | Walk to a point 0.5 to 11.5 m away from a settled pose |
+| `{"action":"push"}` | Walk into reach if needed, then bat the nearest object |
+| `{"action":"mind_pull","object":1}` | Lift and draw the second object closer |
+
+The binding controls this animal and its play objects. It gives no general desktop control. Changing out of Directed stops Fiote access. A preview expires if the placement or its instructions change. Use the **Geist focused verification** workflow with lanes `["lynx"]` for the owner and Fiote checks.
 
 ## Low-poly project
 

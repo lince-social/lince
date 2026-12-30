@@ -1,5 +1,6 @@
 "use strict"
-function unpackFacets(bytes){
+function unpackFacets(player,names){
+ const bytes=new Uint8Array(player.memory.buffer,player.data(),player.size())
  const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
  let offset=0
  const take=count=>{
@@ -8,7 +9,6 @@ function unpackFacets(bytes){
   if(result.length!==count)throw Error("Incomplete lynx data")
   return result
  }
- const byte=()=>data.getUint8(offset++)
  const word=()=>{offset+=2;return data.getUint16(offset-2,true)}
  const float=()=>{offset+=4;return data.getFloat32(offset-4,true)}
  const decoder=new TextDecoder()
@@ -16,94 +16,20 @@ function unpackFacets(bytes){
  const fps=word(),count=word(),lods=word(),marks=word(),begin=word(),end=word(),steps=word()
  const starts=Array.from({length:marks},word),frames=starts.at(-1)
  const contacts=Array.from({length:steps},float)
- const travel=Array.from({length:frames-starts.at(-2)+1},float)
- const lids=take(frames+1).slice()
- const tracks=[],names=[],meshes=[]
- for(let j=0;j<count;j++){
-  const n=byte(),width=byte(),keys=word()
-  const x=float(),y=float(),z=float()
-  names.push(decoder.decode(take(n)))
-  const stride=width+1
-  const samples=new Int16Array(keys*stride)
-  for(let base=0;base<keys;base+=8){
-   for(let c=0;c<stride;c++){
-    const bits=byte()
-    if(bits>16)throw Error("Invalid curve encoding")
-    const mask=(1<<bits)-1
-    let available=0,buffer=0
-    for(let r=base;r<base+8;r++){
-     while(available<bits){
-      buffer|=byte()<<available
-      available+=8
-     }
-     const ix=r*stride+c,code=buffer&mask
-     if(r<keys)samples[ix]=(r?samples[ix-stride]:0)+((code>>1)^-(code&1))
-     buffer>>>=bits
-     available-=bits
-    }
-   }
-  }
-  if(!(width===7||width===10)||keys<2||samples[0]!==0||samples[samples.length-stride]!==frames)throw Error("Invalid joint keys")
-  tracks.push({x,y,z,stride,samples,at:-1,curve:new Float32Array(4*width)})
- }
+ offset=player.geometry()
+ if(count!==names.length)throw Error("Unexpected joint count")
+ const meshes=[]
  for(let i=0;i<lods;i++){
   const count=word(),faces=word(),body=word()
   meshes.push({count,faces,body,vertices:take(count*16).slice(),indices:take(faces*6).slice()})
  }
  if(offset!==bytes.length||lods!==3||marks!==11||end-begin!==Math.round(contacts.at(-1)))throw Error("Unexpected animation layout")
- return {fps,begin,end,starts,frames,contacts,travel,lids,tracks,names,meshes}
-}
-function fitInterval(bone,frame){
- const {samples:k,stride:s,curve}=bone
- const last=k.length-s
- let a=bone.at
- if(a>=0&&frame>=k[a+s]&&a+2*s<=last&&frame<k[a+2*s])a+=s
- else{
-  let lo=0,hi=last/s
-  while(hi-lo>1){
-   const m=(hi+lo)>>1
-   if(k[m*s]>frame)hi=m
-   else lo=m
-  }
-  a=lo*s
+ function pose(frame,bones){
+  const p=player.pose(frame)
+  bones.set(new Float32Array(player.memory.buffer,p,bones.length))
+  return player.eyelids()
  }
- bone.at=a
- const b=a+s,h=k[b]-k[a]
- const before=a>0?k[a]-k[a-s]:0,after=b<last?k[b+s]-k[b]:0
- for(let i=1,q=0;i<s;i++,q+=4){
-  const from=k[a+i],to=k[b+i],delta=to-from
-  const left=before?((from-k[a-s+i])*h*h/before+delta*before)/(before+h):0
-  const right=after?((k[b+s+i]-to)*h*h/after+delta*after)/(after+h):0
-  curve[q]=from
-  curve[q+1]=left
-  curve[q+2]=3*delta-2*left-right
-  curve[q+3]=left+right-2*delta
- }
-}
-function samplePose(data,frame,mat,v){
- const f=between(frame,0,data.frames)
- for(let j=0,i=0;j<data.tracks.length;j++,i+=12){
-  const bone=data.tracks[j]
-  const {samples,stride,curve}=bone
-  if(bone.at<0||f<samples[bone.at]||f>=samples[bone.at+stride])fitInterval(bone,f)
-  const a=bone.at,t=(f-samples[a])/(samples[a+stride]-samples[a])
-  for(let k=0,r=0;r<curve.length;r+=4,k++)v[k]=curve[r]+t*(curve[r+1]+t*(curve[r+2]+t*curve[r+3]))
-  const w=v[3],x=v[4],y=v[5],z=v[6]
-  const d=2/(w*w+x*x+y*y+z*z)
-  const sx=stride===8?1:1+v[7]/16384,sy=stride===8?1:1+v[8]/16384,sz=stride===8?1:1+v[9]/16384
-  mat[i]=(1-d*(y*y+z*z))*sx
-  mat[i+1]=d*(x*y-w*z)*sy
-  mat[i+2]=d*(x*z+w*y)*sz
-  mat[i+4]=d*(x*y+w*z)*sx
-  mat[i+5]=(1-d*(x*x+z*z))*sy
-  mat[i+6]=d*(y*z-w*x)*sz
-  mat[i+8]=d*(x*z-w*y)*sx
-  mat[i+9]=d*(y*z+w*x)*sy
-  mat[i+10]=(1-d*(x*x+y*y))*sz
-  for(let k=0,b=i;k<3;k++,b+=4)mat[b+3]=v[k]/16384-mat[b]*bone.x-mat[b+1]*bone.y-mat[b+2]*bone.z
- }
- const k=Math.min(data.frames-1,Math.floor(f))
- return (data.lids[k]+(data.lids[k+1]-data.lids[k])*(f-k))/255
+ return {fps,begin,end,starts,frames,contacts,names,meshes,pose}
 }
 function detailLevel(height,last){
  const margin=last===-1?0:.09
@@ -130,6 +56,8 @@ function createFacets(canvas,ground,data){
  layout(location=3) in ivec2 eyelid;
  layout(std140) uniform Skin { mat3x4 bones[${data.names.length}]; };
  uniform float blink;
+ uniform highp int style;
+ uniform vec3 prop;
  uniform vec3 eye,rightAxis,upAxis,center;
  uniform vec2 scale;
  uniform float distanceTo;
@@ -141,6 +69,7 @@ function createFacets(canvas,ground,data){
    for(int i=0;i<4;i++){
      p+=(base*bones[joint[i]])*weight[i];
    }
+   if(style==3){p=prop+bindPoint*.066;}
    p.z=max(p.z,0.);
    vec3 d=p-center;
    float z=dot(d,eye);
@@ -150,8 +79,8 @@ function createFacets(canvas,ground,data){
  attach(gl.FRAGMENT_SHADER,`#version 300 es
  precision highp float;
  in vec3 position;
- uniform vec3 eye,key;
- uniform int style;
+ uniform vec3 eye,key,tint;
+ uniform highp int style;
  uniform bool eyes;
  out vec4 color;
  void main(){
@@ -163,6 +92,10 @@ function createFacets(canvas,ground,data){
    float top=n.z*.5+.5;
    float light=max(dot(n,key),0.);
    float edge=pow(1.-clamp(dot(n,eye),0.,1.),2.);
+   if(style==3){
+     color=vec4((tint/255.)*(.55+.45*light),1.);
+     return;
+   }
    float bounce=max(0.,dot(n,vec3(.45,.73,.52)));
    float shine=pow(max(dot(n,normalize(eye+key)),0.),15.);
    float ground=.85+.15*smoothstep(.0,.145,position.z);
@@ -183,9 +116,8 @@ function createFacets(canvas,ground,data){
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
  const u={}
- for(const k of ["eye","key","center","rightAxis","upAxis","scale","distanceTo","style","eyes","blink"])u[k]=gl.getUniformLocation(program,k)
+ for(const k of ["eye","key","center","rightAxis","upAxis","scale","distanceTo","style","eyes","blink","prop","tint"])u[k]=gl.getUniformLocation(program,k)
  const figure=new Figure({nv:0,names:data.names})
- const scratch=new Float32Array(10)
  const palette=gl.createBuffer()
  gl.bindBuffer(gl.UNIFORM_BUFFER,palette)
  gl.bufferData(gl.UNIFORM_BUFFER,figure.bones.byteLength,gl.DYNAMIC_DRAW)
@@ -205,13 +137,34 @@ function createFacets(canvas,ground,data){
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)
   return array
  })
+ const toy=gl.createVertexArray(),points=[],faces=[]
+ gl.bindVertexArray(toy)
+ for(let i=0;i<10;i++){
+  const a=i*Math.PI*2/5+(i>=5?Math.PI/5:0)
+  points.push(.8944*Math.cos(a),.8944*Math.sin(a),i<5?.4472:-.4472)
+ }
+ points.push(0,0,1,0,0,-1)
+ for(let i=0;i<5;i++){
+  const j=(i+1)%5
+  faces.push(10,i,j,i,i+5,j,i+5,j+5,j,11,j+5,i+5)
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.STATIC_DRAW)
+ gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0)
+ gl.enableVertexAttribArray(0)
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+ gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(faces),gl.STATIC_DRAW)
+ gl.vertexAttribI4ui(1,0,0,0,0)
+ gl.vertexAttribI4i(3,0,0,0,0)
  gl.enable(gl.DEPTH_TEST)
  gl.clearColor(0,0,0,0)
  let automatic=-1
- function pose(frame){
-   if(figure.frame===frame)return
+ let previous=null
+ function pose(frame,live){
+   if(figure.frame===frame&&live===previous)return
    figure.frame=frame
-   const blink=samplePose(data,frame-1,figure.bones,scratch)
+   previous=live
+   const blink=data.pose(live?-1:frame-1,figure.bones)
    gl.uniform1f(u.blink,blink)
    gl.bufferSubData(gl.UNIFORM_BUFFER,0,figure.bones)
  }
@@ -225,7 +178,7 @@ function createFacets(canvas,ground,data){
     gl.viewport(0,0,w,h)
    }
    if(ground.width!==w||ground.height!==h){ground.width=w;ground.height=h}
-   pose(state.frame)
+   pose(state.frame,state.life)
    const view=viewFor(figure,state,w,h)
    automatic=detailLevel(.82*view.px,automatic)
    const level=state.detail==="auto"?automatic:Number(state.detail)
@@ -246,6 +199,68 @@ function createFacets(canvas,ground,data){
    gl.uniform1i(u.eyes,1)
    gl.drawElements(gl.TRIANGLES,(mesh.faces-mesh.body)*3,gl.UNSIGNED_SHORT,mesh.body*6)
    shadow(ground,figure,view)
+   if(state.life){
+    const toys=floorMarks(ground,view,state.life)
+    for(const {p,color} of toys){
+     gl.bindVertexArray(toy)
+     gl.uniform1i(u.style,3)
+     gl.uniform1i(u.eyes,0)
+     gl.uniform3fv(u.prop,p)
+     gl.uniform3fv(u.tint,color)
+     gl.drawElements(gl.TRIANGLES,faces.length,gl.UNSIGNED_BYTE,0)
+    }
+   }
    return mesh.faces
  }
+}
+
+function floorMarks(canvas,view,life){
+ const ctx=canvas.getContext("2d"),cos=Math.cos(life.heading),sin=Math.sin(life.heading)
+ const local=(x,y,z=0)=>[cos*(x-life.x)+sin*(y-life.y),cos*(y-life.y)-sin*(x-life.x),z]
+ const wide=life.wide
+ ctx.save()
+ if(wide>.001){
+  const px=Math.round(life.x),py=Math.round(life.y)
+  ctx.fillStyle="#fafdfa"
+  const spot=([x,y],r)=>{
+   ctx.beginPath()
+   ctx.ellipse(x,y,r,r*Math.max(.2,Math.abs(view.eye[2])),0,0,Math.PI*2)
+   ctx.fill()
+  }
+  for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+   const p=local(px+i,py+j)
+   const d=Math.hypot(p[0],p[1])
+   if(d>=4)continue
+   ctx.globalAlpha=wide*.6*ease(4,1,d)
+   spot(view.project(p),Math.max(1.7,view.px*.016))
+  }
+  if(life.radius){
+   const n=Math.ceil(life.radius*35)
+   for(let i=0;i<n;i++){
+    const a=i*2*Math.PI/n,p=local(life.radius*Math.sin(a),life.radius*Math.cos(a))
+    const d=Math.hypot(p[0],p[1])
+    if(d>4)continue
+    ctx.globalAlpha=wide*.45*ease(4,1.4,d)
+    spot(view.project(p),view.px*.012)
+   }
+  }
+ }
+ const toys=[]
+ if(life.show)for(const {x:bx,y:by,lift,color:tint} of life.objects){
+  const p=local(bx,by)
+  if(Math.hypot(...p)>=3.9)continue
+  ctx.save()
+  const [x,y]=view.project(p)
+  ctx.globalAlpha=1
+  ctx.translate(x,y)
+  ctx.scale(.109*view.px,(.034+.04*Math.abs(view.eye[2]))*view.px)
+  const color=ctx.createRadialGradient(0,0,0,0,0,1)
+  color.addColorStop(0,"rgba(33,44,49,"+(.61-.99*lift)+")")
+  color.addColorStop(1,"rgba(33,44,49,0)")
+  ctx.fillStyle=color;ctx.fillRect(-1,-1,2,2)
+  toys.push({p:[p[0],p[1],.066+lift],color:tint})
+  ctx.restore()
+ }
+ ctx.restore()
+ return toys
 }

@@ -1,0 +1,54 @@
+set -euo pipefail
+
+out="$1"
+suite="$2"
+quality="$3"
+part="$4"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+base="$root/lynx_v3.blend"
+model="$out/winter.blend"
+mkdir -p "$out"
+blender -b "$base" --python-exit-code 1 -P "$root/winter/Rebuild.py" -- "$root/lynx.blend" "$model"
+if [[ $part == 1 ]]; then
+    blender -b "$model" --python-exit-code 1 --python-text Checks.py
+fi
+
+case "$quality" in
+    draft) scale=.68; samples=18 ;;
+    full) scale=1; samples=48 ;;
+    *) exit 2 ;;
+esac
+case "$part" in
+    1) frames=(01_walk 02_rest); heads=(face_1 face_2); poses=(standing walking resting) ;;
+    2) frames=(03_leap 04_seated); heads=(face_3 face_4); poses=(leap seated profile) ;;
+    3) frames=(05_swat 06_reach); heads=(face_5 face_6); poses=(swat reach shoulder) ;;
+    *) exit 2 ;;
+esac
+
+render() {
+    local version="$1" lighting="$2" n="$3" scene="$model"
+    shift 3
+    if [[ $version == v3 ]]; then
+        scene="$base"
+    fi
+    blender -b "$scene" --python-exit-code 1 -P "$root/winter/Study.py" -- "$out/review/$version" "$lighting" "$scale" "$n" "$@"
+}
+
+case "$suite" in
+    checks) ;;
+    portraits) render v4 neutral "$samples" "${frames[@]}" "${heads[@]}" ;;
+    shapes)
+        for stage in clay silhouette; do
+            render v4 "$stage" 6 "${frames[@]}" "${poses[@]}"
+        done ;;
+    studio) render v4 neutral "$samples" "${poses[@]}" ;;
+    winter) render v4 snow "$samples" "${frames[@]}" ;;
+    comparison)
+        for version in v3 v4; do
+            render "$version" clay 8 "${poses[@]}"
+            render "$version" silhouette 6 "${poses[@]}"
+            render "$version" neutral "$samples" "${poses[@]}"
+            render "$version" snow "$samples" "${poses[@]}"
+        done ;;
+    *) exit 2 ;;
+esac

@@ -1,0 +1,68 @@
+name: Lynx studio
+
+on:
+  workflow_dispatch:
+    inputs:
+      review:
+        description: Review set
+        type: choice
+        default: portraits
+        options:
+          - checks
+          - portraits
+          - shapes
+          - studio
+          - winter
+          - comparison
+      quality:
+        description: Render quality
+        type: choice
+        default: draft
+        options:
+          - draft
+          - full
+
+permissions:
+  contents: read
+
+env:
+  LYNX: crates/components/src/lynx
+  BLENDER: /nix/store/qww21131mx2llj1igcirgxr1w1hznrdx-blender-5.3.1
+
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.review == 'checks' && '[1]' || '[1,2,3]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: crates/components/src/lynx
+      - uses: cachix/install-nix-action@v31
+      - name: Use Blender 5.3.1
+        run: |
+          nix copy --from https://cache.nixos.org "$BLENDER"
+          echo "$BLENDER/bin" >> "$GITHUB_PATH"
+      - name: Rebuild and render
+        shell: bash
+        env:
+          REVIEW: ${{ inputs.review }}
+          QUALITY: ${{ inputs.quality }}
+          PART: ${{ matrix.part }}
+        run: |
+          export HOME="$RUNNER_TEMP/home"
+          export XDG_STATE_HOME="$HOME/state" XDG_DATA_HOME="$HOME/data"
+          export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache" XDG_RUNTIME_DIR="$HOME/run"
+          install -d -m 700 "$HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
+          bash "$LYNX/winter/review.sh" target/lynx "$REVIEW" "$QUALITY" "$PART"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && inputs.review != 'checks' }}
+        with:
+          name: lynx-${{ inputs.review }}-${{ matrix.part }}
+          path: target/lynx/review
+          retention-days: 7
+          if-no-files-found: error

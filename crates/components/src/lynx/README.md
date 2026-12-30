@@ -2,6 +2,23 @@
 
 Open **Lynx** in the Sands section of the store. Scroll over the animal or use the turn buttons. Pause holds the pose while you turn. Click to swat. **Rest** lowers the animal and a second press gets it back up. **Sequence** includes the seated pose and the upward swat.
 
+## Building the Taiga scene
+
+The files in [winter](winter) build the fourth version in Blender 5.3.1. The starting scene supplies the original clips. The V3 project supplies the two packed reference photographs. The builder copies the source into Blender text blocks. You can work from the directory or edit the embedded blocks and use **Rebuild.py** from that file. Both paths require a fresh output filename.
+
+```sh
+lynx=crates/components/src/lynx
+out=target/lynx/taiga
+mkdir -p "$out"
+blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 -P "$lynx/winter/Rebuild.py" -- "$lynx/lynx.blend" "$out/winter.blend"
+blender -b "$out/winter.blend" --python-exit-code 1 --python-text Checks.py
+blender -b "$out/winter.blend" --python-exit-code 1 --python-text Study.py -- "$out" neutral .68 18 standing profile face shoulder
+```
+
+**Checks.py** checks skin deformation and foot clearance across 450 frames, plus surface bindings on both curve layers in six poses. **Study.py** accepts `clay`, `silhouette`, `neutral` and `snow`. For the reference cameras use `01_walk`, `02_rest`, `03_leap`, `04_seated`, `05_swat` and `06_reach`. The corresponding portraits are `face_1` through `face_6`. To compare V3 with the same cameras and exposure use `-P "$lynx/winter/Study.py"` on each project.
+
+The manual **Lynx studio** workflow builds the scene in a temporary directory. Choose **portraits** to see all six views and their head details or **comparison** for matching V3 and V4 images. The full setting uses the original output dimensions. **Start here** in the Blender Text Editor lists the clip ranges, rig controls and coat settings.
+
 ## Editing Winter Silver
 
 Open `lynx_v3.blend` in Blender 5.3. The original `lynx.blend` is the V1 source and `lynx_v2.blend` retains the previous design. V3 opens on the walk at frame 109. The armature uses metres, Z up and −Y forward. Toggle overlays to see the rig. In the Nonlinear Animation editor, select a strip in **Silver • motion** and press Tab to edit the action. The seven V1 actions remain in the file under **Original •**.

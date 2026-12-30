@@ -1,0 +1,26 @@
+TAIGA    /    WINTER SILVER    •    04
+
+The file opens on frame 109. Render in Cycles with F12.
+Portrait matches the walk. Full motion covers the whole sequence.
+Use Material Preview for the moving coat. Toggle overlays to see the armature.
+
+   1    Idle              73    Walk                 145    Ground swat
+ 169    Leap             201    Lie down             237    Rest
+ 309    Get up           345    Seated               407    High swat
+
+Use the preview range 97–120 for a continuous stride. At 24 fps it travels 0.526 m.
+The clips play in place. The two airborne arcs use a weighted torso center.
+Edit strips in Taiga • motion. Original • actions are the seven source clips.
+The Muscle and skin bone collection holds the joints that shape soft tissue.
+
+In Groom, use Preview hairs and Render hairs on the Winter undercoat and Winter guards modifiers.
+Guard hairs is a hidden mesh of triangular surface bindings. Keep its vertex indices in sync with Body.
+For a lighter viewport reduce Preview hairs. Leave Render hairs unchanged for final shots.
+
+Open the Charcoal and silver material and enter Winter silver • controls with Tab.
+Strength zero gives neutral silver. Eligible fraction selects stable strands.
+Roughness controls angular width. Tension gain increases the chance of a glint on stretched skin.
+Plum and Violet control the two ends of the reflected tint.
+
+Cameras.py matches the six supplied views. The rig, pose tables, skin, features and groom are embedded.
+Rebuild.py creates a new file from lynx.blend, using these text blocks and the packed references.

@@ -1,0 +1,403 @@
+def nearfield(p, wavelength, channel):
+    h = p / wavelength
+    pt = np.floor(h).astype(np.int32)
+    frac = h - pt
+    frac = frac * frac * (3 - 2 * frac)
+    values = np.random.default_rng(601 + channel).standard_normal((49, 49, 49)).astype(np.float32)
+    x, y, z = pt.T
+    a, b, c = frac.T
+
+    def tri(i, j):
+        return (1 - c) * values[(x + i) % 49, (y + j) % 49, z % 49] + c * values[
+            (x + i) % 49, (y + j) % 49, (z + 1) % 49
+        ]
+
+    return (
+        (1 - a) * ((1 - b) * tri(0, 0) + b * tri(0, 1)) + a * ((1 - b) * tri(1, 0) + b * tri(1, 1))
+    ) * 1.48
+
+
+def regions(p, part):
+    x, y, z = p.T
+    d = abs(x)
+    side = np.sign(x)
+    tail = part == 3
+    belly = smooth(z, 490, 350) * smooth(195 - abs(y), -33, 57)
+    sock = smooth(z, 159, 55)
+    lower = smooth(z, 385, 205)
+    legs = smooth(z, 471, 288) * smooth(d, 18, 82) + 0.31 * smooth(z, 305, 226)
+    front = smooth(-y, 442, 551) * smooth(z, 432, 543)
+    eye = bell(d, 44, 31) * bell(z - 0.245 * (d - 44), 654, 19) * front
+    cheek = bell(y, -489, 72) * bell(z, 582, 73) * smooth(d, 47, 96)
+    crown = smooth(z, 661, 762) * bell(y, -484, 128)
+    neck = bell(y, -347, 111) * smooth(z, 363, 495)
+    crest = bell(y + 240 - 0.41 * (z - 528), 0, 102) * bell(z, 542, 162)
+    stifle = bell(y - 242 - 0.13 * (z - 466), 0, 132) * bell(z, 449, 150)
+    return x, y, z, d, side, tail, belly, sock, lower, legs, front, eye, cheek, crown, neck, crest, stifle
+
+
+def stream(p, n, part):
+    x, y, z, d, side, tail, belly, sock, lower, legs, front, eye, cheek, crown, neck, crest, stifle = (
+        regions(p, part)
+    )
+    nx, ny, nz = n.T
+    rise = smooth(nz, 0.16, 0.92)
+    setdown = 1.0 - 0.77 * rise
+    u = 0.783 + 0.326 * rise - 0.37 * stifle
+    v = -(1.123 + 0.224 * belly) * setdown
+    u -= stifle * (0.325 + 0.209 * smooth(y, 310, 214))
+    u -= 0.326 * bell(y, -10, 123) * bell(z, 442, 102)
+    u -= 0.262 * bell(y, -30.0, 176.0) * bell(z, 573.0, 112.0)
+    u += 0.213 * crest
+    u += 0.395 * bell(y, 335, 75) * bell(z, 521, 104)
+    u *= 1.0 - 0.69 * neck
+    v -= neck * 0.282
+    scapula = bell(y, -296, 69) * bell(z, 463, 114) * smooth(d, 76, 121)
+    v -= scapula * 0.496
+    u *= 1.0 - scapula * 0.562
+    limb = pack(-0.217 * side * np.sin((y + 171) / 61.0), 0.19 * np.cos((z - 271) / 65.0) - 0.039, -1.0)
+    axis = pack(0.28 * side * rise, u, v)
+    axis = mix(axis, limb, smooth(z, 426, 267))
+    u, f, palm, digits, pad, weight = mittens(p)
+    pads = smooth(f, 31, 80)
+    split = np.sin(0.242 * u + 0.143 * np.sin(f / 13.0))
+    paw = pack(
+        side * (0.48 * u / 44.0 + 0.061 * split * pads),
+        -1.46 + 2.24 * smooth(f, 12, -21),
+        -1.17 + 0.34 * smooth(z, 16, 59),
+    )
+    axis = mix(axis, paw, smooth(z, 109, 64))
+    axis = mix(axis, [0.0, 0.99, -1.04], tail)
+    jaw = smooth(z, 609, 567) * smooth(d, 49, 21) * smooth(-y, 488, 568)
+    muzzle = smooth(z, 624, 585) * smooth(d, 86, 42)
+    top = smooth(z, 636, 714)
+    brow = bell(z - 0.26 * (d - 42), 671, 18) * bell(d, 48, 24)
+    bridge = bell(d, 0, 18) * bell(z, 630, 50)
+    rake = side * (1.0 - bell(d, 0, 16.2)) * (0.998 + 0.821 * brow) * (0.52 + 0.48 * smooth(z, 715, 662))
+    head = pack(
+        rake,
+        0.35 + 1.03 * top,
+        0.23 + 1.53 * top + 0.82 * bridge - 0.81 * smooth(d, 34, 68) - 0.348 * muzzle,
+    )
+    head = mix(head, pack(0.167 * side, 0.563, -1.12), jaw)
+    head = mix(
+        head,
+        pack(0.567 * side, 0.471, -1.463),
+        np.clip(cheek * 0.94 + 0.5 * smooth(d, 72, 104) * smooth(z, 675, 617), 0.0, 1.0),
+    )
+    axis = mix(axis, head, np.maximum(np.maximum(front, 0.91 * crown), cheek))
+
+    def flatten(axis):
+        q = axis - np.sum(axis * n, axis=1)[:, None] * n
+        return unit(q + np.cross(n, [0.17, 0.31, 0.09]) * 0.013)
+
+    return flatten(axis)
+
+
+def orbital_gap(x, z):
+    u = (abs(x) - 42.33) / 16.27
+    lo, hi = corners(np.clip(u, -0.996, 0.996))
+    gap = np.maximum(np.maximum(lo - z, z - hi), abs(u) * 16.27 - 16.27)
+    return gap
+
+
+def root_shape(p, n, part):
+    x, y, z, d, side, tail, belly, sock, lower, legs, front, eye, cheek, crown, neck, crest, stifle = (
+        regions(p, part)
+    )
+    seed1 = nearfield(p, 27, 9)
+    seed2 = nearfield(p, 8, 15)
+    seed3 = nearfield(p, 4.9, 14)
+    curl = 0.68 * seed2 + 0.39 * seed3 + 0.48 * seed1
+    cap = smooth(z, 645, 746) * smooth(-y, 347, 456)
+    length = 42 + 2 * crest + 2 * stifle + 7 * neck + 8 * belly + 1.8 * seed1
+    length -= 9.1 * bell(y, -333, 71.0) * bell(z, 509.0, 82.0) * smooth(d, 76.0, 122.0)
+    length += (34.2 - length) * lower
+    length += (24.4 - length) * sock
+    length += (15.87 - length) * smooth(z, 78, 46)
+    u, f, palm, digits, pad, weight = mittens(p)
+    gap = bell(u + 0.741, 0.0, 5.3) + bell(abs(u) - 0.033 * (z - 38), 26.14, 5.19)
+    length -= 1.927 * gap * smooth(f, 34, 61) * smooth(z, 81, 46)
+    length += (6.6 - length) * smooth(z, 22.0, 7.0)
+    length += (24 - length) * cap
+    length += 13.2 * cheek
+    length += 3.5 * belly + 5.8 * bell(z, 291, 72) + 4.2 * bell(z, 441.0, 111) * smooth(-y, 28.0, 116.0)
+    base = 9.817 + 12.1 * smooth(d, 46, 91) + 7.8 * smooth(z, 670, 711)
+    base -= 3.6 * bell(d, 26, 24) * bell(z, 585, 29)
+    base -= 4.4 * bell(d, 46, 23) * bell(z - 0.235 * (d - 46), 655, 14)
+    base -= 3.5 * bell(d, 0, 34.0) * bell(z, 620, 21.0)
+    base *= 1.0 - 0.509 * smooth(z, 618, 602) * smooth(d, 63, 42) * smooth(z, 551, 570)
+    base *= 1.0 - 0.53 * bell(d, 0, 24.0) * bell(z, 604, 11.0)
+    length += (base - length) * front
+    length += smooth(-y, 454, 523) * smooth(z, 570, 534) * 7.76
+    distance = orbital_gap(x, z)
+    lash = smooth(distance, 19.0, 1.97) * front
+    length += lash * (np.maximum(1.4, distance * 0.745) - length)
+    length = np.maximum(1.0, np.where(tail, 41.0, length * (0.998 + 0.038 * curl)))
+    width = 0.177 * (1 - 0.225 * front + 0.064 * lower - 0.134 * cap)
+    width *= 1.0 - 0.446 * front * smooth(d, 69, 39) * smooth(z, 636, 590)
+    height = (
+        0.379
+        + 0.033 * seed2
+        + 0.018 * seed1
+        + 0.084 * lower
+        + 0.022 * sock
+        + 0.073 * cheek
+        - 0.102 * gap * smooth(f, 34, 61) * smooth(z, 81, 46)
+    )
+    height = height * (1 - front) + (0.279 + 0.066 * seed2) * front
+    angle = 0.132 * seed2 + 0.179 * seed3 + 0.085 * seed1 + 0.098 * front * seed2 + 0.077 * crown * seed3
+    angle *= 1.0 - 0.32 * sock
+    return length, width, np.clip(height, 0.175, 0.797), angle, seed1
+
+
+def pigment(p, part):
+    x, y, z, d, side, tail, belly, sock, lower, legs, front, eye, cheek, crown, neck, crest, stifle = (
+        regions(p, part)
+    )
+    n1 = nearfield(p, 51, 87)
+    n2 = nearfield(p, 15, 31)
+    n3 = nearfield(p, 5, 154)
+    dickey = smooth(d, 143.0, 43.0)
+    breast = smooth(-y, 253.0, 379.0) * smooth(z, 589.0, 449.0) * dickey
+    pale = breast
+    upper = 0.14 + 0.86 * smooth(z, 365, 681)
+    point = smooth(d, 76, 124)
+    top = smooth(z, 365, 672)
+    upper = np.maximum(upper, point * (0.51 + 0.31 * stifle + 0.29 * crest))
+    upper += 0.081 * n1 + 0.037 * n2 + 0.031 * n3
+    upper += 0.171 * neck + 0.053 * legs
+    upper -= 0.395 * belly
+    upper += 0.18 * smooth(z, 233, 331) * lower
+    upper -= 0.68 * sock
+    upper -= 0.757 * breast
+    upper = np.clip(upper, 0.0, 1.0)
+    tone = 0.839 - 0.281 * upper + 0.018 * n2 + 0.022 * n3 + 0.073 * belly
+    tone += 0.021 * sock + 0.119 * pale
+    tone += 0.018 * cheek + 0.076 * smooth(z, 568, 533) * smooth(-y, 451, 513)
+    facial_t, f = facial(p)
+    tone += f * (facial_t - tone)
+    tone += 0.085 * smooth(z, 560, 531) * smooth(-y, 438, 507)
+    tone -= 0.014 * crown
+    tone += 0.21 * bell(z, 513, 63) * smooth(-y, 285, 463) * dickey
+    tone += 0.195 * bell(d, 0, 54) * bell(z, 547, 11.9) * smooth(-y, 451, 540)
+    u, step, palm, digits, pad, weight = mittens(p)
+    gap = bell(u + 0.168, 0.0, 4.02) + bell(abs(u) - 0.032 * (z - 38), 25.68, 4.24)
+    folds = gap * smooth(step, 28, 61) * smooth(z, 74, 42)
+    tone -= folds * (0.152 + 0.021 * n2)
+    tone -= smooth(z, 21, 8.0) * 0.118
+    tone -= 0.056 * crest + 0.042 * stifle + 0.033 * neck + 0.004 * lower * legs
+    tone += n3 * (0.023 + 0.017 * front) + 0.013 * n2
+    tone += 0.058 * upper + 0.039 * smooth(d, 36, 121) * smooth(z, 231, 370) * smooth(z, 693, 582)
+    tone -= 0.048 * sock + 0.02 * legs * lower + 0.025 * cheek + 0.036 * front * smooth(d, 43, 96)
+    tone -= 0.087 * top**2 * (1 - front) + 0.032 * crown
+    tone += 0.063 * smooth(z, 445, 290) * smooth(z, 55, 140) * smooth(-y, 96, 247)
+    tone += 0.081 * belly - 0.019 * (1 - front)
+    tone += 0.053 * bell(z, 423.0, 117.0) * smooth(-y, 302.0, 404.0) * dickey
+    tone -= 0.033 * front * smooth(z, 689, 651)
+    broad = smooth(z, 296.0, 476.0) * (1.0 - front)
+    back = smooth(z, 509.0, 665.0) * (1.0 - front)
+    tone -= broad * (0.085 + 0.018 * crest) + 0.031 * back
+    tone -= 0.031 * legs * lower * (1.0 - sock)
+    tone += 0.047 * sock
+    tone -= 0.021 * front + 0.037 * crown
+    tone += 0.039 * belly + 0.041 * breast
+    backline = bell(z, 617.0, 92.0) * bell(y, -316.0, 154.0)
+    hindfill = smooth(y, 56.0, 235.0) * smooth(z, 389.0, 183.0)
+    fore = smooth(-y, 31.0, 222.0) * smooth(z, 371.0, 194.0)
+    bib = bell(y, -386.0, 81.0) * bell(z, 477.0, 103.0) * smooth(d, 111.0, 41.0)
+    tone += 0.036 * broad + 0.066 * backline + 0.119 * hindfill + 0.031 * fore
+    tone -= 0.051 * bib + 0.021 * stifle + 0.026 * bell(y, 317.0, 101.0) * smooth(z, 426.0, 583.0)
+    tone -= 0.018 * crest * bell(z, 379.0, 61.0) + 0.013 * belly
+    tone += 0.031 * belly + 0.018 * legs * lower + 0.031 * neck
+    charcoal = (
+        0.069
+        + 0.291 * upper
+        + 0.022 * n2
+        + 0.045 * crest
+        + 0.023 * neck
+        + 0.038 * stifle
+        - 0.063 * sock
+        - 0.083 * pale
+        - 0.065 * belly
+    )
+    charcoal = np.clip(charcoal + f * (0.084 + 0.714 * (0.801 - facial_t) - charcoal), 0.006, 0.862)
+    charcoal *= 1.0 - 0.938 * bell(z, 546.0, 14.0) * smooth(-y, 467, 571)
+    charcoal = np.clip(0.041 + 0.077 * folds, 0.0, 0.28) * sock + charcoal * (1.0 - sock)
+    charcoal += 0.022 * broad + 0.022 * crown - 0.037 * lower - 0.065 * hindfill - 0.053 * backline
+    end = smooth(y - 0.198 * (z - 479) + 3.55 * n2, 461, 504)
+    tone = np.where(tail, (1.0 - end) * 0.699 + end * (0.212 + 0.019 * n2), tone)
+    K = tail * end
+    charcoal = np.where(tail, 0.192 + 0.566 * end, charcoal)
+    return np.clip(tone, 0.056, 0.945), charcoal, K
+
+
+def groom_bind(body, count):
+    m = body.data
+    p = coords(m) * 1000
+    n = coords(m, "normal")
+    part = np.empty(len(p), np.float32)
+    m.attributes["Part"].data.foreach_get("value", part)
+    t = stream(p, n, part)
+    tri = np.empty((len(m.loop_triangles), 3), np.int32)
+    m.loop_triangles.foreach_get("vertices", tri.ravel())
+    a0, b0, c0 = p[tri].transpose(1, 0, 2)
+    area = np.linalg.norm(np.cross(b0 - a0, c0 - a0), axis=1).astype(np.float64)
+    x, y, z = np.mean(p[tri], axis=1).T
+    likelihood = (
+        0.98
+        + 2.91 * smooth(-y, 451, 544)
+        + 1.917 * smooth(-y, 544, 579)
+        + 0.31 * smooth(z, 289, 93)
+        + 0.49 * smooth(z, 101, 51)
+    )
+    weight = mittens(pack(x, y, z))[-1]
+    likelihood *= (
+        (1.0 - 0.999 * weight)
+        * (0.876 + 0.124 * smooth(z, 4, 15))
+        * (0.43 + 0.57 * smooth(abs(x), 21, 63) * smooth(z, 501, 289) + 0.57 * smooth(z, 271, 410))
+    )
+    likelihood *= 1.0 - smooth(orbital_gap(x, z), 3.11, 0.692) * smooth(-y, 525, 560)
+    area *= likelihood
+    ids = rng.choice(len(area), size=count, p=area / area.sum())
+    a, b, c = tri[ids].T
+    weights = rng.dirichlet([1.0, 1.0, 1.0], count).astype(np.float32)
+    weights.sort(axis=1)
+    weights = weights[:, ::-1].copy()
+    order = np.argsort(rng.random((count, 3)), axis=1)
+    a, b, c = np.take_along_axis(tri[ids], order, 1).T
+
+    def sample(x):
+        return weights[:, :1] * x[a] + weights[:, 1:2] * x[b] + weights[:, 2:] * x[c]
+
+    q = sample(p)
+    N = unit(sample(n))
+    T = unit(sample(t))
+    types = part[a]
+    L, W, slope, bend, macro = root_shape(q, N, types)
+    distance = orbital_gap(q[:, 0], q[:, 2])
+    L = np.where((-q[:, 1] > 530) & (distance < 3.27), np.clip(0.68 * (distance - 0.436), 0.112, 2.46), L)
+    W = np.where(L < 0.5, 0.012, W)
+    base, coal, tip = pigment(q, types)
+    x, y, z = q.T
+    pale = (
+        smooth(z, 172.0, 39.0)
+        + 0.918 * bell(z, 547.0, 11.5) * smooth(-y, 468.0, 561.0)
+        + 0.36 * bell(z, 584, 26) * smooth(-y, 491.0, 587.0)
+    )
+    warm = np.clip(pale + 0.49 * smooth(z, 529, 376) * smooth(-y, 202, 317), 0.0, 1.0)
+    blaze = bell(z, 547.0, 10.0) * smooth(-y, 468.0, 561.0)
+    lash = bell(abs(x), 42.0, 16.0) * bell(z - 0.278 * (abs(x) - 43), 642.7, 5.221) * smooth(-y, 510, 574)
+    attrwarm = pack(warm, smooth(z, 78.0, 39.0), np.maximum(blaze, 0.754 * lash))
+    base = np.clip(base, 0.043, 0.951)
+    coal = np.maximum(coal, 0.009)
+    flow = unit(T + np.cross(N, T) * bend[:, None])
+    final = flow * np.sqrt(1 - slope[:, None] ** 2) + N * slope[:, None]
+    v = coatgray(base, smooth(z, 395, 668) * 0.54)
+    skin, _, _ = pigment(p, part)
+    skincoat = coatgray(np.clip(skin * 0.919, 0.037, 0.95), smooth(p[:, 2], 396, 676) * 0.61)
+    u, f, palm, digits, pad, weight = mittens(p)
+    shade = 0.216 + 0.064 * smooth(pad, 0.0, 1.0) + 0.024 * nearfield(p, 2.73, 302)
+    rubber = pack(shade * 1.127, shade * 0.837, shade * 0.832)
+    color(m, mix(skincoat, rubber, weight))
+    spread = smooth(p[:, 2], 101, 47) * smooth(f, -21.0, 52.0)
+    spread *= smooth(p[:, 2], -4, 8) * 0.431 + 0.569
+    pressure = pack(
+        np.sign(p[:, 0]) * np.tanh(u / 22.0) * 4.78,
+        -2.56 * smooth(f, 36, 78),
+        -5.41 * smooth(p[:, 2], 1, 34),
+    )
+    attr(m, "Toe spread", "FLOAT_VECTOR", pressure * spread[:, None] * 0.001)
+    loading = np.zeros(len(p), np.int32)
+    for side in (-1, 1):
+        for center in [-300.0, 314.0]:
+            index = np.argmin(np.sum((p - [side * 84.0, center - 10, 0]) ** 2, axis=1))
+            loading[(side * p[:, 0] >= 0) & (center * p[:, 1] >= 0)] = index
+    m.attributes.new("Pad index", "INT", "POINT").data.foreach_set("value", loading)
+    edge = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    edge = np.concatenate([edge, edge[:, ::-1]])
+    x0, x1 = edge.T
+    vec = p[x1] - p[x0]
+    norm = np.linalg.norm(vec, axis=1)
+
+    def step(u):
+        score = (vec * u[x0]).sum(1) / np.maximum(norm, 1.0) + 0.047 * norm
+        ix = np.lexsort((-score, x0))
+        first = np.r_[True, np.diff(x0[ix]) != 0]
+        return x1[ix[first]]
+
+    along = step(t)
+    across = step(np.cross(n, t))
+
+    def reach(step):
+        return step[step[step]]
+
+    along = reach(along)
+    across = reach(across)
+    displacement = p[along] - p
+    down = unit(displacement - np.sum(displacement * n, axis=1)[:, None] * n)
+    dn = np.sum(t * down, axis=1)
+    rt = np.sum(t * np.cross(n, down), axis=1)
+    rest = np.linalg.norm(displacement, axis=1) * 0.001
+    rest2 = np.linalg.norm(p[across] - p, axis=1) * 0.001
+    for key, val in [("Spine index", along), ("Weft index", across)]:
+        a1 = m.attributes.new(key, "INT", "POINT")
+        a1.data.foreach_set("value", np.ascontiguousarray(val, dtype=np.int32))
+    for key, val in [("Rest length", rest), ("Rest across", rest2), ("Heading", dn), ("Crossing", rt)]:
+        attr(m, key, "FLOAT", val)
+    support = D.objects["Guard hairs"]
+    support.vertex_groups.clear()
+    support.modifiers.clear()
+    supports = D.meshes.new("Follicles")
+    supports.vertices.add(len(q))
+    setco(supports, q * 0.001)
+    support.data = supports
+    for key, val in zip(["A", "B", "C"], [a, b, c]):
+        item = supports.attributes.new(key, "INT", "POINT")
+        item.data.foreach_set("value", np.ascontiguousarray(val, dtype=np.int32))
+    for key, val in [
+        ("Root barycentric", weights),
+        ("Shape", pack(L * 0.001, W * 0.001, slope)),
+        ("Dye", pack(base, coal, tip)),
+        ("Nap", pack(bend, macro, nearfield(q, 42.0, 916))),
+        ("Direction", final),
+        ("Dormant normal", N),
+        ("Cream", attrwarm),
+    ]:
+        attr(supports, key, "FLOAT_VECTOR", val)
+    support.hide_viewport = True
+    support.hide_render = True
+    supports.update()
+    print(
+        "Guides",
+        count,
+        "short edges",
+        np.mean(rest < 0.002),
+        np.mean(rest2 < 0.002),
+        "extent",
+        np.percentile(L, [1, 50, 95, 99]),
+    )
+    x, y, z = p.T
+    d = abs(x)
+    hip = (part == 0) * smooth(y, 26, 157) * smooth(d, 44, 117) * smooth(z, 130, 297) * smooth(z, 692, 462)
+    wrist = (
+        (part == 0)
+        * smooth(-y, 70, 168)
+        * smooth(-y, 473, 337)
+        * smooth(d, 51, 121)
+        * smooth(z, 236, 343)
+        * smooth(z, 633, 482)
+    )
+    nape = (
+        smooth(-y, 271, 404)
+        * smooth(-y, 554, 418)
+        * smooth(d, 25, 97)
+        * smooth(z, 405, 564)
+        * smooth(z, 683, 590)
+    )
+    attr(m, "Lay", "FLOAT_VECTOR", pack(hip * np.sign(x), wrist, nape))
+    attr(m, "Forearm", "FLOAT", smooth(-y, 166.0, 252.0) * smooth(z, 76.0, 140.0) * smooth(z, 442.0, 309.0))
+    return support
+
+
+guide = groom_bind(cat, 143500)

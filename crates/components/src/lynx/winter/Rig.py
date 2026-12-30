@@ -1,0 +1,401 @@
+import numpy as np
+
+
+def normalize(x):
+    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
+
+
+def blendrot(r, s, f=0.5):
+    q = r * (1.0 - f) + s * f
+    a, _, b = np.linalg.svd(q)
+    return a @ b
+
+
+def align(a, b):
+    a, b = normalize(a), normalize(b)
+    dot = np.clip(a @ b, -0.99999, 1.0)
+    x, y, z = np.cross(a, b)
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + k + (k @ k) / (dot + 1)
+
+
+def muscles(H, R, B, G, v):
+    def place(k, rest):
+        return H[k] + R[k] @ (np.array(rest) - B[k])
+
+    def add(key, rest, world, q):
+        H[key] = np.array(world)
+        R[key] = q
+        B[key] = np.asarray(rest, dtype=float)
+
+    def arch(name, a, b, abc, xyz, rest, f=0.5):
+        va, vb = place(a, abc), place(b, xyz)
+        r, s = np.array(abc), np.array(xyz)
+        q = blendrot(R[a], R[b], f)
+        q = align(q @ (s - r), vb - va) @ q
+        offset = np.array(rest) - (r + (s - r) * f)
+        p = va + (vb - va) * f + q @ offset
+        add(name, rest, p, q)
+
+    arch("mane", "chest", "head", (0, -193, 670), (0, -452, 744), (0, -333, 689), 0.55)
+    arch("bib", "chest", "head", (0, -260, 327), (0, -487, 527), (0, -364, 395), 0.46)
+    arch("scruff", "chest", "head", (0, -210, 510), (0, -477, 627), (0, -336, 550), 0.48)
+
+    def flex(x, a, b):
+        r = np.clip((x - a) / (b - a), 0.0, 1.0)
+        return r * r * (3.0 - 2.0 * r)
+
+    down = flex(H["neck"][2], 394, 190)
+    sitting = flex(H["pelvis"][2], 373, 180) * (1.0 - down)
+    leap = flex(H["pelvis"][2], 580, 740) * flex(abs(H["chest"][1] - H["pelvis"][1]), 334, 415)
+    fold = down + sitting
+    for key, suffix, center, height, weight in [
+        ("pelvis", "croup", (0, 266, 520), -28, 0.84),
+        ("spine", "abdomen", (0, 28, 502), -18, 0.95),
+        ("chest", "ribcage", (0, -209, 496), -9, 1.0),
+    ]:
+        r = R[key]
+        vert = (
+            1.0
+            - (0.225 * weight + 0.075 * (suffix == "croup")) * down
+            - leap * (0.158 + 0.086 * (suffix == "croup"))
+        )
+        wid = 1.0 + 0.085 * down - 0.042 * leap
+        q = r @ np.diag([wid, 1.0, vert])
+        shift = np.array([0, 0, height * down + leap * (19.0 - 17.0 * (suffix == "croup"))])
+        add(suffix, center, place(key, center) + shift, q)
+    H["mane"][2] -= down * 26 + 16.0 * flex(v[8], 8, 17)
+    H["mane"] += R["neck"] @ np.array([0, 0, 12 * sitting])
+    H["bib"][2] += down * 45 + leap * 28 - 10 + 16 * sitting
+    H["bib"][1] -= 11.0 - 12.0 * down - 11.0 * sitting
+    curve = flex(float(v[12] - v[10]), 7.0, 48.0) * flex(float(v[10]), -17.0, -49.0)
+    gave = flex(float(v[10] - v[12]), 12.0, 38.0)
+    for name, source, pt in [
+        ("throat", "head", (0.0, -476.0, 507.0)),
+        ("dewlap", "scruff", (0.0, -426.0, 463.0)),
+    ]:
+        delta = np.array([0.0, -73.0, -23.0]) * curve
+        delta += np.array([0.0, -8.0, -3.0]) * down
+        delta += np.array([0.0, -3.0, -3.0]) * gave
+        if name == "dewlap":
+            delta *= 0.578
+        add(name, pt, place(source, pt) + delta, R[source])
+    for sign, s in [(1, "_L"), (-1, "_R")]:
+        for parent, child, name, f in [
+            ("humerus", "radius", "elbow", 0.5),
+            ("radius", "carpus", "wrist", 0.48),
+            ("carpus", "forepaw", "dewclaw", 0.49),
+            ("femur", "tibia", "knee", 0.46),
+            ("tibia", "hock", "heel", 0.54),
+            ("hock", "hindpaw", "instep", 0.48),
+            ("scapula", "humerus", "deltoid", 0.36),
+            ("pelvis", "femur", "thigh", 0.52),
+        ]:
+            a = parent if parent == "pelvis" else parent + s
+            b = child + s
+            add(name + s, B[b], H[b], blendrot(R[a], R[b], f))
+        a = np.array([sign * 67.0, -183, 636])
+        b = (
+            place("chest", a) * 0.60
+            + place("scapula" + s, a) * 0.40
+            + np.array([0, 0, -37 * down - 8 * leap])
+        )
+        add("shoulder" + s, a, b, blendrot(R["chest"], R["scapula" + s], 0.56))
+
+        arch(
+            "triceps" + s,
+            "shoulder" + s,
+            "elbow" + s,
+            (sign * 110, -190, 566),
+            (sign * 115, -235, 341),
+            (sign * 139, -197, 442),
+            0.56,
+        )
+        H["triceps" + s][0] += sign * 3
+        arch(
+            "latissimus" + s,
+            "ribcage",
+            "elbow" + s,
+            (sign * 110, -124, 488),
+            (sign * 106, -202, 360),
+            (sign * 118, -168, 423),
+            0.43,
+        )
+        arch(
+            "haunch" + s,
+            "croup",
+            "knee" + s,
+            (sign * 124, 279, 585),
+            (sign * 123, 237, 371),
+            (sign * 150, 256, 484),
+            0.47,
+        )
+        H["haunch" + s][0] += sign * 3 * fold
+        arch(
+            "breeches" + s,
+            "croup",
+            "heel" + s,
+            (sign * 87, 371, 540),
+            (sign * 88, 321, 214),
+            (sign * 115, 333, 407),
+            0.38,
+        )
+        H["breeches" + s][0] += sign * 5 * fold
+        H["haunch" + s] += np.array([sign * 13.0, -2.0, 17.0]) * down
+        H["breeches" + s] += np.array([sign * 19.0, 7.0, 1.0]) * down
+        H["thigh" + s] += np.array([sign * 10.0, -5.0, 18.0]) * down
+        H["knee" + s] += np.array([sign * 8.0, -1.0, 9.0]) * down
+        H["instep" + s] += np.array([sign * 3.0, 4.0, -15.0]) * down
+        H["heel" + s] += np.array([sign * 13.0, 12.0, -16.0]) * down
+        H["triceps" + s] += np.array([sign * 13.0, -13.0, -7.0]) * down
+        H["latissimus" + s] += np.array([sign * 8.0, -9.0, -11.0]) * down
+        H["triceps" + s] += np.array([sign * 4.0, -5.0, 2.0]) * (1.0 - down)
+        H["deltoid" + s] += np.array([-sign * 3.0, 4.0, -8.0]) * (1.0 - fold)
+        H["latissimus" + s] += np.array([sign * 5.0, -1.0, 3.0]) * (1.0 - fold)
+        H["haunch" + s] += np.array([sign * 4.0, 6.0, -8.0]) * leap
+
+        center = np.array([sign * 128.0, -302.0, 478.0])
+        tr = place("triceps" + s, center)
+        core = place("ribcage", center)
+        side = R["ribcage"][:, 0] * sign
+        spread = float((tr - core) @ side)
+        slide = np.clip((spread + 11.0) * 0.368, 0.0, 17.0)
+        H["triceps" + s] -= (slide + 5.0 * gave) * side * (1.0 - 0.73 * down)
+        H["triceps" + s][1] += 9.2 * gave + 3.95 * leap - 5.0 * down
+        H["triceps" + s][2] -= 10.23 * gave + 3.6 * leap
+        H["latissimus" + s] -= side * (6.8 * gave + 6.2 * sitting)
+        H["haunch" + s][0] += sign * 6.4 * leap
+        H["breeches" + s][2] += 6.6 * leap
+
+
+from mathutils import Matrix, Quaternion
+
+
+def ear_motion(label, j, n):
+    notes = {
+        "idle": (-6.0, 1.0, -8.0, -1.0),
+        "walk": (34.0, 11.8, -7.0, -24.3),
+        "rest": (23.0, 9.6, 28.0, -9.1),
+        "seated": (33.5, -9.7, -3.1, -10.0),
+        "swat": (11.3, 26.2, -34.0, 12.9),
+        "jump": (8.7, -14.7, -34.0, -20.1),
+        "high_swat": (-24.3, 10.9, -9.1, 9.1),
+    }
+    active = dict(walk=36, swat=11, jump=16, seated=39, high_swat=22)
+    u = j / n
+    angles = np.array(notes["idle"])
+    if label in ("lie_down", "get_up", "rest"):
+        t = (
+            1.0
+            if label == "rest"
+            else float(ease(u, 0.03, 0.95) if label == "lie_down" else ease(u, 0.95, 0.03))
+        )
+        angles += t * (np.array(notes["rest"]) - angles)
+    elif label in active:
+        t = active[label]
+        k = float(ease(j, 0.0, min(n * 0.31, t)) * ease(j, n, max(t, n * 0.74)))
+        angles += k * (np.array(notes[label]) - angles)
+    stiffness = 1.64 if label == "idle" else 0.94 if label == "rest" else 3.17
+    angles += (
+        stiffness * math.sin(math.pi * u) ** 2 * np.sin(np.array([0.0, 2.2, 1.4, 4.8]) + math.pi * j / 6.0)
+    )
+    return angles
+
+
+def pose_matrices(v, pencils=(0.0, 0.0, 0.0, 0.0)):
+    H, R, B, G = layout(v)
+    muscles(H, R, B, G, v)
+    for j, (sign, side) in enumerate([(-1.0, "R"), (1.0, "L")]):
+        source = "ear_" + side
+        name = "pencil_" + side
+        B[name] = np.array([sign * 116.3, -461.0, 802.0])
+        H[name] = H[source] + R[source] @ (B[name] - B[source])
+        R[name] = R[source] @ rx(pencils[2 * j]) @ ry(pencils[2 * j + 1])
+    H["root"] = np.array([0.0, 0.0, max(0.0, float(v[6] - 568))])
+    B["root"] = np.zeros(3)
+    R["root"] = np.eye(3)
+    if len(v) > len(keys):
+        for k, pt in H.items():
+            H[k] = pt + np.array([v[-2], v[-1], 0.0])
+    return H, R, B
+
+
+def configure():
+    for ob in C.selected_objects:
+        ob.select_set(False)
+    rig.select_set(True)
+    C.view_layer.objects.active = rig
+    for action in list(D.actions):
+        action.use_fake_user = True
+        action.name = "Original • " + action.name
+    anim = rig.animation_data
+    for track in list(anim.nla_tracks):
+        anim.nla_tracks.remove(track)
+    anim.action = None
+    bpy.ops.object.mode_set(mode="EDIT")
+    e = rig.data.edit_bones
+    H, R, B = pose_matrices(anchor[0])
+    for name, b in B.items():
+        if name in e:
+            continue
+        bone = e.new(name)
+        parent = {
+            "throat": "head",
+            "dewlap": "scruff",
+            "mane": "neck",
+            "scruff": "neck",
+            "bib": "neck",
+            "ribcage": "chest",
+            "abdomen": "spine",
+            "croup": "pelvis",
+        }
+        if name[-2:] in ["_L", "_R"]:
+            key, s = name[:-2], name[-2:]
+            joint = {
+                "pencil": "ear",
+                "elbow": "humerus",
+                "wrist": "radius",
+                "dewclaw": "carpus",
+                "knee": "femur",
+                "heel": "tibia",
+                "instep": "hock",
+                "deltoid": "scapula",
+                "thigh": "femur",
+                "shoulder": "scapula",
+                "triceps": "humerus",
+                "latissimus": "humerus",
+                "haunch": "femur",
+                "breeches": "femur",
+            }[key] + s
+        else:
+            joint = parent[name]
+        bone.parent = e[joint]
+        bone.head = b * 0.001
+        bone.tail = (b + np.array([0, 0, 58] if name.startswith("pencil_") else [0, 41, 0])) * 0.001
+        bone.use_connect = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+    control = rig.data.collections.new("Muscle and skin")
+    for b in rig.data.bones:
+        if b.name not in (
+            "root",
+            "pelvis",
+            "spine",
+            "chest",
+            "neck",
+            "head",
+            "jaw",
+            "tail_base",
+            "tail_mid",
+            "tail_tip",
+        ) and b.name.split("_")[0] in (
+            "throat",
+            "dewlap",
+            "mane",
+            "scruff",
+            "bib",
+            "shoulder",
+            "elbow",
+            "wrist",
+            "dewclaw",
+            "heel",
+            "instep",
+            "triceps",
+            "latissimus",
+            "thigh",
+            "knee",
+            "haunch",
+            "breeches",
+            "deltoid",
+            "ribcage",
+            "croup",
+            "abdomen",
+        ):
+            control.assign(b)
+            b.color.palette = "THEME04"
+    control.is_visible = False
+    rig.data.display_type = "OCTAHEDRAL"
+    for pb in rig.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+        pb.matrix_basis = Matrix.Identity(4)
+    C.view_layer.update()
+
+
+def local_pose(v, pencils):
+    H, R, B = pose_matrices(v, pencils)
+    matrices = {}
+    raw = {}
+    for b in rig.data.bones:
+        k = b.name
+        m = Matrix(R[k].tolist()).to_4x4()
+        m.translation = Vector(((H[k] - R[k] @ B[k]) * 0.001).tolist())
+        matrices[k] = m @ b.matrix_local
+    for b in rig.data.bones:
+        k = b.name
+        m = matrices[k]
+        if b.parent:
+            m = b.parent.matrix_local @ matrices[b.parent.name].inverted() @ m
+        trans, quat, sc = (b.matrix_local.inverted() @ m).decompose()
+        if not b.use_connect:
+            raw[k, "location"] = tuple(trans)
+        raw[k, "rotation_quaternion"] = tuple(quat)
+        if k in ["ribcage", "abdomen", "croup"]:
+            raw[k, "scale"] = tuple(sc)
+    return raw
+
+
+ranges = [
+    ("idle", 1, 72),
+    ("walk", 73, 72),
+    ("swat", 145, 24),
+    ("jump", 169, 32),
+    ("lie_down", 201, 36),
+    ("rest", 237, 72),
+    ("get_up", 309, 36),
+    ("seated", 345, 62),
+    ("high_swat", 407, 44),
+]
+
+
+def key_actions():
+    track = rig.animation_data.nla_tracks.new()
+    track.name = "Taiga • motion"
+    for label, start, n in ranges:
+        a = D.actions.new(label)
+        slot = a.slots.new("OBJECT", rig.name)
+        strip = a.layers.new("Motion").strips.new(type="KEYFRAME")
+        bag = strip.channelbag(slot, ensure=True)
+        frames = [local_pose(motion(label, j, n), ear_motion(label, j, n)) for j in range(n + 1)]
+        for b, prop in frames[0]:
+            vals = np.array([fr[b, prop] for fr in frames])
+            if prop == "rotation_quaternion":
+                for j in range(1, len(vals)):
+                    if np.dot(vals[j], vals[j - 1]) < 0:
+                        vals[j] *= -1.0
+            for i in range(vals.shape[1]):
+                f = bag.fcurves.new(data_path=rig.pose.bones[b].path_from_id(prop), index=i, group_name=b)
+                points = f.keyframe_points
+                ix = [0, n] if np.ptp(vals[:, i]) < 1.0e-7 else np.arange(n + 1)
+                points.add(len(ix))
+                points.foreach_set(
+                    "co", np.column_stack([np.asarray(ix) + 1, vals[ix, i]]).astype(np.float32).ravel()
+                )
+                for k in points:
+                    k.interpolation = "LINEAR"
+                f.update()
+        if label in ("swat", "high_swat"):
+            a.pose_markers.new("Strike").frame = 12 if label == "swat" else 23
+        if label == "jump":
+            a.pose_markers.new("Takeoff").frame = 11
+            a.pose_markers.new("Landing").frame = 23
+        if start >= 345:
+            scene.timeline_markers.new(label.replace("_", " ").capitalize(), frame=start)
+        st = track.strips.new(label, start, a)
+        st.extrapolation = "NOTHING"
+        a.use_fake_user = True
+    scene.frame_end = 450
+    scene.frame_set(109)
+    C.view_layer.update()
+
+
+configure()
+key_actions()

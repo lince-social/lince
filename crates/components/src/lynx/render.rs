@@ -114,8 +114,8 @@ impl View {
                 [v, v, v, 255]
             }
             Style::Ghost => {
-                let alpha = 0.05_f32;
-                let t = (tone - 0.55 + 0.16 * edge + 0.1 * gloss).clamp(0., 0.7);
+                let alpha = 0.05 + 0.55 * edge + 0.16 * gloss;
+                let t = (tone - 0.55 + 0.36 * edge + 0.1 * gloss).clamp(0., 0.7);
                 [
                     ((99. + 156. * t) * alpha) as u8,
                     ((102. + 153. * t) * alpha) as u8,
@@ -148,6 +148,7 @@ struct Vertex {
 pub(super) struct Raster {
     depth: Vec<f32>,
     projected: Vec<Vertex>,
+    ghost: Vec<Color>,
 }
 
 struct Target<'a> {
@@ -354,6 +355,13 @@ impl Raster {
                 }
             }
         }
+        let background = if style == Style::Ghost {
+            self.ghost.resize(len, [0; 4]);
+            self.ghost.fill([0; 4]);
+            Some(std::mem::replace(&mut target.pixels, &mut self.ghost))
+        } else {
+            None
+        };
         for (i, tri) in mesh.triangles.iter().enumerate() {
             let v = tri.map(|k| self.projected[k as usize]);
             let color = if i < mesh.body {
@@ -364,6 +372,17 @@ impl Raster {
                 [0, 0, 0, 255]
             };
             target.triangle(v.map(|q| q.screen), color);
+        }
+        if let Some(background) = background {
+            for (dst, src) in background.iter_mut().zip(target.pixels.iter()) {
+                if src[3] == 0 {
+                    continue;
+                }
+                let through = 255 - u16::from(src[3]);
+                for (out, &front) in dst.iter_mut().zip(src) {
+                    *out = front + ((u16::from(*out) * through + 127) / 255) as u8;
+                }
+            }
         }
     }
 }

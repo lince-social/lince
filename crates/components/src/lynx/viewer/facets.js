@@ -101,8 +101,8 @@ function createFacets(canvas,ground,data){
    float ground=.85+.15*smoothstep(.0,.145,position.z);
    float tone=(.47+.236*top+.31*light+.143*bounce+.062*shine+.039*edge)*ground;
    if(style==1){
-     float opacity=.05;
-     float t=clamp(tone-.55+.16*edge+.1*shine,0.,.7);
+     float opacity=.05+.55*edge+.16*shine;
+     float t=clamp(tone-.55+.36*edge+.1*shine,0.,.7);
      vec3 ghost=mix(vec3(99.,102.,241.)/255.,vec3(1.),t);
      color=vec4(ghost*opacity,opacity);
    }else if(style==2){
@@ -183,7 +183,6 @@ function createFacets(canvas,ground,data){
    automatic=detailLevel(.82*view.px,automatic)
    const level=state.detail==="auto"?automatic:Number(state.detail)
    const mesh=data.meshes[level]
-   gl.bindVertexArray(arrays[level])
    const theta=state.light*rad
    gl.uniform3f(u.key,.763*Math.sin(theta),-.763*Math.cos(theta),.646)
    gl.uniform3fv(u.eye,view.eye)
@@ -193,25 +192,37 @@ function createFacets(canvas,ground,data){
    gl.uniform2f(u.scale,2*view.px/w,2*view.px/h)
    gl.uniform1f(u.distanceTo,view.distance)
    const style=document.body.dataset.style
-   gl.uniform1i(u.style,{white:0,ghost:1,black:2}[style])
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
    gl.uniform1i(u.eyes,0)
-   gl.drawElements(gl.TRIANGLES,mesh.body*3,gl.UNSIGNED_SHORT,0)
-   const mind=state.life?.motion==="moving_object"
-   gl.uniform1i(u.eyes,(style!=="white")!==mind?1:2)
-   gl.drawElements(gl.TRIANGLES,(mesh.faces-mesh.body)*3,gl.UNSIGNED_SHORT,mesh.body*6)
    shadow(ground,figure,view)
    if(state.life){
     const toys=floorMarks(ground,view,state.life)
     for(const {p,color} of toys){
      gl.bindVertexArray(toy)
      gl.uniform1i(u.style,3)
-     gl.uniform1i(u.eyes,0)
      gl.uniform3fv(u.prop,p)
      gl.uniform3fv(u.tint,color)
      gl.drawElements(gl.TRIANGLES,faces.length,gl.UNSIGNED_BYTE,0)
     }
    }
+   gl.bindVertexArray(arrays[level])
+   gl.uniform1i(u.style,{white:0,ghost:1,black:2}[style])
+   if(style==="ghost"){
+     gl.colorMask(false,false,false,false)
+     gl.drawElements(gl.TRIANGLES,mesh.body*3,gl.UNSIGNED_SHORT,0)
+     gl.colorMask(true,true,true,true)
+     gl.depthFunc(gl.EQUAL)
+     gl.enable(gl.BLEND)
+     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+   }
+   gl.drawElements(gl.TRIANGLES,mesh.body*3,gl.UNSIGNED_SHORT,0)
+   if(style==="ghost"){
+     gl.disable(gl.BLEND)
+     gl.depthFunc(gl.LESS)
+   }
+   const mind=state.life?.motion==="moving_object"
+   gl.uniform1i(u.eyes,(style!=="white")!==mind?1:2)
+   gl.drawElements(gl.TRIANGLES,(mesh.faces-mesh.body)*3,gl.UNSIGNED_SHORT,mesh.body*6)
    return mesh.faces
  }
 }

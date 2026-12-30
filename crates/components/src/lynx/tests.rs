@@ -7,6 +7,28 @@ fn picture(lynx: &mut Lynx, edge: usize) -> Vec<u8> {
 }
 
 #[test]
+fn ghost_shows_the_toy_through_its_legs() {
+    let mut frame = Lynx::default().view();
+    frame.style = Style::Ghost;
+    frame.yaw = std::f32::consts::PI;
+    let mut painter = Painter::default();
+    let mut alone = vec![0; 320 * 320 * 4];
+    let mut together = vec![0; alone.len()];
+    frame.scene.show_objects = false;
+    painter.draw(frame, 320, &mut alone);
+    frame.scene.show_objects = true;
+    painter.draw(frame, 320, &mut together);
+    let overlap = alone
+        .chunks_exact(4)
+        .zip(together.chunks_exact(4))
+        .filter(|(body, toy)| {
+            body[2] > body[0] && body[3] < 255 && toy[3] == 255 && toy[0] > toy[2]
+        })
+        .count();
+    assert!(overlap > 100, "{overlap} orange pixels behind Ghost");
+}
+
+#[test]
 fn turning_and_changing_style_do_not_unpause() {
     let mut lynx = Lynx::default();
     lynx.act(Action::Pause).unwrap();
@@ -23,7 +45,8 @@ fn turning_and_changing_style_do_not_unpause() {
     lynx.act(Action::Style).unwrap();
     let ghost = picture(&mut lynx, 192);
     assert!(
-        ghost.as_chunks::<4>()
+        ghost
+            .as_chunks::<4>()
             .0
             .iter()
             .filter(|p| p[2] > 0 && p[3] < 255)

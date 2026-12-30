@@ -1,7 +1,7 @@
 TAIGA    /    WINTER SILVER    •    04
 
-The file opens on frame 109. Render in Cycles with F12.
-Portrait matches the walk. Full motion covers the whole sequence.
+The file opens on frame 384. Render in Cycles with F12.
+Portrait matches the seated view. Full motion covers the whole sequence.
 Use Material Preview for the moving coat. Toggle overlays to see the armature.
 
    1    Idle              73    Walk                 145    Ground swat

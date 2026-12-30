@@ -636,8 +636,8 @@ class Winter:
 
     def daylight(self):
         world = scene.world.node_tree.nodes["Background"]
-        world.inputs[0].default_value = (0.822, 0.843, 0.949, 1.0)
-        world.inputs["Strength"].default_value = 0.403
+        world.inputs[0].default_value = (0.872, 0.884, 0.961, 1.0)
+        world.inputs["Strength"].default_value = 0.472
         self.cam.data.dof.use_dof = True
         self.cam.data.dof.aperture_fstop = 55.0 if self.width > 1.1 else 88.0
         self.cam.data.dof.focus_distance = self.focus - (
@@ -646,9 +646,9 @@ class Winter:
         self.cam.data.dof.aperture_blades = 9
         center = Vector((0.0, -0.061, 0.467))
         for k, xyz, power, width, col in [
-            ("Key", (-1.91, -1.11, 2.56), 106.0, 1.52, (1.0, 0.908, 0.781)),
-            ("Sky", (2.43, -0.12, 2.27), 48.0, 2.32, (0.81, 0.849, 1.0)),
-            ("Rim", (0.34, 2.43, 1.95), 86.0, 1.614, (1.0, 0.938, 0.901)),
+            ("Key", (-1.74, -1.45, 2.51), 96.0, 1.93, (1.0, 0.908, 0.781)),
+            ("Sky", (2.26, -0.87, 1.96), 57.0, 2.61, (0.897, 0.904, 1.0)),
+            ("Rim", (0.34, 2.43, 1.95), 75.0, 1.741, (1.0, 0.938, 0.901)),
         ]:
             a, b, c = xyz
             pos = self.right * a + self.along * b + Vector((0, 0, c))
@@ -657,7 +657,11 @@ class Winter:
             lamp.data.energy = power
             lamp.data.color = col
             aim(lamp, pos, center)
-        D.objects["Bounce"].data.energy = 9.0
+        bounce = D.objects["Bounce"]
+        bounce.data.energy = 17.0
+        bounce.data.size = 2.29
+        bounce.data.color = (1.0, 0.967, 0.933)
+        aim(bounce, center - self.along * 2.42 + Vector((0.0, 0.0, -0.223)), center)
 
     def build(self):
         self.daylight()

@@ -68,17 +68,17 @@ def muscles(H, R, B, G, v):
     H["mane"] += R["neck"] @ np.array([0, 0, 12 * sitting])
     H["bib"][2] += down * 45 + leap * 28 - 10 + 16 * sitting
     H["bib"][1] -= 11.0 - 12.0 * down - 11.0 * sitting
-    curve = flex(float(v[12] - v[10]), 7.0, 48.0) * flex(float(v[10]), -17.0, -49.0)
+    curve = flex(float(v[12] - v[10]), 6.0, 48.0) * flex(float(v[10]), -17.0, -49.0)
     gave = flex(float(v[10] - v[12]), 12.0, 38.0)
     for name, source, pt in [
         ("throat", "head", (0.0, -476.0, 507.0)),
         ("dewlap", "scruff", (0.0, -426.0, 463.0)),
     ]:
-        delta = np.array([0.0, -73.0, -23.0]) * curve
+        delta = np.array([0.0, -81.0, -20.0]) * curve
         delta += np.array([0.0, -8.0, -3.0]) * down
         delta += np.array([0.0, -3.0, -3.0]) * gave
         if name == "dewlap":
-            delta *= 0.578
+            delta *= 0.655
         add(name, pt, place(source, pt) + delta, R[source])
     for sign, s in [(1, "_L"), (-1, "_R")]:
         for parent, child, name, f in [
@@ -147,9 +147,9 @@ def muscles(H, R, B, G, v):
         H["knee" + s] += np.array([sign * 8.0, -1.0, 9.0]) * down
         H["instep" + s] += np.array([sign * 3.0, 4.0, -15.0]) * down
         H["heel" + s] += np.array([sign * 13.0, 12.0, -16.0]) * down
-        H["triceps" + s] += np.array([sign * 13.0, -13.0, -7.0]) * down
-        H["latissimus" + s] += np.array([sign * 8.0, -9.0, -11.0]) * down
-        H["triceps" + s] += np.array([sign * 4.0, -5.0, 2.0]) * (1.0 - down)
+        H["triceps" + s] += np.array([sign * 7.0, -8.0, -12.0]) * down
+        H["latissimus" + s] += np.array([sign * 5.0, -5.0, -6.0]) * down
+        H["triceps" + s] += np.array([-sign * 1.0, -0.3, 0.2]) * (1.0 - down)
         H["deltoid" + s] += np.array([-sign * 3.0, 4.0, -8.0]) * (1.0 - fold)
         H["latissimus" + s] += np.array([sign * 5.0, -1.0, 3.0]) * (1.0 - fold)
         H["haunch" + s] += np.array([sign * 4.0, 6.0, -8.0]) * leap
@@ -159,10 +159,10 @@ def muscles(H, R, B, G, v):
         core = place("ribcage", center)
         side = R["ribcage"][:, 0] * sign
         spread = float((tr - core) @ side)
-        slide = np.clip((spread + 11.0) * 0.368, 0.0, 17.0)
+        slide = np.clip((spread + 17.0) * 0.567, 0.0, 22.0)
         H["triceps" + s] -= (slide + 5.0 * gave) * side * (1.0 - 0.73 * down)
-        H["triceps" + s][1] += 9.2 * gave + 3.95 * leap - 5.0 * down
-        H["triceps" + s][2] -= 10.23 * gave + 3.6 * leap
+        H["triceps" + s][1] += 1.7 * gave + 3.95 * leap - 3.0 * down
+        H["triceps" + s][2] -= 5.23 * gave + 2.6 * leap
         H["latissimus" + s] -= side * (6.8 * gave + 6.2 * sitting)
         H["haunch" + s][0] += sign * 6.4 * leap
         H["breeches" + s][2] += 6.6 * leap
@@ -175,15 +175,27 @@ def muscles(H, R, B, G, v):
         crouch = closing("humerus", "radius", "carpus", 0.38, -0.759)
         brace = closing("femur", "tibia", "hock", 0.361, -0.729)
         lift = flex(H["forepaw" + s][2], 79.0, 228.0) * crouch
-        H["triceps" + s] += np.array([sign * 12.6, -1.5, -7.41]) * crouch
-        H["latissimus" + s] += np.array([sign * 15.3, 7.6, -8.21]) * crouch
+        H["triceps" + s] += np.array([sign * 5.31, -1.5, -3.41]) * crouch
+        H["latissimus" + s] += np.array([sign * 9.4, 6.3, -5.1]) * crouch
         H["shoulder" + s] += np.array([sign * 2.1, -1.1, -1.66]) * crouch
-        H["elbow" + s] += np.array([sign * 3.2, -4.3, -8.5]) * crouch
+        H["elbow" + s] += np.array([sign * 4.13, -6.4, -9.21]) * crouch
         H["deltoid" + s] += np.array([sign * 2.91, -3.0, -5.4]) * crouch
         H["triceps" + s] += np.array([-sign * 5.31, 0.0, 14.2]) * lift
         H["haunch" + s] += np.array([sign * 5.61, 3.0, -7.23]) * brace
         H["breeches" + s] += np.array([sign * 4.77, -2.47, -4.23]) * brace
         H["knee" + s] += np.array([sign * 3.4, 5.72, 7.1]) * brace
+
+        H["shoulder" + s] -= side * (4.3 + 3.8 * gave)
+        H["deltoid" + s] -= side * (2.3 + 3.27 * gave)
+        H["deltoid" + s] += np.array([-0.79 * sign, 5.0, -7.2]) * down
+        H["latissimus" + s] += np.array([-2.3 * sign, 3.0, -9.2]) * sitting
+        H["haunch" + s] += np.array([0.98 * sign, 2.0, -7.64]) * leap
+        H["breeches" + s] += np.array([0.0, -0.5, 7.09]) * leap
+        H["elbow" + s] += np.array([0.12 * sign, 1.0, 8.72]) * leap
+        H["thigh" + s][2] -= 10.7 * leap
+        H["thigh" + s][1] += 7.4 * sitting
+        H["knee" + s] += np.array([1.2 * sign, 6.0, 6.8]) * sitting
+        H["heel" + s][0] += 5.71 * sign * sitting
 
 
 from mathutils import Matrix, Quaternion
@@ -192,12 +204,12 @@ from mathutils import Matrix, Quaternion
 def ear_motion(label, j, n):
     notes = {
         "idle": (-6.0, 1.0, -8.0, -1.0),
-        "walk": (27.79, 9.33, -9.1, -18.34),
-        "rest": (18.35, 12.76, -17.66, 18.69),
-        "seated": (-4.65, -7.62, -5.78, -0.9),
-        "swat": (15.85, 25.41, -41, 4.91),
-        "jump": (-23.65, -2.29, -40.34, -10.3),
-        "high_swat": (-41, 21.65, -23.98, 6.05),
+        "walk": (16.42, 9.45, -4.27, -35.78),
+        "rest": (6.9, 12.34, -22.28, -6.12),
+        "seated": (0.69, -9.9, -10.14, -7.12),
+        "swat": (14.53, 18.73, -36.57, -6.05),
+        "jump": (-4.92, -12.54, -27.41, -22.81),
+        "high_swat": (-23.08, 14.97, 1.58, 9.46),
     }
     active = dict(walk=36, swat=11, jump=16, seated=39, high_swat=22)
     u = j / n

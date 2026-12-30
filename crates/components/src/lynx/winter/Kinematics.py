@@ -143,7 +143,7 @@ def layout(v):
     for sign, side in [(1, "L"), (-1, "R")]:
         s = "_" + side
         er = he @ rx(p["ear" + side] * 0.62) @ ry(sign * p["fan" + side]) @ rz(sign * p["cup" + side])
-        along("ear" + s, "head", er, [68 * sign, -447, 713])
+        along("ear" + s, "head", er, [69 * sign, -478, 699])
         half[side + "pencil"] = point("ear" + s, [(116 if sign > 0 else 156) * sign, -453, 872])
         half[side + "ear"] = point("ear" + s, [117 * sign, -462, 805])
         half[side + "eye"] = point("head", [42.45 * sign, -582.6, 658])
@@ -667,7 +667,17 @@ def travel(j, inspect=False):
             v[:, keys.index(k + ("toe" if fore else "toes"))] = shifted(raw, k + ("toe" if fore else "toes"))
         gz += ((45.0 - q[0, 2]) * wpre + (45.0 - q[-1, 2]) * wpost) if k != "Rh" else 0.0
         goals[k] = vec(gx - lx, ext, gz)
+    tweak(
+        v,
+        Rfglide=shifted(v, "Rfglide") - 5.21 * pulse(j, 50.0, 57.0, 65.0),
+        Rfshrug=shifted(v, "Rfshrug") - 8.31 * pulse(j, 52.0, 57.0, 64.0),
+    )
     result = placefeet(v, goals, rounds=27)
+    planted = stance(result)
+    for key, sign in [("Rf", -1.0), ("Lf", 1.0)]:
+        delta = goals[key] - planted[key]
+        for i, name in enumerate(("lift", "glide", "shrug")):
+            result[:, keys.index(key + name)] += delta[:, i] * (sign if i == 0 else 1.0)
     for _ in range(4):
         for key in ("Lh", "Rh"):
             bend = 35.11 + shifted(result, key + "drum") - shifted(result, key + "heel")

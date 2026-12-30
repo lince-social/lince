@@ -32,7 +32,7 @@ scene.frame_end = 450
 scene.frame_preview_start = 97
 scene.frame_preview_end = 120
 scene.use_preview_range = False
-scene.frame_set(109)
+scene.frame_set(384)
 rig.data.pose_position = "POSE"
 
 
@@ -48,7 +48,7 @@ def frame_studio():
     cam.data.shift_x = 0.0
     cam.data.dof.use_dof = False
     aim(cam, (-5.86, -5.73, 1.53), (0.0, -0.063, 0.731))
-    fig(1, anchor, scale=2.0)
+    fig(4, anchor, scale=2.0)
     for scr in D.screens:
         for area in scr.areas:
             if area.type == "VIEW_3D":
@@ -59,9 +59,9 @@ def frame_studio():
                 v.show_region_toolbar = False
                 v.shading.type = "MATERIAL"
                 v.shading.color_type = "VERTEX"
-                v.region_3d.view_location = (-0.003, -0.088, 0.399)
-                v.region_3d.view_distance = 1.077
-                v.region_3d.view_rotation = Vector((-0.533, -1.0, 0.083)).to_track_quat("Z", "Y")
+                v.region_3d.view_location = (-0.006, -0.045, 0.512)
+                v.region_3d.view_distance = 1.116
+                v.region_3d.view_rotation = Vector((-1.0, -0.786, 0.083)).to_track_quat("Z", "Y")
                 v.region_3d.view_perspective = "ORTHO"
             if area.type == "TEXT_EDITOR" and D.texts.get("Start here"):
                 area.spaces.active.text = D.texts["Start here"]

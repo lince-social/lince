@@ -19,9 +19,9 @@ case "$quality" in
     *) exit 2 ;;
 esac
 case "$part" in
-    1) frames=(01_walk 02_rest); heads=(face_1 face_2); poses=(standing walking resting) ;;
-    2) frames=(03_leap 04_seated); heads=(face_3 face_4); poses=(leap seated profile) ;;
-    3) frames=(05_swat 06_reach); heads=(face_5 face_6); poses=(swat reach shoulder) ;;
+    1) frames=(01_walk 02_rest); heads=(face_1 face_2); poses=(standing walking resting); turns=(standing front back profile reverse rear_walk) ;;
+    2) frames=(03_leap 04_seated); heads=(face_3 face_4); poses=(leap seated profile); turns=(side_rest reverse_rest rear_rest side_sit rear_sit chest) ;;
+    3) frames=(05_swat 06_reach); heads=(face_5 face_6); poses=(swat reach shoulder); turns=(reverse_leap approach reverse_swat rear_swat side_reach reverse_reach) ;;
     *) exit 2 ;;
 esac
 
@@ -41,6 +41,7 @@ case "$suite" in
         for stage in clay silhouette; do
             render v4 "$stage" 6 "${frames[@]}" "${poses[@]}"
         done ;;
+    turns) render v4 neutral "$samples" "${turns[@]}" ;;
     studio) render v4 neutral "$samples" "${poses[@]}" ;;
     winter) render v4 snow "$samples" "${frames[@]}" ;;
     daylight) render v4 snow "$samples" "${frames[@]}" "${heads[@]}" ;;

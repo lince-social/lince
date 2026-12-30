@@ -234,7 +234,9 @@ def strand_frame():
         return g.subtract(1.0, t)
 
     flight = blend(stride, 1.03, 1.401, "Hind extension")
-    rise = blend(f, 0.391, 0.112, "Forelimbs raised")
+    rise = g.times(
+        blend(f, 0.383, 0.113, "Forelimbs raised"), blend(h, 0.337, 0.479, "Hind lift"), free(flight)
+    )
     resting = g.times(
         blend(h, 0.488, 0.317, "Hip folded"),
         blend(f, 0.494, 0.314, "Elbows folded"),
@@ -262,7 +264,15 @@ def strand_frame():
         ("Rise", rise),
     ]:
         delta = g.add(delta, g.scale(g.field(key, "FLOAT_VECTOR"), factor))
-    relaxed = g.add(vertex, delta)
+    muscle = g.add(vertex, delta)
+    average = g.blur(muscle, 27, "FLOAT_VECTOR")
+    relief = g.add(muscle, g.scale(g.minus(average, muscle), g.field("Fascia")))
+    cuff, elbow, hind = g.xyz(g.field("Joint volume", "FLOAT_VECTOR"))
+    flexion = g.plus(g.plus(g.times(bat, 0.951), g.times(resting, 0.812)), rise)
+    width = g.plus(g.times(cuff, g.plus(0.11, flexion)), g.times(elbow, flexion))
+    width = g.plus(width, g.times(hind, g.plus(g.times(flight, 0.7), g.times(bat, 0.526))))
+    radial = g.blur(g.call("InputNormal"), 23, "FLOAT_VECTOR")
+    relaxed = g.add(relief, g.scale(radial, width))
 
     low = g.piece(hp, 0.532, 0.31, 0.0, 1.0, "Folded leg")
     down = g.piece(sp, 0.487, 0.312, 0.0, 1.0, "Compressed chest")
@@ -378,7 +388,7 @@ def follicles(guard, mat, view, final, steps):
     seed = random(12, 0, 1)
     pale = g.piece(seed, 0.707, 0.816, 0.0, 1.0)
     pale = g.times(pale, g.piece(base, 0.23, 0.49), g.piece(L, 0.005, 0.013))
-    tilt = g.plus(swirl, random(33, -0.319, 0.313))
+    tilt = g.plus(swirl, random(33, -0.298, 0.291))
     direction = g.norm(g.add(u, g.scale(v, tilt)))
     slope = g.plus(S, random(34, -0.062, 0.076))
     if guard:
@@ -392,14 +402,14 @@ def follicles(guard, mat, view, final, steps):
     tipfade = g.subtract(1.0, tail)
     if guard:
         width = g.times(width, g.plus(1.0, g.times(0.53, pale)))
-        level = g.plus(0.119, random(2, -0.124, 0.151))
-        gray = g.plus(base, g.times(g.subtract(level, g.times(0.309, dark)), tipfade))
+        level = g.plus(0.119, random(2, -0.109, 0.142))
+        gray = g.plus(base, g.times(g.subtract(level, g.times(0.291, dark)), tipfade))
     else:
         gray = g.plus(base, g.times(tipfade, random(2, -0.094, 0.089)))
     gray = g.lerp(gray, g.plus(0.113, g.times(base, 0.936)), g.times(0.748, bib))
-    gray = g.lerp(gray, g.plus(g.times(base, 0.951), random(5, -0.052, 0.146)), g.times(0.454, gloves))
+    gray = g.lerp(gray, g.plus(g.times(base, 0.951), random(5, -0.052, 0.146)), g.times(0.612, gloves))
     depth = g.piece(L, 0.0, 0.033, 0.19, 1.0)
-    scatter = g.scale(g.add(g.scale(u, random(105)), g.scale(v, random(106))), g.times(0.0021, depth))
+    scatter = g.scale(g.add(g.scale(u, random(105)), g.scale(v, random(106))), g.times(0.00196, depth))
     root = g.add(g.minus(g.pos, g.scale(n, g.times(0.00048, depth))), scatter)
     cloud = g.move(cloud, root)
     for name, value in [
@@ -494,8 +504,8 @@ def fiber_material(guard):
     incoming = geometry.outputs["Incoming"]
     luma, dark, seed = g.xyz(g.read("Albedo"))
     warm, gloves, bib = g.xyz(g.read("Cream"))
-    depth = g.piece(t, 0.108, 0.861, 0.474, 1.236 if guard else 0.986)
-    darker = g.times(dark, 0.162, g.piece(t, 0.12, 0.82, 0.0, 1.0))
+    depth = g.piece(t, 0.108, 0.861, 0.497, 1.216 if guard else 1.003)
+    darker = g.times(dark, 0.148, g.piece(t, 0.12, 0.82, 0.0, 1.0))
     intensity = g.times(luma, g.subtract(depth, darker))
     if guard:
         band = g.math(
@@ -515,7 +525,7 @@ def fiber_material(guard):
     intensity = g.times(intensity, g.plus(1.0, g.times(0.098, bib)))
     intensity = g.math("MAXIMUM", intensity, 0.053)
     level = g.math("POWER", g.piece(intensity, 0.0, 1.0), 2.2)
-    pigment = g.scale(g.tinted((1.048, 0.973, 1.014, 1.0), (1.102, 0.994, 0.907, 1.0), warm), level)
+    pigment = g.scale(g.tinted((1.05, 0.977, 1.009, 1.0), (1.079, 1.0, 0.939, 1.0), warm), level)
     iridescent = pigment
     reflection = pigment
     if guard:
@@ -577,7 +587,7 @@ def fiber_material(guard):
             g.add(
                 n,
                 g.scale(
-                    (0.0, 0.0, 1.0), g.plus(g.times(0.697, bib), g.times(0.271, g.piece(luma, 0.94, 0.37)))
+                    (0.0, 0.0, 1.0), g.plus(g.times(0.633, bib), g.times(0.226, g.piece(luma, 0.94, 0.37)))
                 ),
             )
         ),
@@ -588,7 +598,7 @@ def fiber_material(guard):
         "ShaderNodeMixShader",
         {
             0: g.times(
-                g.lerp(0.284, 0.171, light) if guard else 0.327, g.subtract(1.0, g.times(0.745, bib))
+                g.lerp(0.324, 0.164, light) if guard else 0.342, g.subtract(1.0, g.times(0.745, bib))
             ),
             1: soft.outputs[0],
             2: final,

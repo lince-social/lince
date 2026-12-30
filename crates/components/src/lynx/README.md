@@ -19,6 +19,18 @@ blender -b "$out/winter.blend" --python-exit-code 1 --python-text Study.py -- "$
 
 The manual **Lynx studio** workflow builds the scene in a temporary directory. Choose **portraits** for all six views and their head details under studio lights, **daylight** to see the same animal in snow and **comparison** for matching V3 and V4 images. Full quality uses the reference dimensions for the six compositions. **Start here** in the Blender Text Editor lists the clip ranges, rig controls and coat settings.
 
+The scene opens at frame 384 with the seated animal. Use **turns** for 18 additional full-body views and a copy of the rebuilt scene. The following names also work with **Study.py**.
+
+| Pose | Camera views |
+| --- | --- |
+| Standing | `standing`, `front`, `back` |
+| Mid-stride | `profile`, `reverse`, `rear_walk` |
+| Rest | `side_rest`, `reverse_rest`, `rear_rest` |
+| Seated | `side_sit`, `rear_sit`, `chest` |
+| Leap | `reverse_leap`, `approach` |
+| Low swat | `reverse_swat`, `rear_swat` |
+| High swat | `side_reach`, `reverse_reach` |
+
 V4 uses a continuous body. The `Muscle and skin` bone collection shapes the scapulae, throat, elbows and haunches. In **Follicle orientation**, the distances from shoulders and hips to the paws drive changes in the tissue around bent joints. Each hair guide stores a triangle and three barycentric weights. The guide follows the deformed surface and the comb direction follows nearby vertices. **Winter guards** and **Winter undercoat** control the number of strands per guide independently for the viewport and final renders.
 
 In **Charcoal and silver**, open **Winter silver • controls**. **Strength** at zero gives the neutral coat. **Eligible fraction** selects stable guard hairs. **Tension gain** biases the reflection toward stretched skin. **Roughness** changes the angular response and **Plum** and **Violet** set the two endpoint colors. The reflected tint uses the direction of the hair and the viewer. Cycles mixes a reflection lobe into the neutral hair shader. Material Preview uses a lighter approximation.

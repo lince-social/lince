@@ -399,20 +399,20 @@ def phalanges(co):
     split = bell(branch + 0.34, 0.0, 4.56) + bell(abs(branch) + 0.037 * (z - 21), 24.32, 4.31)
     indv = bell(abs(u), 12.5, 8.0) + 0.831 * bell(abs(u), 36.0, 8.4)
     ext = smooth(f, 49, 97)
-    y1 = y + toe * split * (2.08 + 1.45 * bell(z, 34, 17.0))
+    y1 = y + toe * split * (2.23 + 2.64 * bell(z, 34, 17.0))
     y1 -= toe * (1.21 * indv + 1.61 * bell(u, -12.0, 10.0) - 0.41 * bell(u, -37.0, 7.0))
     y1 += smooth(abs(u), 18.0, 46.0) * ext * 3.54 + ext * bell(z, 5.0, 7.0) * 1.05
-    z1 += smooth(f, 24, 49) * smooth(z, 76, 54) * (1.68 * indv - 2.28 * split) * smooth(z, 8, 36)
+    z1 += smooth(f, 24, 49) * smooth(z, 76, 54) * (2.76 * indv - 3.38 * split) * smooth(z, 8, 36)
     z1 += toe * 0.882 * split * smooth(z, 15.0, 3.0)
-    z1 -= 4.32 * bell(u, 0.0, 27.0) * smooth(z, 23.0, 56.0) * smooth(z, 108, 69) * bell(f, 37.0, 29.0)
+    z1 -= 1.89 * bell(u, 0.0, 27.0) * smooth(z, 23.0, 56.0) * smooth(z, 108, 69) * bell(f, 37.0, 29.0)
     z1 -= 8.11 * bell(abs(u), 42, 13.8) * smooth(z, 27.0, 51.0) * toe
     z1 -= 2.3 * bell(f, 91.0, 6.7) * smooth(z, 30.0, 54.0)
     x1 = x + np.sign(x) * (
-        5.31 * np.tanh(u / 23.0) * toe
+        4.88 * np.tanh(u / 23.0) * toe
         + 1.32 * bell(f, 17.0, 22.0) * np.tanh(u / 37.0) * smooth(z, 64.0, 34.0)
     )
     y1 += 2.64 * bell(z, 76, 16) * bell(f, -38, 13)
-    z1 -= 3.42 * bell(z, 57, 23.6) * smooth(f, 21, 49) * bell(u, 0, 58)
+    z1 -= 1.3 * bell(z, 57, 23.6) * smooth(f, 21, 49) * bell(u, 0, 58)
     z1 -= 2.31 * bell(z, 81, 23.0) * bell(f, 32.0, 26.0)
     z1 += 0.658 * smooth(abs(u), 35.0, 51.0) * smooth(z, 18.0, 3.0)
     y1 -= 1.36 * bell(abs(u), 13.1, 9.9) * ext
@@ -587,6 +587,23 @@ def snowshoe(p):
     skirt = bell(y, 21.0, 138.0) * bell(z, 378.0, 63.0)
     x += np.sign(x) * 3.78 * skirt * smooth(d, 16, 89)
     z -= skirt * 3.11
+    slot = bell(u + 0.89, 0.0, 4.82) + bell(abs(u), 26.3, 5.0)
+    crest = bell(abs(u), 12.4, 8.2) + 0.66 * bell(abs(u), 38.0, 9.9)
+    z += (
+        smooth(z, 18.0, 49.0)
+        * smooth(z, 88.0, 64.0)
+        * smooth(toe, 22.0, 74.0)
+        * (3.31 * crest - 3.63 * slot)
+    )
+    y += smooth(toe, 41.0, 87.0) * smooth(z, 63.0, 31.0) * smooth(z, 9.0, 26.0) * (2.78 * slot - 1.1 * crest)
+    y += smooth(z, 21.0, 6.0) * smooth(toe, 65.0, 98.0) * 2.56
+    z += bell(z, 54.0, 28.0) * bell(toe, 35.0, 43.0) * bell(u, 0.0, 33.0) * 1.87
+    front = smooth(-y, 522.0, 593.0)
+    chin = bell(z, 538.0, 16.0) * bell(d, 0.0, 36.0) * front
+    pad = bell(z, 578.0, 15.0) * bell(d, 32.0, 18.0) * front
+    y += 2.14 * chin - 4.82 * pad - 1.21 * bell(z, 595.0, 12.0) * bell(d, 12.0, 11.0) * front
+    x += np.sign(x) * 3.46 * pad
+    z += 4.16 * chin + 0.831 * pad
     return np.column_stack([x, y, z]) * 0.001
 
 

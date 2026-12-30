@@ -658,7 +658,7 @@ class Winter:
             lamp.data.color = col
             aim(lamp, pos, center)
         bounce = D.objects["Bounce"]
-        bounce.data.energy = 17.0
+        bounce.data.energy = 13.76
         bounce.data.size = 2.29
         bounce.data.color = (1.0, 0.967, 0.933)
         aim(bounce, center - self.along * 2.42 + Vector((0.0, 0.0, -0.223)), center)

@@ -2,10 +2,10 @@ def porcelain():
     mat = D.objects["Eyes"].data.materials[0]
     g = mat.node_tree
     bs = next(o for o in g.nodes if o.type == "BSDF_PRINCIPLED")
-    bs.inputs["Roughness"].default_value = 0.201
-    bs.inputs["Specular IOR Level"].default_value = 0.28
-    bs.inputs["Coat Roughness"].default_value = 0.067
-    bs.inputs["Coat Weight"].default_value = 0.868
+    bs.inputs["Roughness"].default_value = 0.476
+    bs.inputs["Specular IOR Level"].default_value = 0.083
+    bs.inputs["Coat Roughness"].default_value = 0.184
+    bs.inputs["Coat Weight"].default_value = 0.0
 
 
 porcelain()

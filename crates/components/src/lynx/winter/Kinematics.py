@@ -51,7 +51,7 @@ fkeys = [
 hkeys = ["quad", "drum", "heel", "paw", "toes", "turn", "out", "in", "ankle", "twist"]
 for side in ["L", "R"]:
     keys += [side + "f" + k for k in fkeys] + [side + "h" + k for k in hkeys]
-keys += ["fanL", "fanR", "cupL", "cupR"]
+keys += ["Lfroll", "Lhroll", "Rfroll", "Rhroll", "fanL", "fanR", "cupL", "cupR"]
 rads = pi / 180
 origin = np.array([0, 313, 537.0])
 
@@ -158,7 +158,7 @@ def layout(v):
             u = rz(pivot) @ ry(-sign * get("out")) @ rx(get("upper" if fore else "quad"))
             l = rz(pivot) @ ry(sign * get("in")) @ rx(get("lower" if fore else "drum"))
             a = rz(pivot) @ ry(-sign * get("ankle")) @ rx(get("carpal" if fore else "heel"))
-            paw = rz(pivot + get("twist")) @ rx(get("foot" if fore else "paw"))
+            paw = rz(pivot + get("twist")) @ rx(get("foot" if fore else "paw")) @ ry(get("roll"))
             toe = paw @ rx(get("toe" if fore else "toes"))
             if fore:
                 ac = rz(p["look"]) @ rx(get("blade"))
@@ -332,7 +332,7 @@ def mirrored(p):
     for k, x in params(p).items():
         if k[:2] in feet:
             side = "R" if k[0] == "L" else "L"
-            q[..., keys.index(side + k[1:])] = x * (-1 if k[2:] in ("turn", "pivot", "twist") else 1)
+            q[..., keys.index(side + k[1:])] = x * (-1 if k[2:] in ("turn", "pivot", "twist", "roll") else 1)
         if k in ("pan", "turn", "bank", "lean", "look", "bend1", "bend2", "bend3"):
             q[..., keys.index(k)] = -x
         if k[:-1] in ("fan", "cup", "ear"):
@@ -958,6 +958,7 @@ def rake(j, inspect=False):
             [(0.3, 6.0, 31.0, 15.0, 8.0), (2.0, 7.0, 18.0, 11.0, 8.0), (4.0, 8.8, 9.0, 6.0, 6.0)],
         )
     }
+    tweak(v, Rfroll=shifted(q, "Rfroll") * pulse(j, 6.0, 11.0, 14.1))
     delta = pad_goals(q)["Rf"]
     first = pad_goals(p)["Rf"]
     times = [0.0, 4.15, 6.72, 9.17, 11.0, 12.4, 15.2, 20.8, 24.0]
@@ -1235,6 +1236,7 @@ def bound(j, inspect=False):
         [0.0, 6.4, 10.0, 13.0, 16.0, 19.4, 22.0, 25.48, 32.0],
         [p, low, take, high, q, descend, touch, catch, p],
     )
+    v[:, 73:77] *= pulse(j, 9.0, 16.0, 23.0)[:, None]
     trajectory(j, v, p, q, 16.0, 10.0, 22.0, 6.4, 25.48, 0.0, 32.0, 355.0, 358.0)
     displacement = -24.0 * ease(j, 0.0, 5.0) + 445.0 * clamp((j - 5.0) / 5.0) ** 1.628
     brake = -249.0 * clamp((27.0 - j) / 5.0) ** 1.268 + 15.0 * pulse(j, 22.0, 26.51, 32.0)
@@ -1419,6 +1421,7 @@ def swipe(j, inspect=False):
         [0.0, 6.4, 13.0, 18.0, 20.0, 22.0, 23.66, 26.2, 29.6, 33.0, 44.0],
         [p, watch, crouch, rear, batting, q, retract, land, drop, low, p],
     )
+    v[:, 73:77] *= pulse(j, 14.0, 22.0, 27.0)[:, None]
     trajectory(j, v, p, q, 22.0, 17.83, 26.15, 13.32, 31.23, 6.1, 43.0, 371.0, 363.0)
     bend(
         v,

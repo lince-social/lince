@@ -386,9 +386,9 @@ def follicles(guard, mat, view, final, steps):
     v = g.norm(g.cross(n, u))
     warm, gloves, bib = g.xyz(g.field("Cream", "FLOAT_VECTOR"))
     seed = random(12, 0, 1)
-    pale = g.piece(seed, 0.707, 0.816, 0.0, 1.0)
+    pale = g.piece(seed, 0.757, 0.856, 0.0, 1.0)
     pale = g.times(pale, g.piece(base, 0.23, 0.49), g.piece(L, 0.005, 0.013))
-    tilt = g.plus(swirl, random(33, -0.298, 0.291))
+    tilt = g.plus(swirl, random(33, -0.234, 0.233))
     direction = g.norm(g.add(u, g.scale(v, tilt)))
     slope = g.plus(S, random(34, -0.062, 0.076))
     if guard:
@@ -401,13 +401,13 @@ def follicles(guard, mat, view, final, steps):
     dark = g.math("LESS_THAN", random(37, 0.0, 1.0), coal)
     tipfade = g.subtract(1.0, tail)
     if guard:
-        width = g.times(width, g.plus(1.0, g.times(0.53, pale)))
-        level = g.plus(0.119, random(2, -0.109, 0.142))
-        gray = g.plus(base, g.times(g.subtract(level, g.times(0.291, dark)), tipfade))
+        width = g.times(width, g.plus(1.0, g.times(0.586, pale)))
+        level = g.plus(0.082, random(2, -0.123, 0.154))
+        gray = g.plus(base, g.times(g.subtract(level, g.times(0.299, dark)), tipfade))
     else:
         gray = g.plus(base, g.times(tipfade, random(2, -0.094, 0.089)))
     gray = g.lerp(gray, g.plus(0.113, g.times(base, 0.936)), g.times(0.748, bib))
-    gray = g.lerp(gray, g.plus(g.times(base, 0.951), random(5, -0.052, 0.146)), g.times(0.612, gloves))
+    gray = g.lerp(gray, g.plus(g.times(base, 0.951), random(5, -0.052, 0.146)), g.times(0.394, gloves))
     depth = g.piece(L, 0.0, 0.033, 0.19, 1.0)
     scatter = g.scale(g.add(g.scale(u, random(105)), g.scale(v, random(106))), g.times(0.00196, depth))
     root = g.add(g.minus(g.pos, g.scale(n, g.times(0.00048, depth))), scatter)
@@ -442,14 +442,14 @@ def follicles(guard, mat, view, final, steps):
     side = g.field("Cross", "FLOAT_VECTOR")
     distance, width, wiggle = g.xyz(g.field("Dim", "FLOAT_VECTOR"))
     arc = g.math("SINE", g.times(t, pi))
-    mid = g.times(arc, 0.058 if guard else 0.036)
+    mid = g.times(arc, 0.051 if guard else 0.033)
     sway = g.plus(
-        g.times(wiggle, 0.062, arc),
-        g.times(0.047, g.math("SINE", g.times(2 * pi, t)), g.plus(wiggle, g.times(swirl, 1.45))),
+        g.times(wiggle, 0.047, arc),
+        g.times(0.034, g.math("SINE", g.times(2 * pi, t)), g.plus(wiggle, g.times(swirl, 1.45))),
     )
     offset = g.add(g.scale(h, t), g.add(g.scale(n, mid), g.scale(side, sway)))
     hairs = g.move(hairs, g.add(g.pos, g.scale(offset, distance)))
-    taper = g.subtract(1.0, g.times(0.946, g.math("POWER", t, 1.97 if guard else 1.71)))
+    taper = g.subtract(1.0, g.times(0.946, g.math("POWER", t, 2.05 if guard else 1.82)))
     rad = g.times(width, taper)
     hairs = g.call("SetCurveRadius", {"Curve": hairs, "Radius": rad}, label="Taper")
     hairs = g.ground(hairs, 0.00024)
@@ -471,7 +471,7 @@ def control_tree():
     g = Graph(D.node_groups.new(key, "ShaderNodeTree"))
     out = g.node("NodeGroupOutput")
     controls = [
-        ("Strength", 0.871),
+        ("Strength", 0.894),
         ("Eligible fraction", 0.803),
         ("Roughness", 0.257),
         ("Plum", (0.338, 0.064, 0.476, 1.0)),
@@ -515,7 +515,7 @@ def fiber_material(guard):
                 1.0, g.times(4.1, g.math("ABSOLUTE", g.subtract(t, g.plus(0.531, g.times(0.129, seed)))))
             ),
         )
-        pale = g.piece(seed, 0.707, 0.816, 0.0, 1.0)
+        pale = g.piece(seed, 0.757, 0.856, 0.0, 1.0)
         light = g.times(pale, g.piece(t, 0.283, 0.537, 0.0, 1.0), g.piece(luma, 0.136, 0.342, 0.0, 1.0))
         intensity = g.lerp(
             g.times(intensity, g.subtract(1.0, g.times(0.183, band))),
@@ -537,12 +537,12 @@ def fiber_material(guard):
         rough = knobs["Roughness"]
         eligible = g.math("LESS_THAN", seed, knobs["Eligible fraction"])
         pick = g.times(
-            eligible, g.times(g.piece(luma, 0.091, 0.194, 0.052, 1.0), g.plus(0.057, g.times(0.943, dark)))
+            eligible, g.times(g.piece(luma, 0.141, 0.266, 0.018, 1.0), g.plus(0.076, g.times(0.924, dark)))
         )
         axis = g.dot(tangent, incoming)
         facing = g.dot(n, incoming)
         across = g.dot(g.norm(g.cross(tangent, n)), incoming)
-        rotation = g.plus(g.times(4.6, axis), g.times(3.28, across))
+        rotation = g.plus(g.times(4.87, axis), g.times(3.61, across))
         phase = g.plus(rotation, g.plus(g.times(0.69, angle), g.times(1.11, facing)))
         focus = g.math("COSINE", g.plus(phase, -0.42))
         aperture = g.times(rough, g.plus(2.34, g.times(0.76, seed)))
@@ -550,12 +550,12 @@ def fiber_material(guard):
         part = g.plus(g.times(0.696, patch), g.times(0.443, angle))
         glint = g.piece(g.plus(part, powered), -0.17, 0.938, 0.0, 1.0, "Irregular islands")
         gate = g.piece(facing, -0.018, 0.137, 0.0, 1.0)
-        shaft = g.piece(t, 0.0, 0.658, 0.218, 1.0)
+        shaft = g.piece(t, 0.0, 0.694, 0.119, 1.0)
         mask = g.times(pick, g.math("SQRT", phi), gate, glint, shaft, strength)
         mask.node.label = "Reflection weight"
         variation = g.piece(g.math("SINE", phase), -0.493, 1.0, 0.0, 1.0)
         dye = g.tinted(knobs["Plum"], knobs["Violet"], variation)
-        reflection = g.scale(dye, 0.921)
+        reflection = g.scale(dye, 0.856)
         iridescent = g.tinted(pigment, reflection, mask)
     coat = g.node("ShaderNodeBsdfHairPrincipled", "Neutral keratin", parametrization="COLOR")
     g.wire(pigment, coat.inputs["Color"])
@@ -587,7 +587,7 @@ def fiber_material(guard):
             g.add(
                 n,
                 g.scale(
-                    (0.0, 0.0, 1.0), g.plus(g.times(0.633, bib), g.times(0.226, g.piece(luma, 0.94, 0.37)))
+                    (0.0, 0.0, 1.0), g.plus(g.times(0.633, bib), g.times(0.143, g.piece(luma, 0.94, 0.37)))
                 ),
             )
         ),
@@ -598,7 +598,7 @@ def fiber_material(guard):
         "ShaderNodeMixShader",
         {
             0: g.times(
-                g.lerp(0.324, 0.164, light) if guard else 0.342, g.subtract(1.0, g.times(0.745, bib))
+                g.lerp(0.413, 0.212, light) if guard else 0.335, g.subtract(1.0, g.times(0.745, bib))
             ),
             1: soft.outputs[0],
             2: final,
@@ -608,7 +608,7 @@ def fiber_material(guard):
     final = g.call(
         "ShaderNodeMixShader",
         {
-            0: g.times(path.outputs["Is Shadow Ray"], 0.476 if guard else 0.579),
+            0: g.times(path.outputs["Is Shadow Ray"], 0.409 if guard else 0.543),
             1: final,
             2: g.call("ShaderNodeBsdfTransparent", {}),
         },

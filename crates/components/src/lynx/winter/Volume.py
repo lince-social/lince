@@ -609,6 +609,50 @@ def snowshoe(p):
 
 q = snowshoe(q)
 
+
+def craniofacial(p):
+    x, y, z = p.T.copy()
+    d = abs(x)
+    muzzle = smooth(-y, 538, 594)
+    cheeks = smooth(-y, 503.0, 558.0)
+    chin = bell(y, -574.0, 56.0) * smooth(z, 565.0, 538.0) * bell(d, 2.0, 46.0)
+    z -= 6.91 * chin + 2.65 * bell(y, -612.0, 29.0) * bell(z, 552.0, 9.0)
+    z += 3.34 * bell(y, -509.0, 42.0) * smooth(z, 572.0, 502.0) * bell(d, 13.0, 61.0)
+    y -= muzzle * (
+        6.56 * bell(z, 554.0, 13.8) * bell(d, 17.0, 26.0) + 3.69 * bell(z, 562.0, 7.12) * bell(d, 29.0, 22.0)
+    )
+    y -= 3.77 * chin
+    y -= 3.78 * muzzle * bell(d, 0.0, 19.0) * bell(z, 570.0, 3.37)
+    y += (
+        4.85
+        * muzzle
+        * bell(z - 3.1 * bell(d, 0, 5.7) - 5.41 * (np.minimum(d, 63) / 48.0) ** 2.55, 563.3, 2.95)
+        * bell(d, 17.0, 35.0)
+    )
+    under = bell(z, 580.0, 16.0) * bell(d, 34.0, 18.0)
+    y += muzzle * (11.89 * under + 3.55 * bell(z, 592.0, 9.5) * bell(d, 29.0, 16.0))
+    x -= np.sign(x) * muzzle * (3.86 * under + 1.466 * bell(z, 579.0, 12.0) * bell(d, 41.0, 11.0))
+    bridge = bell(d, 1.0, 19.2) * bell(z, 619.0, 32.0) + 0.74 * bell(d, 11.0, 12.0) * bell(z, 622.0, 26.0)
+    y -= muzzle * 4.39 * bridge
+    y -= muzzle * bell(d, 2.0, 14.0) * (2.88 * bell(z, 602.0, 12.0) + 1.11 * bell(z, 640.0, 11.0))
+    y += muzzle * bell(d, 16.0, 6.0) * bell(z, 593.0, 7.0) * 2.09
+    y += muzzle * bell(d, 0.0, 2.51) * bell(z, 575.0, 6.98) * 1.39
+    orbit = bell(d, 46.0, 23.0) * bell(z - 0.189 * (d - 46.0), 656.0, 16.0)
+    y += cheeks * (1.98 * orbit + 1.41 * bell(d, 28.0, 8.19) * bell(z, 651.0, 18.0))
+    y -= cheeks * (
+        3.74 * bell(d, 44.0, 22.0) * bell(z - 0.11 * (d - 44.0), 671.0, 9.74)
+        + 2.19 * bell(d, 61.0, 22.0) * bell(z, 645.0, 10.0)
+    )
+    y -= cheeks * (
+        3.82 * bell(z, 613.0, 22.0) * bell(d, 64.0, 21.0) + 2.31 * bell(z, 613.0, 13.0) * bell(d, 34.0, 11.0)
+    )
+    y += cheeks * 1.56 * bell(z + 0.31 * (d - 46.0), 633.0, 5.21) * bell(d, 56.0, 20.0)
+    x += np.sign(x) * 3.46 * bell(z, 608.0, 36.0) * bell(y, -494.0, 51.0) * smooth(d, 70.0, 103.0)
+    return np.column_stack([x, y, z])
+
+
+q = craniofacial(q * 1000.0) * 0.001
+
 setco(m, q)
 P = coords(m)
 color(m, np.full_like(P, 0.72))
@@ -742,6 +786,10 @@ def flesh(p):
     W["head"] -= W["throat"]
     W["dewlap"] = W["scruff"] * sag
     W["scruff"] -= W["dewlap"]
+    shell = smooth(Y, 515.0, 579.0) * smooth(z, 493.0, 552.0) * (part == 0)
+    for layer in W:
+        W[layer] *= 1.0 - shell
+    W["head"] += shell
     x = np.stack(list(W.values()), axis=-1).astype(np.float32)
     return list(W), x
 

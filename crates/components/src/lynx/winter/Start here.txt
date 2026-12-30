@@ -11,6 +11,7 @@ Use Material Preview for the moving coat. Toggle overlays to see the armature.
 Use the preview range 97–120 for a continuous stride. At 24 fps it travels 0.526 m.
 The clips play in place. The two airborne arcs use a weighted torso center.
 Edit strips in Taiga • motion. Original • actions are the seven source clips.
+The two vibrissa bones fan the whiskers during each strike.
 The Muscle and skin bone collection holds the joints that shape soft tissue.
 
 In Groom, use Preview hairs and Render hairs on the Winter undercoat and Winter guards modifiers.
@@ -24,3 +25,5 @@ Plum and Violet control the two ends of the reflected tint.
 
 Cameras.py matches the six supplied views. The rig, pose tables, skin, features and groom are embedded.
 Rebuild.py creates a new file from lynx.blend, using these text blocks and the packed references.
+The corneal film covers the recessed irises. The light cards give the reflections.
+Adjust the four paw rolls in Poses.py. Fur.py uses GroomTargets.py to comb the local fields.

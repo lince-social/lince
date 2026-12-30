@@ -66,7 +66,7 @@ def muscles(H, R, B, G, v):
         add(suffix, center, place(key, center) + shift, q)
     H["mane"][2] -= down * 26 + 16.0 * flex(v[8], 8, 17)
     H["mane"] += R["neck"] @ np.array([0, 0, 12 * sitting])
-    H["bib"][2] += down * 45 + leap * 28 - 10 + 16 * sitting
+    H["bib"][2] += down * 42 + leap * 27 - 9 + 18 * sitting
     H["bib"][1] -= 11.0 - 12.0 * down - 11.0 * sitting
     curve = flex(float(v[12] - v[10]), 6.0, 48.0) * flex(float(v[10]), -17.0, -49.0)
     gave = flex(float(v[10] - v[12]), 12.0, 38.0)
@@ -74,7 +74,7 @@ def muscles(H, R, B, G, v):
         ("throat", "head", (0.0, -476.0, 507.0)),
         ("dewlap", "scruff", (0.0, -426.0, 463.0)),
     ]:
-        delta = np.array([0.0, -81.0, -20.0]) * curve
+        delta = np.array([0.0, -91.0, -14.0]) * curve
         delta += np.array([0.0, -8.0, -3.0]) * down
         delta += np.array([0.0, -3.0, -3.0]) * gave
         if name == "dewlap":
@@ -196,6 +196,13 @@ def muscles(H, R, B, G, v):
         H["thigh" + s][1] += 7.4 * sitting
         H["knee" + s] += np.array([1.2 * sign, 6.0, 6.8]) * sitting
         H["heel" + s][0] += 5.71 * sign * sitting
+        H["knee" + s] += np.array([sign * 6.0, -8.0, -5.0]) * sitting
+        H["haunch" + s] += np.array([sign * 2.0, -12.0, -5.0]) * sitting
+        H["triceps" + s] += np.array([sign * 6.0, -12.0, 4.0]) * crouch * (1.0 - down)
+        H["elbow" + s] += np.array([sign * 1.0, -4.1, -3.0]) * crouch
+        H["instep" + s] += np.array([sign * 1.0, -3.0, 6.4]) * sitting
+        H["wrist" + s] += np.array([sign * 1.0, -4.3, 4.0]) * down
+        H["deltoid" + s] += np.array([sign * 2.96, -2.66, 2.27]) * sitting
 
 
 from mathutils import Matrix, Quaternion
@@ -204,12 +211,12 @@ from mathutils import Matrix, Quaternion
 def ear_motion(label, j, n):
     notes = {
         "idle": (-6.0, 1.0, -8.0, -1.0),
-        "walk": (16.42, 9.45, -4.27, -35.78),
-        "rest": (6.9, 12.34, -22.28, -6.12),
-        "seated": (0.69, -9.9, -10.14, -7.12),
-        "swat": (14.53, 18.73, -36.57, -6.05),
-        "jump": (-4.92, -12.54, -27.41, -22.81),
-        "high_swat": (-23.08, 14.97, 1.58, 9.46),
+        "walk": (14.2, 11.24, -3.77, -37.76),
+        "rest": (5.88, 12.69, -22.97, -7.95),
+        "seated": (0.98, -8.8, -3.85, -11.06),
+        "swat": (16.3, 16.92, -35.03, -4.83),
+        "jump": (-4.65, -12.72, -27.45, -22.29),
+        "high_swat": (-19.54, 14.58, -1.64, 7.7),
     }
     active = dict(walk=36, swat=11, jump=16, seated=39, high_swat=22)
     u = j / n
@@ -241,6 +248,17 @@ def pose_matrices(v, pencils=(0.0, 0.0, 0.0, 0.0)):
         B[name] = np.array([sign * 116.3, -461.0, 802.0])
         H[name] = H[source] + R[source] @ (B[name] - B[source])
         R[name] = R[source] @ rx(pencils[2 * j]) @ ry(pencils[2 * j + 1])
+        name = "vibrissa_" + side
+        nod = v[keys.index("nod")]
+        bank = v[keys.index("bank")]
+        turn = v[keys.index("turn")]
+        focus = float(ease(nod, 8.0, 29.0))
+        hunting = focus * float(ease(abs(turn), 18.0, 54.0))
+        flare = 1.7 + 4.41 * focus + 16.7 * hunting + 1.88 * sign * math.tanh(turn / 29.0)
+        down = 1.31 + 7.81 * focus + 4.29 * hunting - 1.31 * sign * math.tanh(bank / 9.0)
+        B[name] = np.array([sign * 34.0, -616.0, 583.0])
+        H[name] = H["head"] + R["head"] @ (B[name] - B["head"])
+        R[name] = R["head"] @ rz(-sign * flare) @ ry(sign * down)
     H["root"] = np.array([0.0, 0.0, max(0.0, float(v[6] - 568))])
     B["root"] = np.zeros(3)
     R["root"] = np.eye(3)
@@ -281,22 +299,27 @@ def configure():
         }
         if name[-2:] in ["_L", "_R"]:
             key, s = name[:-2], name[-2:]
-            joint = {
-                "pencil": "ear",
-                "elbow": "humerus",
-                "wrist": "radius",
-                "dewclaw": "carpus",
-                "knee": "femur",
-                "heel": "tibia",
-                "instep": "hock",
-                "deltoid": "scapula",
-                "thigh": "femur",
-                "shoulder": "scapula",
-                "triceps": "humerus",
-                "latissimus": "humerus",
-                "haunch": "femur",
-                "breeches": "femur",
-            }[key] + s
+            joint = (
+                "head"
+                if key == "vibrissa"
+                else {
+                    "pencil": "ear",
+                    "elbow": "humerus",
+                    "wrist": "radius",
+                    "dewclaw": "carpus",
+                    "knee": "femur",
+                    "heel": "tibia",
+                    "instep": "hock",
+                    "deltoid": "scapula",
+                    "thigh": "femur",
+                    "shoulder": "scapula",
+                    "triceps": "humerus",
+                    "latissimus": "humerus",
+                    "haunch": "femur",
+                    "breeches": "femur",
+                }[key]
+                + s
+            )
         else:
             joint = parent[name]
         bone.parent = e[joint]
@@ -318,6 +341,7 @@ def configure():
             "tail_mid",
             "tail_tip",
         ) and b.name.split("_")[0] in (
+            "vibrissa",
             "throat",
             "dewlap",
             "mane",

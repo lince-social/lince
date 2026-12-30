@@ -2,17 +2,20 @@ mod animation;
 mod rules;
 
 use animation::Studio;
-use lince_components::lynx::{Action, Command, Lynx, Mode, Objects, Posture, Rules};
+use lince_components::lynx::{Action, Command, Lynx, Mode, Objects, Palette, Posture, Rules};
 use lince_content::{
     image::ImageFit,
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},
-    style::{LayoutStyle, Sizing, Visual, rgba},
+    style::{LayoutStyle, Sizing, Visual},
     text::keys::keysym,
     vocab::ItemId,
     world::World,
 };
-use lince_controls::look;
+use lince_controls::{
+    look,
+    theme::{self, Token, TokenValue},
+};
 use lince_scene::{Pid, Text, Value};
 use lince_wire::Wake;
 use serde_json::{Value as Json, json};
@@ -39,6 +42,7 @@ const KEY: &str = "lynx.behavior";
 
 struct Runtime {
     lynx: Lynx,
+    palette: Palette,
     last: Option<Instant>,
 }
 
@@ -212,7 +216,35 @@ enum Choice {
     Action(Action),
 }
 
-fn build(w: &mut World, root: NodeIdx, handle: &Rc<Handle>) {
+fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
+    let themes = theme::themes(w);
+    let themed = handle.clone();
+    w.effect(move |w| {
+        themes.track(w);
+        let color = |t| match themes.resolve(Some(item), t).0 {
+            TokenValue::Color([r, g, b, _]) => [r, g, b],
+            _ => unreachable!(),
+        };
+        let mut pair = [color(Token::SandBackground), color(Token::SandInk)];
+        pair.sort_by_key(|&[r, g, b]| {
+            2126 * u32::from(r) + 7152 * u32::from(g) + 722 * u32::from(b)
+        });
+        let [dark, light] = pair;
+        let palette = Palette {
+            light,
+            dark,
+            accent: color(Token::Accent),
+        };
+        let mut state = themed.body.state.lock().unwrap();
+        if state.palette != palette {
+            state.palette = palette;
+            themed.body.revision.fetch_add(1, Ordering::Release);
+            drop(state);
+            if let Some(wake) = &*themed.wake.borrow() {
+                wake.notify();
+            }
+        }
+    });
     let frame = w.node(
         root,
         NodeKind::Box,
@@ -253,7 +285,7 @@ fn build(w: &mut World, root: NodeIdx, handle: &Rc<Handle>) {
             .w(Sizing::Fill(1.))
             .h(Sizing::Fill(1.)),
         Visual {
-            fill: rgba(106, 124, 137, 255),
+            fill: theme::mixed(Token::SandBackground, Token::SandInk, 6),
             radius: look::RADIUS,
             ..Visual::NONE
         },
@@ -356,7 +388,11 @@ fn build(w: &mut World, root: NodeIdx, handle: &Rc<Handle>) {
         &[
             ("↶", "Turn left", Action::Left),
             ("↷", "Turn right", Action::Right),
-            ("Style", "Cycle through White, Ghost and Black", Action::Style),
+            (
+                "Style",
+                "Cycle through White, Ghost and Black",
+                Action::Style,
+            ),
             ("Push", "Push with a paw", Action::Push),
             ("Pull", "Pull with a paw", Action::Pull),
             ("Mind +", "Move the ball away by mind", Action::MindPush),
@@ -388,10 +424,20 @@ pub fn declare(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Valu
             .push(format!("Using default lynx behavior. {why}").into());
         Rules::default()
     });
-    let lynx = Lynx::new(profile, Pid::generate().0 as u32).expect("validated rules");
+    let mut lynx = Lynx::new(profile, Pid::generate().0 as u32).expect("validated rules");
+    if let Some((_, Value::Text(style))) = settings
+        .iter()
+        .find(|(key, _)| key.as_ref() == "lynx.style")
+    {
+        lynx.set_style(style);
+    }
     let handle = Rc::new(Handle {
         body: Arc::new(Animal {
-            state: Mutex::new(Runtime { lynx, last: None }),
+            state: Mutex::new(Runtime {
+                lynx,
+                last: None,
+                palette: Palette::default(),
+            }),
             revision: AtomicU64::new(0),
         }),
         identity: Pid::generate(),
@@ -407,13 +453,21 @@ pub fn declare(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Valu
     w.add_item(
         item,
         title,
-        Rc::new(move |w, _, root| build(w, root, &builder)),
+        Rc::new(move |w, _, root| build(w, item, root, &builder)),
     );
     crate::saving::watch(
         w,
         item,
         pid,
         settings,
-        Rc::new(move |_, _| vec![(KEY.into(), Value::Text(handle.saved.borrow().clone()))]),
+        Rc::new(move |_, _| {
+            vec![
+                (KEY.into(), Value::Text(handle.saved.borrow().clone())),
+                (
+                    "lynx.style".into(),
+                    Value::Text(handle.body.state.lock().unwrap().lynx.style().into()),
+                ),
+            ]
+        }),
     );
 }

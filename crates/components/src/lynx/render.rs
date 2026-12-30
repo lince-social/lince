@@ -1,6 +1,6 @@
 use super::gait::{Ground, length, sub};
 use super::model::{Model, Point, Skeleton};
-use super::{Scene, Style};
+use super::{Palette, Scene, Style};
 
 type Color = [u8; 4];
 
@@ -29,6 +29,7 @@ struct View {
     half: f32,
     half_vector: Point,
     style: Style,
+    palette: Palette,
 }
 
 const KEY: Point = [-0.558, -0.52, 0.646];
@@ -62,7 +63,14 @@ impl Framing {
 }
 
 impl View {
-    fn new(framing: Framing, yaw: f32, edge: usize, style: Style, wide: f32) -> Self {
+    fn new(
+        framing: Framing,
+        yaw: f32,
+        edge: usize,
+        style: Style,
+        palette: Palette,
+        wide: f32,
+    ) -> Self {
         let (sin, cos) = yaw.sin_cos();
         let (tilt, flat) = (0.115_f32 + 0.38 * wide).sin_cos();
         let eye = [sin * flat, -cos * flat, tilt];
@@ -77,6 +85,7 @@ impl View {
             half: (edge - 1) as f32 * 0.5,
             half_vector: unit(std::array::from_fn(|i| eye[i] + KEY[i])),
             style,
+            palette,
         }
     }
 
@@ -108,20 +117,23 @@ impl View {
         let tone =
             (0.47 + 0.236 * top + 0.31 * light + 0.143 * bounce + 0.062 * gloss + 0.039 * edge)
                 * ground;
+        let Palette {
+            light: white,
+            dark,
+            accent,
+        } = self.palette;
         match self.style {
             Style::White => {
-                let v = (tone * 255.) as u8;
-                [v, v, v, 255]
+                let [r, g, b] = white.map(|v| (tone * f32::from(v)) as u8);
+                [r, g, b, 255]
             }
             Style::Ghost => {
                 let alpha = 0.1 + 0.55 * edge + 0.16 * gloss;
                 let t = (tone - 0.55 + 0.36 * edge + 0.1 * gloss).clamp(0., 0.7);
-                [
-                    ((99. + 156. * t) * alpha) as u8,
-                    ((102. + 153. * t) * alpha) as u8,
-                    ((241. + 14. * t) * alpha) as u8,
-                    (255. * alpha).round() as u8,
-                ]
+                let [r, g, b]: [u8; 3] = std::array::from_fn(|i| {
+                    ((f32::from(accent[i]) * (1. - t) + f32::from(white[i]) * t) * alpha) as u8
+                });
+                [r, g, b, (255. * alpha).round() as u8]
             }
             Style::Black => {
                 let v = (0.009
@@ -130,9 +142,11 @@ impl View {
                     + 0.132 * bounce
                     + 0.062 * gloss
                     + 0.064 * edge)
-                    * ground
-                    * 255.;
-                [(v * 0.93) as u8, (v * 0.964) as u8, v as u8, 255]
+                    * ground;
+                let [r, g, b]: [u8; 3] = std::array::from_fn(|i| {
+                    (f32::from(dark[i]) * (1. - v) + f32::from(white[i]) * v) as u8
+                });
+                [r, g, b, 255]
             }
         }
     }
@@ -275,6 +289,7 @@ impl Raster {
         scene: Scene,
         yaw: f32,
         style: Style,
+        palette: Palette,
         edge: usize,
         rgba: &mut [u8],
     ) {
@@ -295,7 +310,7 @@ impl Raster {
         };
         let wide = scene.distance_view;
         let framing = Framing::at(model, scene.sample.frame);
-        let view = View::new(framing, yaw - scene.heading, edge, style, wide);
+        let view = View::new(framing, yaw - scene.heading, edge, style, palette, wide);
         if wide > 0. {
             let [x, y] = scene.position.map(|v| v.round() as i32);
             for dx in -3..=3 {
@@ -364,11 +379,12 @@ impl Raster {
         } else {
             None
         };
-        let mut eyes = if style == Style::White {
-            [99, 102, 241, 255]
+        let [r, g, b] = if style == Style::White {
+            palette.accent
         } else {
-            [255; 4]
+            palette.light
         };
+        let mut eyes = [r, g, b, 255];
         if scene.mind_active {
             for channel in &mut eyes[..3] {
                 *channel = 255 - *channel;

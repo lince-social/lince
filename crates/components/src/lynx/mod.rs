@@ -70,6 +70,14 @@ impl Lynx {
         Ok(())
     }
 
+    pub fn set_style(&mut self, style: &str) {
+        self.style = match style {
+            "ghost" => Style::Ghost,
+            "black" => Style::Black,
+            _ => Style::White,
+        };
+    }
+
     pub fn style(&self) -> &'static str {
         match self.style {
             Style::White => "white",
@@ -124,8 +132,26 @@ pub struct Frame {
     yaw: f32,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Palette {
+    pub light: [u8; 3],
+    pub dark: [u8; 3],
+    pub accent: [u8; 3],
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        Self {
+            light: [255; 3],
+            dark: [0; 3],
+            accent: [99, 102, 241],
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Painter {
+    pub palette: Palette,
     raster: Raster,
     pose: Skeleton,
 }
@@ -139,8 +165,16 @@ impl Painter {
         let Frame { scene, yaw, style } = frame;
         self.pose
             .perform(model, scene.sample, scene.gaze, scene.blink);
-        self.raster
-            .draw(model, &self.pose, scene, yaw, style, edge, rgba);
+        self.raster.draw(
+            model,
+            &self.pose,
+            scene,
+            yaw,
+            style,
+            self.palette,
+            edge,
+            rgba,
+        );
     }
 }
 

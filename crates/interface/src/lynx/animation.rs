@@ -96,6 +96,7 @@ impl Screen {
         state.tick(now);
         state.last = Some(now);
         let frame = state.lynx.view();
+        painter.palette = state.palette;
         self.due = state.lynx.wake_after().map(|delay| {
             let fps = if edge < EDGE { 30 } else { 60 };
             now + delay.max(Duration::from_nanos(1_000_000_000 / fps))

@@ -7,6 +7,30 @@ fn picture(lynx: &mut Lynx, edge: usize) -> Vec<u8> {
 }
 
 #[test]
+fn custom_palette_tracks_the_style_and_preserves_premultiplied_alpha() {
+    let mut animal = Lynx::default();
+    let mut painter = Painter::default();
+    painter.palette = Palette {
+        accent: [77, 10, 214],
+        light: [213, 244, 234],
+        dark: [20, 16, 42],
+    };
+    let mut pixels = vec![0; 192 * 192 * 4];
+    for style in ["white", "black", "ghost"] {
+        animal.set_style(style);
+        painter.draw(animal.view(), 192, &mut pixels);
+        let [r, g, b] = if style == "white" {
+            painter.palette.accent
+        } else {
+            painter.palette.light
+        };
+        let colors = pixels.as_chunks::<4>().0;
+        assert!(colors.contains(&[r, g, b, 255]));
+        assert!(colors.iter().all(|c| c[..3].iter().all(|v| *v <= c[3])));
+    }
+}
+
+#[test]
 fn ghost_shows_the_toy_through_its_legs() {
     let mut frame = Lynx::default().view();
     frame.style = Style::Ghost;

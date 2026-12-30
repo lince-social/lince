@@ -8,7 +8,11 @@ Use Material Preview for the moving coat. Toggle overlays to see the armature.
  169    Leap             201    Lie down             237    Rest
  309    Get up           345    Seated               407    High swat
 
-Use the preview range 97–120 for a continuous stride. At 24 fps it travels 0.526 m.
+ 451    Snow walk with moving shoulder blades
+
+Preview frames 507–564 for two steps each side. Each 29-frame stride travels 0.857 m.
+The 73–144 approach keeps the walking portrait at 109. Adjust the independent crest_L
+and crest_R bones in Muscle and skin for the sliding ridge over the rib cage.
 The clips play in place. The two airborne arcs use a weighted torso center.
 Edit strips in Taiga • motion. Original • actions are the seven source clips.
 The two vibrissa bones fan the whiskers during each strike.

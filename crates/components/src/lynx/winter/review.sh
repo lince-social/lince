@@ -59,6 +59,19 @@ case "$suite" in
         for stage in clay silhouette; do
             render v4 "$stage" 6 "${frames[@]}" "${poses[@]}"
         done ;;
+    gait)
+        gait=()
+        for i in $(seq $((part-1)) 3 28); do
+            gait+=("$(printf 'flank_%02d' "$i")")
+            if [[ $((i%4)) == 0 ]]; then
+                gait+=("$(printf 'coming_%02d' "$i")" "$(printf 'leaving_%02d' "$i")")
+            fi
+        done
+        if [[ $quality == draft ]]; then
+            samples=9
+        fi
+        render v4 neutral "$samples" "${gait[@]}"
+        ;;
     turns) render v4 neutral "$samples" "${turns[@]}" ;;
     studio) render v4 neutral "$samples" "${poses[@]}" ;;
     winter) render v4 snow "$samples" "${frames[@]}" ;;

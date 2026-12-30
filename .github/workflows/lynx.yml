@@ -14,6 +14,7 @@ on:
           - shapes
           - studio
           - turns
+          - gait
           - winter
           - daylight
           - reflections
@@ -99,7 +100,7 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
-        if: ${{ (inputs.review == 'turns' || inputs.review == 'daylight') && matrix.part == 2 }}
+        if: ${{ (inputs.review == 'gait' || inputs.review == 'turns' || inputs.review == 'daylight') && matrix.part == 2 }}
         with:
           name: lynx-scene
           path: target/lynx/winter.blend

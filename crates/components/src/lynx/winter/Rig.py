@@ -204,11 +204,34 @@ def muscles(H, R, B, G, v):
         H["wrist" + s] += np.array([sign * 1.0, -4.3, 4.0]) * down
         H["deltoid" + s] += np.array([sign * 2.96, -2.66, 2.27]) * sitting
 
+        top = np.array([sign * 55.0, -193.0, 658.0])
+        elevated = len(v) == len(keys) + 4
+        pressure = v[len(keys) + (sign < 0)] if elevated else 0.0
+        slide = flex(pressure, 0.0, 1.0)
+        carry = place("ribcage", top) + R["chest"] @ np.array(
+            [
+                sign * 5.0 * pressure,
+                (G[("L" if sign > 0 else "R") + "f4"][1] + 295.0) * 0.121 * pressure,
+                43.2 * pressure + 4.8 * slide,
+            ]
+        )
+        add("crest" + s, top, carry, R["ribcage"])
+
 
 from mathutils import Matrix, Quaternion
 
 
 def ear_motion(label, j, n):
+    if label == "snow_walk":
+        t = math.pi * j / step_period
+        load = float(ease(j, 0.0, 19.0) * ease(j, n, n - 19.0))
+        listen = math.sin(t - 0.74)
+        return (
+            np.array([-6.0, 1.0, -8.0, -1.0])
+            + load
+            * np.array([17.7 + 8.1 * listen, 7.1 + 2.3 * listen, 4.8 - 6.3 * listen, -13.1 + 8.6 * listen])
+            + load * np.sin(np.array([0.0, 2.1, 1.4, 4.2]) + t * 4.0) * 2.66
+        )
     notes = {
         "idle": (-6.0, 1.0, -8.0, -1.0),
         "walk": (17.71, 12.56, -6.92, -36.16),
@@ -303,6 +326,7 @@ def configure():
                 "head"
                 if key == "vibrissa"
                 else {
+                    "crest": "scapula",
                     "pencil": "ear",
                     "elbow": "humerus",
                     "wrist": "radius",
@@ -342,6 +366,7 @@ def configure():
             "tail_tip",
         ) and b.name.split("_")[0] in (
             "vibrissa",
+            "crest",
             "throat",
             "dewlap",
             "mane",
@@ -392,7 +417,7 @@ def local_pose(v, pencils):
         if not b.use_connect:
             raw[k, "location"] = tuple(trans)
         raw[k, "rotation_quaternion"] = tuple(quat)
-        if k in ["ribcage", "abdomen", "croup"]:
+        if k in ["ribcage", "abdomen", "croup", "crest_L", "crest_R"]:
             raw[k, "scale"] = tuple(sc)
     return raw
 
@@ -407,6 +432,7 @@ ranges = [
     ("get_up", 309, 36),
     ("seated", 345, 62),
     ("high_swat", 407, 44),
+    ("snow_walk", 451, 145),
 ]
 
 
@@ -438,6 +464,9 @@ def key_actions():
                 f.update()
         if label in ("swat", "high_swat"):
             a.pose_markers.new("Strike").frame = 12 if label == "swat" else 23
+        if label == "snow_walk":
+            a.pose_markers.new("Stride begin").frame = 57
+            a.pose_markers.new("Stride end").frame = 115
         if label == "jump":
             a.pose_markers.new("Takeoff").frame = 11
             a.pose_markers.new("Landing").frame = 23
@@ -446,7 +475,7 @@ def key_actions():
         st = track.strips.new(label, start, a)
         st.extrapolation = "NOTHING"
         a.use_fake_user = True
-    scene.frame_end = 450
+    scene.frame_end = 595
     scene.frame_set(109)
     C.view_layer.update()
 

@@ -1465,6 +1465,216 @@ def swipe(j, inspect=False):
     return (out, {k: g + offset for k, g in goals.items()}, v) if inspect else out
 
 
+def stride_ik(v, wanted):
+    v = v.copy()
+    G = position(v)
+    for k, target in wanted.items():
+        selector, base, weights, project = axes_for(v, k, G)
+        fore = k[1] == "f"
+        q = base.copy()
+        if fore:
+            weights = np.array([10.21, 10.9, 6.56, 5.31, 4.89, 4.1, 4.94, 13.34, 16.64])
+        else:
+            weights = np.array([14.38, 12.33, 13.21, 6.42, 6.12, 5.17])
+        m, n = len(q), len(weights)
+        e = np.eye(n)
+        limits = (
+            [(e[0] - e[1], -19.14, 100.0), (e[2] - e[1], -13.0, 77.0)]
+            if fore
+            else [(e[1] - e[0], -47.61, 84.0), (e[1] - e[2], -27.41, 103.0)]
+        )
+        for it in range(30):
+            p, jac = project(q)
+            sigma = 0.011 + max(0.0, 3.2 - it * 0.19) ** 2
+            desired = target - p + np.einsum("nji,nj->ni", jac, q - base)
+            W = jac * weights[None, :, None]
+            M = W.transpose(0, 2, 1) @ W + np.eye(3) * sigma**2
+            T = W @ np.linalg.inv(M)
+            free = apply(T, desired)
+            proj = np.eye(n) - T @ W.transpose(0, 2, 1)
+            for direction, lo, hi in limits:
+                axis = weights * direction
+                value = base @ direction + free @ axis
+                solve = proj @ axis
+                inv = 1.0 / np.maximum(1.0e-6, solve @ axis)
+                adjust = (np.clip(value, lo, hi) - value) * inv
+                free += solve * adjust[:, None]
+                proj -= np.einsum("ni,nj,n->nij", solve, solve, np.where(adjust != 0.0, inv, 0.0))
+            qp = base + weights * free
+            delta = qp - q
+            scale = np.maximum(1.0, np.max(abs(delta) / weights, axis=1) * 0.67)
+            q += delta / scale[:, None] * min(0.911, 0.563 + 0.021 * it)
+        v[:, selector] = q
+    return v
+
+
+step_period = 29.0
+step_distance = 857.0
+walk_duration = 145.0
+
+
+def walk_path(j):
+    def coast(t):
+        edge = 16.0
+        a = clamp(1.0 - t / edge)
+        return edge * (a**3 - 0.5 * a**4)
+
+    t = np.clip(j, 0.0, walk_duration)
+    return (t + coast(t) - coast(walk_duration - t) - 8.0) * step_distance / step_period
+
+
+def phases(j, k):
+    u = j / step_period
+    fore = k[1] == "f"
+    delay = 0.087 + (0.5 if k[0] == "L" else 0.0) + (0.0 if fore else 0.237)
+    take = 0.652 if fore else 0.624
+    start = step_period * (np.floor(u + delay) - delay)
+    lift = start + take * step_period
+    land = start + step_period
+    a = np.maximum(lift, 0.0)
+    b = np.minimum(land, walk_duration)
+    swing = clamp((j - a) / np.maximum(0.01, b - a))
+    return u + delay - np.floor(u + delay), swing, start, land, take, delay
+
+
+def snow_walk(j, inspect=False):
+    pads = pad_goals(neutral)
+    distance = walk_path(j)
+    u = j / step_period
+    t = 2.0 * pi * (u + 0.087)
+    mix = ease(j, 0.0, 19.0) * ease(j, walk_duration, walk_duration - 19.0)
+    sn = np.sin(t)
+    cs = np.cos(t)
+    look = np.sin(pi * u - 0.74)
+    bob = np.cos(2.0 * t - 3.92)
+    load = np.cos(2.0 * t - 1.23)
+    peak = np.cos(t - 1.95)
+    lx = -11.62 * peak * mix
+    v = repeat(neutral, j)
+    tweak(
+        v,
+        height=535.47 - 9.9 * bob - 4.4 * load,
+        pelvis=-2.61 + 1.88 * load,
+        spine=1.73 - 3.67 * bob - 1.4 * load,
+        chest=2.3 - 0.3 * bob + 2.12 * load,
+        lean=-2.97 * peak,
+        look=3.13 * cs + 0.94 * sn,
+        neck=28.27 - 1.72 * load + 1.89 * bob + 0.91 * look,
+        pan=3.67 * look + 1.09 * cs - 3.32,
+        nod=13.6 + 0.63 * bob + 0.79 * load + 1.66 * look,
+        turn=9.21 * look + 1.35 * sn - 5.22,
+        bank=1.08 * peak + 1.71 * look,
+        earL=19.37 + 3.74 * look + 1.22 * sn,
+        earR=22.67 - 4.42 * look - 1.37 * cs,
+        fanL=4.66 + 1.14 * look,
+        fanR=3.88 - 2.1 * look,
+        cupL=-8.7 + 8.1 * look,
+        cupR=4.4 - 11.71 * look,
+        tail1=31.94 + 1.74 * load,
+        tail2=45.19 + 2.33 * load + 2.17 * bob,
+        tail3=57.8 + 3.31 * bob + 4.1 * look,
+        bend1=5.81 * sn + 4.61 * cs,
+        bend2=8.72 * sn - 4.6 * cs,
+        bend3=9.83 * sn - 11.21 * cs + 4.7 * look,
+    )
+    wants = {}
+    for k in feet:
+        fore = k[1] == "f"
+        sign = 1 if k[0] == "L" else -1
+        phase, swing, start, land, take, delay = phases(j, k)
+        step = cycloid(swing)
+        offset = -556.0 if fore else 77.0
+        x = sign * (56.0 if fore else 62.0)
+        pad = pads[k]
+
+        def stops(a):
+            enter = a < 0.0
+            leave = a > walk_duration - min(delay, take) * step_period - 0.001
+            reach = offset - walk_path(a)
+            return np.where(enter | leave, pad[0], x), np.where(
+                enter, pad[1], np.where(leave, pad[1] - walk_path(walk_duration), reach)
+            )
+
+        xx, yy = stops(start)
+        nx, ny = stops(land)
+        phase = np.where(phase < take, phase, take + (1.0 - take) * swing)
+        support = pulse(phase, 0.003, 0.326, 0.654)
+        through = np.sin(pi * swing) ** 1.68
+        lift = pulse(swing, 0.015, 0.41, 0.93)
+        catch = pulse(swing, 0.41, 0.763, 0.99)
+        crest = pulse(phase, 0.477, take, 0.883)
+        run = ease(j, 0.0, 9.0) * ease(j, walk_duration, walk_duration - 9.0)
+        pace = (0.49 + 0.51 * run) * ease(j, 0.0, 3.1) * ease(j, walk_duration, walk_duration - 2.84)
+        reach = np.cos(2.0 * pi * (phase - 0.036))
+        trail = np.sin(2.0 * pi * phase)
+        if fore:
+            shoe = pace * (16.1 * crest + 75.3 * lift + 8.62 * catch)
+            toe = -0.257 * shoe + 15.0 * lift
+            height = pace * (44.0 * lift + 46.0 * catch + 32.0 * through)
+            side = sign * (18.4 * through + 4.33 * lift)
+            glide = -32.8 * reach - 4.31 * trail + 9.9 * crest
+            shrug = -16.3 + 25.4 * support - 17.53 * lift - 10.5 * catch
+            mods = dict(
+                blade=-2.7 - 14.63 * reach + 1.46 * trail,
+                glide=glide,
+                shrug=shrug,
+                lift=3.45 * support - 4.61 * trail,
+                upper=3.77 - 19.0 * reach + 13.94 * lift - 9.24 * catch,
+                lower=-2.8 - 19.3 * reach - 22.9 * through - 5.22 * catch,
+                carpal=-2.91 - 19.34 * reach + 43.4 * lift - 9.84 * catch,
+                out=1.6 + 3.14 * lift,
+            )
+            mods.update(
+                foot=shoe,
+                toe=toe,
+                pivot=sign * (2.47 * reach + 1.5 * crest),
+                twist=sign * (2.3 - 2.47 * reach - 1.5 * crest - 7.67 * lift),
+                ankle=0.76 + 3.9 * lift,
+                roll=-sign * 7.18 * lift,
+            )
+        else:
+            shoe = pace * (41.81 * crest + 48.7 * lift - 6.11 * catch)
+            toe = -0.288 * shoe + 8.91 * lift
+            height = pace * (46.7 * lift + 26.0 * catch + 23.6 * through)
+            side = sign * (13.4 * through + 5.0 * catch)
+            mods = dict(
+                quad=-2.0 - 21.41 * reach - 16.89 * through - 7.3 * catch,
+                drum=4.8 - 15.2 * reach + 12.91 * lift,
+                heel=-5.28 - 37.34 * reach - 6.57 * catch + 11.11 * crest,
+                turn=sign * (2.6 + 6.6 * lift),
+                twist=sign * (1.1 - 5.54 * lift),
+                paw=shoe,
+                toes=toe,
+                ankle=3.91 * lift,
+                out=4.26 + 3.51 * lift,
+                roll=-sign * 4.57 * through,
+            )
+        tweak(v, **{k + n: y for n, y in mods.items()})
+        tor = shoe * rads
+        roll = (
+            (78.0 * (np.cos(tor) - 1.0) - 45.0 * np.sin(tor))
+            * ease(phase, 0.492, take)
+            * ease(swing, 0.47, 0.0)
+        )
+        gx = xx + (nx - xx) * step + side * pace - lx
+        gy = yy + (ny - yy) * step + distance + roll
+        gz = ankle_z(shoe, toe, fore) + height
+        wants[k] = vec(gx, gy, gz)
+    rising = combine(neutral, v, mix)
+    for k in feet:
+        for name in ["foot", "toe", "roll"] if k[1] == "f" else ["paw", "toes", "roll"]:
+            rising[:, keys.index(k + name)] = shifted(v, k + name)
+    result = stride_ik(rising, wants)
+    result[(j == 0.0) | (j == walk_duration)] = neutral
+    crests = []
+    for k in ("Lf", "Rf"):
+        phase = phases(j, k)[0]
+        rise = pulse(phase, -0.029, 0.331, 0.704) + 0.11 * pulse(phase, 0.566, 0.721, 0.993)
+        crests.append(rise * mix)
+    f = flat(np.column_stack([result, *crests]), lx)
+    return (f, wants, distance) if inspect else f
+
+
 clips = {}
 
 
@@ -1481,6 +1691,7 @@ def motion(label, j, n):
             "swat": rake,
             "jump": bound,
             "high_swat": swipe,
+            "snow_walk": snow_walk,
         }
         f = builders[label](t)
         if not np.isfinite(f).all():

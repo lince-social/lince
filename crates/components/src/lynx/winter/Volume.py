@@ -859,6 +859,12 @@ def flesh(p):
     for layer in W:
         W[layer] *= 1.0 - shell
     W["head"] += shell
+    top = bell(y + 194.0 - 0.17 * (z - 639.0), 0.0, 103.0) * smooth(z, 481.0, 649.0)
+    rib = W["ribcage"].copy()
+    for sign, s in [(1, "_L"), (-1, "_R")]:
+        weight = top * bell(sign * x, 49.0, 48.6) * smooth(sign * x, -29.0, 26.0)
+        W["crest" + s] = rib * weight
+        W["ribcage"] -= W["crest" + s]
     x = np.stack(list(W.values()), axis=-1).astype(np.float32)
     return list(W), x
 

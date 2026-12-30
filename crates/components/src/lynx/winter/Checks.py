@@ -7,13 +7,13 @@ rig = data.objects["Lynx Rig"]
 body = data.objects["Body"]
 if not bpy.app.background:
     raise RuntimeError("Use a background session")
-if scene.frame_end != 450 or scene.render.fps != 24:
-    raise ValueError("The review timeline needs 450 frames at 24 fps")
+if scene.frame_end != 595 or scene.render.fps != 24:
+    raise ValueError("The review timeline needs 595 frames at 24 fps")
 archive = {"idle", "walk", "swat", "jump", "lie_down", "rest", "get_up"}
 for name in archive:
     if name not in data.actions or "Original • " + name not in data.actions:
         raise ValueError(name)
-for name in ("seated", "high_swat"):
+for name in ("seated", "high_swat", "snow_walk"):
     if name not in data.actions:
         raise ValueError(name)
 for name in ("Winter reference", "Winter fleece"):
@@ -45,7 +45,7 @@ def check_groom():
         or not np.allclose(weights.sum(1), 1.0)
     ):
         raise ValueError("Invalid hair bindings")
-    for frame in [109, 250, 185, 384, 156, 429]:
+    for frame in [109, 250, 185, 384, 156, 429, 508, 516, 529]:
         scene.frame_set(frame)
         graph = bpy.context.evaluated_depsgraph_get()
         skin = positions(body, graph)
@@ -99,7 +99,7 @@ def check_motion():
         ]
     )
     flight = []
-    for frame in range(1, 451):
+    for frame in range(1, 596):
         scene.frame_set(frame)
         p = positions(body, bpy.context.evaluated_depsgraph_get())
         if not np.isfinite(p).all() or p[:, 2].min() < -0.001:
@@ -107,11 +107,11 @@ def check_motion():
         low = [p[m, 2].min() for m in contacts]
         if min(low) > 8.0:
             flight.append(frame)
-        if frame in (1, 73, 109, 156, 185, 250, 309, 384, 429, 450):
+        if frame in (1, 73, 109, 156, 185, 250, 309, 384, 429, 450, 507, 514, 536, 595):
             print(frame, "paw clearance (mm)", np.round(low, 1), flush=True)
     if flight != list(range(180, 191)) + list(range(425, 434)):
         raise ValueError(("Check takeoff and landing", flight))
-    print("Checked all 450 frames", len(rig.data.bones), "bones")
+    print("Checked all 595 frames", len(rig.data.bones), "bones")
 
 
 check_groom()

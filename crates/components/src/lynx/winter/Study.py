@@ -45,6 +45,9 @@ framed = {
     "side_reach": (429, 87.0, 4.0, 1.786, (0.0, -0.089, 0.792), 165.0, 1227, 1512),
     "reverse_reach": (429, -56.0, 7.7, 1.811, (0.0, -0.073, 0.799), 168.0, 1227, 1512),
 }
+for label, angle in [("flank", -88.0), ("coming", -28.0), ("leaving", -138.0)]:
+    for j in range(29):
+        framed[f"{label}_{j:02}"] = (507 + j, angle, 4.6, 1.56, (0.0, -0.02, 0.413), 164.0, 1024, 660)
 artwork = ("01_walk", "02_rest", "03_leap", "04_seated", "05_swat", "06_reach")
 
 

@@ -1,4 +1,5 @@
 mod behavior;
+mod clip;
 mod gait;
 mod model;
 mod play;

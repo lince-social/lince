@@ -562,6 +562,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/matter-workspace.case"),
     ),
     (
+        "motion-workspace.case",
+        include_str!("../../cases/motion-workspace.case"),
+    ),
+    (
+        "motion-workspace-reopen.case",
+        include_str!("../../cases/motion-workspace-reopen.case"),
+    ),
+    (
         "geist-workspace.case",
         include_str!("../../cases/geist-workspace.case"),
     ),

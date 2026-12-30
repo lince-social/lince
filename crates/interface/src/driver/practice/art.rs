@@ -14,13 +14,19 @@ pub(super) const SKY: &str = "#7fc7ff";
 pub(super) const DIM: &str = "#9cb7cd";
 pub(super) const WHITE: &str = "#e4f4ff";
 
-pub(super) struct Art(String);
+pub(super) struct Art(
+    String,
+    Option<(lince_components::lynx::Frame, usize, usize, usize)>,
+);
 
 impl Art {
     pub fn new() -> Self {
-        let mut out = Self(format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 320" width="650" height="320"><rect width="650" height="320" fill="{BG}"/>"#
-        ));
+        let mut out = Self(
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 320" width="650" height="320"><rect width="650" height="320" fill="{BG}"/>"#
+            ),
+            None,
+        );
         for x in 0..17 {
             out.line(x as f64 * 40., 0., x as f64 * 40., 320., "#192b3c", 0.8);
         }
@@ -70,6 +76,9 @@ impl Art {
         self.rect(x, y, w, h, PANEL);
         self.rect(x, y, w * t.clamp(0., 1.), h, c);
     }
+    pub fn lynx(&mut self, frame: lince_components::lynx::Frame, x: usize, y: usize, edge: usize) {
+        self.1 = Some((frame, x, y, edge.min(320)));
+    }
     pub fn finish(mut self) -> Arc<[u8]> {
         self.raw("</svg>");
         static DB: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
@@ -87,6 +96,21 @@ impl Art {
         let tree = usvg::Tree::from_str(&self.0, &options).expect("valid practice diagram");
         let mut pix = tiny_skia::Pixmap::new(SIZE[0], SIZE[1]).unwrap();
         resvg::render(&tree, tiny_skia::Transform::identity(), &mut pix.as_mut());
+        if let Some((frame, x, y, n)) = self.1 {
+            let mut rgba = vec![0; n * n * 4];
+            lince_components::lynx::Painter::default().draw(frame, n, &mut rgba);
+            for (i, src) in rgba.chunks_exact(4).enumerate() {
+                let (px, py) = (x + i % n, y + i / n);
+                if src[3] == 0 || px >= SIZE[0] as usize || py >= SIZE[1] as usize {
+                    continue;
+                }
+                let off = 4 * (py * SIZE[0] as usize + px);
+                let blend = src[3] as u16;
+                for (dst, channel) in pix.data_mut()[off..off + 3].iter_mut().zip(src) {
+                    *dst = ((*channel as u16 * blend + *dst as u16 * (255 - blend)) / 255) as u8;
+                }
+            }
+        }
         pix.take().into()
     }
 }

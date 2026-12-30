@@ -1,0 +1,16 @@
+case motion_workspace_reopen
+after "motion_workspace"
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-motion"
+
+relaunch
+wait for group "Practice bench"
+camera 0 0 zoom 1.25
+wait for label "Jump" in "Practice bench" value "Frame 4*Log hit*"
+click button "Apex" in "Practice bench"
+click button "Go to mark" in "Practice bench"
+wait for label "Jump" in "Practice bench" value "Frame 4*"
+tree

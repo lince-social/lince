@@ -1,0 +1,49 @@
+case motion_workspace
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-motion"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Motion.sandbox"
+wait for button "Review Motion.sandbox"
+click button "Review Motion.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+click button "Dismiss"
+camera 0 0 zoom 1.25
+wait for label "Jump" in "Practice bench" value "Frame 30*Log clear*"
+settle 0.3
+snapshot "apex"
+click button "Slow motion" in "Practice bench"
+click button "Landing" in "Practice bench"
+click button "Move log" in "Practice bench"
+wait for label "Jump" in "Practice bench" value "Frame 4*Log hit*"
+click button "Mark frame" in "Practice bench"
+click button "Ice light" in "Practice bench"
+settle 0.3
+snapshot "landing"
+click button "Rig" in "Practice bench"
+click button "Repair elbow weight" in "Practice bench"
+click button "Break tint" in "Practice bench"
+wait for label "Rig check" in "Practice bench" value "*Elbow error 0*previous color kept*"
+click button "Restore tint" in "Practice bench"
+click button "Gardens" in "Practice bench"
+click button "Change rule B" in "Practice bench"
+settle 0.3
+snapshot "cells"
+click button "Arcade" in "Practice bench"
+click button "Enter cabinet" in "Practice bench"
+click button "Action" in "Practice bench"
+click button "Leave cabinet" in "Practice bench"
+click button "Action" in "Practice bench"
+wait for label "Arcade" in "Practice bench" value "*canvas*Cabinet 1*Throws 1*"
+click button "Jump" in "Practice bench"
+click button "Go to mark" in "Practice bench"
+tree

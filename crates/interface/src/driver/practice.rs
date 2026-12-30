@@ -1,6 +1,7 @@
 mod art;
 mod commons;
 mod matter;
+mod motion;
 mod village;
 
 use crate::store::{self, ComponentKinds, Entry};
@@ -43,6 +44,9 @@ trait Lesson: Clone + Default + PartialEq + Serialize + DeserializeOwned + 'stat
     const NAME: &'static str;
     const TABS: &'static [&'static str];
     fn show(&self, ui: &mut Screen<Self>);
+    fn cue(&self, _previous: &Self, _page: usize) -> bool {
+        false
+    }
     fn clock(&self, _page: usize) -> Option<Clock> {
         None
     }
@@ -108,6 +112,9 @@ impl<T: Lesson> Session<T> {
             let mut next = h.now.clone();
             f(&mut next);
             if h.now != next {
+                if next.model.cue(&h.now.model, next.page) {
+                    chime(w);
+                }
                 h.commit(next);
                 w.set(self.history, h);
             }
@@ -117,7 +124,11 @@ impl<T: Lesson> Session<T> {
         if let Some(mut h) = w.peek(self.history)
             && h.now.page == page
         {
+            let previous = h.now.model.clone();
             h.now.model.seek(page, tick);
+            if w.peek(self.playing) == Some(true) && h.now.model.cue(&previous, page) {
+                chime(w);
+            }
             w.set(self.history, h);
         }
     }
@@ -146,6 +157,7 @@ fn declare(
     match value(settings, "practice.lesson") {
         "Village" => bind::<village::House>(w, item, title, settings, pid),
         "Matter" => bind::<matter::Sample>(w, item, title, settings, pid),
+        "Motion" => bind::<motion::Clip>(w, item, title, settings, pid),
         _ => bind::<commons::Order>(w, item, title, settings, pid),
     }
     true
@@ -497,4 +509,19 @@ impl<T: Lesson> Screen<'_, T> {
         );
         look::paragraph(self.w, self.right, look::BODY, look::MUTED, caption);
     }
+}
+
+fn chime(w: &mut World) {
+    let samples = (0..5760)
+        .map(|i| {
+            let t = i as f32 / 48000.;
+            (std::f32::consts::TAU * 760. * t).sin() * (-38. * t).exp()
+        })
+        .collect::<Vec<_>>();
+    let cue = lince_component_hosts::Cue {
+        samples: samples.into(),
+        rate: 48000,
+        gain: 0.18,
+    };
+    let _ = lince_component_hosts::SoundCue::play(w, &cue);
 }

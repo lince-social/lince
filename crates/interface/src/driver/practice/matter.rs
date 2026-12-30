@@ -161,7 +161,11 @@ impl Sample {
         a.line(574., 152., 574., y, GOLD, 3.);
         a.path(&format!("M564 {}l10 12 10 -12", y - 12.), "none", GOLD, 3.);
         a.text(552., 141., &format!("{load} N"), GOLD, 16);
-        a.label(20.,303.,"Fixed    /    200 mm          Vertical displacement exaggerated");
+        a.label(
+            20.,
+            303.,
+            "Fixed    /    200 mm          Vertical displacement exaggerated",
+        );
         u.chart("Orientation    /    Tip displacement",a,"Beam result",format!("{theta}°   ·   {load} N   ·   {disp:.3} mm   ·   Change {:+.3} mm\n{compare}",disp-original),"Reference constants C11, C12, C44 in GPa. Axial compliance comes from Lince’s rotated Kelvin tensor. Grey shows the 0° beam at equal load.");
     }
     fn sample(&self, u: &mut Screen<Self>) {

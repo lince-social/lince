@@ -17,6 +17,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         "Matter",
         include_str!("../../../institute/workspaces/Matter.sandbox/Workspace.lingua"),
     ),
+    (
+        "Motion",
+        include_str!("../../../institute/workspaces/Motion.sandbox/Workspace.lingua"),
+    ),
 ];
 
 #[test]

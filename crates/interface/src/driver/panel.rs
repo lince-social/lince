@@ -15,6 +15,7 @@ mod elasticity;
 mod fabrication;
 mod hdl_part;
 mod instrument;
+pub(crate) mod instruments;
 mod lamp_equivalent;
 mod live_circuit;
 pub(super) mod material_file;

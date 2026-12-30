@@ -153,6 +153,7 @@ fn host(
         ("editable-sand", "Note"),
         ("text-sand", "Text"),
         ("geist", "Geist studio"),
+        ("ailuros-workbench", "Ailuros workbench"),
     ]
     .into_iter()
     .map(|(kind, name)| api::Descriptor {
@@ -221,6 +222,50 @@ fn host(
         }
     });
     (state, task, approvals)
+}
+
+#[tokio::test]
+async fn ailuros_workspace_review_creates_a_private_bench_and_log() {
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let (state, worker, _) = host(&engine);
+    let &(_, raw) = PRESETS.iter().find(|(name, _)| *name == "Ailuros").unwrap();
+    let Step::Review(plan) = review(&engine, super::Origin::Bundled(raw), 1, None)
+        .await
+        .unwrap()
+    else {
+        panic!("Ailuros should be ready to copy without any inputs")
+    };
+    assert!(state.lock().await.snapshot.placements.is_empty());
+    plan.create(&engine).await.unwrap();
+    let state = state.lock().await;
+    let workspace = state
+        .snapshot
+        .workspaces
+        .iter()
+        .find(|ws| ws.name == "Ailuros")
+        .unwrap();
+    let mut kinds = Vec::new();
+    for item in &state.snapshot.placements {
+        assert_eq!(item.workspace, workspace.id);
+        let api::Component::Native {
+            kind,
+            settings,
+            bindings,
+        } = &item.component
+        else {
+            panic!("Expected a native component")
+        };
+        assert!(bindings.is_empty());
+        if kind == "ailuros-workbench" {
+            assert_eq!(settings["bench.supply"], true);
+            assert_eq!(settings["bench.jumper"], false);
+            assert_eq!(settings["bench.load"], 100);
+        }
+        kinds.push(kind.as_str());
+    }
+    kinds.sort_unstable();
+    assert_eq!(kinds, ["ailuros-workbench", "editable-sand", "text-sand"]);
+    worker.abort();
 }
 
 #[tokio::test]

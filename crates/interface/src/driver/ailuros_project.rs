@@ -20,6 +20,7 @@ pub(crate) mod karma;
 pub(crate) mod convert;
 pub(crate) mod kicad;
 pub(crate) mod workload;
+pub(crate) mod workshop;
 pub(crate) mod lamps;
 mod library;
 #[cfg(test)]

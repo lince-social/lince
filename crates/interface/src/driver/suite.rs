@@ -534,6 +534,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/geist-models.case"),
     ),
     (
+        "ailuros-sandbox.case",
+        include_str!("../../cases/ailuros-sandbox.case"),
+    ),
+    (
+        "ailuros-sandbox-reopen.case",
+        include_str!("../../cases/ailuros-sandbox-reopen.case"),
+    ),
+    (
         "geist-workspace.case",
         include_str!("../../cases/geist-workspace.case"),
     ),

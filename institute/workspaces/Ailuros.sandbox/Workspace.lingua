@@ -1,0 +1,56 @@
+Ailuros (@ailuros-workshop: 0) { r_4EN4KQ5RR4EC28AXVDC7YD8AJR
+Repair a sensor lamp, route a circuit board and drive a two-wheel rover. Inspect a scope, swap a driver and test the repair before exporting fabrication files. Simulated electronics, PCB, firmware and mechanics.
+} r_4EN4KQ5RR4EC28AXVDC7YD8AJR
+
+Extension @ailuros-workshop "lince.workspace" {
+    version 1
+    physics false
+    rules { paused true }
+    items [
+        {
+            id "bench"
+            kind "ailuros-workbench"
+            center [-126 0]
+            size [1020 682]
+            config {
+                supply true
+                jumper false
+                target false
+                load 100
+                tracks 3
+                bridge false
+                reversed false
+                steering 0
+                delay 0
+                traction 100
+                cargo false
+            }
+        }
+        {
+            id "guide"
+            kind "text-sand"
+            center [520 -177]
+            size [232 328]
+            state { areas [{
+                text "THE DARK LAMP\n\n1. Pass target. The gate rises. Why is the lamp dark?\n\n2. Move jumper. Check the current, then unplug the supply.\n\n3. Restore power. Try a different load.\n\nNext · Route the board or drive the rover."
+                size 15
+                wrap true
+                editable false
+            }] }
+            tokens { SandBackground "#123C41" SandInk "#DFF9EA" }
+        }
+        {
+            id "log"
+            kind "editable-sand"
+            center [520 173]
+            size [232 336]
+            state { areas [{
+                text "REPAIR LOG\n\nGate voltage\nCurrent at 100 Ω\nCurrent at 200 Ω\n\nBoard defect\nFailed pin\nRelease checks\n\nRover stop distance\nWith delayed input\n\nNext change"
+                size 16
+                wrap true
+                editable true
+            }] }
+            tokens { SandBackground "#1A2B3A" SandInk "#E1F1FF" }
+        }
+    ]
+}

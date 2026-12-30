@@ -1,0 +1,54 @@
+case ailuros_sandbox
+tags ailuros workspace
+output 1920x1200
+timeout 180
+patience 30
+data "ailuros-sandbox"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Ailuros.sandbox"
+wait for button "Review Ailuros.sandbox"
+click button "Review Ailuros.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Ailuros workbench"
+edit off
+wait for button "Pass target" in "Ailuros workbench"
+click button "Pass target" in "Ailuros workbench"
+wait for label "Diagnosis" value "Gate high, no current*"
+settle 0.5
+snapshot "open-return"
+click button "Move jumper" in "Ailuros workbench"
+wait for label "Scope" value "*49.90 mA*lit"
+settle 0.5
+snapshot "repaired"
+click button "Unplug supply" in "Ailuros workbench"
+wait for label "Scope" value "*0.00 V*dark"
+click button "Restore supply" in "Ailuros workbench"
+click button "200 Ω" in "Ailuros workbench"
+wait for label "Scope" value "*24.98 mA*lit"
+click button "Undo" in "Ailuros workbench"
+wait for label "Scope" value "*49.90 mA*lit"
+click button "Redo" in "Ailuros workbench"
+wait for label "Scope" value "*24.98 mA*lit"
+click button "End" in "Ailuros workbench"
+wait for label "Scope" value "*180 ms*dark"
+click button "Board" in "Ailuros workbench"
+click button "Rip up DRIVE" in "Ailuros workbench"
+wait for label "Board check" value "Open DRIVE*"
+click button "Route top" in "Ailuros workbench"
+click button "Place via" in "Ailuros workbench"
+click button "Route bottom" in "Ailuros workbench"
+wait for label "Board check" value "Connected*"
+click button "Bridge power rails" in "Ailuros workbench"
+wait for label "Board check" value "Copper check*"
+click button "Remove bridge" in "Ailuros workbench"
+click button "Swap driver" in "Ailuros workbench"
+click button "Run acceptance" in "Ailuros workbench"
+wait for label "Acceptance" value "Blocked*VCC*STIM*"
+settle 0.5
+snapshot "pinout"
+tree

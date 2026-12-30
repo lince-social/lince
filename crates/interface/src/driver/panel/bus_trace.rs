@@ -125,8 +125,9 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
                         trace
                     }));
                     drop(b);
-                    let n = w.get(changed);
-                    w.set(changed, n + 1);
+                    if let Some(n) = w.peek(changed) {
+                        w.set(changed, n + 1);
+                    }
                 },
             );
             let n = w.get(changed);

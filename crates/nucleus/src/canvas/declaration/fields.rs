@@ -34,6 +34,7 @@ pub fn slug(kind: &str) -> String {
         "spaces.simulation" => "simulation",
         "spaces.shader" => "shader",
         "spaces.map" => "map",
+        "laboratory.ailuros_workbench" => "ailuros-workbench",
         "laboratory.geist" => "geist",
         _ => return kind.replace('.', "--"),
     }
@@ -42,6 +43,11 @@ pub fn slug(kind: &str) -> String {
 
 pub fn keys(kind: &str) -> &'static [&'static str] {
     match kind {
+        "laboratory.ailuros_workbench" => &[
+            "bench.supply", "bench.jumper", "bench.target", "bench.load", "bench.tracks",
+            "bench.bridge", "bench.reversed", "bench.steering", "bench.delay", "bench.traction",
+            "bench.cargo",
+        ],
         "laboratory.geist" => &["geist.study", "geist.angle"],
         "boards.calendar" => &[
             "calendar.year",
@@ -91,6 +97,14 @@ pub fn schema(kind: &str) -> BTreeMap<String, api::Setting> {
             (
                 (*key).into(),
                 match *key {
+                    "bench.supply" => api::Setting::Boolean { default: true },
+                    "bench.jumper" | "bench.target" | "bench.bridge" | "bench.reversed"
+                    | "bench.cargo" => api::Setting::Boolean { default: false },
+                    "bench.load" => api::Setting::Integer { default: 100, min: 50, max: 400 },
+                    "bench.tracks" => api::Setting::Integer { default: 3, min: 0, max: 3 },
+                    "bench.steering" => api::Setting::Integer { default: 0, min: -40, max: 40 },
+                    "bench.delay" => api::Setting::Integer { default: 0, min: 0, max: 400 },
+                    "bench.traction" => api::Setting::Integer { default: 100, min: 50, max: 100 },
                     "geist.study" => api::Setting::Choice {
                         default: "pendulum".into(),
                         values: ["pendulum", "chair", "clock", "tank", "bell", "room"]
@@ -197,6 +211,7 @@ pub fn field(key: &str) -> &str {
 
 pub fn owner(kind: &str) -> Option<&'static str> {
     match kind {
+        "ailuros-workbench" => Some("laboratory.ailuros_workbench"),
         "geist" => Some("laboratory.geist"),
         "square" => Some("sands.square"),
         "text-sand" => Some("sands.text"),

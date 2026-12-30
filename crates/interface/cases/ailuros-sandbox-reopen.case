@@ -1,0 +1,37 @@
+case ailuros_sandbox_reopen
+after "ailuros_sandbox"
+tags ailuros workspace
+output 1920x1200
+timeout 180
+patience 30
+data "ailuros-sandbox"
+
+relaunch
+wait for label "Diagnosis" value "Check Board first*U1*"
+click button "Board" in "Ailuros workbench"
+click button "Restore driver" in "Ailuros workbench"
+click button "Run acceptance" in "Ailuros workbench"
+wait for label "Acceptance" value "Passed*24.98 mA*"
+click button "Sensor bench" in "Ailuros workbench"
+wait for label "Scope" value "*24.98 mA*lit"
+click button "Rover" in "Ailuros workbench"
+wait for label "Stopping test" value "Sensor stop*"
+click button "Left" in "Ailuros workbench"
+click button "Wet floor" in "Ailuros workbench"
+click button "Delay sensor" in "Ailuros workbench"
+wait for label "Stopping test" value "Sensor stop at 13*"
+settle 0.5
+snapshot "rover"
+click button "Replay" in "Ailuros workbench"
+settle 0.5
+click button "Pause" in "Ailuros workbench"
+click button "Instruments" in "Ailuros workbench"
+click button "Capture 0x48" in "Ailuros workbench"
+wait for button "Show VCD" in "Ailuros workbench"
+click button "Workshop" in "Ailuros workbench"
+wait for button "Ailuros Project" in "Ailuros workbench"
+click button "Sensor bench" in "Ailuros workbench"
+click button "Move jumper" in "Ailuros workbench"
+click button "Rover" in "Ailuros workbench"
+wait for label "Stopping test" value "Backup stop*"
+tree

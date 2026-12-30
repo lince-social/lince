@@ -4,7 +4,7 @@ def porcelain():
     bs = next(o for o in g.nodes if o.type == "BSDF_PRINCIPLED")
     bs.inputs["Roughness"].default_value = 0.201
     bs.inputs["Specular IOR Level"].default_value = 0.28
-    bs.inputs["Coat Roughness"].default_value = 0.052
+    bs.inputs["Coat Roughness"].default_value = 0.067
     bs.inputs["Coat Weight"].default_value = 0.868
 
 

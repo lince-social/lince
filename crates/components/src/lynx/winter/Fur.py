@@ -129,7 +129,8 @@ def root_shape(p, n, part):
     base *= 1.0 - 0.509 * smooth(z, 618, 602) * smooth(d, 63, 42) * smooth(z, 551, 570)
     base *= 1.0 - 0.53 * bell(d, 0, 24.0) * bell(z, 604, 11.0)
     length += (base - length) * front
-    length += smooth(-y, 454, 523) * smooth(z, 570, 534) * 7.76
+    length += smooth(-y, 454, 523) * smooth(z, 570, 534) * 4.26
+    length -= smooth(-y, 489, 569) * bell(z, 539.0, 14.0) * bell(d, 0.0, 48.0) * 5.59
     distance = orbital_gap(x, z)
     lash = smooth(distance, 19.0, 1.97) * front
     length += lash * (np.maximum(1.4, distance * 0.745) - length)
@@ -180,11 +181,11 @@ def pigment(p, part):
     tone += 0.085 * smooth(z, 560, 531) * smooth(-y, 438, 507)
     tone -= 0.014 * crown
     tone += 0.21 * bell(z, 513, 63) * smooth(-y, 285, 463) * dickey
-    tone += 0.195 * bell(d, 0, 54) * bell(z, 547, 11.9) * smooth(-y, 451, 540)
+    tone += 0.11 * bell(d, 0, 46) * bell(z, 544, 10.8) * smooth(-y, 451, 540)
     u, step, palm, digits, pad, weight = mittens(p)
     gap = bell(u + 0.168, 0.0, 4.02) + bell(abs(u) - 0.032 * (z - 38), 25.68, 4.24)
     folds = gap * smooth(step, 28, 61) * smooth(z, 74, 42)
-    tone -= folds * (0.152 + 0.021 * n2)
+    tone -= folds * (0.117 + 0.019 * n2)
     tone -= smooth(z, 21, 8.0) * 0.118
     tone -= 0.056 * crest + 0.042 * stifle + 0.033 * neck + 0.004 * lower * legs
     tone += n3 * (0.023 + 0.017 * front) + 0.013 * n2
@@ -199,8 +200,8 @@ def pigment(p, part):
     back = smooth(z, 509.0, 665.0) * (1.0 - front)
     tone -= broad * (0.085 + 0.018 * crest) + 0.031 * back
     tone -= 0.031 * legs * lower * (1.0 - sock)
-    tone += 0.047 * sock
-    tone -= 0.021 * front + 0.037 * crown
+    tone += 0.061 * sock
+    tone -= 0.019 * front + 0.031 * crown
     tone += 0.039 * belly + 0.041 * breast
     backline = bell(z, 617.0, 92.0) * bell(y, -316.0, 154.0)
     hindfill = smooth(y, 56.0, 235.0) * smooth(z, 389.0, 183.0)
@@ -223,13 +224,157 @@ def pigment(p, part):
     )
     charcoal = np.clip(charcoal + f * (0.084 + 0.714 * (0.801 - facial_t) - charcoal), 0.006, 0.862)
     charcoal *= 1.0 - 0.938 * bell(z, 546.0, 14.0) * smooth(-y, 467, 571)
-    charcoal = np.clip(0.041 + 0.077 * folds, 0.0, 0.28) * sock + charcoal * (1.0 - sock)
-    charcoal += 0.022 * broad + 0.022 * crown - 0.037 * lower - 0.065 * hindfill - 0.053 * backline
+    charcoal = np.clip(0.018 + 0.061 * folds, 0.0, 0.28) * sock + charcoal * (1.0 - sock)
+    charcoal += 0.016 * broad + 0.011 * crown - 0.047 * lower - 0.043 * hindfill - 0.048 * backline
+    tone += 0.029 * crest + 0.016 * neck + 0.017 * stifle
+    tone -= 0.026 * bell(y, 126.0, 159.0) * bell(z, 413.0, 87.0) + 0.024 * hindfill
+    tone -= 0.018 * front * bell(z, 624.0, 25.0)
     end = smooth(y - 0.198 * (z - 479) + 3.55 * n2, 461, 504)
     tone = np.where(tail, (1.0 - end) * 0.699 + end * (0.212 + 0.019 * n2), tone)
     K = tail * end
     charcoal = np.where(tail, 0.192 + 0.566 * end, charcoal)
     return np.clip(tone, 0.056, 0.945), charcoal, K
+
+
+def soft_tissue(mesh, points, part):
+    x, y, z = points.T
+    d = abs(x)
+    s = np.sign(x)
+    body = part == 0
+
+    def lobe(y0, zy, z0, zz):
+        return bell(y, y0, zy) * bell(z, z0, zz) * body
+
+    def vent(y0, zy, z0, zz):
+        return lobe(y0, zy, z0, zz) * smooth(d, 124.0, 19.0)
+
+    def fin(y0, zy, z0, zz):
+        return lobe(y0, zy, z0, zz) * smooth(d, 45.0, 131.0)
+
+    def layer(name, dx, dy, dz):
+        delta = pack(dx, dy, dz)
+        delta[np.abs(delta) < 0.19] = 0.0
+        attr(mesh, name, "FLOAT_VECTOR", np.round(delta, 1) * 0.001)
+
+    loin = vent(220.0, 131.0, 652.0, 75.0)
+    saddle = vent(102.0, 116.0, 639.0, 101.0)
+    rump = vent(342.0, 97.0, 629.0, 96.0)
+    shoulder = vent(-186.0, 89.0, 647.0, 98.0)
+    mane = vent(-325.0, 113.0, 665.0, 89.0)
+    ribs = vent(-153.0, 115.0, 351.0, 98.0)
+    flank = vent(49.0, 122.0, 369.0, 78.0)
+    bib = vent(-351.0, 90.0, 398.0, 104.0)
+    neck = vent(-445.0, 75.0, 487.0, 57.0)
+    chest = fin(-291.0, 93.0, 492.0, 131.0)
+    blade = fin(-187.0, 115.0, 549.0, 116.0)
+    elbow = fin(-241.0, 111.0, 337.0, 105.0)
+    hip = fin(226.0, 117.0, 470.0, 149.0)
+    thigh = fin(209.0, 99.0, 386.0, 126.0)
+    hock = lobe(310.0, 72.0, 201.0, 73.0)
+    calf = lobe(268.0, 87.0, 257.0, 99.0)
+    wrist = lobe(-276.0, 66.0, 190.0, 81.0)
+    backarm = body * smooth(z, 84.0, 151.0) * smooth(z, 277.0, 189.0) * smooth(y, 124.0, 221.0)
+    ruff = fin(-441.0, 80.0, 566.0, 79.0)
+    far = x < 0
+    layer(
+        "Stride", s * (1.5 * chest + 3.32 * thigh), 2.0 * chest, 8.49 * loin + 2.72 * saddle - 2.7 * shoulder
+    )
+    layer(
+        "Resting",
+        s * (7.74 * ruff + 4.61 * blade + 7.21 * elbow + 3.81 * wrist - 5.31 * hip + 4.0 * backarm),
+        -9.31 * ribs - 7.03 * bib - 3.4 * neck + 5.44 * chest - 4.61 * elbow + 5.23 * hip - 4.33 * hock,
+        3.7 * saddle
+        + 3.93 * loin
+        - 6.07 * rump
+        - 14.23 * bib
+        - 12.21 * chest
+        - 15.91 * elbow
+        - 7.91 * ribs
+        + 7.0 * wrist
+        - 9.4 * hip
+        - 7.54 * thigh
+        + 7.63 * backarm,
+    )
+    layer(
+        "Seated",
+        s * (8.12 * hip - 4.7 * thigh + 4.1 * hock + 4.0 * neck + 3.21 * chest - 3.7 * blade),
+        -15.22 * neck
+        - 5.75 * bib
+        + 6.24 * ribs
+        + 5.73 * chest
+        - 5.69 * blade
+        - 11.3 * vent(-384.0, 69.0, 528.0, 57.0)
+        - 5.7 * hip
+        - 4.11 * hock,
+        4.33 * mane
+        - 9.0 * neck
+        + 7.6 * hip
+        + 5.2 * hock
+        + 4.6 * backarm
+        - 17.21 * thigh
+        + 7.48 * chest
+        + 8.4 * elbow,
+    )
+    layer(
+        "Flight",
+        s * (2.7 * blade + 3.42 * hip + 6.73 * thigh + 2.8 * elbow),
+        -2.62 * chest + 4.0 * rump - 6.11 * neck + 7.42 * bib - 2.73 * elbow,
+        12.0 * saddle
+        - 2.1 * loin
+        + 9.2 * rump
+        + 2.0 * blade
+        - 6.02 * mane
+        + 10.53 * ribs
+        - 9.37 * flank
+        + 9.4 * neck
+        - 1.2 * chest
+        - 8.19 * thigh
+        - 6.2 * hip
+        + 12.3 * elbow
+        + 3.22 * wrist,
+    )
+    shoulder_turn = vent(-292.0, 81.0, 678.0, 102.0)
+    ruff_top = vent(-369.0, 84.0, 647.0, 111.0)
+    layer(
+        "Swat",
+        s * (2.39 * elbow + 8.44 * chest + 2.1 * blade + 3.51 * hip + 4.2 * calf),
+        -13.9 * blade
+        - 8.7 * elbow
+        - 14.0 * chest
+        + 8.1 * bib
+        + 10.0 * rump
+        + 14.0 * hip
+        + (6.32 + 2.0 * far) * calf
+        - 7.44 * far * hock
+        + 6.2 * neck,
+        -17.88 * shoulder
+        + 14.34 * shoulder_turn
+        + 8.1 * ruff_top
+        + 5.12 * saddle
+        + 8.78 * rump
+        - 12.5 * flank
+        + 4.32 * ribs
+        + 12.9 * bib
+        + 6.0 * neck
+        - 2.0 * chest
+        - 4.1 * calf
+        - 12.72 * thigh
+        + 5.67 * blade
+        - 5.3 * elbow,
+    )
+    layer(
+        "Rise",
+        s * (5.0 * elbow + 2.5 * chest - 3.92 * hip),
+        -5.1 * chest
+        + 5.97 * elbow
+        + 7.1 * ribs
+        - 7.0 * flank
+        + 13.7 * thigh
+        - 2.91 * hip
+        + 13.4 * neck
+        + 11.2 * bib,
+        -3.82 * blade + 6.88 * chest - 12.33 * elbow + 8.1 * hip + 3.1 * hock - 8.35 * ribs - 6.62 * ruff,
+    )
 
 
 def groom_bind(body, count):
@@ -238,6 +383,7 @@ def groom_bind(body, count):
     n = coords(m, "normal")
     part = np.empty(len(p), np.float32)
     m.attributes["Part"].data.foreach_get("value", part)
+    soft_tissue(m, p, part)
     t = stream(p, n, part)
     tri = np.empty((len(m.loop_triangles), 3), np.int32)
     m.loop_triangles.foreach_get("vertices", tri.ravel())
@@ -282,11 +428,11 @@ def groom_bind(body, count):
     x, y, z = q.T
     pale = (
         smooth(z, 172.0, 39.0)
-        + 0.918 * bell(z, 547.0, 11.5) * smooth(-y, 468.0, 561.0)
-        + 0.36 * bell(z, 584, 26) * smooth(-y, 491.0, 587.0)
+        + 0.891 * bell(z, 544.0, 10.96) * smooth(-y, 468.0, 561.0)
+        + 0.598 * bell(z, 581, 29) * smooth(-y, 491.0, 587.0)
     )
     warm = np.clip(pale + 0.49 * smooth(z, 529, 376) * smooth(-y, 202, 317), 0.0, 1.0)
-    blaze = bell(z, 547.0, 10.0) * smooth(-y, 468.0, 561.0)
+    blaze = bell(z, 545.0, 9.23) * 0.629 * smooth(-y, 468.0, 561.0)
     lash = bell(abs(x), 42.0, 16.0) * bell(z - 0.278 * (abs(x) - 43), 642.7, 5.221) * smooth(-y, 510, 574)
     attrwarm = pack(warm, smooth(z, 78.0, 39.0), np.maximum(blaze, 0.754 * lash))
     base = np.clip(base, 0.043, 0.951)

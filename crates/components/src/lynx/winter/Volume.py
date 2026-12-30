@@ -478,9 +478,9 @@ q[:, 0] += np.sign(x) * 0.0086 * bell(y, -0.389, 0.077) * bell(z, 0.538, 0.084) 
 q[:, 0] -= np.sign(x) * 0.0031 * bell(y, -0.303, 0.069) * bell(z, 0.466, 0.094) * smooth(d, 0.073, 0.139)
 q[:, 1] += 0.0037 * bell(y, -0.333, 0.046) * bell(z, 0.457, 0.074) * smooth(d, 0.048, 0.117)
 q[:, 1] += 0.0042 * bell(y, -0.484, 0.05) * bell(z, 0.652, 0.047) * smooth(d, 0.067, 0.098)
-q[:, 2] -= 0.0059 * bell(z, 0.545, 0.021) * bell(y, -0.572, 0.039) * smooth(d, 0.061, 0.032)
+q[:, 2] -= 0.0019 * bell(z, 0.545, 0.021) * bell(y, -0.572, 0.039) * smooth(d, 0.061, 0.032)
 q[:, 2] -= 0.0023 * bell(z, 0.551, 0.015) * bell(y, -0.605, 0.025) * bell(d, 0.027, 0.021)
-q[:, 1] += 0.0034 * bell(z, 0.548, 0.023) * bell(y, -0.605, 0.032) * bell(d, 0.012, 0.024)
+q[:, 1] += 0.0027 * bell(z, 0.548, 0.023) * bell(y, -0.605, 0.032) * bell(d, 0.012, 0.024)
 q[:, 1] -= 0.0021 * bell(z, 0.616, 0.017) * bell(y, -0.569, 0.037) * bell(d, 0.061, 0.018)
 q[:, 0] += np.sign(x) * 0.0021 * bell(z, 0.636, 0.053) * bell(y, -0.541, 0.036) * bell(d, 0.058, 0.028)
 q[:, 1] += 0.0022 * bell(z, 0.677, 0.016) * bell(y, -0.582, 0.018) * bell(d, 0.032, 0.018)
@@ -501,13 +501,67 @@ q[:, 1] -= (
     * mask
     * (3.16 * bell(d, 5.0, 13.0) * bell(z, 599.0, 14.0) + 0.97 * bell(d, 0.0, 6.0) * bell(z, 576.0, 9.0))
 )
-q[:, 2] -= 0.0027 * mask * bell(d, 16.0, 23.0) * bell(z, 546.0, 18.0)
+q[:, 2] += 0.0006 * mask * bell(d, 16.0, 23.0) * bell(z, 546.0, 18.0)
 q[:, 0] -= 0.0024 * np.sign(x) * mask * bell(z, 579.0, 38.0) * bell(d, 42.0, 26.0)
 q[:, 1] += 0.0027 * smooth(-y, 529.0, 568.0) * bell(d, 35.0, 17.0) * bell(z, 664.0, 24.0)
 q[:, 2] += 0.0033 * smooth(-y, 546.0, 565.0) * bell(d, 51.0, 19.0) * bell(z, 675.0, 18.0)
 q[:, 1] += 0.0027 * bell(y, -585.0, 23.0) * bell(d, 7.0, 28.0) * bell(z, 686.0, 23.0)
 q[:, 0] += 0.0038 * np.sign(x) * bell(d, 76.0, 37.0) * bell(y, -471.0, 45.0) * bell(z, 683.0, 37.0)
 q[:, 1] += 0.0019 * bell(z, 727.0, 38.0) * bell(d, 46.0, 38.0) * bell(y, -530.0, 37.0)
+
+q[:, 1] += 0.0034 * smooth(-y, 558.0, 603.0) * bell(z, 545.0, 16.0) * bell(d, 22.0, 34.0)
+q[:, 1] -= 0.0037 * smooth(-y, 538.0, 591.0) * bell(z, 578.0, 15.0) * bell(d, 31.0, 21.0)
+q[:, 1] -= 0.0031 * smooth(-y, 532.0, 603.0) * bell(z, 597.0, 11.0) * bell(d, 21.0, 9.0)
+q[:, 1] -= 0.0051 * smooth(-y, 518.0, 574.0) * bell(z, 629.0, 22.0) * bell(d, 6.0, 18.0)
+q[:, 1] += 0.0022 * smooth(-y, 532.0, 568.0) * bell(z, 671.0, 24.0) * bell(d, 29.0, 26.0)
+q[:, 0] -= 0.0036 * np.sign(x) * smooth(-y, 538.0, 584.0) * bell(z, 546.0, 17.0) * bell(d, 41.0, 14.0)
+
+
+def snowshoe(p):
+    x, y, z = (p * 1000.0).T.copy()
+    d = abs(x)
+    t = smooth(z, 58.0, 119.0) * smooth(z, 361.0, 243.0)
+    f = smooth(-y, 126.0, 215.0)
+    u = d - 84.0
+
+    def joint(kind):
+        levels = np.asarray([a[:5] for a in areas[kind]])
+        return np.interp(z, levels[:, 0], levels[:, 2])
+
+    center = np.where(y < 0, joint(1), joint(2))
+    front = bell(z, 153.0, 111.0) * (0.118 + 0.076 * bell(z, 167.0, 61.0))
+    hind = 0.141 * bell(z, 120.0, 134.0) + 0.031 * bell(z, 225.0, 44.0)
+    factor = (hind * (1.0 - f) + front * f) * t
+    x += np.sign(x) * factor * u
+    y += (y - center) * factor * 0.87
+    toe = np.where(y < 0, -300.0, 314.0) - y
+    top = smooth(z, 6.0, 37.0) * smooth(z, 93.0, 63.0)
+    z += top * (5.31 * bell(toe, 53.0, 41.0) + 1.66 * bell(toe, 14.0, 47.0)) * bell(u, 1.0, 51.0)
+    z += (
+        smooth(z, 68.0, 37.0)
+        * smooth(toe, 82.0, 103.0)
+        * (4.16 * bell(z, 16.0, 11.0) + 1.5 * bell(z, 7.0, 5.0))
+    )
+    y += smooth(toe, 66.0, 98.0) * (
+        4.22 * bell(z, 8.0, 11.0) + 1.81 * bell(z, 17.0, 12.0) - 1.172 * bell(z, 28.0, 11.0)
+    )
+    z += bell(z, 29.0, 18.0) * smooth(toe, 91.0, 101.0) * 1.76
+    y += smooth(abs(u), 24.0, 45.0) * smooth(toe, 46.0, 88.0) * 2.51 * smooth(z, 65.0, 28.0)
+    x -= np.sign(x) * 0.036 * u * smooth(toe, 19.0, 67.0) * smooth(z, 83.0, 47.0)
+    front = bell(z, 190.0, 123.0) * bell(y, -272.0, 68.0)
+    wrist = bell(z, 114.0, 32.0) * bell(y, -283.0, 42.0)
+    y -= 5.17 * front - 3.02 * wrist
+    ankle = bell(z, 137.0, 64.0) * bell(y, 299.0, 22.0)
+    y -= 3.39 * ankle
+    core = bell(z, 625.0, 125.0) * bell(y, 203.0, 124.0)
+    z += smooth(d, 145.0, 26.0) * core * 6.27
+    skirt = bell(y, 21.0, 138.0) * bell(z, 378.0, 63.0)
+    x += np.sign(x) * 3.78 * skirt * smooth(d, 16, 89)
+    z -= skirt * 3.11
+    return np.column_stack([x, y, z]) * 0.001
+
+
+q = snowshoe(q)
 
 setco(m, q)
 P = coords(m)

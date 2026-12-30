@@ -213,13 +213,64 @@ def strand_frame():
     vertex = g.pos
     hp = g.xyz(g.indexed(vertex, pelvis))[2]
     sp = g.xyz(g.indexed(vertex, shoulder))[2]
+
+    def sense_pad(s, y):
+        return g.indexed(vertex, sense([s * 91.0, y, 0.0]))
+
+    def span(y):
+        return g.scale(g.add(sense_pad(-1.0, y), sense_pad(1.0, y)), 0.5)
+
+    front = span(-300.0)
+    back = span(314.0)
+    f = g.subtract(sp, g.xyz(front)[2])
+    h = g.subtract(hp, g.xyz(back)[2])
+    stride = g.xyz(g.minus(back, front))[1]
+
+    def blend(a, lo, hi, label):
+        t = g.piece(a, lo, hi, 0.0, 1.0, label)
+        return g.times(t, t, g.subtract(3.0, g.times(2.0, t)))
+
+    def free(t):
+        return g.subtract(1.0, t)
+
+    flight = blend(stride, 1.03, 1.401, "Hind extension")
+    rise = blend(f, 0.391, 0.112, "Forelimbs raised")
+    resting = g.times(
+        blend(h, 0.488, 0.317, "Hip folded"),
+        blend(f, 0.494, 0.314, "Elbows folded"),
+        free(flight),
+        free(rise),
+    )
+    seated = g.times(blend(h, 0.515, 0.342, "Haunches down"), blend(f, 0.456, 0.589, "Forelimbs planted"))
+    bat = g.times(
+        blend(f, 0.656, 0.551, "Withers lowered"),
+        free(seated),
+        free(flight),
+        free(resting),
+        free(rise),
+        blend(h, 0.423, 0.572, "Hind brace"),
+    )
+    neutral = free(
+        g.math("MINIMUM", 1.0, g.plus(g.plus(resting, seated), g.plus(g.plus(flight, rise), bat)))
+    )
+    delta = g.scale(g.field("Stride", "FLOAT_VECTOR"), neutral)
+    for key, factor in [
+        ("Resting", resting),
+        ("Seated", seated),
+        ("Flight", flight),
+        ("Swat", bat),
+        ("Rise", rise),
+    ]:
+        delta = g.add(delta, g.scale(g.field(key, "FLOAT_VECTOR"), factor))
+    relaxed = g.add(vertex, delta)
+
     low = g.piece(hp, 0.532, 0.31, 0.0, 1.0, "Folded leg")
     down = g.piece(sp, 0.487, 0.312, 0.0, 1.0, "Compressed chest")
     hip, arm, ruff = g.xyz(g.field("Lay", "FLOAT_VECTOR"))
     z = g.xyz(g.indexed(vertex, g.field("Pad index", "INT")))[2]
     load = g.piece(z, 0.043, 0.003, 0.0, 1.0, "Planting weight")
     pressure = g.scale(g.field("Toe spread", "FLOAT_VECTOR"), load)
-    skin = g.ground(g.move(g.input, g.add(vertex, pressure)))
+    skin = g.ground(g.move(g.input, g.add(relaxed, pressure)))
     n = g.norm(g.blur(g.call("InputNormal"), 6, "FLOAT_VECTOR"))
     d = g.minus(g.indexed(vertex, g.field("Spine index", "INT")), vertex)
     w = g.minus(g.indexed(vertex, g.field("Weft index", "INT")), vertex)

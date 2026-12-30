@@ -41,6 +41,17 @@ In **Charcoal and silver**, open **Winter silver • controls**. **Strength** at
 
 Choose **reflections** to render each sample twice, first with strength zero and then with the saved strength. The **orbit** and **key** tests change just one angle at a time at frame 109. **Stride** holds the camera and lights fixed for frames 105 through 113 and repeats 109 at the end. The samples share a seed, exposure and color transform.
 
+## V4 runtime data
+
+Choose **runtime** in the manual workflow to rebuild and check the scene, then download the `lynx-runtime` artifact. It contains the project and the matching LYX4 binary. To bake an edited project, run this command from the repository root.
+
+```sh
+lynx=crates/components/src/lynx
+blender -b "$lynx/lynx_v4.blend" --python-exit-code 1 -P "$lynx/winter/Bake.py" -- target/lynx/edited.bin
+```
+
+The exporter keeps the joint transforms for every frame. It transfers the hair guides onto a simplified body and samples its deformed surface. It omits intermediate mesh samples only when interpolation stays within 0.81 mm of the sampled positions, before coordinate quantization. The six reference frames and the endpoints of each action are always kept. Use `--study` only for local inspection of the reference poses.
+
 ```sh
 for test in orbit key stride
 do

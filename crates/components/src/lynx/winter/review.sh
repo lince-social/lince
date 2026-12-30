@@ -36,6 +36,9 @@ render() {
 
 case "$suite" in
     checks) ;;
+    runtime)
+        blender -b "$model" --python-exit-code 1 -P "$root/winter/Bake.py" -- "$out/lynx.bin"
+        ;;
     portraits) render v4 neutral "$samples" "${frames[@]}" "${heads[@]}" ;;
     shapes)
         for stage in clay silhouette; do

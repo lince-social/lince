@@ -9,6 +9,7 @@ on:
         default: portraits
         options:
           - checks
+          - runtime
           - portraits
           - shapes
           - studio
@@ -37,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.review == 'checks' && '[1]' || '[1,2,3]') }}
+        part: ${{ fromJSON((inputs.review == 'checks' || inputs.review == 'runtime') && '[1]' || '[1,2,3]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -63,10 +64,20 @@ jobs:
           install -d -m 700 "$HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
           bash "$LYNX/winter/review.sh" target/lynx "$REVIEW" "$QUALITY" "$PART"
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && inputs.review != 'checks' }}
+        if: ${{ !cancelled() && inputs.review != 'checks' && inputs.review != 'runtime' }}
         with:
           name: lynx-${{ inputs.review }}-${{ matrix.part }}
           path: target/lynx/review
+          retention-days: 7
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.review == 'runtime' }}
+        with:
+          name: lynx-runtime
+          path: |
+            target/lynx/lynx.bin
+            target/lynx/winter.blend
           retention-days: 7
           if-no-files-found: error
 

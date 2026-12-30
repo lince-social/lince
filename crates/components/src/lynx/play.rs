@@ -112,7 +112,7 @@ impl Rolling {
             for i in 0..objects.count {
                 let mut object = objects.get(i);
                 let v = &mut self.velocity[i as usize];
-                if aim == Some(i) || length(sub(object, position)) > 1.2 && *v == [0., 0.] {
+                if length(sub(object, position)) > 1.2 && *v == [0., 0.] {
                     continue;
                 }
                 let offset = rotate(sub(object, position), -angle);
@@ -130,12 +130,24 @@ impl Rolling {
                     for &[x, y, z] in pads.iter() {
                         let delta = sub(offset, [x, y]);
                         let gap = length(delta);
-                        if z < 0.173 && gap < 0.156 {
+                        if gap
+                            < (if aim == Some(i) { 0.142 } else { 0.184 })
+                                + 0.08 * (0.21 - z).max(0.)
+                        {
                             let normal = scale(delta, 1. / gap.max(0.01));
-                            let push = add(scale(normal, 0.64), [side * 0.94, -0.41]);
-                            *v = rotate(push, angle);
+                            let outward = if offset[0].abs() < 0.10 {
+                                if delta[0] < 0. { -1. } else { 1. }
+                            } else {
+                                side
+                            };
+                            let push = add(scale(normal, 0.62), [outward * 1.12, -0.39]);
+                            *v =
+                                rotate(scale(push, (1.5 / length(push).max(0.001)).min(1.)), angle);
                             if gap < 0.126 {
-                                object = add(object, rotate(scale(normal, 0.126 - gap), angle));
+                                object = add(
+                                    object,
+                                    rotate(scale(normal, (0.126 - gap).min(0.006)), angle),
+                                );
                             }
                             break;
                         }

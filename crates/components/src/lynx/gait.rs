@@ -202,6 +202,7 @@ impl Bends {
 }
 
 struct Curve {
+    tempo: f32,
     path: Vec<Knot>,
     length: f32,
 }
@@ -217,8 +218,8 @@ impl Curve {
         };
         let enter = turn(start.yaw, bearing);
         let exit = turn(bearing, goal.yaw);
-        let a = enter.abs() * 0.72;
-        let b = exit.abs() * 0.72;
+        let a = enter.abs() * 0.99;
+        let b = exit.abs() * 0.99;
         let length = (stride + a + b).max(0.5);
         let n = (length * 24.).ceil() as usize;
         let roll = |d: f32| {
@@ -245,7 +246,11 @@ impl Curve {
                 }
             })
             .collect();
-        Self { path, length }
+        Self {
+            path,
+            length,
+            tempo: 1. + 0.21 * smooth((a + b) / 1.94),
+        }
     }
 
     fn new(start: Knot, goal: Knot, radius: Option<f32>) -> Self {
@@ -267,6 +272,9 @@ impl Curve {
                     } else {
                         0.
                     };
+                    if outside > 0.042 {
+                        continue;
+                    }
                     let c = path.length + outside * 14. + (1.02 - r) * 1.35;
                     if c < cost {
                         cost = c;
@@ -313,6 +321,7 @@ impl Curve {
         path[0] = start;
         path[n] = goal;
         Self {
+            tempo: 1.,
             path,
             length: route.length,
         }
@@ -437,7 +446,7 @@ impl Walk {
         let steps = Steps::new(rig, curve.length);
         let neutral = rig.pads(Sample::default());
         Self {
-            duration: steps.duration,
+            duration: steps.duration / curve.tempo,
             steps,
             curve,
             neutral,
@@ -445,7 +454,9 @@ impl Walk {
     }
 
     pub fn at(&self, rig: &Rig, elapsed: f32) -> (Sample, Ground, f32) {
-        let (mut sample, d) = self.steps.sample(rig, elapsed);
+        let (mut sample, d) = self
+            .steps
+            .sample(rig, elapsed * self.steps.duration / self.duration);
         let total = self.steps.distance;
         let body = self.curve.sample(d / total);
         let pads = rig.pads(sample);
@@ -454,10 +465,15 @@ impl Walk {
             let before = self.curve.sample((q - span) / total);
             let after = self.curve.sample((q + span) / total);
             let fade = smooth(q.min(total - q) / 0.44);
-            (turn(before.yaw, after.yaw) / (2. * span)).clamp(-1.39, 1.39) * fade
+            let k = (turn(before.yaw, after.yaw) / (2. * span)).clamp(-1.39, 1.39);
+            let forward = length(sub(after.point, before.point)) / (2. * span);
+            let pivot = smooth((0.93 - forward) / 0.61)
+                * smooth(k.abs() / 0.38)
+                * smooth(q.min(total - q) / 0.27);
+            (k * fade, pivot)
         };
-        sample.bend = bend(d) * 0.71;
-        sample.paws = Some(std::array::from_fn(|i| {
+        sample.bend = bend(d).0 * 0.71;
+        let mut paws: [Paw; 4] = std::array::from_fn(|i| {
             let [x, y, z] = pads[i];
             let home = self.neutral[i][1];
             let q = d + home - y;
@@ -465,18 +481,55 @@ impl Walk {
             let center = home + ((if i < 2 { -0.30 } else { 0.314 }) - home) * fade;
             let offset = d + center - y;
             let anchor = self.curve.sample(offset / total);
-            let k = bend(offset);
-            let lane = x + (if i % 2 == 0 { 1. } else { -1. }) * k.abs() * 0.024;
-            let yaw = -0.71 * k * center;
+            let (k, pivoting) = bend(offset);
+            let side = if i % 2 == 0 { 1. } else { -1. };
+            let normal = x + side * k.abs() * 0.024;
+            let entry = 1. - smooth((offset - 0.32) / 0.32);
+            let exit = 1. - smooth((total - offset - 0.32) / 0.32);
+            let widen = (entry + exit) * 0.022;
+            let lane = normal + ((0.151 + widen) * side - normal) * pivoting;
+            let yaw = -(0.71 - 0.66 * pivoting) * k * center;
             let pivot = [0., center * 0.5];
-            let target = body.local(anchor.to_world(add(pivot, rotate([lane, center * 0.5], yaw))));
+            let mut point = anchor.to_world(add(pivot, rotate([lane, center * 0.5], yaw)));
+            let [ox, oy, _] = self.neutral[i ^ 1];
+            for (base, t) in [
+                (self.curve.path[0], offset),
+                (*self.curve.path.last().unwrap(), total - offset),
+            ] {
+                if t >= 0.67 {
+                    continue;
+                }
+                let [px, py] = base.local(point);
+                let weight = smooth((0.67 - t) / 0.22) * smooth((0.21 - (py - oy).abs()) / 0.11);
+                let spacing = (0.14 - (px - ox) * side).max(0.);
+                point = base.to_world([px + side * weight * spacing, py]);
+            }
+            let mut target = body.local(point);
+            let adduct = smooth((z - 0.048) / 0.052);
+            let centered = target[0] * side;
+            let excess = (centered - 0.14).max(0.);
+            target[0] -= side * 0.72 * excess * smooth(excess / 0.09) * adduct;
             let height = ((self.curve.length / total).min(1.) - 1.) * (z - 0.045).max(0.) * 0.69;
             Paw {
                 pivot: [x, y],
                 shift: [target[0] - x, target[1] - y, height],
                 yaw: turn(body.yaw, anchor.yaw + yaw),
             }
-        }));
+        });
+        for i in 0..2 {
+            let j = i + 2;
+            let at = |k: usize| pads[k][1] + paws[k].shift[1];
+            let gap = at(j) - at(i);
+            if gap < 0.19 {
+                let free = |k: usize| smooth((pads[k][2] - 0.048) / 0.041);
+                let (front, hind) = (free(i), free(j));
+                let needed =
+                    (0.19 - gap) * smooth((0.19 - gap) / 0.11) * 0.84 / (front + hind).max(1.);
+                paws[i].shift[1] -= needed * front;
+                paws[j].shift[1] += needed * hind;
+            }
+        }
+        sample.paws = Some(paws);
         (sample, body.point, body.yaw)
     }
 }

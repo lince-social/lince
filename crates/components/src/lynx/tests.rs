@@ -363,10 +363,24 @@ fn feet_stay_grounded_on_short_steps_and_reversals() {
         [-0.6, 0.23],
         [-0.1, 0.65],
         [-0.51, -0.32],
+        [-0.8462, 0.0376],
+        [1.0379, -1.8362],
+        [4.4767, 1.7982],
+        [0.4967, 0.3215],
+        [-0.7802, 0.547],
         [0., -8.],
         [0., 11.45],
     ] {
-        let mut lynx = with_mode(Mode::Directed);
+        let mut lynx = Lynx::new(
+            Rules {
+                mode: Mode::Directed,
+                objects: Objects::new(&ARRANGEMENT).unwrap(),
+                ..Rules::default()
+            },
+            6173,
+        )
+        .unwrap();
+        let mut objects = ARRANGEMENT;
         lynx.act(toward(target)).unwrap();
         let mut previous = [None; 4];
         let mut heading = 0.;
@@ -387,12 +401,28 @@ fn feet_stay_grounded_on_short_steps_and_reversals() {
             );
             heading = scene.heading;
             speed = omega;
+            for (&point, last) in scene.objects.positions().iter().zip(&mut objects) {
+                assert!(
+                    gait::length(gait::sub(point, *last)) < 0.065,
+                    "object jumped at {target:?} frame {samples}"
+                );
+                *last = point;
+            }
+            let mut pads = [([0., 0.], 0.); 4];
             for (i, &joint) in model.paws.iter().enumerate() {
                 let x = if i % 2 == 0 { 0.084 } else { -0.084 };
                 let y = if i < 2 { -0.3 } else { 0.314 };
                 let [a, b, z] =
                     bones.joints[joint].map(|[u, v, w, d]| x * u + y * v + 0.045 * w + d);
                 let here = gait::add(scene.position, gait::rotate([a, b], scene.heading));
+                for &(point, height) in &pads[..i] {
+                    let distance = gait::length(gait::sub(here, point)).hypot(z - height);
+                    assert!(
+                        distance > 0.118,
+                        "paws clipped at {target:?}, frame {samples}, separation {distance}"
+                    );
+                }
+                pads[i] = (here, z);
                 if z < 0.0455 && bones.joints[joint][2][1].abs() < 0.032 {
                     if let Some(before) = previous[i] {
                         let slip = gait::length(gait::sub(here, before));
@@ -403,10 +433,9 @@ fn feet_stay_grounded_on_short_steps_and_reversals() {
                 } else {
                     previous[i] = None;
                 }
-                if z < 0.155 {
-                    let toy = scene.objects.positions()[0];
+                for &toy in &objects {
                     assert!(
-                        gait::length(gait::sub(here, toy)) > 0.098,
+                        gait::length(gait::sub(here, toy)).hypot(z - 0.066) > 0.108,
                         "stepped into the toy at {target:?}, frame {samples} paw {i}"
                     );
                 }

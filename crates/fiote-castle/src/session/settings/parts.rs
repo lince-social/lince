@@ -143,6 +143,11 @@ pub(in crate::session) fn watch(
                     on(w, Ok(status.clone()));
                 }
             }
+            Some(RunState::Done(Some(reply)))
+                if reply.get::<crate::session::MissingTarget>().is_some() =>
+            {
+                on(w, Err(crate::session::MISSING_FIOTE.into()));
+            }
             Some(RunState::Failed(e)) => on(w, Err(e)),
             _ => (),
         });

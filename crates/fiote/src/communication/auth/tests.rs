@@ -191,6 +191,25 @@ async fn registration_and_returning_login_verify_identity_and_preserve_issued_cl
 }
 
 #[tokio::test]
+async fn cancelling_pending_login_releases_the_callback_and_allows_a_new_registration() {
+    let fixture = fixture().await;
+    let pending = fixture
+        .auth
+        .begin("urn:uuid:fixture".into(), None)
+        .await
+        .unwrap();
+    let callback = pending.listener.local_addr().unwrap();
+    let task = tokio::spawn(pending.finish());
+    tokio::task::yield_now().await;
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    let _released = TcpListener::bind(callback).await.unwrap();
+    assert!(fixture.requests.lock().unwrap().is_empty());
+    let secret = finish(&fixture, None).await.unwrap();
+    assert!(Account::decode(&secret).unwrap().enabled());
+}
+
+#[tokio::test]
 async fn callback_rejects_state_duplicate_fields_and_missing_or_changed_client() {
     let fixture = fixture().await;
     let attempt = fixture

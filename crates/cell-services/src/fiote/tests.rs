@@ -3,6 +3,7 @@ use fiote::provider::{Reply, ToolCall, ToolDefinition};
 use serde_json::json;
 use transport::{ClientMessage, LaneHub, ServerMessage, Session};
 
+mod bootstrap;
 mod calls_and_pairings;
 mod entry;
 mod faces;
@@ -3311,10 +3312,25 @@ done
         directory: root.path().into(),
         ..Default::default()
     };
+    let first = host
+        .handle(Request::BrowserStart {
+            record: record.clone(),
+            settings: settings.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(first.login_pending && first.login_attempt.is_some());
+    let cancelled = host
+        .handle(Request::BrowserCancel {
+            record: record.clone(),
+            attempt: first.login_attempt.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(!cancelled.login_pending && cancelled.login_attempt.is_none());
     let status = host
         .handle(Request::BrowserStart {
             record: record.clone(),
-
             settings,
         })
         .await
@@ -3324,6 +3340,9 @@ done
         Some("https://login.example/authorize")
     );
     assert!(status.login_pending);
+    assert_eq!(status.login_url, first.login_url);
+    assert_ne!(status.login_attempt, first.login_attempt);
+    assert!(status.login_attempt.is_some());
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         while !host.login.lock().await.as_ref().unwrap().task.is_finished() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -3331,9 +3350,28 @@ done
     })
     .await
     .unwrap();
+    for request in [
+        Request::BrowserPoll {
+            record: record.clone(),
+            attempt: first.login_attempt.clone(),
+        },
+        Request::BrowserCancel {
+            record: record.clone(),
+            attempt: first.login_attempt,
+        },
+    ] {
+        assert_eq!(
+            host.handle(request).await.unwrap_err(),
+            "This sign-in is no longer pending."
+        );
+        let active = host.status(&record).await.unwrap();
+        assert_eq!(active.login_attempt, status.login_attempt);
+        assert!(!active.has_key);
+    }
     let status = host
         .handle(Request::BrowserPoll {
             record: record.clone(),
+            attempt: status.login_attempt,
         })
         .await
         .unwrap();

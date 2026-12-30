@@ -175,6 +175,7 @@ case "${1:-}" in
             run collect_example chat travel-card
             run collect_example shopping groceries
         fi
+        run python3 -B crates/interface/verification/fiote/chatgpt.py "$binary"
         ;;
     binary)
         # A downloaded product should take exactly the same walks as CI.

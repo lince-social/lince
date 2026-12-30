@@ -109,6 +109,7 @@ impl Host {
         if status.login_pending {
             self.handle(Request::BrowserPoll {
                 record: record.clone(),
+                attempt: status.login_attempt,
             })
             .await?;
             return Ok(Preparation::Setup {

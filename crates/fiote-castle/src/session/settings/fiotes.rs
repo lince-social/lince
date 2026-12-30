@@ -39,8 +39,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
 }
 
 pub(super) fn dashboard(p: &Rc<Panel>, w: &mut World) {
-    let first = p.record.borrow().clone();
-    let root = w.signal(first);
+    let root = w.signal(String::new());
     let (list, note) = (p.settings.list, p.settings.note);
     let panel = p.clone();
     w.effect(move |w| {
@@ -54,6 +53,10 @@ pub(super) fn dashboard(p: &Rc<Panel>, w: &mut World) {
                     if asked.is_empty() && !named.is_empty() {
                         w.set(root, named);
                     }
+                }
+                Err(e) if &*e == crate::session::MISSING_FIOTE && !asked.is_empty() => {
+                    w.set(list, None);
+                    w.set(root, String::new());
                 }
                 Err(e) => w.set(note, e),
             });

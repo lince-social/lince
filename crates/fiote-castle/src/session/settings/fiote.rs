@@ -171,9 +171,18 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     w.set(st.leave, None);
     w.set(st.beside, Arc::new(BTreeMap::new()));
     refresh(p, w);
-    let (fiote, note) = (st.fiote, st.note);
+    let (fiote, note, open) = (st.fiote, st.note, st.open);
+    let watched = record.to_owned();
     watch(p, w, record, true, move |w, reply| match reply {
         Ok(s) => w.set(fiote, Some(s)),
+        Err(e)
+            if &*e == crate::session::MISSING_FIOTE
+                && w.peek(open).flatten().as_deref() == Some(&watched) =>
+        {
+            w.set(fiote, None);
+            w.set(open, None);
+            w.set(note, e);
+        }
         Err(e) => w.set(note, e),
     });
     let rec = record.to_owned();

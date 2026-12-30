@@ -9,6 +9,12 @@ pub(in crate::fiote) async fn recover(engine: &Arc<Engine>, path: &Path) -> Resu
     let anchor: Anchor =
         serde_json::from_slice(&std::fs::read(path).map_err(|error| error.to_string())?)
             .map_err(|error| error.to_string())?;
+    if !store::records::exists(&engine.store.pool, &anchor.message)
+        .await
+        .map_err(|error| error.to_string())?
+    {
+        return Ok(());
+    }
     if let Some(mut value) =
         store::records::get_extension(&engine.store.pool, &anchor.message, "lince.message-content")
             .await

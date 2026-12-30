@@ -5,8 +5,8 @@ use super::parts::{
     words_and_buttons,
 };
 use super::{
-    ADD, Providers, account_label, connected, names, profile, refresh, said, service, settings_of,
-    target,
+    ADD, Login, Providers, account_label, connected, names, profile, refresh, said, service,
+    settings_of, target,
 };
 use crate::session::{Browser, Panel, agent};
 use lince_content::{
@@ -161,6 +161,7 @@ fn list(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let line = title_line(w, top, "Providers");
     let panel = p.clone();
     let add = primary(w, line, "Add", move |w| {
+        panel.settings.for_fiote.replace(None);
         panel.settings.open_provider(w, Providers::Connect)
     });
     wanted(p, w, ADD, add);
@@ -234,35 +235,83 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
     }
 }
 
-fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
-    let record = target(p, w);
-    let note = p.settings.note;
-    if record.is_empty() {
-        w.set(note, "Add a Fiote first, then connect it.".into());
+fn resolve(
+    p: &Rc<Panel>,
+    w: &mut World,
+    start: impl FnOnce(&Rc<Panel>, &mut World, String, u64) + 'static,
+) {
+    let st = &p.settings;
+    if st.connecting.get() {
         return;
     }
-    let action = p.settings.begin_provider_action();
+    let wanted = target(p, w);
+    let action = st.begin_provider_action();
+    st.connecting.set(true);
+    let note = st.note;
     w.set(note, "Saving…".into());
     let panel = p.clone();
-    ask(
-        p,
-        w,
-        "UseAccount",
-        json!({"record":record,"account":text(a,"id"),"model":""}),
-        move |w, reply| connection_result(&panel, w, action, reply),
-    );
+    ask(p, w, "Directory", Value::Null, move |w, reply| {
+        if !w.rt.signal_alive(note.id) || panel.settings.provider_action.get() != action {
+            return;
+        }
+        let directory = match reply {
+            Ok(s) => s,
+            Err(e) => {
+                panel.settings.connecting.set(false);
+                w.set(note, e);
+                return;
+            }
+        };
+        let id = if wanted.is_empty() {
+            text(&directory.visible, "record")
+        } else {
+            &wanted
+        };
+        if id.is_empty()
+            || !array(&directory.visible["fiotes"])
+                .iter()
+                .any(|fiote| text(fiote, "record") == id)
+        {
+            panel.settings.connecting.set(false);
+            w.set(
+                note,
+                "That Fiote is no longer available. Choose a Fiote and try again.".into(),
+            );
+            return;
+        }
+        start(&panel, w, id.to_owned(), action);
+    });
+}
+
+fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
+    let account = text(a, "id").to_owned();
+    resolve(p, w, move |p, w, record, action| {
+        w.set(p.settings.note, "Saving…".into());
+        let panel = p.clone();
+        ask(
+            p,
+            w,
+            "UseAccount",
+            json!({"record":record,"account":account,"model":""}),
+            move |w, reply| connection_result(&panel, w, action, reply),
+        );
+    });
 }
 
 fn cancel(p: &Rc<Panel>, w: &mut World, record: &str) {
     let note = p.settings.note;
     let login = p.settings.login;
     let attempt = w.peek(login).flatten();
+    let key = attempt
+        .as_ref()
+        .filter(|a| a.record == record)
+        .map(|a| a.attempt.as_str());
     let panel = p.clone();
     ask(
         p,
         w,
         "BrowserCancel",
-        json!({"record":record}),
+        json!({"record":record,"attempt":key}),
         move |w, reply| {
             if w.peek(login).flatten() != attempt {
                 return;
@@ -279,7 +328,7 @@ fn cancel(p: &Rc<Panel>, w: &mut World, record: &str) {
 fn pending_actions(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let panel = p.clone();
     w.effect(move |w| {
-        let Some((record, url)) = w.get(panel.settings.login) else {
+        let Some(Login { record, url, .. }) = w.get(panel.settings.login) else {
             return;
         };
         w.untrack(|w| {
@@ -303,36 +352,72 @@ fn pending_actions(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
 }
 
 fn browser(p: &Rc<Panel>, w: &mut World, request: &str, fields: Value) {
-    let note = p.settings.note;
-    let login = p.settings.login;
+    let action = p.settings.provider_action.get();
     let panel = p.clone();
-    w.set(note, "Opening your browser…".into());
-    ask(p, w, request, fields, move |w, reply| match reply {
-        Ok(s) => {
-            let url = text(&s.visible, "login_url").to_owned();
-            let record = text(&s.visible, "record").to_owned();
-            if url.is_empty() || record.is_empty() {
-                w.set(
-                    note,
-                    "Sign-in did not return a browser link. Cancel and try again.".into(),
-                );
-                refresh(&panel, w);
-                return;
-            }
-            w.set(login, Some((record, url.clone())));
-            w.set(note, "Finish in your browser.".into());
-            if let Some(open) = w.ext::<Browser>()
-                && !url.is_empty()
-            {
-                (open.0)(w, &url, note);
-            }
-            refresh(&panel, w);
-        }
-        Err(e) => w.set(note, e),
+    w.set(p.settings.note, "Opening your browser…".into());
+    ask(p, w, request, fields, move |w, reply| {
+        browser_result(&panel, w, action, reply);
     });
 }
 
+fn browser_result(p: &Rc<Panel>, w: &mut World, action: u64, reply: super::parts::Reply) {
+    let st = &p.settings;
+    let current = w.rt.signal_alive(st.note.id) && st.provider_action.get() == action;
+    if current {
+        st.connecting.set(false);
+    }
+    let status = match reply {
+        Ok(s) => s,
+        Err(e) => {
+            if current {
+                w.set(st.note, e);
+            }
+            return;
+        }
+    };
+    let record = text(&status.visible, "record");
+    let attempt = text(&status.visible, "login_attempt");
+    let url = text(&status.visible, "login_url");
+    if !current || record.is_empty() || attempt.is_empty() || url.is_empty() {
+        if !record.is_empty() && !attempt.is_empty() {
+            ask(
+                p,
+                w,
+                "BrowserCancel",
+                json!({"record": record, "attempt":attempt}),
+                |_, _| (),
+            );
+        }
+        if current {
+            w.set(
+                st.note,
+                "Sign-in did not return a browser link. Cancel and try again.".into(),
+            );
+            refresh(p, w);
+        }
+        return;
+    }
+    w.set(
+        st.login,
+        Some(Login {
+            record: record.into(),
+            attempt: attempt.into(),
+            url: url.into(),
+        }),
+    );
+    w.set(st.note, "Finish in your browser.".into());
+    if let Some(open) = w.ext::<Browser>() {
+        (open.0)(w, url, st.note);
+    }
+    refresh(p, w);
+}
+
 fn sign_in(p: &Rc<Panel>, w: &mut World, a: &Value) {
+    if p.settings.connecting.get() {
+        return;
+    }
+    p.settings.begin_provider_action();
+    p.settings.connecting.set(true);
     browser(p, w, "Reauthenticate", json!({"account":text(a, "id")}));
 }
 
@@ -1104,32 +1189,26 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx, choosing: Memo<bool>) {
         w.untrack(|w| {
             let p = panel.clone();
             let start = move |w: &mut World| {
-                let record = target(&p, w);
-                let mut settings = settings_of(&p, w, &record);
-                let all = w.untrack(|w| w.get(p.settings.accounts));
-                let endpoint = array(&all["providers"])
-                    .iter()
-                    .find(|d| text(d, "id") == "chatgpt")
-                    .map(|d| d["endpoint"].clone())
-                    .unwrap_or_else(|| "".into());
-                settings["provider"] = "chatgpt".into();
-                settings["auth_method"] = "browser".into();
-                settings["endpoint"] = endpoint;
-                settings["model"] = "".into();
-                settings["account"] = "".into();
-                if record.is_empty() {
-                    w.set(
-                        p.settings.note,
-                        "Add a Fiote first, then connect it.".into(),
+                resolve(&p, w, |p, w, record, _| {
+                    let mut settings = settings_of(p, w, &record);
+                    let all = w.peek(p.settings.accounts).unwrap_or_default();
+                    let endpoint = array(&all["providers"])
+                        .iter()
+                        .find(|d| text(d, "id") == "chatgpt")
+                        .map(|d| d["endpoint"].clone())
+                        .unwrap_or_else(|| "".into());
+                    settings["provider"] = "chatgpt".into();
+                    settings["auth_method"] = "browser".into();
+                    settings["endpoint"] = endpoint;
+                    settings["model"] = "".into();
+                    settings["account"] = "".into();
+                    browser(
+                        p,
+                        w,
+                        "BrowserStart",
+                        json!({"record":record,"settings":settings}),
                     );
-                    return;
-                }
-                browser(
-                    &p,
-                    w,
-                    "BrowserStart",
-                    json!({"record":record,"settings":settings}),
-                );
+                });
             };
             if main {
                 let row = main_buttons(w, s);
@@ -1361,30 +1440,25 @@ fn connect_with(
     endpoint: Value,
     key: String,
 ) {
-    let record = target(p, w);
-    let note = p.settings.note;
-    if record.is_empty() {
-        w.set(note, "Add a Fiote first, then connect it.".into());
-        return;
-    }
     let api_key = (!key.is_empty()).then_some(key);
     let endpoint = match endpoint {
         Value::String(s) => s,
         Value::Null => String::new(),
         other => other.to_string(),
     };
-    let action = p.settings.begin_provider_action();
-    p.settings.connecting.set(true);
-    w.set(note, "Saving…".into());
-    let panel = p.clone();
-    ask(
-        p,
-        w,
-        "Connect",
-        json!({"record":record,"provider":provider,"auth_method":method,
-            "endpoint":endpoint,"api_key":api_key}),
-        move |w, reply| connection_result(&panel, w, action, reply),
-    );
+    let (provider, method) = (provider.to_owned(), method.to_owned());
+    resolve(p, w, move |p, w, record, action| {
+        w.set(p.settings.note, "Saving…".into());
+        let panel = p.clone();
+        ask(
+            p,
+            w,
+            "Connect",
+            json!({"record":record,"provider":provider,"auth_method":method,
+                "endpoint":endpoint,"api_key":api_key}),
+            move |w, reply| connection_result(&panel, w, action, reply),
+        );
+    });
 }
 
 fn connection_result(p: &Rc<Panel>, w: &mut World, action: u64, reply: super::parts::Reply) {
@@ -1534,6 +1608,167 @@ mod tests {
         (stage, host.get().unwrap().clone())
     }
 
+    fn calls(w: &World) -> Vec<(lince_content::bus::MutationId, Value)> {
+        w.store
+            .out
+            .iter()
+            .filter_map(|request| {
+                let lince_content::bus::Request::Run { spec, id, .. } = request else {
+                    return None;
+                };
+                let request =
+                    serde_json::from_str(spec.strip_prefix(crate::session::PREFIX)?).ok()?;
+                Some((*id, request))
+            })
+            .collect()
+    }
+
+    fn answer(w: &mut World, id: lince_content::bus::MutationId, visible: Value) {
+        use lince_content::bus::{Body, Envelope, Receipt, Reply};
+        w.apply_envelope(&Envelope {
+            stamp: 1,
+            body: Body::Receipt(Receipt::Done {
+                id,
+                result: Ok(Some(Reply::new(Arc::new(crate::session::Status {
+                    visible,
+                    tokens: BTreeMap::new(),
+                })))),
+            }),
+        });
+    }
+
+    #[test]
+    fn immediate_chatgpt_sign_in_waits_for_a_live_target_and_never_retargets_a_missing_fiote() {
+        for wanted in ["", "gone", "design"] {
+            let (mut stage, panel) = service_stage([880., 660.]);
+            panel.record.borrow_mut().clear();
+            if !wanted.is_empty() {
+                panel.settings.for_fiote.replace(Some(wanted.into()));
+            }
+            stage.click(Role::Button, "Continue with ChatGPT").unwrap();
+            stage.click(Role::Button, "Continue with ChatGPT").unwrap();
+            let asks = calls(stage.w());
+            assert!(!asks.iter().any(|(_, r)| r.get("BrowserStart").is_some()));
+            let mut requests = asks.iter().filter(|(_, r)| r == "Directory");
+            let (id, _) = requests.next().unwrap();
+            assert!(requests.next().is_none());
+            answer(
+                stage.w(),
+                *id,
+                json!({"record":"root","fiotes":[{"record":"design"},{"record":"root"}]}),
+            );
+            stage.pump();
+            let asks = calls(stage.w());
+            let starts = asks
+                .iter()
+                .filter_map(|(_, r)| r.get("BrowserStart"))
+                .collect::<Vec<_>>();
+            if wanted == "gone" {
+                assert!(starts.is_empty());
+                assert!(!panel.settings.connecting.get());
+                assert!(
+                    stage
+                        .w()
+                        .peek(panel.settings.note)
+                        .unwrap()
+                        .contains("no longer available")
+                );
+            } else {
+                assert_eq!(starts.len(), 1);
+                assert_eq!(
+                    starts[0]["record"],
+                    if wanted.is_empty() { "root" } else { wanted }
+                );
+                assert_eq!(starts[0]["settings"]["provider"], "chatgpt");
+            }
+        }
+    }
+
+    #[test]
+    fn leaving_connect_during_discovery_does_not_start_sign_in() {
+        let (mut stage, panel) = service_stage([880., 660.]);
+        stage.click(Role::Button, "Continue with ChatGPT").unwrap();
+        let (id, _) = calls(stage.w())
+            .into_iter()
+            .find(|(_, r)| r == "Directory")
+            .unwrap();
+        stage.w().set(panel.settings.providers, Providers::List);
+        stage.pump();
+        answer(
+            stage.w(),
+            id,
+            json!({"record":"design","fiotes":[{"record":"design"}]}),
+        );
+        stage.pump();
+        assert!(
+            !calls(stage.w())
+                .iter()
+                .any(|(_, r)| r.get("BrowserStart").is_some())
+        );
+    }
+
+    #[test]
+    fn dismissed_login_cancels_only_the_abandoned_attempt_without_opening_its_link() {
+        let (mut stage, panel) = service_stage([880., 660.]);
+        stage.w().set_ext(Rc::new(Browser(Rc::new(|_, _, _| {
+            panic!("stale sign-in opened")
+        }))));
+        stage.click(Role::Button, "Continue with ChatGPT").unwrap();
+        let (id, _) = calls(stage.w())
+            .into_iter()
+            .find(|(_, r)| r == "Directory")
+            .unwrap();
+        answer(
+            stage.w(),
+            id,
+            json!({"record":"design","fiotes":[{"record":"design"}]}),
+        );
+        stage.pump();
+        let (id, _) = calls(stage.w())
+            .into_iter()
+            .find(|(_, r)| r.get("BrowserStart").is_some())
+            .unwrap();
+        stage.w().set(panel.settings.providers, Providers::List);
+        stage.pump();
+        stage.w().set(
+            panel.settings.login,
+            Some(Login {
+                record: "design".into(),
+                attempt: "new".into(),
+                url: "https://example.invalid/new".into(),
+            }),
+        );
+        stage.w().set(panel.settings.note, "New sign-in".into());
+        answer(
+            stage.w(),
+            id,
+            json!({"record":"design","login_url":"https://example.invalid/old","login_attempt":"old","login_pending":true}),
+        );
+        stage.pump();
+        let cancellations = calls(stage.w())
+            .into_iter()
+            .filter(|(_, r)| r.get("BrowserCancel").is_some())
+            .collect::<Vec<_>>();
+        assert_eq!(cancellations.len(), 1);
+        assert_eq!(
+            cancellations[0].1,
+            json!({"BrowserCancel":{"record":"design","attempt":"old"}})
+        );
+        assert_eq!(
+            stage
+                .w()
+                .peek(panel.settings.login)
+                .flatten()
+                .unwrap()
+                .attempt,
+            "new"
+        );
+        assert_eq!(
+            stage.w().peek(panel.settings.note).as_deref(),
+            Some("New sign-in")
+        );
+    }
+
     #[test]
     fn pending_sign_in_can_be_reopened_or_copied_only_while_active() {
         let (mut stage, panel) = service_stage([680., 520.]);
@@ -1548,7 +1783,14 @@ mod tests {
 
         let link = "https://example.invalid/login?state=test&step=1";
         let login = panel.settings.login;
-        stage.w().set(login, Some(("design".into(), link.into())));
+        stage.w().set(
+            login,
+            Some(Login {
+                record: "design".into(),
+                attempt: "attempt-a".into(),
+                url: link.into(),
+            }),
+        );
         stage.pump();
         for label in ["Add", "Open again", "Copy link"] {
             let n = stage.find(Role::Button, label).unwrap();

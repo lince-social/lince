@@ -104,10 +104,17 @@ struct Pending {
 
 struct Login {
     record: String,
+    attempt: String,
     repair: bool,
     url: String,
     settings: Settings,
     task: tokio::task::JoinHandle<Result<Secret, String>>,
+}
+
+impl Login {
+    fn matches(&self, record: &str, attempt: Option<&str>) -> bool {
+        self.record == record && attempt.is_none_or(|id| self.attempt == id)
+    }
 }
 
 #[derive(Clone)]
@@ -288,7 +295,9 @@ impl Host {
             call_epoch: Default::default(),
             preparation: Arc::new(Mutex::new(())),
             profile_lock: Arc::new(Mutex::new(())),
-            assignments: Arc::new(Mutex::new(assignments::Queue::load(&directory)?)),
+            assignments: Arc::new(Mutex::new(
+                assignments::Queue::load(&directory, &engine).await?,
+            )),
             activation_dispatch: Arc::new(Mutex::new(())),
             handoff_dispatch: Arc::new(Mutex::new(())),
             credentials: Arc::new(credentials::Store::new(directory.join("credentials"))),
@@ -319,7 +328,17 @@ impl Host {
                     &std::fs::read(entry.path()).map_err(|e| e.to_string())?,
                 )
                 .map_err(|e| e.to_string())?;
-                if let Some(root) = &pending.root {
+                if !store::records::exists(&host.engine.store.pool, &pending.message)
+                    .await
+                    .map_err(|error| error.to_string())?
+                {
+                    continue;
+                }
+                if let Some(root) = &pending.root
+                    && store::records::exists(&host.engine.store.pool, root)
+                        .await
+                        .map_err(|error| error.to_string())?
+                {
                     if let Some(mut progress) = store::records::get_extension(
                         &host.engine.store.pool,
                         root,
@@ -380,7 +399,7 @@ impl Host {
         }
         store::sqlx::query("UPDATE fiote_activation SET state = 'interrupted', detail = 'The Cell stopped. Inspect completed effects before requesting another run.' WHERE state = 'running'").execute(&host.engine.store.pool).await.map_err(|e| e.to_string())?;
         let records: Vec<String> = store::sqlx::query_scalar(
-            "SELECT record_uid FROM record_extension WHERE namespace = 'lince.fiote'",
+            "SELECT e.record_uid FROM record_extension e JOIN record r ON r.uid = e.record_uid WHERE e.namespace = 'lince.fiote' AND r.deleted_at IS NULL",
         )
         .fetch_all(&host.engine.store.pool)
         .await
@@ -445,14 +464,12 @@ impl Host {
             .map(|((thread, _), _)| thread.clone())
             .collect();
         running.sort();
-        let (login_url, login_pending) = {
+        let (login_url, login_attempt) = {
             let login = self.login.lock().await;
+            let pending = login.as_ref().filter(|login| login.record == record);
             (
-                login
-                    .as_ref()
-                    .filter(|login| login.record == record)
-                    .map(|login| login.url.clone()),
-                login.as_ref().is_some_and(|login| login.record == record),
+                pending.map(|login| login.url.clone()),
+                pending.map(|login| login.attempt.clone()),
             )
         };
         let requires_credential = config.as_ref().is_some_and(|config| {
@@ -521,7 +538,8 @@ impl Host {
             provider_diagnostics: self.catalog.diagnostics.clone(),
             providers: self.catalog.descriptors.clone(),
             login_url,
-            login_pending,
+            login_pending: login_attempt.is_some(),
+            login_attempt,
             settings: config.map(|config| config.settings).unwrap_or_default(),
             running,
             picture: self.fiote_picture(record),
@@ -1128,6 +1146,7 @@ impl Host {
         let ready = fiote::communication::native::account_ready(&settings, &key)?;
         {
             let _lock = self.profile_lock.lock().await;
+            self.record(record).await?;
             if repair {
                 let (owner, current) = self.saved_model_account(&slot).await?;
                 if owner != record {
@@ -1544,7 +1563,18 @@ impl Host {
                 if self.catalog.method(&settings)?.kind != fiote::adapters::AuthKind::Browser {
                     return Err("This provider does not advertise browser login.".into());
                 }
+                if !self.is_fiote(&record).await? {
+                    self.prepare(&record).await?;
+                }
                 let mut login = self.login.lock().await;
+                if let Some(pending) = login.as_ref()
+                    && !store::records::exists(&self.engine.store.pool, &pending.record)
+                        .await
+                        .map_err(|error| error.to_string())?
+                    && let Some(stale) = login.take()
+                {
+                    stale.task.abort();
+                }
                 if login.is_some() {
                     return Err(
                         "A browser login is already pending. Cancel it or finish it first.".into(),
@@ -1579,22 +1609,42 @@ impl Host {
                     let url = connection.login(&settings).await?;
                     (url, tokio::spawn(connection.finish_login()))
                 };
+                let attempt = nucleus::new_uid("login");
                 *login = Some(Login {
                     repair,
                     record: record.clone(),
+                    attempt: attempt.clone(),
                     url,
                     settings,
                     task,
                 });
-                record
+                drop(login);
+                return match self.status(&record).await {
+                    Ok(status) if status.login_attempt.as_ref() == Some(&attempt) => Ok(status),
+                    Ok(_) => Err("This sign-in is no longer pending.".into()),
+                    Err(error) => {
+                        let mut login = self.login.lock().await;
+                        if login
+                            .as_ref()
+                            .is_some_and(|pending| pending.attempt == attempt)
+                            && let Some(stale) = login.take()
+                        {
+                            stale.task.abort();
+                        }
+                        Err(error)
+                    }
+                };
             }
-            Request::BrowserPoll { record } => {
+            Request::BrowserPoll { record, attempt } => {
                 let pending = {
                     let mut login = self.login.lock().await;
-                    if login
+                    let current = login
                         .as_ref()
-                        .is_some_and(|login| login.record == record && login.task.is_finished())
-                    {
+                        .filter(|pending| pending.matches(&record, attempt.as_deref()));
+                    if attempt.is_some() && current.is_none() {
+                        return Err("This sign-in is no longer pending.".into());
+                    }
+                    if current.is_some_and(|pending| pending.task.is_finished()) {
                         login.take()
                     } else {
                         None
@@ -1616,12 +1666,16 @@ impl Host {
                 }
                 record
             }
-            Request::BrowserCancel { record } => {
+            Request::BrowserCancel { record, attempt } => {
                 let mut pending = self.login.lock().await;
-                if pending.as_ref().is_some_and(|login| login.record == record)
+                if pending
+                    .as_ref()
+                    .is_some_and(|login| login.matches(&record, attempt.as_deref()))
                     && let Some(login) = pending.take()
                 {
                     login.task.abort();
+                } else if attempt.is_some() {
+                    return Err("This sign-in is no longer pending.".into());
                 }
                 record
             }

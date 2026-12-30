@@ -222,7 +222,7 @@ impl Host {
         Ok(thread_of.zip(message_in))
     }
 
-    async fn checked_thread(&self, thread: &str) -> Result<(), String> {
+    pub(super) async fn checked_thread(&self, thread: &str) -> Result<(), String> {
         if !nucleus::valid_uid(thread, "r")
             || self.record(thread).await?.kind != RecordKind::Thread.as_str()
         {
@@ -1231,10 +1231,13 @@ impl Host {
 
     pub(super) async fn is_fiote(&self, record: &str) -> Result<bool, String> {
         Ok(nucleus::valid_uid(record, "r")
-            && store::records::get_extension(&self.engine.store.pool, record, "lince.fiote")
+            && store::sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM record r JOIN record_extension e ON e.record_uid = r.uid WHERE r.uid = ? AND r.deleted_at IS NULL AND e.namespace = 'lince.fiote')",
+            )
+                .bind(record)
+                .fetch_one(&self.engine.store.pool)
                 .await
-                .map_err(|error| error.to_string())?
-                .is_some())
+                .map_err(|error| error.to_string())?)
     }
 
     async fn checked_choices(

@@ -153,6 +153,8 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
     } else {
         vec![query.thread.clone()]
     };
+    let restored_record =
+        (!query.thread.is_empty() && !query.record.is_empty()).then(|| query.record.clone());
     let request = if !query.thread.is_empty() {
         cell::FioteRequest::InspectThread {
             thread: query.thread,
@@ -185,7 +187,33 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
         let seen = digest(host, &record, &thread).await;
         let writing = writers(&cell.engine, &thread);
         ctx.asked();
-        let status = transport::fiote::Service::handle(host, request.clone()).await?;
+        let status = match transport::fiote::Service::handle(host, request.clone()).await {
+            Ok(status) => status,
+            Err(error) => {
+                let uid = match &request {
+                    cell::FioteRequest::InspectThread { thread } => thread,
+                    cell::FioteRequest::Inspect { record }
+                    | cell::FioteRequest::InspectDashboard { record } => record,
+                    _ => return Err(error.into()),
+                };
+                if matches!(
+                    store::records::exists(&cell.engine.store.pool, uid).await,
+                    Ok(false)
+                ) {
+                    let record_missing = match &restored_record {
+                        Some(id) => matches!(
+                            store::records::exists(&cell.engine.store.pool, id).await,
+                            Ok(false)
+                        ),
+                        None => thread.is_empty(),
+                    };
+                    return Ok(Some(Reply::new(
+                        lince_fiote_castle::session::MissingTarget { record_missing },
+                    )));
+                }
+                return Err(error.into());
+            }
+        };
         let moving = status.login_pending
             || !status.running.is_empty()
             || status.participants.iter().any(|person| person.replying);

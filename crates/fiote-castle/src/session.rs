@@ -60,6 +60,12 @@ pub struct McpReply {
     pub clipboard: Option<Arc<str>>,
 }
 pub const WATCH: &str = "fiote.watch ";
+pub struct MissingTarget {
+    pub record_missing: bool,
+}
+const MISSING_FIOTE: &str = "The previous Fiote is unavailable. Choose a Fiote to continue.";
+const MISSING_THREAD: &str =
+    "The previous thread is unavailable. Choose a thread or start a new one.";
 pub const THREADS: &str = "fiote.threads ";
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct Watch {
@@ -316,6 +322,7 @@ impl Row {
 struct Fresh {
     text: String,
     source: Option<String>,
+    missing_source: bool,
     to: Vec<String>,
     automatic: bool,
     ready: bool,
@@ -1549,7 +1556,11 @@ impl Panel {
     }
     pub fn open_new(self: &Rc<Self>, w: &mut World) {
         let origin = self.origin.borrow().clone();
-        self.fresh.borrow_mut().source = (!origin.is_empty()).then_some(origin);
+        {
+            let mut fresh = self.fresh.borrow_mut();
+            fresh.source = (!origin.is_empty()).then_some(origin);
+            fresh.missing_source = false;
+        }
         self.open_page(w, Page::NewThread);
     }
     pub fn focus_composer(&self) {
@@ -1816,6 +1827,12 @@ impl Panel {
     }
     fn open_page(self: &Rc<Self>, w: &mut World, page: Page) {
         let now = w.peek(self.page).unwrap_or(Page::NewThread);
+        let page = match page {
+            Page::Conversation | Page::Details if self.thread.borrow().is_empty() => {
+                Page::NewThread
+            }
+            other => other,
+        };
         if let Page::Settings(section) = page {
             self.section.set(section);
             if !matches!(now, Page::Settings(_)) {
@@ -1830,6 +1847,12 @@ impl Panel {
         w.set(self.page, page);
     }
     fn open_thread(self: &Rc<Self>, w: &mut World, source: &str, thread: &str) {
+        if matches!(
+            w.peek(self.status).as_deref(),
+            Some(MISSING_THREAD | MISSING_FIOTE)
+        ) {
+            w.set(self.status, "".into());
+        }
         self.source.replace(source.into());
         if *self.thread.borrow() != thread {
             self.thread.replace(thread.into());
@@ -2011,6 +2034,46 @@ impl Panel {
         });
     }
 
+    fn missing(
+        self: &Rc<Self>,
+        w: &mut World,
+        record: &str,
+        thread: &str,
+        missing: &MissingTarget,
+    ) {
+        if *self.thread.borrow() != thread {
+            return;
+        }
+        let lost_record =
+            missing.record_missing && !record.is_empty() && *self.record.borrow() == record;
+        if lost_record {
+            self.record.borrow_mut().clear();
+            self.directory_pick.take();
+            self.directory_grants.borrow_mut().clear();
+        }
+        let note = if !thread.is_empty() {
+            self.thread.borrow_mut().clear();
+            self.source.borrow_mut().clear();
+            self.marking.borrow_mut().clear();
+            w.set(self.cursor, String::new());
+            self.before.set(Page::NewThread);
+            if matches!(w.peek(self.page), Some(Page::Conversation | Page::Details)) {
+                self.open_page(w, Page::NewThread);
+            }
+            MISSING_THREAD
+        } else if lost_record {
+            MISSING_FIOTE
+        } else {
+            return;
+        };
+        self.inspecting.set(false);
+        self.data.take();
+        w.set(self.dashboards, None);
+        w.notify(self.redraw.id);
+        w.notify(self.target_changed.id);
+        w.set(self.status, note.into());
+    }
+
     pub fn watch(self: &Rc<Self>, w: &mut World) {
         directories::listen(self, w);
         settings::poll(self, w);
@@ -2031,7 +2094,7 @@ impl Panel {
             }
             let (record, thread) = panel.target();
             let query = Watch {
-                record,
+                record: record.clone(),
                 thread: thread.clone(),
                 full,
             };
@@ -2055,6 +2118,11 @@ impl Panel {
                             } else {
                                 p.accept(w, status.clone());
                             }
+                        }
+                    }
+                    Some(RunState::Done(Some(reply))) => {
+                        if let Some(missing) = reply.get::<MissingTarget>() {
+                            p.missing(w, &record, &thread, missing);
                         }
                     }
                     Some(RunState::Failed(e)) => w.set(p.status, e),
@@ -2313,6 +2381,75 @@ impl Panel {
             });
             p.watch(w);
         })
+    }
+}
+
+#[test]
+fn a_missing_saved_thread_recovers_the_panel_without_dropping_a_live_fiote_or_a_draft() {
+    use lince_content::bus::{Body, Envelope, Receipt, Reply, Request};
+    for record_missing in [true, false] {
+        let mounted = Rc::new(std::cell::OnceCell::new());
+        let host = mounted.clone();
+        let mut stage = test_stage(
+            [880., 660.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "saved", "old-thread", "view");
+                p.restore(w, "", "old-source", false, "");
+                p.fresh.borrow_mut().text = "Draft in progress".into();
+                (p.builder())(w, item, root);
+                assert!(host.set(p).is_ok());
+            }),
+        );
+        let panel = mounted.get().unwrap();
+        let query = |w: &World| {
+            w.store
+                .out
+                .iter()
+                .rev()
+                .find_map(|request| {
+                    let Request::Run { id, spec, .. } = request else {
+                        return None;
+                    };
+                    let query: Watch = serde_json::from_str(spec.strip_prefix(WATCH)?).ok()?;
+                    Some((*id, query))
+                })
+                .unwrap()
+        };
+        stage.pump();
+        let (id, saved) = query(stage.w());
+        assert_eq!(saved.thread, "old-thread");
+        stage.w().apply_envelope(&Envelope {
+            stamp: 1,
+            body: Body::Receipt(Receipt::Done {
+                id,
+                result: Ok(Some(Reply::new(MissingTarget { record_missing }))),
+            }),
+        });
+        stage.pump();
+        let expected = if record_missing { "" } else { "saved" };
+        assert_eq!(panel.target(), (expected.to_owned(), String::new()));
+        assert_eq!(panel.kept(stage.w()).1, "");
+        assert_eq!(stage.w().peek(panel.page), Some(Page::NewThread));
+        assert_eq!(
+            stage.w().field_text(panel.message.get()),
+            Some("Draft in progress")
+        );
+        assert_eq!(
+            stage.w().peek(panel.status).as_deref(),
+            Some(MISSING_THREAD)
+        );
+        assert!(stage.find(Role::Button, "Settings").is_some());
+        assert_eq!(query(stage.w()).1.thread, "");
+        panel.open_thread(stage.w(), "current-source", "current-thread");
+        panel.missing(
+            stage.w(),
+            "saved",
+            "old-thread",
+            &MissingTarget {
+                record_missing: true,
+            },
+        );
+        assert_eq!(panel.target().1, "current-thread");
     }
 }
 

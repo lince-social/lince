@@ -53,6 +53,13 @@ enum Leave {
     Open(String),
 }
 
+#[derive(Clone, PartialEq)]
+struct Login {
+    record: String,
+    attempt: String,
+    url: String,
+}
+
 pub(super) struct State {
     providers: Signal<Providers>,
     pub(super) provider_action: Cell<u64>,
@@ -69,7 +76,7 @@ pub(super) struct State {
     edited: Signal<u64>,
     saved: Signal<Arc<str>>,
     leave: Signal<Option<Leave>>,
-    login: Signal<Option<(String, String)>>,
+    login: Signal<Option<Login>>,
     polls: Signal<u64>,
     back: Cell<Option<Page>>,
     programs: Signal<Arc<Value>>,
@@ -793,11 +800,13 @@ pub(super) fn poll(p: &Rc<Panel>, w: &mut World) {
     w.effect(move |w| {
         let login = w.get(panel.settings.login);
         w.get(panel.settings.polls);
-        let Some((record, url)) = login else { return };
+        let Some(pending) = login else { return };
         let p = panel.clone();
         let timer = w.after(3_000_000_000, move |w| {
             let st = &p.settings;
-            if !w.rt.signal_alive(st.login.id) {
+            if !w.rt.signal_alive(st.login.id)
+                || w.peek(st.login).flatten().as_ref() != Some(&pending)
+            {
                 return;
             }
             let (login, polls, note) = (st.login, st.polls, st.note);
@@ -806,9 +815,9 @@ pub(super) fn poll(p: &Rc<Panel>, w: &mut World) {
                 &p,
                 w,
                 "BrowserPoll",
-                json!({"record":record}),
+                json!({"record":pending.record,"attempt":pending.attempt}),
                 move |w, reply| {
-                    if w.peek(login).flatten() != Some((record, url)) {
+                    if w.peek(login).flatten() != Some(pending) {
                         return;
                     }
                     match &reply {

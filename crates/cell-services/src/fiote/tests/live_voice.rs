@@ -161,6 +161,58 @@ async fn completed(host: &Host, id: &str) -> fiote::assistant::EntryReceipt {
 }
 
 #[tokio::test]
+#[ignore = "Consumes native ChatGPT usage with explicit LINCE_FIOTE_TEST_DATA and LINCE_FIOTE_TEST_RECORD; only the access credential enters the isolated test"]
+async fn actual_native_greeting_after_database_reset_with_stale_sidecars() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("fiote");
+    let original = bootstrap::empty_database(&directory).await;
+    let previous = original.handle(Request::Directory).await.unwrap();
+    assert!(!previous.settings.enabled && !previous.has_key);
+    drop(original);
+
+    let host = bootstrap::empty_database(&directory).await;
+    assert!(host.intake_selection().await.unwrap().is_none());
+    let fresh = host.handle(Request::Directory).await.unwrap();
+    assert!(!fresh.settings.enabled && !fresh.has_key);
+    assert_ne!(fresh.record, previous.record);
+    let (mut settings, credential) = existing_connection()
+        .await
+        .expect("valid native live-test configuration");
+    assert!(fiote::communication::native::has_native_login(&settings));
+    let account = fiote::communication::auth::Account::decode(&credential).unwrap();
+    assert!(account.refresh_token.0.is_empty());
+    settings.directory.clear();
+    settings.enabled = true;
+    let connected = host
+        .handle(Request::Configure {
+            record: fresh.record.clone(),
+            settings,
+            api_key: Some(credential),
+        })
+        .await
+        .unwrap();
+    assert!(connected.settings.enabled && connected.has_key);
+    let request_id = "live-reset-greeting";
+    host.assistant_send(EntryRequest {
+        request_id: request_id.into(),
+        target: None,
+        text: "Reply with only the word Hello. Do not use any tools.".into(),
+        content: Vec::new(),
+    })
+    .await
+    .unwrap();
+    let receipt = completed(&host, request_id).await;
+    assert_eq!(receipt.target, fresh.record);
+    let reply = host
+        .record(receipt.reply.as_deref().unwrap())
+        .await
+        .unwrap();
+    assert!(reply.body.trim().eq_ignore_ascii_case("hello"));
+    assert!(host.load(&previous.record).unwrap().is_none());
+    host.stop_all().await;
+}
+
+#[tokio::test]
 #[ignore = "Consumes native provider usage; requires explicit owner connection environment variables; frozen public speech classifications use no tools"]
 async fn actual_native_provider_classifies_the_frozen_followup_corpus_without_tools_or_actions() {
     let (settings, key) = existing_connection()

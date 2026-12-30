@@ -10,6 +10,8 @@ use lince_controls::icon::Icon;
 
 const KP_ENTER: u32 = 0xff8d;
 const AUTOMATIC: &str = "automatic";
+const CHOOSE_RECIPIENT: &str = "A saved Fiote is unavailable. Choose who answers before sending.";
+const CHOOSE_SOURCE: &str = "The saved Record is unavailable. Choose where to start this thread.";
 
 fn fill(p: &Panel, w: &World) {
     let mut fresh = p.fresh.borrow_mut();
@@ -114,8 +116,7 @@ pub(super) fn recipient<'a>(fresh: &'a Fresh, status: &'a Value) -> Option<&'a s
 }
 
 pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World, changed: Option<Signal<()>>) {
-    let first = p.record.borrow().clone();
-    let root = w.signal(first);
+    let root = w.signal(String::new());
     let panel = p.clone();
     let target = w.memo(move |w| {
         if let Some(changed) = changed {
@@ -141,7 +142,10 @@ pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World, changed: Option<Signal<()
         let (asked, dashboards) = (record.clone(), panel.dashboards);
         w.untrack(|w| {
             settings::parts::watch(&panel, w, &record, false, move |w, reply| {
-                if let Ok(s) = reply {
+                if matches!(&reply, Err(e) if &**e == MISSING_FIOTE) {
+                    w.set(root, String::new());
+                    w.set(dashboards, None);
+                } else if let Ok(s) = reply {
                     let named = text(&s.visible, "record").to_owned();
                     if asked.is_empty() && !named.is_empty() {
                         w.set(root, named);
@@ -217,6 +221,12 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let mut places: Vec<(Option<String>, String)> = vec![(None, own_threads(p))];
     let rows = w.peek(p.rows).unwrap_or_default();
     let origin = p.origin.borrow().clone();
+    let selected = p.fresh.borrow().source.clone();
+    let origin = if origin.is_empty() {
+        selected.clone().unwrap_or_default()
+    } else {
+        origin
+    };
     let mut asked = None;
     if !origin.is_empty() {
         let known = rows
@@ -228,7 +238,7 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
             asked = head_of(p, w, &origin);
         }
         let name = known.unwrap_or_else(|| "The Record you came from".into());
-        places.push((Some(origin), name));
+        places.push((Some(origin.clone()), name));
     }
     for r in rows.iter() {
         if let Some(source) = &r.source
@@ -243,6 +253,23 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
         }
     }
     let names: Vec<Arc<str>> = places.iter().map(|(_, n)| Arc::from(n.as_str())).collect();
+    if let Some((sub, _)) = asked {
+        let panel = p.clone();
+        w.effect(move |w| {
+            w.get(changed);
+            let missing = source_missing(w, sub);
+            let mut fresh = panel.fresh.borrow_mut();
+            let invalid = fresh.source.as_deref() == Some(origin.as_str()) && missing;
+            if invalid != fresh.missing_source {
+                fresh.missing_source = invalid;
+                if invalid {
+                    w.set(panel.status, CHOOSE_SOURCE.into());
+                } else if w.peek(panel.status).as_deref() == Some(CHOOSE_SOURCE) {
+                    w.set(panel.status, "".into());
+                }
+            }
+        });
+    }
     let (panel, chosen, own) = (p.clone(), places.clone(), p.clone());
     let at = {
         let source = p.fresh.borrow().source.clone();
@@ -262,10 +289,13 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
             w.get(changed);
             names[0] = Arc::from(own_threads(&own));
             if let Some((sub, head)) = asked
-                && let Some(title) = head_text(w, sub, head)
                 && let Some(at) = names.get_mut(1)
             {
-                *at = title;
+                if source_missing(w, sub) {
+                    *at = "Unavailable Record".into();
+                } else if let Some(title) = head_text(w, sub, head) {
+                    *at = title;
+                }
             }
             names
         },
@@ -274,6 +304,7 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
             if let Some((id, _)) = chosen.get(i) {
                 panel.fresh.borrow_mut().source = id.clone();
                 w.set(picked, i);
+                w.notify(changed.id);
             }
         },
     );
@@ -324,6 +355,13 @@ fn head_of(p: &Panel, w: &mut World, uid: &str) -> Option<(SubId, FieldId)> {
     Some((sub, head))
 }
 
+fn source_missing(w: &mut World, sub: SubId) -> bool {
+    w.sub_keys(sub).is_empty()
+        && w.store.subs.get(&sub).is_some_and(|s| {
+            s.rev > 0 && !s.catching_up && !s.paused && !s.reissued && s.closed.is_none()
+        })
+}
+
 fn head_text(w: &mut World, sub: SubId, head: FieldId) -> Option<Arc<str>> {
     let keys = w.sub_keys(sub);
     let record = w.sub_record(sub, *keys.first()?)?;
@@ -371,6 +409,8 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
             }
             let said = if automatic {
                 "Automatic".to_owned()
+            } else if chosen.len() < panel.fresh.borrow().to.len() {
+                "Choose who answers".to_owned()
             } else if chosen.is_empty() {
                 "No Fiote will answer".to_owned()
             } else {
@@ -565,6 +605,12 @@ fn choice(
             fresh.automatic = !fresh.automatic;
             fresh.to.clear();
         } else {
+            if let Some(data) = panel.data.borrow().as_ref() {
+                let roster = array(&data.visible["fiotes"]);
+                fresh
+                    .to
+                    .retain(|id| roster.iter().any(|f| text(f, "record") == id));
+            }
             fresh.automatic = false;
             if let Some(i) = fresh.to.iter().position(|x| *x == key) {
                 fresh.to.remove(i);
@@ -573,6 +619,9 @@ fn choice(
             }
         }
         drop(fresh);
+        if w.peek(panel.status).as_deref() == Some(CHOOSE_RECIPIENT) {
+            w.set(panel.status, "".into());
+        }
         w.notify(changed.id);
     });
     let panel = p.clone();
@@ -1013,6 +1062,31 @@ fn message(
         };
         let accounts = w.get(panel.accounts);
         let dashboards = w.get(panel.dashboards);
+        if !fresh.automatic && !fresh.to.is_empty() {
+            w.get(panel.redraw);
+            let data = panel.data.borrow();
+            let Some(roster) = data
+                .as_ref()
+                .or(dashboards.as_ref())
+                .and_then(|s| s.visible["fiotes"].as_array())
+            else {
+                return;
+            };
+            if fresh
+                .to
+                .iter()
+                .any(|id| !roster.iter().any(|f| text(f, "record") == id))
+            {
+                w.set(pending, None);
+                w.set(panel.status, CHOOSE_RECIPIENT.into());
+                return;
+            }
+        }
+        if fresh.missing_source {
+            w.set(pending, None);
+            w.set(panel.status, CHOOSE_SOURCE.into());
+            return;
+        }
         let next = first_message(&fresh, &accounts, dashboards.as_ref().map(|s| &s.visible));
         if next == FirstMessage::Checking {
             return;
@@ -1239,6 +1313,17 @@ fn send(
                 w.set(p.status, "The thread was not started".into());
                 return;
             };
+            if w.peek(p.page) != Some(Page::NewThread)
+                || p.message.get() != field
+                || *p.fresh.borrow() != fresh
+                || w.field_text(field).unwrap_or_default().trim() != typed
+            {
+                w.set(
+                    p.status,
+                    "The thread was created. Review your draft before sending.".into(),
+                );
+                return;
+            }
             remember(p, w, &fresh);
             {
                 let mut fresh = p.fresh.borrow_mut();
@@ -1260,6 +1345,96 @@ fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stale_saved_recipient_blocks_pending_sends_until_the_user_chooses_again() {
+        use lince_content::bus::{Body, Envelope, Receipt, Reply, Request};
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage = test_stage(
+            [640., 520.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "", "", "draft");
+                let defaults = json!({"include":"list","include_list":["missing"]});
+                p.restore(w, "", "", false, &defaults.to_string());
+                p.fresh.borrow_mut().text = "Unsent note".into();
+                fill(&p, w);
+                let changed = w.signal(());
+                choice(&p, w, root, "current", "Current Fiote", changed);
+                let adding = w.signal(false);
+                message(&p, w, root, adding, changed);
+                assert!(mounted.set(p).is_ok());
+            }),
+        );
+        let p = host.get().unwrap();
+        let sent = |w: &World| {
+            w.store
+                .out
+                .iter()
+                .filter_map(|request| {
+                    let Request::Run { spec, .. } = request else {
+                        return None;
+                    };
+                    let value: Value = serde_json::from_str(spec.strip_prefix(PREFIX)?).ok()?;
+                    value.get("NewThread").cloned()
+                })
+                .collect::<Vec<_>>()
+        };
+        stage
+            .w()
+            .set(p.accounts, Rc::new(json!([{"id":"connected"}])));
+        stage.pump();
+        stage.press(keysym::RETURN);
+        stage.pump();
+        assert!(sent(stage.w()).is_empty());
+        p.accept(stage.w(), Arc::new(Status {
+            visible: json!({"record":"current","fiotes":[{"record":"current","title":"Current Fiote"}]}),
+            tokens: BTreeMap::new(),
+        }));
+        stage.pump();
+        assert!(sent(stage.w()).is_empty());
+        assert_eq!(stage.w().peek(p.status).as_deref(), Some(CHOOSE_RECIPIENT));
+        assert_eq!(stage.w().field_text(p.message.get()), Some("Unsent note"));
+        stage.click(Role::Button, "Current Fiote").unwrap();
+        stage.pump();
+        assert!(sent(stage.w()).is_empty());
+        stage.w().focus_field(p.message.get());
+        stage.press(keysym::RETURN);
+        stage.pump();
+        let requests = sent(stage.w());
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0]["recipients"],
+            json!([{"id":"current","mode":"always"}])
+        );
+        let id = stage
+            .w()
+            .store
+            .out
+            .iter()
+            .find_map(|request| {
+                let Request::Run { id, spec, .. } = request else {
+                    return None;
+                };
+                spec.contains("\"NewThread\"").then_some(*id)
+            })
+            .unwrap();
+        stage.w().set_field_text(p.message.get(), "Edited draft");
+        stage.w().apply_envelope(&Envelope {
+            stamp: 1,
+            body: Body::Receipt(Receipt::Done {
+                id,
+                result: Ok(Some(Reply::new(Arc::new(Status {
+                    visible: json!({"opened_thread": "created"}),
+                    tokens: BTreeMap::new(),
+                })))),
+            }),
+        });
+        stage.pump();
+        assert_eq!(stage.w().field_text(p.message.get()), Some("Edited draft"));
+        assert!(p.first.borrow().is_none());
+        assert!(p.thread.borrow().is_empty());
+    }
 
     #[test]
     fn enter_after_saving_a_standalone_agent_waits_for_its_new_dashboard() {

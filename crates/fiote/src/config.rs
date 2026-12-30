@@ -180,9 +180,13 @@ pub enum Request {
     },
     BrowserPoll {
         record: String,
+        #[serde(default)]
+        attempt: Option<String>,
     },
     BrowserCancel {
         record: String,
+        #[serde(default)]
+        attempt: Option<String>,
     },
     Inspect {
         record: String,
@@ -365,6 +369,8 @@ pub struct Status {
     pub has_key: bool,
     pub running: Vec<String>,
     pub login_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_attempt: Option<String>,
     pub login_pending: bool,
     pub providers: Vec<adapters::Descriptor>,
     pub requires_credential: bool,
@@ -406,6 +412,7 @@ impl Status {
         self.accounts.clear();
         self.connections = Default::default();
         self.login_url = None;
+        self.login_attempt = None;
         self.settings.endpoint.clear();
         self.settings.directory.clear();
         self.working_directory = Default::default();

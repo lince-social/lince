@@ -172,6 +172,7 @@ async fn delegated_status(runtime: &cell::CellRuntime) {
     let status = config::Status {
         record: "agent".into(),
         login_url: Some(format!("https://example.invalid/{secret}")),
+        login_attempt: Some(secret.into()),
         tool_connections: vec![config::ToolConnection {
             thread: "thread".into(),
             url: "http://localhost/".into(),

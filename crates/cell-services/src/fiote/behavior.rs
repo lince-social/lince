@@ -3,6 +3,12 @@ use fiote::config::{Behavior, FioteChoice, Project, PromptSource};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+enum Seed {
+    Live(String),
+    Deleted,
+    Missing,
+}
+
 fn joined(sources: &[PromptSource]) -> String {
     sources
         .iter()
@@ -67,6 +73,7 @@ impl Host {
         if !nucleus::valid_uid(thread, "r") {
             return Err("Choose a valid thread identifier.".into());
         }
+        self.checked_thread(thread).await?;
         for recipient in self.stored_recipients(thread)?.unwrap_or_default() {
             if self.is_fiote(&recipient.id).await? {
                 return Ok(Some(recipient.id));
@@ -267,7 +274,7 @@ impl Host {
                 .act(
                     Action::ConfigureFiote {
                         target: record.into(),
-                        prompt_parent: Some(root),
+                        prompt_parent: root,
                         run_assigned: true,
                     },
                     None,
@@ -284,17 +291,39 @@ impl Host {
         Ok(())
     }
 
-    pub(super) async fn seed_hierarchy(&self) -> Result<String, String> {
-        let path = self.directory.join("default-fiote.json");
-        let root: Option<String> = match std::fs::read(&path) {
-            Ok(bytes) => Some(serde_json::from_slice(&bytes).map_err(|e| e.to_string())?),
+    async fn seed_record(&self, path: &Path) -> Result<Seed, String> {
+        let record = match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice::<String>(&bytes).ok(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(e.to_string()),
         };
-        let root = if let Some(root) = root {
-            self.record(&root).await?;
+        let Some(record) = record.filter(|uid| nucleus::valid_uid(uid, "r")) else {
+            return Ok(Seed::Missing);
+        };
+        let state: Option<(bool, bool)> = store::sqlx::query_as(
+            "SELECT r.deleted_at IS NOT NULL, e.record_uid IS NOT NULL
+               FROM record r LEFT JOIN record_extension e ON e.record_uid = r.uid AND e.namespace = 'lince.fiote'
+              WHERE r.uid = ?",
+        )
+        .bind(&record)
+        .fetch_optional(&self.engine.store.pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        match state {
+            Some((true, _)) => Ok(Seed::Deleted),
+            Some((false, true)) => Ok(Seed::Live(record)),
+            _ => Ok(Seed::Missing),
+        }
+    }
+
+    pub(super) async fn seed_hierarchy(&self) -> Result<Option<String>, String> {
+        let path = self.directory.join("default-fiote.json");
+        let root = if let Seed::Live(root) = self.seed_record(&path).await? {
             root
         } else {
+            if self.intake_selection().await?.is_some() {
+                return Ok(None);
+            }
             let root = self
                 .engine
                 .act(
@@ -334,20 +363,13 @@ impl Host {
             root
         };
         self.seed_development(&root).await?;
-        Ok(root)
+        Ok(Some(root))
     }
 
     pub(super) async fn directory(&self) -> Result<String, String> {
         self.engine
             .access_scope(true, async {
                 let _guard = self.preparation.lock().await;
-                if let Some(selection) = self
-                    .intake_selection()
-                    .await
-                    .map_err(engine::EngineError::Consequence)?
-                {
-                    return Ok(selection.record);
-                }
                 self.seed_hierarchy()
                     .await
                     .map_err(engine::EngineError::Consequence)?;
@@ -367,13 +389,10 @@ impl Host {
 
     async fn seed_development(&self, root: &str) -> Result<(), String> {
         let path = self.directory.join("development-fiote.json");
-        match std::fs::read(&path) {
-            Ok(bytes) => {
-                let _: String = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-                return Ok(());
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.to_string()),
+        match self.seed_record(&path).await? {
+            Seed::Live(record) if record != root => return Ok(()),
+            Seed::Deleted => return Ok(()),
+            _ => {}
         }
         let record = self
             .engine

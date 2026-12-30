@@ -1231,6 +1231,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     });
     let panel = p.clone();
     w.effect(move |w| {
+        w.get(panel.target_changed);
         let rows = w.get(panel.rows);
         let name = match panel.before.get() {
             Page::NewThread | Page::Settings(_) => "New thread".to_owned(),

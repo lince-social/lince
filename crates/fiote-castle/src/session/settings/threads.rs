@@ -56,7 +56,9 @@ fn fixed_list(p: &Rc<Panel>, w: &mut World, value: NodeIdx, all: Vec<(String, St
     if all.is_empty() {
         note(w, value, "No Fiote to choose yet.");
     }
-    for (record, title) in all {
+    let all = Rc::new(all);
+    for (record, title) in all.iter().cloned() {
+        let current = all.clone();
         let name = if title.is_empty() {
             record.clone()
         } else {
@@ -76,6 +78,7 @@ fn fixed_list(p: &Rc<Panel>, w: &mut World, value: NodeIdx, all: Vec<(String, St
             move |w| {
                 let now = w.peek(flip).unwrap_or(Value::Null);
                 let mut list: Vec<Value> = array(&now["include_list"]).to_vec();
+                list.retain(|id| current.iter().any(|(record, _)| id == record.as_str()));
                 if let Some(at) = list.iter().position(|x| x == s.as_str()) {
                     list.remove(at);
                 } else {

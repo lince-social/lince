@@ -5,6 +5,8 @@ use serde_json::json;
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Queue {
     cursor: i64,
+    #[serde(default)]
+    cursor_uid: Option<String>,
     entries: Vec<Entry>,
 }
 
@@ -19,12 +21,24 @@ struct Entry {
 }
 
 impl Queue {
-    pub fn load(directory: &Path) -> Result<Self, String> {
+    pub async fn load(directory: &Path, engine: &Engine) -> Result<Self, String> {
         let mut queue: Self = match std::fs::read(directory.join("assignments.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(error) => return Err(error.to_string()),
         };
+        if queue.cursor > 0 {
+            let current: Option<String> =
+                store::sqlx::query_scalar("SELECT uid FROM fact WHERE rowid = ?")
+                    .bind(queue.cursor)
+                    .fetch_optional(&engine.store.pool)
+                    .await
+                    .map_err(|error| error.to_string())?;
+            if current.is_none() || queue.cursor_uid.is_some() && queue.cursor_uid != current {
+                queue.cursor = 0;
+                queue.cursor_uid = None;
+            }
+        }
         for entry in &mut queue.entries {
             if entry.state == "running" {
                 entry.state = "interrupted".into();
@@ -97,6 +111,32 @@ impl Host {
             .map_err(words)
     }
 
+    async fn assignment_exists(
+        &self,
+        entry: &Entry,
+        predicate: Option<&str>,
+    ) -> Result<bool, String> {
+        store::sqlx::query_scalar(
+            "SELECT EXISTS(
+                SELECT 1 FROM record_assertion a
+                JOIN record task ON task.uid = a.subject_uid AND task.deleted_at IS NULL
+                JOIN record fiote ON fiote.uid = a.object_uid AND fiote.deleted_at IS NULL
+                JOIN record_extension e ON e.record_uid = fiote.uid AND e.namespace = 'lince.fiote'
+                WHERE a.uid = ?1 AND a.retracted_at IS NULL AND a.predicate_uid = ?2
+                    AND a.subject_uid = ?3 AND a.object_uid = ?4
+                    AND (?5 IS NULL OR EXISTS(SELECT 1 FROM record WHERE uid = ?5 AND deleted_at IS NULL))
+            )",
+        )
+        .bind(&entry.assertion)
+        .bind(predicate)
+        .bind(&entry.task)
+        .bind(&entry.fiote)
+        .bind(entry.thread.as_deref())
+        .fetch_one(&self.engine.store.pool)
+        .await
+        .map_err(|error| error.to_string())
+    }
+
     async fn assignment_tick_inner(&self) -> Result<bool, String> {
         let mut queue = self.assignments.lock().await;
         let facts: Vec<(i64, String)> = store::sqlx::query_as(
@@ -167,17 +207,14 @@ impl Host {
                 }
             }
             queue.cursor = cursor;
+            queue.cursor_uid = Some(uid);
         }
         save(&self.directory.join("assignments.json"), &*queue)?;
         for index in 0..queue.entries.len() {
             let entry = queue.entries[index].clone();
             if entry.state == "running" {
                 if let Some(thread) = entry.thread.as_ref() {
-                    let assigned =
-                        store::assertions::get(&self.engine.store.pool, &entry.assertion)
-                            .await
-                            .map_err(|e| e.to_string())?
-                            .is_some_and(|row| row.retracted_at.is_none());
+                    let assigned = self.assignment_exists(&entry, predicate.as_deref()).await?;
                     if !assigned || !self.behavior(&entry.fiote).await?.run_assigned {
                         if let Some(run) = self
                             .running
@@ -224,10 +261,7 @@ impl Host {
             if entry.state != "queued" && entry.state != "waiting" {
                 continue;
             }
-            let assertion = store::assertions::get(&self.engine.store.pool, &entry.assertion)
-                .await
-                .map_err(|e| e.to_string())?;
-            if assertion.is_none_or(|row| row.retracted_at.is_some())
+            if !self.assignment_exists(&entry, predicate.as_deref()).await?
                 || !self.behavior(&entry.fiote).await?.run_assigned
             {
                 queue.entries[index].state = "cancelled".into();

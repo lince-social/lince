@@ -16,7 +16,9 @@ Open `lynx.blend` in Blender 5.3. The file opens on a walking pose. The armature
 | 237 | Rest |
 | 309 | Get up |
 
-The **Groom** collection keeps the skinned guide triangles visible during editing. The **Winter undercoat** geometry nodes turn those guides into tapered strands for Cycles. Use **Portrait** for the opening pose and **Full motion** to frame the jump. The facial markings use the supplied Canada lynx photo as a pigment reference. The scene has no external texture dependencies.
+The body mesh includes the volume of the winter coat. The **Groom** collection carries short, overlapping groups of hair. In Material Preview the **Coverage** attribute fades their tips. Keep the roots close to the skin when shaping the silhouette. In Cycles the **Winter undercoat** modifier generates six tapered fibers per guide. Change **Density** to adjust the render cost without changing the Sand.
+
+Use **Portrait** for the opening pose and **Full motion** to frame the jump. The facial markings use the supplied Canada lynx photo as a pigment reference. The scene has no external texture dependencies.
 
 ## Updating the Sand
 

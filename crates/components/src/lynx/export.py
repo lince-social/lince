@@ -35,6 +35,8 @@ def samples(obj, bones, radius):
         records[:, 9:12] = np.rint(tips * 1024).astype(np.int8).view(np.uint8)
     records[:, 12:15] = np.rint(rgb[::step, :3].clip(0, 1) * 255)
     records[:, 15] = radius
+    if obj.name == "Body":
+        records[root[:, 2] < 0.09, 15] = 56
     groups = [bones.get(group.name) for group in obj.vertex_groups]
     for i, row in enumerate(records):
         weights = [(groups[g.group], g.weight) for g in mesh.vertices[step * i].groups
@@ -52,7 +54,7 @@ def samples(obj, bones, radius):
         mesh.edges.foreach_get("vertices", edges.ravel())
         start, end = edges.T
         delta = xyz[end] - xyz[start]
-        keep = np.linalg.norm(delta, axis=1) > 0.001
+        keep = np.linalg.norm(delta, axis=1) > 0.002
         records = records[start[keep]]
         records[:, 9:12] = np.rint(delta[keep] * 1024).astype(np.int8).view(np.uint8)
     return records.tobytes()

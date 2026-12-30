@@ -83,6 +83,13 @@ fn recording(path: &str) -> bool {
 
 impl Definition {
     pub fn check_transfer(&self) -> Result<(), String> {
+        if let Some(space) = &self.layout.environment.space
+            && (space.nodes.iter().any(|n| file_grant(&n.name))
+                || space.destinations.iter().any(|d| file_grant(&d.name))
+                || space.records.iter().any(|n| file_grant(&n.title) || file_grant(&n.text)))
+        {
+            return Err("Remove file grants from the spatial environment before copying.".into());
+        }
         if file_grant(&self.name) || file_grant(&self.description) {
             return Err("Remove file grants from the workspace header before copying.".into());
         }

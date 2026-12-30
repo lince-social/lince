@@ -1,0 +1,570 @@
+use super::*;
+use lince_content::{
+    rows::{NodeIdx, NodeKind, Role, Semantics, ValueSpec},
+    style::{
+        Dir, LayoutStyle as Layout,
+        Sizing::{Fill, Fit, Fixed},
+        Visual, rgba,
+    },
+    text::keys::keysym,
+    world::BodyHit,
+};
+use lince_controls::look;
+use lince_wire::ValuePhase;
+use std::sync::Arc;
+
+const INK: u32 = rgba(237, 245, 253, 255);
+const MINT: u32 = rgba(109, 230, 208, 255);
+const SUB: u32 = rgba(171, 192, 213, 255);
+const PAGE: usize = 7;
+
+fn block(w: &mut World, parent: NodeIdx, l: Layout) -> NodeIdx {
+    w.node(
+        parent,
+        NodeKind::Box,
+        l,
+        Visual {
+            fill: rgba(12, 24, 44, 238),
+            radius: 12.,
+            border: 1.,
+            border_colour: rgba(106, 148, 186, 118),
+            ..Visual::NONE
+        },
+    )
+}
+
+fn free(x: f32, y: f32) -> Layout {
+    Layout {
+        free_pos: [x, y],
+        ..Layout::column()
+    }
+}
+fn button(
+    w: &mut World,
+    parent: NodeIdx,
+    label: &str,
+    h: &Rc<Surface>,
+    f: impl Fn(&Rc<Surface>, &mut World) + 'static,
+) {
+    let h = h.clone();
+    let n = look::button(w, parent, label, move |w| f(&h, w));
+    w.set_visual(
+        n,
+        Visual {
+            fill: rgba(36, 58, 82, 255),
+            radius: 7.,
+            ..Visual::NONE
+        },
+    );
+    let style = w.styles.intern_text(look::text(13., INK));
+    w.set_text_style(n, style);
+}
+
+fn metres(m: f64) -> String {
+    if m >= 1e16 {
+        format!("{:.3} ly", m / 9.4607304725808e15)
+    } else if m >= 1e10 {
+        format!("{:.3} au", m / 149597870700.)
+    } else if m >= 1000. {
+        format!("{:.2} km", m / 1000.)
+    } else if m >= 1. {
+        format!("{m:.3} m")
+    } else if m >= 0.0001 {
+        format!("{:.3} mm", 1000. * m)
+    } else {
+        format!("{m:.3e} m")
+    }
+}
+
+fn key(h: &Rc<Surface>, w: &mut World, ks: u32) -> bool {
+    let (x, y) = match ks {
+        keysym::LEFT => (0.08, 0.),
+        keysym::RIGHT => (-0.08, 0.),
+        keysym::UP => (0., 0.08),
+        keysym::DOWN => (0., -0.08),
+        keysym::HOME => {
+            h.go(w, 0);
+            return true;
+        }
+        keysym::RETURN => {
+            h.focus(w);
+            return true;
+        }
+        keysym::ESCAPE | keysym::SPACE => {
+            stop(h, w);
+            return true;
+        }
+        _ => {
+            match char::from_u32(ks).map(|c| c.to_ascii_lowercase()) {
+                Some('w') => h.step(w, -V::Z),
+                Some('s') => h.step(w, V::Z),
+                Some('a') => h.step(w, -V::X),
+                Some('d') => h.step(w, V::X),
+                Some('e') => h.step(w, V::Y),
+                Some('q') => h.step(w, -V::Y),
+                Some('+') | Some('=') => h.zoom(w, 0.7),
+                Some('-') => h.zoom(w, 1. / 0.7),
+                Some('[') => back(h, w),
+                Some(']') => next(h, w),
+                _ => return false,
+            }
+            return true;
+        }
+    };
+    h.change(w, |v| navigation::turn(v, x, y, h.walking.get()));
+    true
+}
+
+fn events(w: &mut World, picture: NodeIdx, h: &Rc<Surface>) {
+    let s = h.clone();
+    let a = w.rows.handlers.entry(picture).or_default();
+    a.wheel = Some(Rc::new(move |w, _, [x, y]| {
+        let delta = if y.abs() >= x.abs() { y } else { x };
+        if delta != 0. {
+            s.zoom(w, (delta.signum() as f64 * 0.27).exp());
+        }
+    }));
+    let s = h.clone();
+    a.value = Some((
+        ValueSpec {
+            axes: [true; 2],
+            steps: [0; 2],
+            thumb: None,
+        },
+        Rc::new(move |w, n, p, phase| match phase {
+            ValuePhase::Begin => {
+                w.set_focus(Some(n));
+                s.stop();
+                s.drag.set(Some((p, false)));
+            }
+            ValuePhase::Move | ValuePhase::End => {
+                let Some((prev, mut moved)) = s.drag.get() else {
+                    return;
+                };
+                let (dx, dy) = (p[0] - prev[0], p[1] - prev[1]);
+                if moved || dx.abs() + dy.abs() > 0.003 {
+                    moved = true;
+                    s.change(w, |v| {
+                        navigation::turn(v, -dx as f64 * 4.2, -dy as f64 * 3., s.walking.get())
+                    });
+                    s.drag.set(Some((p, true)));
+                }
+                if phase == ValuePhase::End {
+                    s.drag.set(None);
+                    if !moved {
+                        s.select(w, p);
+                    }
+                }
+            }
+        }),
+    ));
+    let s = h.clone();
+    look::on_key(w, picture, move |w, _, ks, _| key(&s, w, ks));
+    w.hit_dirty.insert(h.item);
+}
+
+fn stop(h: &Rc<Surface>, w: &mut World) {
+    h.stop();
+    h.remember();
+    h.refresh(w);
+    w.set(h.menu, Menu::None);
+}
+fn back(h: &Rc<Surface>, w: &mut World) {
+    h.go(w, h.index.get().saturating_sub(1))
+}
+fn next(h: &Rc<Surface>, w: &mut World) {
+    let len = h.data.borrow().destinations.len();
+    h.go(w, (h.index.get() + 1) % len);
+}
+
+fn toggle(w: &mut World, h: &Surface, page: Menu) {
+    let current = w.peek(h.menu);
+    w.set(
+        h.menu,
+        if current == Some(page) {
+            Menu::None
+        } else {
+            page
+        },
+    );
+}
+
+fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
+    let h = host;
+    let panel = block(
+        w,
+        area,
+        free(18., 104.).w(Fixed(328.)).h(Fit).gap(6.).pad(12.),
+    );
+    match kind {
+        Menu::Destinations(page) => {
+            let s = h.data.borrow();
+            let row = look::row(w, panel, 5.);
+            let pages = s.destinations.len().div_ceil(PAGE);
+            look::label(
+                w,
+                row,
+                14.,
+                MINT,
+                &format!("Destinations   {} / {pages}", page + 1),
+            );
+            if page > 0 {
+                button(w, row, "‹", h, move |h, w| {
+                    w.set(h.menu, Menu::Destinations(page - 1))
+                });
+            }
+            if page + 1 < pages {
+                button(w, row, "›", h, move |h, w| {
+                    w.set(h.menu, Menu::Destinations(page + 1))
+                });
+            }
+            for (i, d) in s
+                .destinations
+                .iter()
+                .enumerate()
+                .skip(page * PAGE)
+                .take(PAGE)
+            {
+                button(
+                    w,
+                    panel,
+                    &format!("{:02}   {}", i + 1, d.name),
+                    h,
+                    move |h, w| h.go(w, i),
+                );
+            }
+        }
+        Menu::Grids => {
+            look::label(w, panel, 14., MINT, "Reference grids");
+            for (i, name) in ["Canvas", "Local metric", "Geographic", "Astronomical"]
+                .iter()
+                .enumerate()
+            {
+                let enabled = h.data.borrow().grids[i];
+                button(
+                    w,
+                    panel,
+                    &format!("{}   {name}", if enabled { "✓" } else { "○" }),
+                    h,
+                    move |h, w| {
+                        h.edit(w, |s| s.grids[i] = !s.grids[i]);
+                        w.set_always(h.menu, Menu::Grids);
+                    },
+                );
+            }
+            look::paragraph(
+                w,
+                panel,
+                13.,
+                SUB,
+                "Select an object to align the local grid to its axes. The canvas grid follows the camera’s reference frame.",
+            );
+        }
+        Menu::Help => {
+            look::label(w, panel, 15., MINT, "Free navigation");
+            look::paragraph(
+                w,
+                panel,
+                14.,
+                INK,
+                "Scroll or use + and − to zoom. Drag to orbit. Click a shape to measure it, then use Focus.\n\nW A S D move. Q and E change height. Arrows turn. Walk follows local gravity. In walking mode, drag to look around.\n\n[ and ] browse destinations. Space stops mid-flight. Home returns to the first view.\n\nEdit the selected object or save the current camera as a destination. Workspace edit mode exposes the ordinary canvas and notes.",
+            );
+        }
+        Menu::Edit => editor(w, panel, h),
+        Menu::None => {}
+    }
+}
+
+fn editor(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
+    let v = h.camera.borrow().clone();
+    let i = v.selected.unwrap_or(v.node);
+    let data = h.data.borrow();
+    let node = &data.nodes[i];
+    look::label(w, panel, 14., MINT, &node.name);
+    let name = look::input(
+        w,
+        panel,
+        Layout::default().w(Fill(1.)),
+        "Destination name",
+        "",
+        64,
+    );
+    button(w, panel, "Save destination", h, move |h, w| {
+        let label = w.field_text(name).unwrap_or_default().trim().to_string();
+        let view = h.camera.borrow().clone();
+        h.edit(w, |s| {
+            s.destinations.push(Destination {
+                name: if label.is_empty() {
+                    format!("View {}", s.destinations.len() + 1)
+                } else {
+                    label
+                },
+                view,
+            })
+        });
+    });
+    let mut fields = vec![];
+    for (title, xyz) in [
+        ("Position · m", node.position),
+        ("Dimensions · m", node.size),
+        ("Pitch, yaw, roll · °", node.angles),
+    ] {
+        look::label(w, panel, 12., SUB, title);
+        let row = look::row(w, panel, 4.);
+        for (axis, value) in ["X", "Y", "Z"].iter().zip(xyz) {
+            fields.push(look::input(
+                w,
+                row,
+                Layout::default().w(Fixed(93.)),
+                &format!("{title} {axis}"),
+                &format!("{value}"),
+                48,
+            ));
+        }
+    }
+    let row = look::row(w, panel, 4.);
+    button(w, row, "Apply", h, move |h, w| {
+        let Some(input) = fields
+            .iter()
+            .map(|n| w.field_text(*n)?.trim().parse::<f64>().ok())
+            .collect::<Option<Vec<_>>>()
+        else {
+            w.set(h.message, "Enter numeric values in all nine fields".into());
+            return;
+        };
+        h.edit(w, |s| {
+            let n = &mut s.nodes[i];
+            n.position.copy_from_slice(&input[..3]);
+            n.size.copy_from_slice(&input[3..6]);
+            n.angles.copy_from_slice(&input[6..]);
+        });
+    });
+    if matches!(node.form, Form::Box | Form::Body) {
+        button(w, row, "Box / ellipsoid", h, move |h, w| {
+            h.edit(w, |s| {
+                let n = &mut s.nodes[i];
+                n.form = if n.form == Form::Box {
+                    Form::Body
+                } else {
+                    Form::Box
+                };
+            })
+        });
+    }
+    let row = look::row(w, panel, 4.);
+    for (name, form) in [
+        ("Add box", Form::Box),
+        ("Add ball", Form::Body),
+        ("Add counter", Form::Panel),
+    ] {
+        button(w, row, name, h, move |h, w| {
+            let v = h.camera.borrow().clone();
+            let size = v.distance * 0.09;
+            let at = (V::from_array(v.offset) + navigation::rotation(&v).rotate(V::X) * size * 1.6)
+                .to_array();
+            let next = h.data.borrow().nodes.len();
+            h.edit(w, |s| {
+                if form == Form::Panel && s.records.is_empty() {
+                    s.records.push(nucleus::canvas::declaration::space::Note {
+                        uid: nucleus::new_uid("r"),
+                        title: "Count".into(),
+                        quantity: 0,
+                        text: "Local counter".into(),
+                    });
+                }
+                s.nodes.push(Node {
+                    uid: nucleus::new_uid("r"),
+                    parent: v.node,
+                    name: format!("Object {next}"),
+                    position: at,
+                    size: if form == Form::Panel {
+                        [size * 2., size, 0.025 * size]
+                    } else {
+                        [size; 3]
+                    },
+                    form,
+                    record: (form == Form::Panel).then_some(0),
+                    colour: 0x46cbbb,
+                    ..Default::default()
+                });
+            });
+            if h.data.borrow().nodes.len() > next {
+                h.change(w, |v| v.selected = Some(next));
+                w.set_always(h.menu, Menu::Edit);
+            }
+        });
+    }
+    let row = look::row(w, panel, 4.);
+    for (label, redo) in [("Undo", false), ("Redo", true)] {
+        button(w, row, label, h, move |h, _| {
+            let _ = h.adder.undo_and_tell(redo);
+        });
+    }
+}
+
+fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: f32) {
+    let s = h.data.borrow();
+    let v = h.camera.borrow();
+    let refs = navigation::camera(&s, &v);
+    let focal = 0.5 * height as f64 / (v.fov.to_radians() * 0.5).tan();
+    for (i, (n, f)) in s.nodes.iter().zip(&refs).enumerate() {
+        let Some(id) = n.record else { continue };
+        let p = f.trans;
+        if p.z >= 0. || n.size[0] * focal / -p.z < 85. {
+            continue;
+        }
+        let x = width * 0.5 + (p.x * focal / -p.z) as f32;
+        let y = height * 0.5 - (p.y * focal / -p.z) as f32;
+        if x < 32. || y < 36. || x > width - 32. || y > height - 36. {
+            continue;
+        }
+        if navigation::pick(&s, &v, p.normalize_or_zero()) != Some(i) {
+            continue;
+        }
+        let a = block(
+            w,
+            parent,
+            free(x - 73., y - 28.).w(Fixed(146.)).pad(6.).gap(2.),
+        );
+        let log = &s.records[id];
+        look::label(
+            w,
+            a,
+            13.,
+            MINT,
+            &format!("{}   {}", log.title, log.quantity),
+        );
+        let row = look::row(w, a, 4.);
+        for (label, by) in [("− 1", -1), ("+ 1", 1)] {
+            button(w, row, label, h, move |h, w| {
+                h.edit(w, |s| {
+                    s.records[id].quantity = s.records[id].quantity.saturating_add(by)
+                })
+            });
+        }
+    }
+}
+
+pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
+    if let Some(item) = w.items.get_mut(&h.item) {
+        item.body = BodyHit::None;
+    }
+    let area = w.node(
+        root,
+        NodeKind::Box,
+        Layout {
+            dir: Dir::Free,
+            ..Layout::default()
+        }
+        .w(Fill(1.))
+        .h(Fill(1.))
+        .clip(),
+        Visual {
+            fill: rgba(7, 14, 32, 255),
+            ..Visual::NONE
+        },
+    );
+    let picture = w.scale_layer(area, [1280, 720]);
+    w.set_layout(picture, Layout::default().w(Fill(1.)).h(Fill(1.)));
+    w.semantics(
+        picture,
+        Semantics {
+            role: Role::Image,
+            name: Some("Spatial workspace".into()),
+            ..Default::default()
+        },
+    );
+    events(w, picture, h);
+    let c = h.clone();
+    w.effect(move |w| {
+        w.get(c.generation);
+        let [x, y] = w.item_size(c.item);
+        let factor = (2048. / x.max(y)).min(1.);
+        let size = [x, y].map(|a| (factor * a).round().clamp(1., 2048.) as u32);
+        let view = render::draw(&c.data.borrow(), &c.camera.borrow(), size, c.moving.get());
+        w.update_scale_view(picture, view);
+        w.untrack(|w| mounted(w, area, &c, x, y));
+    });
+    let bar = block(
+        w,
+        area,
+        free(18., 16.).w(Fit).h(Fit).gap(5.).pad_xy(12., 9.),
+    );
+    let c = h.clone();
+    look::value_label(
+        w,
+        bar,
+        Layout::default(),
+        15.,
+        MINT,
+        "Spatial position",
+        move |w| {
+            w.get(c.generation);
+            let data = c.data.borrow();
+            let v = c.camera.borrow();
+            let i = c.index.get();
+            let name = &data.destinations[i].name;
+            let mode = if c.walking.get() {
+                "Walk"
+            } else if c.moving.get() {
+                "Moving"
+            } else {
+                "Orbit"
+            };
+            let detail = v
+                .selected
+                .map(|idx| {
+                    let n = &data.nodes[idx];
+                    format!(
+                        "  ·  {}  {}",
+                        n.name,
+                        metres(V::from_array(n.size).max_element())
+                    )
+                })
+                .unwrap_or_default();
+            Arc::from(format!(
+                "{:02} / {}    {}    ·    {}    {}{}",
+                i + 1,
+                data.destinations.len(),
+                name,
+                mode,
+                metres(v.distance),
+                detail
+            ))
+        },
+    );
+    let row = look::row(w, bar, 4.);
+    button(w, row, "Destinations", h, |h, w| {
+        toggle(w, h, Menu::Destinations(h.index.get() / PAGE))
+    });
+    button(w, row, "Back", h, back);
+    button(w, row, "Next", h, next);
+    button(w, row, "Stop", h, stop);
+    button(w, row, "−", h, |h, w| h.zoom(w, 1.8));
+    button(w, row, "+", h, |h, w| h.zoom(w, 1. / 1.8));
+    button(w, row, "Focus", h, |h, w| h.focus(w));
+    button(w, row, "Walk / fly", h, |h, w| {
+        stop(h, w);
+        h.walking.set(!h.walking.get());
+        h.refresh(w)
+    });
+    button(w, row, "Edit", h, |h, w| toggle(w, h, Menu::Edit));
+    button(w, row, "Grids", h, |h, w| toggle(w, h, Menu::Grids));
+    button(w, row, "Help", h, |h, w| toggle(w, h, Menu::Help));
+    let c = h.clone();
+    w.effect(move |w| {
+        let page = w.get(c.menu);
+        if page != Menu::None {
+            w.untrack(|w| menu(w, area, &c, page));
+        }
+    });
+    let c = h.clone();
+    w.effect(move |w| {
+        let text = w.get(c.message);
+        let height = w.item_size(c.item)[1];
+        if !text.is_empty() {
+            let note = block(w, area, free(18., (height - 106.).max(0.)).pad(10.));
+            look::label(w, note, 14., INK, &text);
+        }
+    });
+}

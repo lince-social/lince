@@ -11,6 +11,7 @@ use crate::adding::NewItem;
 
 #[derive(Debug, Default)]
 pub struct Replay {
+    spaces: Vec<(Pid, Option<lince_scene::Text>)>,
     pub placed: Vec<(NewItem, u8, ItemId)>,
     pub removed: Vec<ItemId>,
     pub later: usize,
@@ -36,6 +37,11 @@ pub fn replay<H: Host>(
     use lince_stage::shell::undo::ReplaySkip;
     let first = stage.replay(ops);
     let mut out = Replay {
+        spaces: ops.iter().filter_map(|op| match op {
+            SceneOp::Setting {pid,key,value} if &**key == nucleus::canvas::declaration::space::KEY =>
+                Some((*pid, match value {Some(lince_scene::Value::Text(raw))=>Some(raw.clone()), _=>None})),
+            _ => None,
+        }).collect(),
         shown: first.shown,
         workspaces: first.workspaces.clone(),
         ..Replay::default()
@@ -172,6 +178,9 @@ pub fn apply(w: &mut World, undone: Option<(Replay, std::sync::Arc<str>, usize)>
         say(w, notices(None, redo, &[], 0), None);
         return;
     };
+    for (pid, raw) in &replay.spaces {
+        crate::workspace::space::restore(w,*pid,raw.clone());
+    }
     for (n, ws, item) in &replay.placed {
         crate::store::declare_in(w, *item, n, Some(*ws));
     }

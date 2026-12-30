@@ -1,0 +1,160 @@
+use super::*;
+use navigation::{camera, frames, pick};
+use nucleus::canvas::declaration::Definition;
+
+fn sample() -> Space {
+    let def = Definition::parse(include_str!(
+        "../../../../../institute/workspaces/Scale.sandbox/Workspace.lingua"
+    ))
+    .unwrap();
+    *def.layout.environment.space.unwrap()
+}
+
+#[test]
+fn full_trip_retains_the_millimetre_detail() {
+    let s = sample();
+    let mut v = s.destinations[0].view.clone();
+    for dest in s
+        .destinations
+        .iter()
+        .skip(1)
+        .chain(s.destinations.iter().rev().skip(1))
+    {
+        let flight = Flight::new(&s, &v, dest.view.clone());
+        for time in [0., 0.25, 0.5, 0.75, 1.] {
+            let loc = flight.sample(time);
+            assert!(loc.distance.is_finite());
+            assert!(camera(&s, &loc).iter().all(|f| f.trans.is_finite()));
+        }
+        v = flight.sample(1.);
+        assert_eq!(v, dest.view);
+    }
+    assert_eq!(v, s.destinations[0].view);
+    let at = |name: &str| {
+        s.destinations
+            .iter()
+            .find(|d| d.name.contains(name))
+            .unwrap()
+            .view
+            .clone()
+    };
+    let detail = at("Millimetre");
+    let ball = at("Ball");
+    let anchor = s.nodes[detail.node].parent;
+    assert_eq!(anchor, ball.node);
+    assert_eq!(s.nodes[anchor].size, [0.04; 3]);
+    assert_eq!(s.nodes[detail.node].size[0], 0.001);
+    assert!((frames(&s, detail.node)[anchor].trans.length() - 0.02).abs() < 1e-15);
+    assert_eq!(pick(&s, &detail, -V::Z), Some(detail.node));
+    assert_eq!(pick(&s, &ball, -V::Z), Some(ball.node));
+    let parked = Flight::new(&s, &v, detail.clone()).sample(0.52);
+    let other = Flight::new(&s, &parked, at("Moon")).sample(1.);
+    assert_eq!(Flight::new(&s, &other, detail.clone()).sample(1.), detail);
+    let mut moved = s.clone();
+    moved.nodes[1].position[0] += 1e26;
+    assert_eq!(camera(&s, &detail)[anchor], camera(&moved, &detail)[anchor]);
+}
+
+#[test]
+fn all_stops_render_within_stage_limits() {
+    let s = sample();
+    for d in &s.destinations {
+        for size in [[960, 540], [1024, 1300]] {
+            let draw = render::draw(&s, &d.view, size, false);
+            let mesh = &draw.instances[0].mesh;
+            assert!(
+                mesh.vertices.len() > 400 && mesh.vertices.len() <= 300000,
+                "{}",
+                d.name
+            );
+            assert!(mesh.indices.len() <= 1048576, "{}", d.name);
+            assert!(
+                mesh.vertices
+                    .iter()
+                    .all(|v| v.pos.iter().all(|x| x.is_finite())),
+                "{}",
+                d.name
+            );
+            assert!(
+                mesh.indices
+                    .iter()
+                    .all(|i| (*i as usize) < mesh.vertices.len())
+            );
+        }
+    }
+}
+
+#[test]
+fn local_up_and_free_plane_are_independent_of_global_up() {
+    let mut s = sample();
+    let planet = s.nodes.iter().position(|n| n.atmosphere.is_some()).unwrap();
+    let make = |name: &str, lon: f64| Node {
+        name: name.into(),
+        parent: planet,
+        surface: Some([0., lon, 0.]),
+        ..Node::default()
+    };
+    let a = s.nodes.len();
+    s.nodes.extend([make("Near", 0.), make("Far", 180.)]);
+    s.validate().unwrap();
+    let refs = frames(&s, a);
+    assert!((refs[a + 1].rot.rotate(V::Y) + V::Y).length() < 1e-12);
+    let mut v = s.destinations[0].view.clone();
+    v.node = a;
+    v.distance = 2.;
+    v.offset = [0., 1.7, -2.];
+    v.angles = [0.; 3];
+    for _ in 0..50 {
+        navigation::translate(&s, &mut v, -V::Z, true);
+    }
+    let eye = navigation::eye(&v);
+    assert!((eye.y - 1.7).abs() < 0.001);
+    assert!(eye.z < -30.);
+}
+
+#[test]
+fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+    };
+    use lince_scene::{NewWorkspace, SceneOp, Workspace};
+    use lince_wire::Lod;
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (content, block) = headless_content(fonts).unwrap();
+    let mut d = StageDouble::new(content, block, [1280., 720.]);
+    let mut scene = Scene::new();
+    let pid = Pid::generate();
+    let data = sample();
+    let count = data.destinations.len();
+    scene
+        .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(pid, "Journey", 0),
+            settings: vec![(
+                KEY.into(),
+                Value::Text(serde_json::to_string(&data).unwrap().into()),
+            )],
+        })))
+        .unwrap();
+    let mut feed =
+        super::super::Feed::from_scene(&scene, pid, crate::commands::table(), Default::default());
+    feed.placed(pid, 0, Default::default());
+    let (_ext, adder) = crate::adding::Ext::new(None, 0, pid, None).unwrap();
+    let components = lince_workspace::Workspace::install(d.w(), Default::default());
+    let _ops = super::super::install(d.w(), &components, feed, adder);
+    let surface = d.w().ext::<Surfaces>().unwrap().0.borrow()[0].clone();
+    d.place(surface.item, [0., 0.], [1280., 720.], Lod::Live);
+    d.w().build_item(surface.item);
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Next").unwrap();
+    assert!(surface.moving.get());
+    d.click(Role::Button, "Stop").unwrap();
+    assert!(!surface.moving.get());
+    let frozen = surface.camera.borrow().clone();
+    d.click(Role::Button, "Edit").unwrap();
+    d.click(Role::Button, "Save destination").unwrap();
+    let saved = Space::decode(&surface.raw.borrow()).unwrap();
+    assert_eq!(saved.destinations.len(), count + 1);
+    assert_eq!(saved.destinations.last().unwrap().view, frozen);
+}

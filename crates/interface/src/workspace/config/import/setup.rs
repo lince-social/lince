@@ -328,6 +328,11 @@ pub(super) async fn resolve(
 }
 
 pub(super) fn summary(definition: &Definition) -> String {
+    let preview = definition.layout.environment.space.as_deref().map(|s| {
+        format!("{}\n{} objects · {} destinations · {} local notes\n{}\n",
+            definition.description, s.nodes.len(), s.destinations.len(), s.records.len(),
+            s.destinations.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(" · "))
+    }).unwrap_or_default();
     let mut kinds = BTreeMap::<&str, usize>::new();
     let mut records = BTreeSet::new();
     for item in &definition.layout.items {
@@ -341,7 +346,7 @@ pub(super) fn summary(definition: &Definition) -> String {
         .join(", ");
     let records = records.into_iter().collect::<Vec<_>>().join(", ");
     format!(
-        "Create a private copy of “{}” with {} items ({kinds}). {} Notes, labels and descriptions may contain personal text. Rules and Areas start paused. Physics is off. This adds no permissions, launches no apps, publishes nothing and changes no Records. The original files stay separate.",
+        "{preview}Create a private copy of “{}” with {} items ({kinds}). {} Notes, labels and descriptions may contain personal text. Rules and Areas start paused. Physics is off. This adds no permissions, launches no apps, publishes nothing and changes no Records. The original files stay separate.",
         definition.name,
         definition.layout.items.len(),
         if records.is_empty() {

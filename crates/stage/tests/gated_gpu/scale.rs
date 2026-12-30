@@ -159,6 +159,7 @@ fn opaque_scale_pixels_match_the_general_world_pass() {
         pose.pos = DVec3::new(x, y, 0.);
         let (model, cell) = pose.model();
         ScaleInstance {
+            unlit: false,
             frame: 1,
             index,
             cell,
@@ -230,6 +231,7 @@ fn ten_thousand_occurrences_share_one_geometry_allocation_across_eight_views() {
             );
             let (model, cell) = pose.model();
             ScaleInstance {
+                unlit: false,
                 frame: 1,
                 index,
                 cell,

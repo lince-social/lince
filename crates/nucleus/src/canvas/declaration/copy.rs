@@ -59,9 +59,23 @@ impl Definition {
             return Err("Invalid workspace rules.".into());
         }
         if !self.layout.environment.is_empty() {
+            let mut value = self.layout.environment.clone();
+            if let Some(space) = &mut value.space {
+                for (i, uid) in space
+                    .nodes
+                    .iter_mut()
+                    .map(|n| &mut n.uid)
+                    .chain(space.records.iter_mut().map(|r| &mut r.uid))
+                    .enumerate()
+                {
+                    let id = identity(request_id, "space", &i.to_string())?;
+                    *uid = format!("r_{}", crate::ulid_from((id >> 80) as u64, id));
+                }
+                space.validate()?;
+            }
             mutations.push(Mutation::SetEnvironment {
                 workspace: CREATED,
-                value: self.layout.environment.clone(),
+                value,
             });
         }
         let mut rules = self.layout.rules;

@@ -3,6 +3,7 @@ mod environment;
 pub use environment::{Environment, Lighting, SavedView};
 pub mod fields;
 mod project;
+pub mod space;
 pub mod tiling;
 pub(super) use copy::CREATED;
 pub use project::{Input, PartCache, Project, Template};

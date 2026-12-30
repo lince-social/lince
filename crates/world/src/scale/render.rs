@@ -131,6 +131,7 @@ impl Layer {
                     row[3] = off;
                 }
                 Some(ScaleInstance {
+                    unlit: false,
                     frame: d.element.frame.0,
                     index: d.element.index,
                     cell: d.cell,

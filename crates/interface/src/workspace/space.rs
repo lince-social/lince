@@ -1,0 +1,341 @@
+mod controls;
+mod navigation;
+mod render;
+#[cfg(test)]
+mod tests;
+
+use super::Shared;
+use crate::adding::Adder;
+use lince_content::{
+    reactive::{RtExt, Signal},
+    vocab::{CoverRect, ItemId, Pose, Visible},
+    world::{DeclareAt, World},
+};
+use lince_scene::{Pid, Scene, SceneOp, Text, Value};
+use lince_world::math::DVec3 as V;
+use navigation::Flight;
+use nucleus::canvas::declaration::space::{Destination, Form, KEY, Node, Space, View};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+pub(crate) const CAMERA: &str = "workspace.space-camera";
+
+pub(super) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
+    let Value::Text(raw) = scene.settings.get(&(pid, KEY.into()))? else {
+        return None;
+    };
+    if let Some(Value::Text(v)) = scene.settings.get(&(pid, CAMERA.into()))
+        && let Ok(mut s) = Space::decode(raw)
+        && let Ok(view) = serde_json::from_str::<View>(v)
+    {
+        s.camera = Some(view);
+        if s.validate().is_ok()
+            && let Ok(raw) = serde_json::to_string(&s)
+        {
+            return Some(raw.into());
+        }
+    }
+    Some(raw.clone())
+}
+
+#[derive(Default)]
+struct Surfaces(RefCell<Vec<Rc<Surface>>>);
+
+struct Surface {
+    pid: Pid,
+    stage: u8,
+    item: ItemId,
+    raw: RefCell<Text>,
+    data: RefCell<Space>,
+    camera: RefCell<View>,
+    adder: Adder,
+    index: Cell<usize>,
+    generation: Signal<u64>,
+    motion: Cell<u64>,
+    moving: Cell<bool>,
+    walking: Cell<bool>,
+    menu: Signal<Menu>,
+    drag: Cell<Option<([f32; 2], bool)>>,
+    message: Signal<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Menu {
+    None,
+    Destinations(usize),
+    Edit,
+    Help,
+    Grids,
+}
+
+pub(super) fn install(w: &mut World, sh: &Shared) {
+    w.set_ext(Rc::new(Surfaces::default()));
+    sync(w, sh);
+}
+
+pub(super) fn sync(w: &mut World, sh: &Shared) {
+    let Some(surfaces) = w.ext::<Surfaces>() else {
+        return;
+    };
+    let feed = sh.feed.borrow();
+    let mut mounted = surfaces.0.borrow_mut();
+    mounted.retain(|surface| {
+        let keep = feed.workspaces.iter().any(|ws| {
+            ws.pid == surface.pid
+                && ws.stage == Some(surface.stage)
+                && ws.space.is_some()
+                && ws.trashed.is_none()
+        });
+        if !keep {
+            surface.stop();
+            w.remove(&[surface.item]);
+        }
+        keep
+    });
+    for ws in &feed.workspaces {
+        let (Some(stage), Some(raw), None) = (ws.stage, &ws.space, ws.trashed) else {
+            continue;
+        };
+        if let Some(old) = mounted.iter().find(|m| m.pid == ws.pid) {
+            if *old.raw.borrow() != *raw
+                && let Ok(s) = Space::decode(raw)
+            {
+                old.stop();
+                *old.raw.borrow_mut() = raw.clone();
+                let view = s
+                    .camera
+                    .clone()
+                    .unwrap_or_else(|| s.destinations[0].view.clone());
+                old.index.set(
+                    s.destinations
+                        .iter()
+                        .position(|d| d.view.node == view.node)
+                        .unwrap_or(0),
+                );
+                *old.camera.borrow_mut() = view;
+                *old.data.borrow_mut() = s;
+                w.set(old.menu, Menu::None);
+                old.refresh(w);
+            }
+            continue;
+        }
+        let Ok(data) = Space::decode(raw) else {
+            continue;
+        };
+        let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+        let view = data
+            .camera
+            .clone()
+            .unwrap_or_else(|| data.destinations[0].view.clone());
+        let index = data
+            .destinations
+            .iter()
+            .position(|d| d.view == view)
+            .or_else(|| {
+                data.destinations
+                    .iter()
+                    .position(|d| d.view.node == view.node)
+            })
+            .unwrap_or(0);
+        let edit = sh.components.model().edit;
+        let surface = w.within(w.rt.root(), |w| {
+            let host = Rc::new(Surface {
+                pid: ws.pid,
+                stage,
+                item,
+                raw: RefCell::new(raw.clone()),
+                data: RefCell::new(data),
+                camera: RefCell::new(view),
+                adder: sh.adder.clone(),
+                index: Cell::new(index),
+                generation: w.signal(0),
+                motion: Cell::new(0),
+                moving: Cell::new(false),
+                walking: Cell::new(false),
+                menu: w.signal(Menu::None),
+                drag: Cell::new(None),
+                message: w.signal(String::new()),
+            });
+            let h = host.clone();
+            w.declare(
+                item,
+                &ws.name,
+                Rc::new(move |w, _, root| controls::build(w, root, &h)),
+                DeclareAt {
+                    workspace: stage,
+                    pose: Pose::flat(0., 0.),
+                    size: [1280., 720.],
+                    layer: 1,
+                },
+            );
+            w.fill(item, Some(CoverRect::Output));
+            let scope = w.kept_scope(item);
+            w.within(scope, |w| {
+                w.effect(move |w| {
+                    let show = !w.get(edit);
+                    w.set_visible(item, Visible::Shown(show));
+                })
+            });
+            host
+        });
+        mounted.push(surface);
+    }
+}
+
+pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    if let Some(ws) = sh
+        .feed
+        .borrow_mut()
+        .workspaces
+        .iter_mut()
+        .find(|v| v.pid == pid)
+    {
+        ws.space = raw
+    }
+    sync(w, &sh);
+}
+
+impl Surface {
+    fn refresh(&self, w: &mut World) {
+        w.set_always(self.generation, self.motion.get());
+    }
+
+    fn remember(&self) {
+        if let Ok(json) = serde_json::to_string(&*self.camera.borrow()) {
+            self.adder.record(vec![SceneOp::Setting {
+                pid: self.pid,
+                key: CAMERA.into(),
+                value: Some(Value::Text(json.into())),
+            }]);
+        }
+    }
+
+    fn stop(&self) -> u64 {
+        self.moving.set(false);
+        let serial = self.motion.get().wrapping_add(1);
+        self.motion.set(serial);
+        serial
+    }
+
+    fn change(self: &Rc<Self>, w: &mut World, f: impl FnOnce(&mut View)) {
+        let serial = self.stop();
+        f(&mut self.camera.borrow_mut());
+        self.moving.set(true);
+        self.refresh(w);
+        let h = self.clone();
+        w.after(110_000_000, move |w| {
+            if h.motion.get() == serial {
+                h.moving.set(false);
+                h.remember();
+                h.refresh(w);
+            }
+        });
+    }
+
+    fn edit(&self, w: &mut World, change: impl FnOnce(&mut Space)) {
+        self.stop();
+        let mut next = self.data.borrow().clone();
+        next.camera = Some(self.camera.borrow().clone());
+        change(&mut next);
+        if let Err(e) = next.validate() {
+            w.set(self.message, e);
+            return;
+        }
+        let Ok(raw) = serde_json::to_string(&next) else {
+            return;
+        };
+        let raw: Text = raw.into();
+        if !self.adder.save(vec![SceneOp::Setting {
+            pid: self.pid,
+            key: KEY.into(),
+            value: Some(Value::Text(raw.clone())),
+        }]) {
+            w.set(self.message, "Unable to save this change.".into());
+            return;
+        }
+        if let Some(sh) = w.ext::<Shared>()
+            && let Some(ws) = sh
+                .feed
+                .borrow_mut()
+                .workspaces
+                .iter_mut()
+                .find(|v| v.pid == self.pid)
+        {
+            ws.space = Some(raw.clone());
+        }
+        *self.raw.borrow_mut() = raw;
+        *self.data.borrow_mut() = next;
+        self.remember();
+        self.refresh(w);
+        w.set(self.message, "Saved in this workspace".into());
+    }
+
+    fn fly(self: &Rc<Self>, w: &mut World, view: View) {
+        let id = self.stop();
+        w.set(self.menu, Menu::None);
+        w.set(self.message, String::new());
+        self.walking.set(false);
+        let flight = Flight::new(&self.data.borrow(), &self.camera.borrow(), view);
+        self.moving.set(true);
+        self.tick(w, flight, lince_wire::now_ns(), id);
+    }
+
+    fn tick(self: &Rc<Self>, w: &mut World, flight: Flight, start: u64, id: u64) {
+        if self.motion.get() != id {
+            return;
+        }
+        let t = lince_wire::now_ns().saturating_sub(start) as f64 / 1e9 / flight.seconds;
+        *self.camera.borrow_mut() = flight.sample(t);
+        self.moving.set(t < 1.);
+        if t < 1. {
+            let h = self.clone();
+            w.after(16_000_000, move |w| h.tick(w, flight, start, id));
+        } else {
+            self.remember();
+        }
+        self.refresh(w);
+    }
+
+    fn go(self: &Rc<Self>, w: &mut World, i: usize) {
+        let Some(d) = self.data.borrow().destinations.get(i).cloned() else {
+            return;
+        };
+        self.index.set(i);
+        self.fly(w, d.view);
+    }
+
+    fn zoom(self: &Rc<Self>, w: &mut World, factor: f64) {
+        self.change(w, |v| v.distance = (v.distance * factor).clamp(1e-10, 1e31));
+    }
+
+    fn select(self: &Rc<Self>, w: &mut World, f: [f32; 2]) {
+        let [x, y] = w.item_size(self.item);
+        let i = {
+            let view = self.camera.borrow();
+            let ray = navigation::ray(&view, f, (x / y.max(1.)) as f64);
+            navigation::pick(&self.data.borrow(), &view, ray)
+        };
+        self.change(w, |v| v.selected = i);
+        w.set(self.message, String::new());
+        w.set(self.menu, Menu::None);
+    }
+
+    fn focus(self: &Rc<Self>, w: &mut World) {
+        let view = self.camera.borrow().clone();
+        let Some(i) = view.selected else {
+            w.set(self.message, "Select an object first".into());
+            return;
+        };
+        let goal = navigation::focus(&view, &self.data.borrow(), i);
+        self.fly(w, goal);
+    }
+
+    fn step(self: &Rc<Self>, w: &mut World, d: V) {
+        self.change(w, |v| {
+            navigation::translate(&self.data.borrow(), v, d, self.walking.get())
+        });
+    }
+}

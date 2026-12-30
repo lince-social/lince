@@ -20,7 +20,7 @@ fn picked(engine: &engine::Engine, grant: &str, scope: Scope, mode: Mode) -> Res
         .ok_or_else(|| "Choose a workspace in the local picker.".into())
 }
 
-fn read_file(bytes: &[u8]) -> Result<(Template, [u8; 32]), String> {
+pub(super) fn read_file(bytes: &[u8]) -> Result<(Template, [u8; 32]), String> {
     let root = std::str::from_utf8(bytes).map_err(|_| "Choose a UTF-8 Lingua file.")?;
     let (_, template) = Template::read(root.into(), |_| {
         Err("Choose the folder to open a split project.".into())

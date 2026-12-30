@@ -1,3 +1,4 @@
+use super::api::declaration::space::{KEY, Space};
 use super::api::declaration::{Environment, Lighting};
 use lince_scene::{Pid, Scene, SceneOp, Value, View3d, WorkspaceValue};
 
@@ -18,6 +19,11 @@ pub(super) fn capture(scene: &Scene, pid: Pid) -> Result<Environment, String> {
         _ => return Err("Invalid named workspace views.".into()),
     };
     let value = Environment {
+        space: match scene.settings.get(&(pid, KEY.into())) {
+            Some(Value::Text(raw)) => Some(Box::new(Space::decode(raw)?)),
+            None => None,
+            _ => return Err("Invalid spatial environment.".into()),
+        },
         lighting: scene.lighting.get(&pid).map(|l| Lighting {
             ambient: l.ambient,
             exposure: l.exposure_ev100,
@@ -39,6 +45,19 @@ pub(super) fn operations(
     ops: &mut Vec<SceneOp>,
 ) -> Result<(), String> {
     after.validate()?;
+    if before.space != after.space {
+        let raw = after
+            .space
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        ops.push(SceneOp::Setting {
+            pid,
+            key: KEY.into(),
+            value: raw.map(|s| Value::Text(s.into())),
+        });
+    }
     if before.lighting != after.lighting {
         ops.push(SceneOp::SetLighting {
             workspace: pid,

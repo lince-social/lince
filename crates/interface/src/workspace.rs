@@ -3,6 +3,7 @@ pub mod interface;
 pub mod layout_panel;
 pub(crate) mod lifecycle;
 pub(crate) mod setup;
+pub(crate) mod space;
 pub(crate) mod temporary;
 
 use std::cell::RefCell;
@@ -42,6 +43,7 @@ mod key {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
+    space: Option<Text>,
     canvas_id: u64,
     temporary: bool,
     pub pid: Pid,
@@ -73,6 +75,7 @@ impl Saved {
         };
         let toolbar = pid_of(lince_workspace::Kind::Toolbar);
         Saved {
+            space: space::source(scene, ws.pid),
             pid: ws.pid,
             temporary: lince_journal::temporary::is(scene, ws.pid),
             order: ws.order,
@@ -850,6 +853,7 @@ pub(crate) fn canvas_changed(
                 .find(|entry| entry.pid == update.pid)
             {
                 current.name.clone_from(&update.name);
+                current.space.clone_from(&update.space);
                 current.order = update.order;
                 current.trashed = if current.temporary && update.trashed.is_some() {
                     Some(DISCARDED)
@@ -872,6 +876,7 @@ pub(crate) fn canvas_changed(
 }
 
 fn set_workspaces(w: &mut World, sh: &Shared) {
+    space::sync(w, sh);
     let m = sh.components.model();
     let f = sh.feed.borrow();
     w.set(m.workspaces, f.rows());
@@ -1045,6 +1050,7 @@ pub fn install(
         adder: adder.clone(),
     });
     w.set_ext(shared.clone());
+    space::install(w, &shared);
     w.set_crossing_scope(|w| active(w).is_none_or(|pid| temporary::is(w, pid)));
     config::install(w);
     interface::install(w, &shared);

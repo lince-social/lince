@@ -16,7 +16,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-const CAP: [u64; 4] = [300000, 1048576, 16384, 1];
+const CAP: [u64; 4] = [300000, 1048576, 16384, 2];
 
 #[derive(Default)]
 pub(crate) struct Layers {
@@ -837,7 +837,7 @@ impl Batch {
                 self.objects.push(ObjectGpu {
                     model: instance.model,
                     cell: instance.cell,
-                    material_flags: if transparent {
+                    material_flags: u32::from(instance.unlit) | if transparent {
                         lince_world::gpu::object_flags::TRANSLUCENT
                     } else {
                         0
@@ -929,7 +929,7 @@ pub(crate) fn record(
         block.off = view.off;
         block.rel_to_clip = view.projection;
         let view_off = enc.staging().push_pod(&[block], 256)?;
-        let material = [Material::lit([1.; 3], 0.8).gpu()];
+        let material = [Material::lit([1.; 3], 0.8).gpu(), Material { lit: false, ..Material::lit([1.; 3], 0.8) }.gpu()];
         for (dst, bytes) in [
             (&wb.vertices, geometry),
             (&wb.indices, indices),

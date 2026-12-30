@@ -19,7 +19,38 @@ fn camera_decoder() {
     println!("cargo:rustc-cfg=lince_vaapi");
 }
 
+fn workspaces() {
+    let root = std::path::Path::new("../../institute/workspaces");
+    println!("cargo:rerun-if-changed={}", root.display());
+    let mut presets = Vec::new();
+    if root.is_dir() {
+        for entry in std::fs::read_dir(root).expect("read bundled workspaces") {
+            let path = entry.expect("workspace package").path();
+            let Some(name) = path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .and_then(|v| v.strip_suffix(".sandbox"))
+            else {
+                continue;
+            };
+            let file = path.join("Workspace.lingua");
+            if file.is_file() {
+                let relative = file.to_string_lossy().replace('\\', "/");
+                presets.push(format!("({name:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", {relative:?})))"));
+            }
+        }
+    }
+    presets.sort();
+    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(
+        output.join("workspaces.rs"),
+        format!("&[{}]", presets.join(",\n")),
+    )
+    .expect("write bundled workspace index");
+}
+
 fn main() {
+    workspaces();
     camera_decoder();
     let output = std::path::PathBuf::from(
         std::env::var_os("OUT_DIR").expect("Cargo provides the Freedoom output directory"),

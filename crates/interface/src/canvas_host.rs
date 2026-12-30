@@ -288,7 +288,7 @@ impl Host {
                 SceneOp::SetWorkspace { pid, .. } => {
                     updated.insert(*pid);
                 }
-                SceneOp::Setting { pid, key, .. } if matches!(key.as_ref(),crate::workspace::TRASHED|crate::workspace::config::RULES) => {
+                SceneOp::Setting { pid, key, .. } if matches!(key.as_ref(),crate::workspace::TRASHED|crate::workspace::config::RULES|api::declaration::space::KEY) => {
                     updated.insert(*pid);
                 }
                 _ => (),

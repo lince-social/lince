@@ -18,8 +18,31 @@ use lince_controls::look;
 use nucleus::canvas::declaration::{Definition, Input, Template};
 use std::collections::BTreeMap;
 
+const PRESETS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/workspaces.rs"));
+
+enum Origin {
+    Picked(Source),
+    Bundled(&'static str),
+}
+
+impl Origin {
+    async fn read(&self, engine: &engine::Engine) -> Result<(Template, [u8; 32]), String> {
+        match self {
+            Self::Picked(source) => source.read(engine).await,
+            Self::Bundled(raw) => files::read_file(raw.as_bytes()),
+        }
+    }
+
+    fn check(&self, engine: &engine::Engine) -> Result<(), String> {
+        if let Self::Picked(source) = self {
+            source.check(engine)?;
+        }
+        Ok(())
+    }
+}
+
 struct Selection {
-    source: Source,
+    source: Origin,
     template: Template,
     digest: [u8; 32],
     canvas: String,
@@ -73,6 +96,15 @@ async fn inspect_source(
 async fn open(
     engine: &engine::Engine,
     source: Source,
+    active: u64,
+    expected: Option<[u8; 32]>,
+) -> Result<Step, String> {
+    review(engine, Origin::Picked(source), active, expected).await
+}
+
+async fn review(
+    engine: &engine::Engine,
+    source: Origin,
     active: u64,
     expected: Option<[u8; 32]>,
 ) -> Result<Step, String> {
@@ -146,7 +178,9 @@ impl Proposal {
             .edit
             .as_ref()
             .map(|edit| {
-                let source = &self.selection.source;
+                let Origin::Picked(source) = &self.selection.source else {
+                    return Err("Choose the template file to refresh its bindings.".to_string());
+                };
                 let token = source
                     .grant
                     .strip_prefix("file:")
@@ -403,6 +437,13 @@ pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
         working: w.signal(false),
         prompt: w.signal(None),
     };
+    for &(name, raw) in PRESETS {
+        look::button(w, parent, &format!("Review {name}.sandbox"), move |w| {
+            panel.run(w, None, move |engine, active| async move {
+                review(&engine, Origin::Bundled(raw), active, None).await
+            });
+        });
+    }
     for (label, kind, scope) in [
         ("Review a .lingua workspace", FileScope::File, Scope::File),
         (

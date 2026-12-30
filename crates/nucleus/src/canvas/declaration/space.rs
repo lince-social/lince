@@ -1,0 +1,194 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+pub const KEY: &str = "workspace.space";
+pub const LIMIT: usize = 120 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Space {
+    pub nodes: Vec<Node>,
+    pub destinations: Vec<Destination>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<View>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<Note>,
+    #[serde(default)]
+    pub grids: [bool; 4],
+    pub sky: u32,
+    pub light: [f64; 3],
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Note {
+    pub uid: String,
+    pub title: String,
+    pub text: String,
+    pub quantity: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Destination {
+    pub name: String,
+    pub view: View,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct View {
+    pub node: usize,
+    pub distance: f64,
+    #[serde(default)]
+    pub offset: [f64; 3],
+    #[serde(default)]
+    pub angles: [f64; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<usize>,
+    #[serde(default = "fov")]
+    pub fov: f64,
+}
+
+fn fov() -> f64 {
+    55.
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Form {
+    #[default]
+    Frame,
+    Body,
+    Box,
+    Ring,
+    Web,
+    Spiral,
+    Cloud,
+    Panel,
+    Plane,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct Node {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub uid: String,
+    pub name: String,
+    pub form: Form,
+    pub parent: usize,
+    pub position: [f64; 3],
+    pub size: [f64; 3],
+    pub angles: [f64; 3],
+    pub colour: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secondary: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<[f64; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub atmosphere: Option<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub land: Vec<Vec<u16>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub record: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emission: Option<f64>,
+}
+
+impl Space {
+    pub fn validate(&self) -> Result<(), String> {
+        let mut ids = BTreeSet::new();
+        let finite = |a: [f64; 3]| a.iter().all(|v| v.abs() <= 1e32);
+        let label =
+            |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
+        if !(1..=512).contains(&self.nodes.len())
+            || !(1..=96).contains(&self.destinations.len())
+            || self.records.len() > 32
+            || !finite(self.light)
+            || self.sky > 0xffffff
+        {
+            return Err(
+                "Check the size, light and destinations of the spatial environment.".into(),
+            );
+        }
+        for record in &self.records {
+            if !crate::valid_uid(&record.uid, "r")
+                || !ids.insert(&record.uid)
+                || !label(&record.title)
+                || record.text.len() > 4096
+            {
+                return Err("Invalid local space Record.".into());
+            }
+        }
+        for (i, n) in self.nodes.iter().enumerate() {
+            if !label(&n.name)
+                || (!n.uid.is_empty() && (!crate::valid_uid(&n.uid, "r") || !ids.insert(&n.uid)))
+                || n.parent >= i.max(1)
+                || !finite(n.position)
+                || !finite(n.angles)
+                || !finite(n.size)
+                || n.size
+                    .iter()
+                    .any(|&v| v < 0. || (n.form != Form::Frame && v < 1e-12))
+                || n.record.is_some_and(|r| r >= self.records.len())
+                || n.colour > 0xffffff
+                || n.secondary.is_some_and(|v| v > 0xffffff)
+                || n.atmosphere.is_some_and(|v| v > 0xffffff)
+                || n.emission.is_some_and(|x| !(0.0..=1.0).contains(&x))
+                || n.land.len() > 1024
+                || n.land
+                    .iter()
+                    .any(|row| row.len() % 2 != 0 || !row.is_sorted())
+                || n.surface.is_some_and(|v| {
+                    i == 0
+                        || self.nodes[n.parent].form != Form::Body
+                        || !finite(v)
+                        || v[0].abs() > 90.
+                        || v[1].abs() > 180.
+                })
+            {
+                return Err(format!(
+                    "Invalid spatial object {i}. Check its parent, shape and local coordinates."
+                ));
+            }
+        }
+        for view in self
+            .destinations
+            .iter()
+            .map(|d| &d.view)
+            .chain(self.camera.iter())
+        {
+            if view.node >= self.nodes.len()
+                || view.selected.is_some_and(|s| s >= self.nodes.len())
+                || !finite(view.offset)
+                || !finite(view.angles)
+                || !(1e-12..=1e32).contains(&view.distance)
+                || !(5.0..=150.0).contains(&view.fov)
+                || view.orientation.is_some_and(|q| {
+                    (q.iter().map(|x| x * x).sum::<f64>() - 1.).abs() > 1e-6
+                        || !q.iter().all(|x| x.is_finite())
+                })
+            {
+                return Err("Invalid spatial destination or camera.".into());
+            }
+        }
+        if self.destinations.iter().any(|d| !label(&d.name))
+            || serde_json::to_vec(self).map_err(|e| e.to_string())?.len() > LIMIT
+        {
+            return Err("Check destination names and keep the space within 120 KiB.".into());
+        }
+        Ok(())
+    }
+
+    pub fn decode(raw: &str) -> Result<Self, String> {
+        if raw.len() > LIMIT {
+            return Err("Oversized spatial environment.".into());
+        }
+        let data: Self = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+        data.validate()?;
+        Ok(data)
+    }
+}

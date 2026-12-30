@@ -573,6 +573,7 @@ impl SharedScene {
                 let instance = table.instance(index)?;
                 let (model, cell) = instance.pose.model();
                 Some(ScaleInstance {
+                    unlit: false,
                     frame: 0,
                     index,
                     model,

@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 #[serde(deny_unknown_fields)]
 pub struct Environment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<Box<super::space::Space>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lighting: Option<Lighting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working_plane: Option<f64>,
@@ -38,6 +40,9 @@ impl Environment {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(space) = &self.space {
+            space.validate()?;
+        }
         if self.lighting.as_ref().is_some_and(|l| {
             !l.ambient.iter().all(|v| v.is_finite() && *v >= 0.) || !l.exposure.is_finite()
         }) || self.working_plane.is_some_and(|v| !v.is_finite())
@@ -60,6 +65,9 @@ impl Environment {
 
     pub(super) fn merge(&self, live: &Self, file: &Self) -> Result<Option<Self>, String> {
         let mut next = live.clone();
+        if super::changed(&self.space, &live.space, &file.space)? {
+            next.space.clone_from(&file.space);
+        }
         if super::changed(&self.lighting, &live.lighting, &file.lighting)? {
             next.lighting.clone_from(&file.lighting);
         }

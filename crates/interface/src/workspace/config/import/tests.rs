@@ -19,7 +19,7 @@ fn proposal(picked: Source, template: Template, digest: [u8; 32]) -> Proposal {
     let data = template.bind(&BTreeMap::new()).unwrap();
     Proposal {
         selection: Arc::new(Selection {
-            source: picked,
+            source: super::Origin::Picked(picked),
             template,
             digest,
             active: 1,

@@ -19,7 +19,7 @@ def align(a, b):
     return np.eye(3) + k + (k @ k) / (dot + 1)
 
 
-def muscles(H, R, B, G, v):
+def muscles(H, R, B, G, v, steady_shoulder):
     def place(k, rest):
         return H[k] + R[k] @ (np.array(rest) - B[k])
 
@@ -32,7 +32,12 @@ def muscles(H, R, B, G, v):
         va, vb = place(a, abc), place(b, xyz)
         r, s = np.array(abc), np.array(xyz)
         q = blendrot(R[a], R[b], f)
-        q = align(q @ (s - r), vb - va) @ q
+        axis = q @ (s - r)
+        span = vb - va
+        if steady_shoulder and a == "ribcage":
+            along = normalize(axis)
+            span += along * max(0.0, 0.53 * np.linalg.norm(axis) - span @ along)
+        q = align(axis, span) @ q
         offset = np.array(rest) - (r + (s - r) * f)
         p = va + (vb - va) * f + q @ offset
         add(name, rest, p, q)
@@ -262,9 +267,9 @@ def ear_motion(label, j, n):
     return angles
 
 
-def pose_matrices(v, pencils=(0.0, 0.0, 0.0, 0.0)):
+def pose_matrices(v, pencils=(0.0, 0.0, 0.0, 0.0), steady_shoulder=False):
     H, R, B, G = layout(v)
-    muscles(H, R, B, G, v)
+    muscles(H, R, B, G, v, steady_shoulder)
     for j, (sign, side) in enumerate([(-1.0, "R"), (1.0, "L")]):
         source = "ear_" + side
         name = "pencil_" + side
@@ -399,8 +404,8 @@ def configure():
     C.view_layer.update()
 
 
-def local_pose(v, pencils):
-    H, R, B = pose_matrices(v, pencils)
+def local_pose(v, pencils, steady_shoulder=False):
+    H, R, B = pose_matrices(v, pencils, steady_shoulder)
     matrices = {}
     raw = {}
     for b in rig.data.bones:

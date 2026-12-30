@@ -54,7 +54,10 @@ def reduce_channels(v, d, tol, hold):
 
 def key_clip(m, action, label, n, rig):
     poses = m["animate"](label, n)
-    all_poses = [m["local_pose"](v, m["pencil_angle"](label, j, n)) for j, v in enumerate(poses)]
+    all_poses = [
+        m["local_pose"](v, m["pencil_angle"](label, j, n), steady_shoulder=True)
+        for j, v in enumerate(poses)
+    ]
     slot = action.slots.new("OBJECT", rig.name)
     layer = action.layers.new("Performance")
     bag = layer.strips.new(type="KEYFRAME").channelbag(slot, ensure=True)
@@ -69,6 +72,8 @@ def key_clip(m, action, label, n, rig):
         distance = m["advance"](np.arange(n + 1, dtype=float))
         action["Travel in metres"] = ((distance - distance[0]) * 0.001).tolist()
         action["Contacts"] = np.r_[m["origin_times"], m["cycle"]].tolist()
+    if label == "seated":
+        action.pose_markers.new("Hold seated").frame = 28
     if label in ("swat", "high_swat"):
         action.pose_markers.new("Strike").frame = 12 if label == "swat" else 23
     if label == "jump":
@@ -81,9 +86,11 @@ def key_clip(m, action, label, n, rig):
             values[1:] *= np.cumprod(np.where(dot < 0.0, -1.0, 1.0))[:, None]
             if np.mean(values[:, 0]) < 0.0:
                 values *= -1.0
-        default = {"location": (0.0,) * 3, "rotation_quaternion": (1.0, 0.0, 0.0, 0.0), "scale": (1.0,) * 3}[
-            prop
-        ]
+        default = {
+            "location": (0.0,) * 3,
+            "rotation_quaternion": (1.0, 0.0, 0.0, 0.0),
+            "scale": (1.0,) * 3,
+        }[prop]
         tolerance = {"location": 0.000073, "rotation_quaternion": 0.000156, "scale": 0.00029}[prop]
         if bone.startswith(
             (

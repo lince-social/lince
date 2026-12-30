@@ -40,7 +40,9 @@ def advance(t):
 def track_variation(index, leg, signal):
     u = (index % stride_count) * 2.0 * pi / stride_count
     offset = feet.index(leg) * 1.783 + signal * 9.171
-    return 0.62 * np.sin(u * (2 + signal % 3) + offset) + 0.38 * np.cos(u * (1 + signal % 4) - offset * 1.19)
+    return 0.62 * np.sin(u * (2 + signal % 3) + offset) + 0.38 * np.cos(
+        u * (1 + signal % 4) - offset * 1.19
+    )
 
 
 def foot_events(k):
@@ -436,13 +438,312 @@ def approach(j):
     return flat(np.column_stack([body, *crests]), lateral)
 
 
+def resting_pose():
+    p = anchor[1].copy()
+    tweak(
+        p,
+        height=165.5,
+        pelvis=-4.12,
+        spine=-2.41,
+        chest=-3.15,
+        lean=1.4,
+        look=-2.4,
+        neck=-13.45,
+        pan=4.6,
+        nod=1.25,
+        turn=13.3,
+        bank=0.72,
+        earL=20.0,
+        earR=25.0,
+        cupL=5.0,
+        cupR=14.0,
+        fanL=1.7,
+        fanR=4.5,
+        tail1=2.0,
+        tail2=6.0,
+        tail3=24.0,
+        bend1=28.0,
+        bend2=64.0,
+        bend3=86.0,
+    )
+    for s, sign in [("L", 1), ("R", -1)]:
+        fore = [
+            -11.3 - sign * 3,
+            -16.0 + sign * 6,
+            21.0,
+            15.0,
+            12.0 + sign * 6.0,
+            -71.0,
+            -73.0,
+            0.0,
+            0.0,
+            -sign * 6.0,
+            18.0,
+            7.0,
+            -3.0,
+            sign * 8.0,
+        ]
+        rear = [-56.4, 27.0, -84.0, 0.0, 0.0, sign * 10.5, 21.0, -24.0, -13.0, -15.0 * sign]
+        for leg, tags, x in [("f", fkeys, fore), ("h", hkeys, rear)]:
+            tweak(p, **{s + leg + key: v for key, v in zip(tags, x)})
+        tweak(p, **{s + "froll": 0.0, s + "hroll": 0.0})
+    points = [(102.0, -575.0, 45.0), (-105.0, -534.0, 45.0), (161.0, 145.0, 45.0), (-156.0, 158.0, 45.0)]
+    return placefeet(p, {k: np.array([pt]) for k, pt in zip(feet, points)}, rounds=31)[0]
+
+
+bed = resting_pose()
+
+
+def lower_chest(j, up):
+    t = 36.0 - j if up else j
+    hips = quint(t, 2.0, 31.0)
+    chest = quint(t, 4.0, 34.0)
+    sink = 0.46 * hips + 0.54 * chest
+    brace = pulse(t, 0.0, 15.0, 31.0)
+    reach = pulse(t, 1.0, 10.0, 20.0)
+    release = pulse(t, 13.0, 20.0, 30.0)
+    roll = pulse(t, 18.0, 27.0, 36.0)
+    v = combine(neutral, bed, sink)
+    bend(
+        v,
+        pelvis=-4.0 * brace,
+        spine=2.67 * brace - 2.11 * roll - 3.5 * pulse(t, 11.0, 17.0, 24.0),
+        chest=4.8 * brace - 2.7 * roll,
+        neck=9.2 * brace + 3.4 * roll,
+        nod=(5.1 if up else 11.2) * reach + 4.2 * release,
+        pan=2.2 * release,
+        turn=-5.3 * reach + 3.17 * roll,
+        earL=-8.7 * reach,
+        earR=6.0 * release,
+        lean=-2.2 * reach + 2.7 * release,
+        bank=2.07 * release,
+        tail1=-13.2 * brace,
+        tail3=12.0 * roll,
+        Lfout=12.0 * brace,
+        Rfout=20.0 * brace,
+        Lflift=7.0 * brace,
+        Rflift=13.0 * brace,
+        Lfupper=-14.0 * reach,
+        Rfupper=-18.0 * release,
+        Lhquad=-8.31 * brace,
+        Rhquad=-9.3 * brace,
+        Lhdrum=14.4 * brace,
+        Rhdrum=14.9 * brace,
+        Lhout=13.1 * brace,
+        Rhout=12.1 * brace,
+    )
+    moves = [
+        (0.0, 13.2, 19.0, 12.0, 14.0),
+        (13.2, 24.3, 14.0, 8.0, 13.0),
+        (15.0, 25.0, 16.0, 9.0, 13.0),
+        (4.0, 14.0, 21.0, 13.0, 13.0),
+    ]
+    if up:
+        moves = [
+            (1.0, 13.9, 22.0, 15.0, 10.0),
+            (13.9, 24.7, 15.0, 9.0, 16.0),
+            (15.0, 24.0, 19.0, 9.0, 15.0),
+            (2.0, 12.0, 23.0, 16.0, 11.0),
+        ]
+    goals = {k: step(v, k, neutral, bed, t, *a) for k, a in zip(feet, moves)}
+    for leg in ("Lf", "Rf"):
+        replant = reach if leg == "Lf" else release
+        bend(
+            v,
+            **{
+                leg + "carpal": 8.0 * replant - 26.0 * brace
+                if leg == "Lf"
+                else -13.0 * replant - 6.0 * roll
+            },
+        )
+    x = -13.0 * reach + 12.5 * release
+    y = -9.0 * brace + 8.0 * roll
+    return checkfeet(v, goals, x, y)
+
+
+def curled(j):
+    v = repeat(bed, j)
+    breath = np.sin(pi * j / 72.0) ** 2
+    shift = pulse(j, 9.0, 36.0, 67.0)
+    bend(
+        v,
+        height=1.3 * breath,
+        spine=0.27 * breath,
+        chest=-0.38 * breath,
+        neck=5.55 * shift,
+        nod=3.8 * shift,
+        turn=-18.0 * pulse(j, 16.0, 48.0, 71.0),
+        pan=-6.3 * pulse(j, 21.0, 51.0, 71.0),
+        bank=2.0 * shift,
+        earR=-8.34 * pulse(j, 31.0, 35.0, 43.0),
+        cupR=14.63 * shift,
+        earL=4.11 * pulse(j, 16.0, 21.0, 29.0),
+        tail2=1.97 * shift,
+        bend3=5.32 * pulse(j, 23.0, 38.0, 55.0),
+    )
+    return flat(placefeet(v, pad_goals(bed)))
+
+
+def seated_pose():
+    p = 0.5 * (anchor[3] + mirrored(anchor[3]))
+    tweak(
+        p,
+        height=191.0,
+        lean=-2.0,
+        look=1.8,
+        turn=2.6,
+        nod=-1.12,
+        neck=-54.0,
+        bank=-1.3,
+        pan=2.1,
+        earL=17.0,
+        earR=21.0,
+        cupL=8.0,
+        cupR=13.0,
+        fanL=0.6,
+        fanR=2.4,
+        bend1=63.0,
+        bend2=90.0,
+        bend3=112.0,
+        Lfshrug=-23.0,
+        Rfshrug=-22.0,
+        Lfout=2.0,
+        Rfout=3.0,
+        Lhroll=0.0,
+        Rhroll=0.0,
+    )
+    pts = [(95.0, -128.0, 45.0), (-96.0, -145.0, 45.0), (137.0, 139.0, 45.0), (-143.0, 149.0, 45.0)]
+    return placefeet(p, {k: np.array([pt]) for k, pt in zip(feet, pts)}, rounds=34)[0]
+
+
+perch = seated_pose()
+
+
+def sit_down(j):
+    t = np.minimum(j, 62.0 - j)
+    dip = pulse(t, 1.0, 14.0, 25.0)
+    tip = pulse(t, 8.0, 19.0, 27.0)
+    lean = pulse(t, 0.0, 10.0, 19.0)
+    roll = pulse(t, 14.0, 21.0, 26.0)
+    sit = quint(t, 2.0, 27.0)
+    v = combine(neutral, perch, sit)
+    bend(
+        v,
+        pelvis=-3.2 * dip,
+        spine=4.26 * dip,
+        chest=6.24 * dip,
+        neck=7.25 * dip,
+        nod=5.24 * lean,
+        lean=1.31 * lean - 1.43 * roll,
+        pan=2.3 * tip,
+        turn=5.67 * lean,
+        earR=-9.82 * tip,
+        Lfupper=6.01 * roll,
+        Rfupper=-3.64 * lean,
+        Lfcarpal=15.0 * roll,
+        Rfcarpal=13.0 * lean,
+        Lflift=4.0 * dip,
+        Rflift=4.2 * dip,
+        Lfout=5.0 * dip,
+        Rfout=6.0 * dip,
+        Lhquad=-7.23 * dip,
+        Rhquad=-6.42 * dip,
+        Lhdrum=14.2 * dip,
+        Rhdrum=14.3 * dip,
+        Lhout=9.1 * dip,
+        Rhout=6.92 * dip,
+        tail1=5.3 * dip,
+        tail2=9.8 * tip,
+        bend3=8.1 * lean,
+    )
+    goals = {
+        k: step(v, k, neutral, perch, t, *a)
+        for k, a in zip(
+            feet,
+            [
+                (15.0, 25.0, 15.0, 8.0, 13.0),
+                (4.0, 15.0, 18.0, 10.0, 10.0),
+                (11.0, 21.0, 13.0, 6.0, 12.0),
+                (0.0, 11.0, 19.0, 10.0, 12.0),
+            ],
+        )
+    }
+    x = 13.0 * lean - 15.0 * roll
+    y = -12.0 * dip
+    scan = pulse(j, 21.0, 31.0, 42.0)
+    lift = pulse(j, 27.0, 34.0, 41.0)
+    bend(
+        v,
+        turn=-14.6 * scan,
+        pan=-3.8 * scan,
+        bank=1.4 * scan,
+        nod=-2.6 * scan,
+        neck=1.2 * lift,
+        earR=-5.7 * lift,
+        cupL=-9.0 * pulse(j, 22.0, 27.0, 32.0),
+        tail2=1.5 * lift,
+        bend3=-6.5 * scan,
+    )
+    return checkfeet(v, goals, x, y)
+
+
+def landing(v, j, leap):
+    if leap:
+        compress = pulse(j, 20.0, 25.5, 32.0)
+        guide = ease(j, 20.0, 23.0) * ease(j, 32.0, 28.0)
+        plant = ease(j, 19.0, 23.0)
+        step_start = 26.0
+        step_end = 32.0
+    else:
+        arm = slice(keys.index("Rfblade"), keys.index("Rhquad"))
+        taps = np.array([1.0, 4.0, 6.0, 4.0, 1.0]) / 16.0
+        swing = v[14:32, arm].copy()
+        soften = np.stack([np.convolve(x, taps, "valid") for x in swing.T], axis=-1)
+        v[16:30, arm] = soften
+        compress = pulse(j, 26.0, 32.5, 44.0)
+        guide = ease(j, 26.0, 30.0) * ease(j, 44.0, 37.0)
+        plant = ease(j, 25.0, 30.2)
+        step_start = 35.0
+        step_end = 43.0
+    advance = plant * quint(j, step_end, step_start)
+    lift = arc(j, step_start, step_end)
+    paws = pad_goals(v)
+    goals = {leg: paws[leg] for leg in ("Lf", "Rf")}
+    goals["Lf"] += vec(8.0 * advance + 5.0 * lift, -132.0 * advance, 30.0 * lift)
+    bend(
+        v,
+        spine=-6.8 * compress,
+        chest=-4.1 * compress,
+        neck=4.1 * compress,
+        Lfglide=24.0 * compress,
+        Lfshrug=7.0 * compress,
+        Lfout=20.0 * guide,
+        Lflift=8.0 * guide,
+        Rfout=14.0 * guide,
+        Rflift=9.0 * guide,
+        Lffoot=8.31 * lift,
+        Lfupper=-56.0 * guide,
+        Lflower=-26.0 * guide,
+        Lfcarpal=-14.0 * guide + 8.0 * lift,
+    )
+    return placefeet(v, goals, rounds=24)
+
+
 def animate(label, total):
     j = np.arange(total + 1, dtype=float)
     if label == "snow_walk":
         return trail_walk(j)
     if label == "walk":
         return approach(j)
+    if label == "seated":
+        return sit_down(j)
+    if label in ("lie_down", "get_up"):
+        return lower_chest(j, label == "get_up")
+    if label == "rest":
+        return curled(j)
     q = np.array([motion(label, k, total) for k in range(total + 1)])
+    if label in ("jump", "high_swat"):
+        q = landing(q, j, label == "jump")
     if label == "idle":
         pause = pulse(j, 45.0, 57.0, 71.0)
         bend(
@@ -472,24 +773,6 @@ def animate(label, total):
         fixed = {leg: point - vec(dx, dy, 0.0) for leg, point in pad_goals(neutral).items()}
         fixed["Lf"] += vec(4.27 * toes, -11.0 * pulse(j, 40.0, 45.0, 51.5), 19.85 * toes)
         q = flat(placefeet(body, fixed), dx, dy)
-    if label == "rest":
-        bend(
-            q,
-            nod=4.26 * pulse(j, 33.0, 47.0, 62.0),
-            earL=11.4 * pulse(j, 43.0, 47.0, 59.0),
-            cupR=-9.71 * pulse(j, 50.0, 55.0, 64.0),
-            tail3=3.45 * pulse(j, 22.0, 27.0, 37.0),
-        )
-    if label == "seated":
-        follow = pulse(j, 30.0, 36.0, 47.0)
-        bend(
-            q,
-            neck=1.78 * follow,
-            turn=5.48 * follow,
-            pan=1.23 * follow,
-            cupL=-17.4 * pulse(j, 26.0, 29.0, 38.0),
-            bend3=-12.15 * follow,
-        )
     if label == "jump":
         recoil = pulse(j, 21.0, 25.0, 31.0)
         bend(
@@ -511,7 +794,9 @@ def pencil_angle(label, t, n):
     flick = cycle_pulse(t, 69.0, 77.0, 91.0) - cycle_pulse(t, 246.0, 250.0, 263.0)
     phase = 2.0 * pi * cadence(t - 1.12)
     return np.array([-6.0, 1.0, -8.0, -1.0]) + strength * (
-        np.array([9.0 + 6.0 * a - 7.3 * twitch, 2.0 - 6.0 * c, 6.0 + 7.4 * flick - 4.0 * b, -5.23 + 4.6 * d])
+        np.array(
+            [9.0 + 6.0 * a - 7.3 * twitch, 2.0 - 6.0 * c, 6.0 + 7.4 * flick - 4.0 * b, -5.23 + 4.6 * d]
+        )
         + np.sin(np.array([1.0, 1.74, 3.49, 4.77]) + 2.0 * phase) * 2.55
     )
 

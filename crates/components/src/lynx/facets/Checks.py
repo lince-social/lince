@@ -55,9 +55,28 @@ def paw_contacts():
 with path.open("wb") as out:
     pads = paw_contacts()
     traces = []
+    shoulder = {}
+    last = older = None
     for i in range(1, scene.frame_end + 1):
         p = points(i)
         out.write(p.tobytes())
+        settling = 201 <= i <= 406
+        landing = 191 <= i <= 199 or 438 <= i <= 449
+        for side in ("_L", "_R"):
+            bones = rig.pose.bones
+            turn = bones["latissimus" + side].matrix.to_quaternion()
+            if side in shoulder:
+                assert abs(shoulder[side].dot(turn)) > 0.90, (side, i, "shoulder flip")
+            shoulder[side] = turn
+            if settling or landing:
+                drop = bones["humerus" + side].head.z - bones["radius" + side].head.z
+                assert drop > 0.04, (side, i, "folded elbow", drop)
+        if settling:
+            assert sum(p[mask, 2].min() < 0.001 for mask in pads) >= 2, (i, "lost support")
+            if older is not None:
+                accel = np.linalg.norm(p - 2 * last + older, axis=1)
+                assert accel.max() < 0.03, (i, "pose snapped", accel.max())
+            older, last = last, p.copy()
         if scene.frame_preview_start <= i <= scene.frame_preview_end:
             traces.append([p[mask, 2].min() for mask in pads])
     traces = np.array(traces)
@@ -69,4 +88,4 @@ with path.open("wb") as out:
         a = points(507 + offset).copy()
         b = points(797 + offset)
         assert np.max(abs(a - b)) < 0.00003
-print("Validated three styles, ten clips, all contacts and the loop seam")
+print("Validated three styles, ten clips, paw support, elbows, shoulders and the loop seam")

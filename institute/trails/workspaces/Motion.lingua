@@ -1,0 +1,85 @@
+36 · Bring the winter lynx to life (
+    @workspace-lynx: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 36,
+    #workspace-examples "Motion.lingua#r_1NKB4XMNQF4SGG8GFAGWQB18XP"
+) { r_6XEKPK0QADWJ03JDD4JT7P354Q
+- [ ] Turn the [lynx](../../../crates/interface/src/lynx.rs) in the light to see the coat change color.
+- [ ] Slow down a walk, paw strike and jump.
+- [ ] Check the paws against the floor as the camera pulls back.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [37 · Rig a character and walk in its shoes](Motion.lingua#r_1NKB4XMNQF4SGG8GFAGWQB18XP)
+} r_6XEKPK0QADWJ03JDD4JT7P354Q
+
+37 · Rig a character and walk in its shoes (
+    @workspace-character: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 37,
+    #workspace-examples "Motion.lingua#r_73MAN5P998EGDF494PVMFCAMVB"
+) { r_1NKB4XMNQF4SGG8GFAGWQB18XP
+- [ ] Pose a skeleton, [bind the skin](../../../crates/interface/src/driver/rig.rs), repair a bad elbow weight and blend idle into walking.
+- [ ] Add a garment and moving strands, then switch between first-person movement and an observer’s view.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [38 · Compare a human arm with a crane](Motion.lingua#r_73MAN5P998EGDF494PVMFCAMVB)
+} r_1NKB4XMNQF4SGG8GFAGWQB18XP
+
+38 · Compare a human arm with a crane (
+    @workspace-shoulder: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 38,
+    #workspace-examples "Motion.lingua#r_6MDHFJG6RE3NREZYWP236XFH0C"
+) { r_73MAN5P998EGDF494PVMFCAMVB
+- [ ] Follow the [3D Shoulder Trail](../../../crates/interface/src/driver/anatomy_reference/local.rs), mark a muscle and pose both arms to reach the same target.
+- [ ] Replay a measured reach and compare joint loads with a simulated motion.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [39 · Grow a garden from a handful of cells](Motion.lingua#r_6MDHFJG6RE3NREZYWP236XFH0C)
+} r_73MAN5P998EGDF494PVMFCAMVB
+
+39 · Grow a garden from a handful of cells (
+    @workspace-garden: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 39,
+    #workspace-examples "Motion.lingua#r_249WATQD6MYGWXEXTFY9NAB24C"
+) { r_6MDHFJG6RE3NREZYWP236XFH0C
+- [ ] Paint one seed in the [automata garden](../../../crates/interface/src/driver/garden.rs).
+- [ ] Run two species beside a Life-like rule, pause at the first divergence and replay both from the original seed.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [40 · Paint a sculpture with light and sound](Motion.lingua#r_249WATQD6MYGWXEXTFY9NAB24C)
+} r_6MDHFJG6RE3NREZYWP236XFH0C
+
+40 · Paint a sculpture with light and sound (
+    @workspace-sculpture: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 40,
+    #workspace-examples "Motion.lingua#r_7SQRRPPQJ3P99R7M13SM45DYP2"
+) { r_249WATQD6MYGWXEXTFY9NAB24C
+- [ ] Animate a drawn motif on a mesh with a [WGSL shader](../../../crates/spaces/src/shader.rs).
+- [ ] Map a recording to its color, walk through an Area to change the mix and recover from a broken shader edit.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [41 · Build a gravity playground](Motion.lingua#r_7SQRRPPQJ3P99R7M13SM45DYP2)
+} r_249WATQD6MYGWXEXTFY9NAB24C
+
+41 · Build a gravity playground (
+    @workspace-gravity: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 41,
+    #workspace-examples "Motion.lingua#r_17M7AQ9BNTPYTKH4PBAYYE3XWY"
+) { r_7SQRRPPQJ3P99R7M13SM45DYP2
+- [ ] Run two Areas with different forces and clocks.
+- [ ] Drop objects across a boundary, let a second viewer nudge one and [scrub the recording](../../../crates/interface/src/driver/panel/motion_replay.rs) with the simulation paused.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [42 · Open a walk-in arcade](Motion.lingua#r_17M7AQ9BNTPYTKH4PBAYYE3XWY)
+} r_7SQRRPPQJ3P99R7M13SM45DYP2
+
+42 · Open a walk-in arcade (
+    @workspace-arcade: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 42,
+    #workspace-examples "Studio.lingua#r_37WJ1VTMWHCP8J6GYV23CJK2A2"
+) { r_17M7AQ9BNTPYTKH4PBAYYE3XWY
+- [ ] Mount Catwalk, [Kamalie](../../../crates/interface/src/driver/kamalie.rs) and Freedoom in a room.
+- [ ] Walk up to a game, take control and step away.
+- [ ] Check that the next keystroke moves the player or the camera exactly once.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [43 · Turn a desk into a 3D studio](Studio.lingua#r_37WJ1VTMWHCP8J6GYV23CJK2A2)
+} r_17M7AQ9BNTPYTKH4PBAYYE3XWY

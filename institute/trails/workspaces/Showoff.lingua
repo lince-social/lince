@@ -1,0 +1,22 @@
+01 · Showoff, an interactive tour of Lince (
+    @workspace-showoff: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 1,
+    #workspace-examples "Scale.lingua#r_7BQQDY61CQJ47ZY9ZYDYA34XMC"
+) { r_3WE91CBWAZWJ89D6ZKTJYHVVRT
+Open the same editable Showoff from Laboratory or the Sand Store. Try one real action from every family of workspaces and follow any stop into its full example.
+
+## The porch light
+
+- [ ] Put a repair request on the map and follow it through [02 · Scale — From the Observable Universe to a Millimetre](Scale.lingua#r_7BQQDY61CQJ47ZY9ZYDYA34XMC) to the front door.
+- [ ] Walk into [04 · Model a 3D house with Geist inside](Places.lingua#r_7J2WBRSZ8J1JKAK1AGAWEHADA7) and find the lamp that stays dark when a visitor arrives.
+- [ ] Take the circuit to [03 · Electronics lab, from loose parts to a simulated circuit](Ailuros.lingua#r_4B0YKECM92H88F1EP1GWP67FT2), fix the jumper and repeat the visit. Watch the light come on and close the request.
+
+## Build the tour
+
+- [ ] Make **01 Showoff** the first preset. Route the [Laboratory button](../../../crates/interface/cases/showoff.case) and Store card to the same definition. Carry over the [existing scene](../../../crates/interface/src/driver/showoff.rs) with its note, Time Castle, map, physics Area, shader mesh, sculpture, Domains and bracket room. Let people resume their copy or start fresh.
+- [ ] Package Showoff’s sample Records and assets. Try a [Practice Cell](../../../crates/interface/src/practice.rs) for the examples so resetting them leaves personal data alone. Check the opening layout against the current 256-operation copy limit. Load deeper examples on demand.
+- [ ] Give every feature family a short stop with one action, a visible result and a link to its full workspace. Offer [tour controls](../../../crates/interface/src/driver/tour.rs) to take over, resume or return, with a reduced-motion option.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [02 · Scale — From the Observable Universe to a Millimetre](Scale.lingua#r_7BQQDY61CQJ47ZY9ZYDYA34XMC)
+} r_3WE91CBWAZWJ89D6ZKTJYHVVRT

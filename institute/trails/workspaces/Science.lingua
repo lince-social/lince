@@ -1,0 +1,84 @@
+29 · From a crystal cell to a bending beam (
+    @workspace-crystal-beam: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 29,
+    #workspace-examples "Science.lingua#r_0X1AFGNDYQF6SWYSVJ4GMTBXSD"
+) { r_320Q0VP67BBEW4YX4HRRHZETWK
+- [ ] Change a crystal’s spacing and orientation, derive density and [directional stiffness](../../../crates/interface/src/driver/crystal_tensor.rs), then apply the material to a beam.
+- [ ] Rotate it under the same load and compare deflection.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [30 · Heat, bend and break a sample](Science.lingua#r_0X1AFGNDYQF6SWYSVJ4GMTBXSD)
+} r_320Q0VP67BBEW4YX4HRRHZETWK
+
+30 · Heat, bend and break a sample (
+    @workspace-laminate: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 30,
+    #workspace-examples "Science.lingua#r_740FYEP8DS4MT9QK2CHNGAYYB9"
+) { r_0X1AFGNDYQF6SWYSVJ4GMTBXSD
+- [ ] Stack laminate layers, run a [heating cycle](../../../crates/interface/src/driver/heat_history.rs) and load a coupon.
+- [ ] Compare expansion, relaxation after release and the point at which the layers start to separate.
+- [ ] Replay with the layer order reversed.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [31 · From an atom to a moving molecule](Science.lingua#r_740FYEP8DS4MT9QK2CHNGAYYB9)
+} r_0X1AFGNDYQF6SWYSVJ4GMTBXSD
+
+31 · From an atom to a moving molecule (
+    @workspace-molecule: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 31,
+    #workspace-examples "Science.lingua#r_65G12SQ68BHP0FNJJZB8DZHH92"
+) { r_740FYEP8DS4MT9QK2CHNGAYYB9
+- [ ] Inspect a hydrogen orbital, relax a small molecule and play its motion.
+- [ ] Open a [protein structure](../../../crates/interface/src/driver/study.rs) and compare predicted motion with the variation recorded in the file.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [32 · Design a quieter air duct](Science.lingua#r_65G12SQ68BHP0FNJJZB8DZHH92)
+} r_740FYEP8DS4MT9QK2CHNGAYYB9
+
+32 · Design a quieter air duct (
+    @workspace-duct: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 32,
+    #workspace-examples "Science.lingua#r_2V8FZTA59TFCGWKVY5Z0QE2RTD"
+) { r_65G12SQ68BHP0FNJJZB8DZHH92
+- [ ] Change a channel’s width, inspect [flow](../../../crates/interface/src/driver/laminar_channel.rs) and sweep the [acoustic response](../../../crates/interface/src/driver/acoustic_duct.rs).
+- [ ] Compare two designs at the same flow rate and find where the loudest resonance moved.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [33 · Where did the molecules go?](Science.lingua#r_2V8FZTA59TFCGWKVY5Z0QE2RTD)
+} r_65G12SQ68BHP0FNJJZB8DZHH92
+
+33 · Where did the molecules go? (
+    @workspace-chemistry: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 33,
+    #workspace-examples "Science.lingua#r_1GSMEQG5QSWX04Z6SC59TCRSSM"
+) { r_2V8FZTA59TFCGWKVY5Z0QE2RTD
+- [ ] Follow a [reaction over time](../../../crates/interface/src/robertson.rs), vary temperature in an [equilibrium study](../../../crates/laboratory/src/oxygen_equilibrium.rs) and move a tracer between two phases.
+- [ ] Check the material balance in each experiment.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [34 · Trace radiation, decay and heat](Science.lingua#r_1GSMEQG5QSWX04Z6SC59TCRSSM)
+} r_2V8FZTA59TFCGWKVY5Z0QE2RTD
+
+34 · Trace radiation, decay and heat (
+    @workspace-radiation: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 34,
+    #workspace-examples "Science.lingua#r_3NT4KPM9TZE508GKHRXA9ZX78V"
+) { r_1GSMEQG5QSWX04Z6SC59TCRSSM
+- [ ] Vary the depth of [water in a photon simulation](../../../crates/interface/src/driver/water_photons.rs) and the elapsed time in decay and heat studies.
+- [ ] Predict which curves will move and compare each with its reference.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [35 · Change a planet’s orbit](Science.lingua#r_3NT4KPM9TZE508GKHRXA9ZX78V)
+} r_1GSMEQG5QSWX04Z6SC59TCRSSM
+
+35 · Change a planet’s orbit (
+    @workspace-orbit: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 35,
+    #workspace-examples "Motion.lingua#r_6XEKPK0QADWJ03JDD4JT7P354Q"
+) { r_3NT4KPM9TZE508GKHRXA9ZX78V
+- [ ] Pick a date, [locate a planet](../../../crates/interface/src/driver/planet_position.rs) and fast-forward a [two-body orbit](../../../crates/interface/src/driver/orbit.rs).
+- [ ] Change the starting velocity, overlay both paths and rewind to the same instant to compare them.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [36 · Bring the winter lynx to life](Motion.lingua#r_6XEKPK0QADWJ03JDD4JT7P354Q)
+} r_3NT4KPM9TZE508GKHRXA9ZX78V

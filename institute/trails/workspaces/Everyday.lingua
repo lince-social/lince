@@ -1,0 +1,88 @@
+49 · Explore a live graph in Relation Orbit (
+    @workspace-relation-orbit: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 49,
+    #workspace-examples "Everyday.lingua#r_43XNKBT8BTTKWEG07G3VCW98EQ"
+) { r_2VGTJKBX4K29C9G5HQ6D764QF7
+- [ ] Pin a Protein, pull a Record through the [graph](../../../crates/interface/src/records.rs) and follow a link.
+- [ ] Change an Assertion and watch the graph, query results and pinned reader update together.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [50 · Turn a reading trail into a course](Everyday.lingua#r_43XNKBT8BTTKWEG07G3VCW98EQ)
+} r_2VGTJKBX4K29C9G5HQ6D764QF7
+
+50 · Turn a reading trail into a course (
+    @workspace-course: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 50,
+    #workspace-examples "Everyday.lingua#r_3ZPX0H3RZ04A32GHTY3Z3XP7SC"
+) { r_43XNKBT8BTTKWEG07G3VCW98EQ
+- [ ] Open [Instinct](../../../crates/instinct/src/reader.rs) beside a PDF or EPUB.
+- [ ] Collect [offline sources](../../../crates/engine/tests/knowledge_sources.rs) and build a Trail with a checklist and assessment.
+- [ ] Correct an answer, watch mastery change and resume at the same page.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [51 · Share one map in several languages](Everyday.lingua#r_3ZPX0H3RZ04A32GHTY3Z3XP7SC)
+} r_43XNKBT8BTTKWEG07G3VCW98EQ
+
+51 · Share one map in several languages (
+    @workspace-languages: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 51,
+    #workspace-examples "Everyday.lingua#r_02WJW93ZY6EFCDF3455ZBWAR79"
+) { r_3ZPX0H3RZ04A32GHTY3Z3XP7SC
+- [ ] Give the same places English, Portuguese and Ithkuil terms in [Ontology](../../../crates/boards/tests/ontology.rs).
+- [ ] Switch languages and verify that a [nearby search](../../../crates/engine/tests/vocabulary_location.rs) still selects the same Records, including two places with identical names.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [52 · Run a project from one set of Records](Everyday.lingua#r_02WJW93ZY6EFCDF3455ZBWAR79)
+} r_3ZPX0H3RZ04A32GHTY3Z3XP7SC
+
+52 · Run a project from one set of Records (
+    @workspace-project: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 52,
+    #workspace-examples "Everyday.lingua#r_1H7TXNBF41R0EMWSWD3T7B8F4P"
+) { r_02WJW93ZY6EFCDF3455ZBWAR79
+- [ ] Follow one task through Todo, Kanban, Calendar and Time Castle.
+- [ ] Move it into a [reviewed Area](../../../crates/engine/tests/area_transition.rs) and finish it.
+- [ ] Undo the layout and check which Facts remain.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [53 · Build a daily rhythm with Karma](Everyday.lingua#r_1H7TXNBF41R0EMWSWD3T7B8F4P)
+} r_02WJW93ZY6EFCDF3455ZBWAR79
+
+53 · Build a daily rhythm with Karma (
+    @workspace-habits: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 53,
+    #workspace-examples "Everyday.lingua#r_6PXG7X8DX81CHWMEW4FJ7Q4NT0"
+) { r_1H7TXNBF41R0EMWSWD3T7B8F4P
+- [ ] Turn a [habit](../../../crates/engine/tests/karma_habits.rs) into a recurring Need.
+- [ ] Set its Frequency, preview the next reminder, complete it from a button and advance across midnight.
+- [ ] Check the history for missed or duplicate runs after reconnecting.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [54 · Plan dinner from garden to grocery list](Everyday.lingua#r_6PXG7X8DX81CHWMEW4FJ7Q4NT0)
+} r_1H7TXNBF41R0EMWSWD3T7B8F4P
+
+54 · Plan dinner from garden to grocery list (
+    @workspace-demeter: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 54,
+    #workspace-examples "Everyday.lingua#r_0JHZ1G5Q8G3B16AR6MGX6SVTC4"
+) { r_6PXG7X8DX81CHWMEW4FJ7Q4NT0
+- [ ] Compare meals, prices and stock in [Demeter](../../../crates/interface/src/demeter.rs).
+- [ ] Schedule production and generate the missing purchases.
+- [ ] Ask Fiote to revise the list after a price change while keeping items already checked off.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [55 · Build a sensor dashboard that acts](Everyday.lingua#r_0JHZ1G5Q8G3B16AR6MGX6SVTC4)
+} r_6PXG7X8DX81CHWMEW4FJ7Q4NT0
+
+55 · Build a sensor dashboard that acts (
+    @workspace-sensors: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 55,
+    #workspace-examples "Community.lingua#r_4T86A3HF2K81H32ZFYRRWH5AQR"
+) { r_0JHZ1G5Q8G3B16AR6MGX6SVTC4
+- [ ] Feed a recorded device Signal into a gauge and a Karma rule.
+- [ ] Cross the threshold, inspect [Geist’s proposed action](../../../crates/engine/tests/karma_geist.rs) and accept or decline it.
+- [ ] Disconnect the source and watch the stale reading stop driving the control.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [56 · Find someone who can meet a Need](Community.lingua#r_4T86A3HF2K81H32ZFYRRWH5AQR)
+} r_0JHZ1G5Q8G3B16AR6MGX6SVTC4

@@ -1,0 +1,65 @@
+02 · Scale — From the Observable Universe to a Millimetre (
+    @workspace-scale: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 2,
+    #workspace-examples "Ailuros.lingua#r_4B0YKECM92H88F1EP1GWP67FT2"
+) { r_7BQQDY61CQJ47ZY9ZYDYA34XMC
+Open **Scale** in deep space. Find the Milky Way, turn aside to visit the Moon, then head for Porto Alegre. Walk from Redenção into a house, use a Lince control in the room and inspect a millimetre mark on a ball. Fly past the stars and come back to that same mark.
+
+This expands the original Earth proposal, from orbit to the front door. Explore the destinations in any order in one editable Workspace. Related examples cover [building the house with Geist](Places.lingua#r_7J2WBRSZ8J1JKAK1AGAWEHADA7) and [working inside a machine](Places.lingua#r_40HJ38Y7ESX9G9T8AFK1TJ6V5T).
+
+## Build the portable preset
+
+- [ ] Ship `institute/workspaces/Scale.sandbox` with Lince. Follow the shared package convention, with `Workspace.lingua` at the root of the expanded package.
+- [ ] Include astronomical data, a geographic sample, terrain, models, materials, textures, sample Records, configuration, a preview and credits. Check that every required reference resolves within the package.
+- [ ] Identify the source, units, date and coverage of each dataset. Mark illustrative geometry and the example home so people can distinguish them from surveyed features.
+- [ ] Let people point the ordinary [Workspace importer](../../../crates/interface/src/workspace/config/import.rs) at the package, review its contents and create a private copy. Check the review before committing any change.
+- [ ] Extend [private copying](../../../crates/nucleus/src/canvas/declaration/copy.rs) to give each local object and sample Record a fresh identity. Remap parent frames, views, selections, component bindings and asset references together.
+- [ ] Keep all required assets with the copy. Reopen it offline after removing the original directory. Use no absolute paths, personal Records, credentials or other private machine state.
+- [ ] List Scale in the [Workspace Store](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) and link the [Showoff tour](Showoff.lingua#r_3WE91CBWAZWJ89D6ZKTJYHVVRT) to its street and house when those entry points are available.
+
+## Give any Workspace a spatial environment
+
+- [ ] Extend the [Workspace environment](../../../crates/nucleus/src/canvas/declaration/environment.rs) so authors can choose an infinite plane, empty space, terrain, floating structures or any combination of bodies at planetary, stellar and larger scales.
+- [ ] Preserve ordinary flat Workspaces, including canvas navigation, tiling, placement, selection and the optional editing grid. Allow a spatial Workspace to have no floor, no privileged bottom, no default planet and no universal up direction.
+- [ ] Let an author place and rotate a working plane in any local frame. Use that frame for picking, dragging, snapping and measuring. Keep a tool attached to its chosen surface as the camera moves.
+- [ ] Provide independent switches for the canvas grid, a local metric grid, geographic coordinates and astronomical reference planes. Hiding a grid must leave the geometry unchanged.
+- [ ] Let the data define reference bodies, terrain, backgrounds, lighting, atmosphere, units and destinations. Keep names, locations, sample objects and routes out of generic engine behavior.
+
+## Populate one continuous space
+
+- [ ] Represent the observable Universe at roughly 10²⁷ metres. Give the cosmic web depth and a selectable route through its structure to the Local Group and Milky Way.
+- [ ] Place the Solar System in the Milky Way. Make the Sun, the planets, the Earth–Moon system, Earth and the Moon independently selectable. Let a traveler leave the route and approach from another direction.
+- [ ] Model Earth as a complete three-dimensional [ellipsoid](../../../crates/interface/src/globe_place.rs). Attach terrain to its surface. Remove any infinite plane beneath or through the planet, including invisible collision surfaces.
+- [ ] Refine the view through South America, Brazil, Rio Grande do Sul and Porto Alegre to Parque Farroupilha (Redenção). Align the same geographic anchors across regional and street detail.
+- [ ] Connect the park’s pedestrian paths to a street, a house and a walkable room. Keep the same front door selected from orbit down to the street and across the threshold as detail changes.
+- [ ] Mount functional Lince components in the room. Bind a control to a sample Record, edit it from inside the room and verify that a second view shows the same change.
+- [ ] Put a ball **40 mm in diameter** on a table. Add selectable features at **1 mm** and support closer inspection. Let the user measure the ball and an individual mark in local units.
+
+## Navigate freely and return
+
+- [ ] Use one spatial scene, camera and selection throughout. Exclude separate viewers, scripted scene swaps, screenshots, video and loading screens used to imitate continuous zoom.
+- [ ] Support travel in both directions, smooth changes of speed, orbit, free flight and walking. Stop, turn around or choose a new destination at any moment, including during an approach.
+- [ ] Derive local vertical from the current body and surface. Verify it in Porto Alegre and on the opposite side of the planet. Leave surface orientation behind when flying freely.
+- [ ] Show a locally flat-looking street, then a curved horizon and the entire globe as the camera climbs. Blend daylight and atmosphere into stars and deep space with altitude. Check the return at a shallow angle.
+- [ ] Save destinations against [local frames](../../../crates/world/src/scale/document.rs), including position, orientation, field of view and selected object. Return to the exact view after a detour or restart without accumulating drift.
+
+## Preserve precision while limiting work
+
+- [ ] Extend the existing [frame hierarchy](../../../crates/world/src/scale/frame.rs) and [render units](../../../crates/world/src/scale/unit.rs) across the full range from 10²⁷ m to 10⁻³ m and below. Test frame depth and unit conversion at both extremes.
+- [ ] Keep authored positions and dimensions local to their parents. Use local origins, camera-relative rendering and adaptive numerical precision so the table and ball retain their dimensions even when their planet is an astronomical distance from the origin.
+- [ ] Change rendering precision and clipping with the view. Keep physical dimensions fixed. Verify that picking, collision, measurement and drawing still agree while crossing frame boundaries.
+- [ ] Select detail by [projected screen size](../../../crates/world/src/scale/view.rs) and visible error. Avoid zoom thresholds tied to a particular planet, city, room or object.
+- [ ] Keep coarse geometry visible while finer data arrives. Refine progressively, cancel stale work after a turn and release unused CPU and GPU resources within declared budgets.
+- [ ] Compare repeated inward and outward trips with different viewport sizes and a wider empty universe. Record frame times, memory use, visible gaps and any jump in a tracked point as detail changes.
+
+## Edit and verify
+
+- [ ] Move a wall, resize an opening, replace a model, add a component, reshape terrain and create a destination using normal Workspace tools. Undo and redo each edit, save and reopen.
+- [ ] Make two copies from the same preset. Change one house, reopen both and verify that the second copy and source remain unchanged.
+- [ ] Add a repeatable desktop test based on the existing [orbit-to-ball example](../../../crates/interface/src/scale_route.rs). Use ordinary input to interrupt the descent, select the Moon, return to the room and remeasure the same ball and mark.
+- [ ] Repeat the round trip after moving the parent frame. Compare the restored local camera and object coordinates with their saved values and check that the selected mark remains under the same pixel.
+- [ ] Build a second scene from different data with two unfamiliar bodies, a floating structure and a tilted working plane. Verify navigation, editing and reopening without special cases in the engine.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [03 · Electronics lab, from loose parts to a simulated circuit](Ailuros.lingua#r_4B0YKECM92H88F1EP1GWP67FT2)
+} r_7BQQDY61CQJ47ZY9ZYDYA34XMC

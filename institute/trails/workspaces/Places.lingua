@@ -1,0 +1,98 @@
+04 · Model a 3D house with Geist inside (
+    @workspace-house: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 4,
+    #workspace-examples "Places.lingua#r_1PNXQFFDM8EH926GYY4329VFEQ"
+) { r_7J2WBRSZ8J1JKAK1AGAWEHADA7
+- [ ] Draw a [floor plan](../../../crates/interface/src/driver/structure.rs), cut doors and windows and let [Fiote furnish a room](../../../crates/interface/src/driver/furnish_room.rs).
+- [ ] Walk in and see [Geist](../../../crates/laboratory/src/geist/site/project/tests/journey.rs) respond through the lamp and pendulum clock.
+- [ ] Replay the visit with Geist off and find the first difference.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [05 · Turn photographs into a walkable room](Places.lingua#r_1PNXQFFDM8EH926GYY4329VFEQ)
+} r_7J2WBRSZ8J1JKAK1AGAWEHADA7
+
+05 · Turn photographs into a walkable room (
+    @workspace-photo-room: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 5,
+    #workspace-examples "Places.lingua#r_2WMRE85H02TQZYJJDFSQEGG2DM"
+) { r_1PNXQFFDM8EH926GYY4329VFEQ
+- [ ] Reconstruct a [stereo photo set](../../../crates/interface/src/photo_reconstruction.rs), align the mesh to measured points and fill gaps in the floor.
+- [ ] Check a doorway against a separate measurement, then walk through it.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [06 · Watch a room change through its cameras](Places.lingua#r_2WMRE85H02TQZYJJDFSQEGG2DM)
+} r_1PNXQFFDM8EH926GYY4329VFEQ
+
+06 · Watch a room change through its cameras (
+    @workspace-room-cameras: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 6,
+    #workspace-examples "Places.lingua#r_70ZWWHDNY4693EP1D9C1D3J263"
+) { r_2WMRE85H02TQZYJJDFSQEGG2DM
+- [ ] Ask Fiote to spot a chair moving in a recorded feed.
+- [ ] Accept just that [change in geometry](../../../crates/interface/src/depth_changes.rs).
+- [ ] Refresh the room and check that your hand-built shelf survives.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [07 · Plan a home on a wooded hillside](Places.lingua#r_70ZWWHDNY4693EP1D9C1D3J263)
+} r_2WMRE85H02TQZYJJDFSQEGG2DM
+
+07 · Plan a home on a wooded hillside (
+    @workspace-hillside: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 7,
+    #workspace-examples "Places.lingua#r_15TKENT1MN96W55G42SYWSWHR9"
+) { r_70ZWWHDNY4693EP1D9C1D3J263
+- [ ] Inspect sun and runoff on surveyed terrain and mark trees to keep.
+- [ ] Compare [building sites](../../../crates/laboratory/src/geist/site.rs) by earth moved and timber used.
+- [ ] Follow a tree into a beam and its offcut.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [08 · Cross a valley by road and bridge](Places.lingua#r_15TKENT1MN96W55G42SYWSWHR9)
+} r_70ZWWHDNY4693EP1D9C1D3J263
+
+08 · Cross a valley by road and bridge (
+    @workspace-valley: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 8,
+    #workspace-examples "Places.lingua#r_4KWV23GVJ742E46JCF7DWK1FPJ"
+) { r_15TKENT1MN96W55G42SYWSWHR9
+- [ ] Compare cut, fill and settlement along two routes.
+- [ ] Choose [bridge supports](../../../crates/laboratory/src/geist/scenarios/bridge.rs) from stock, remove one in simulation and replay a truck crossing.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [09 · Carve a cave that stays walkable](Places.lingua#r_4KWV23GVJ742E46JCF7DWK1FPJ)
+} r_15TKENT1MN96W55G42SYWSWHR9
+
+09 · Carve a cave that stays walkable (
+    @workspace-cave: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 9,
+    #workspace-examples "Places.lingua#r_1PMW1XCY4WXRHJ02T4THSEZFC5"
+) { r_4KWV23GVJ742E46JCF7DWK1FPJ
+- [ ] Dig under an overhang, shave the clay beneath a resting stone and watch it settle.
+- [ ] Simplify the [cave](../../../crates/interface/src/driver/cave.rs), reopen it and walk the protected passage again.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [10 · Take a shared city offline](Places.lingua#r_1PMW1XCY4WXRHJ02T4THSEZFC5)
+} r_4KWV23GVJ742E46JCF7DWK1FPJ
+
+10 · Take a shared city offline (
+    @workspace-offline-city: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 10,
+    #workspace-examples "Places.lingua#r_40HJ38Y7ESX9G9T8AFK1TJ6V5T"
+) { r_1PMW1XCY4WXRHJ02T4THSEZFC5
+- [ ] Join a [hosted visit](../../../crates/interface/src/hosted_visit.rs) from two devices, follow a friend to a landmark and take an authorized district offline.
+- [ ] Revisit it, edit one storefront and review a newer street layer without losing the edit.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [11 · Step inside a machine](Places.lingua#r_40HJ38Y7ESX9G9T8AFK1TJ6V5T)
+} r_1PMW1XCY4WXRHJ02T4THSEZFC5
+
+11 · Step inside a machine (
+    @workspace-inside-a-machine: 0,
+    is #idea,
+    #part-of "General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P": 11,
+    #workspace-examples "Ailuros.lingua#r_0JY86D8MFN4SDFB93AENQ6RSZG"
+) { r_40HJ38Y7ESX9G9T8AFK1TJ6V5T
+- [ ] [Travel from a room to a bracket to a screw](../../../crates/interface/src/driver/scale_entry.rs).
+- [ ] Steer it into place from [its own viewpoint](../../../crates/interface/src/driver/possess.rs), back out and decide whether to keep the move.
+
+[All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [12 · From pencil sketch to working hatch](Ailuros.lingua#r_0JY86D8MFN4SDFB93AENQ6RSZG)
+} r_40HJ38Y7ESX9G9T8AFK1TJ6V5T

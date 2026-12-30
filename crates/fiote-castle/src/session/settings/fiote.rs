@@ -1525,7 +1525,7 @@ fn context_controls(
         ("workspace", "Offer the canvas when available"),
         ("project_guidance", "Read project AGENTS.md"),
     ] {
-        if external && matches!(key, "workspace" | "project_guidance") {
+        if external && key == "project_guidance" {
             continue;
         }
         let value = line(w, body, label);
@@ -1547,7 +1547,7 @@ fn context_controls(
         w,
         body,
         if external {
-            "External agents run offline without host credentials or MCP in restricted folders. Unrestricted mode enables networking and configured MCP tools. The agent may have its own instructions."
+            "In restricted folders, external agents run offline without host credentials or MCP. Unrestricted mode enables networking and configured MCP tools. Enable both Lince tools and the canvas to let the agent request workspace changes."
         } else {
             "Chat only removes all tools and startup skills. Turn off Lince tools to hide the Lince guides and canvas. Enable both Lince tools and the canvas to allow workspace changes."
         },

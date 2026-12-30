@@ -338,7 +338,7 @@ def material(name, color, alpha=1.0, eye=False):
 
 
 white = material("Snow", (1.0, 1.0, 1.0))
-ice = material("Ice", (0.57, 0.84, 1.0), 0.28)
+ghost = material("Ghost", (0.12477, 0.13287, 0.87962), 0.17)
 black = material("Obsidian", (0.003, 0.003, 0.004))
 night = material("Ink", (0.0, 0.0, 0.0), eye=True)
 glow = material("Light", (1.0, 1.0, 1.0), eye=True)
@@ -381,7 +381,7 @@ for label, pos, power, size in [
 for n, (label, coat, eyes, background) in enumerate(
     [
         ("White", white, night, (0.118, 0.147, 0.19)),
-        ("Ice", ice, glow, (0.028, 0.09, 0.166)),
+        ("Ghost", ghost, glow, (0.012, 0.011, 0.029)),
         ("Black", black, glow, (0.47, 0.52, 0.56)),
     ]
 ):

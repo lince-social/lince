@@ -1,7 +1,7 @@
 use super::{Frame, Lynx, Model, Skeleton, Style, gait};
 
 impl Frame {
-    pub fn jump_phase(phase: f32, side: bool, ice: bool) -> Self {
+    pub fn jump_phase(phase: f32, side: bool, ghost: bool) -> Self {
         let mut frame = Lynx::default().view();
         let m = Model::get();
         let [start, end] = [m.score.starts[3], m.score.starts[4]];
@@ -16,7 +16,7 @@ impl Frame {
             ..Default::default()
         };
         frame.yaw = if side { -1.57 } else { -0.78 };
-        frame.style = if ice { Style::Ice } else { Style::White };
+        frame.style = if ghost { Style::Ghost } else { Style::White };
         frame
     }
     pub fn paw_centres(&self) -> [[f32; 3]; 4] {

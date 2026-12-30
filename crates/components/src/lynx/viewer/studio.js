@@ -558,7 +558,7 @@ function decodeBase64(s){
 }
 let original=null,low=null,loading=false
 function switchStyle(name){
- if((compact&&name==="silver")||!["black","white","ice","silver"].includes(name))name="white"
+ if((compact&&name==="silver")||!["black","white","ghost","silver"].includes(name))name="white"
  const silver=name==="silver"
  if(silver&&state.life){stop();leaveLife();state.clip="idle";state.frame=1;position=0}
  el("modes").disabled=silver

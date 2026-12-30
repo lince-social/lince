@@ -101,10 +101,10 @@ function createFacets(canvas,ground,data){
    float ground=.85+.15*smoothstep(.0,.145,position.z);
    float tone=(.47+.236*top+.31*light+.143*bounce+.062*shine+.039*edge)*ground;
    if(style==1){
-     float opacity=.18+.12*light+.32*edge+.08*shine;
-     vec3 ice=mix(vec3(.57,.835,1.),vec3(.984,1.,1.),clamp(tone*1.68-.73,0.,1.));
-     ice+=vec3(-.08,.06,.16)*edge+vec3(.05)*shine;
-     color=vec4(min(vec3(1.),ice)*opacity,opacity);
+     float opacity=.12+.08*light+.24*edge+.06*shine;
+     float t=clamp(tone-.55+.16*edge+.1*shine,0.,.7);
+     vec3 ghost=mix(vec3(99.,102.,241.)/255.,vec3(1.),t);
+     color=vec4(ghost*opacity,opacity);
    }else if(style==2){
      float obsidian=(.009+.042*top+.084*light+.132*bounce+.062*shine+.064*edge)*ground;
      color=vec4(obsidian*vec3(.93,.964,1.),1.);
@@ -193,7 +193,7 @@ function createFacets(canvas,ground,data){
    gl.uniform2f(u.scale,2*view.px/w,2*view.px/h)
    gl.uniform1f(u.distanceTo,view.distance)
    const style=document.body.dataset.style
-   gl.uniform1i(u.style,{white:0,ice:1,black:2}[style])
+   gl.uniform1i(u.style,{white:0,ghost:1,black:2}[style])
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
    gl.uniform1i(u.eyes,0)
    gl.drawElements(gl.TRIANGLES,mesh.body*3,gl.UNSIGNED_SHORT,0)

@@ -1,6 +1,6 @@
 # Lynx
 
-Open **Lynx** in Sands. Use **Style** to choose White, Ice or Black. Scroll over the animal to turn the camera. **Pause** holds the exact pose while you change style or view. Click the animal to swat. **Stand**, **Sit** and **Lie down** lead to held poses. A new instruction waits for a safe footfall or the end of a transition. **Sequence** plays the animation study once.
+Open **Lynx** in Sands. Use **Style** to choose White, Ghost or Black. Scroll over the animal to turn the camera. **Pause** holds the exact pose while you change style or view. Click the animal to swat. **Stand**, **Sit** and **Lie down** lead to held poses. A new instruction waits for a safe footfall or the end of a transition. **Sequence** plays the animation study once.
 
 ## Behavior
 
@@ -42,7 +42,7 @@ The binding controls this animal and its play objects. It gives no general deskt
 
 ## Low-poly project
 
-The Sand and the [offline viewer](viewer/README.md) share [facets.bin](facets.bin). The editable [Blender project](lynx_facets.blend) has three scenes using the same mesh, 74-bone armature, eyelid shape key and NLA track. Choose Material Preview or Rendered for translucent Ice. Playback opens inside a preview range of ten strides at frames 507–796. Clear the preview range with Alt P over the Timeline to see all 856 frames including the entrance and stop at 451–856.
+The Sand and the [offline viewer](viewer/README.md) share [facets.bin](facets.bin). The editable [Blender project](lynx_facets.blend) has three scenes using the same mesh, 74-bone armature, eyelid shape key and NLA track. Choose Material Preview or Rendered for translucent Ghost. Playback opens inside a preview range of ten strides at frames 507–796. Clear the preview range with Alt P over the Timeline to see all 856 frames including the entrance and stop at 451–856.
 
 [Motion.py](facets/Motion.py) sets the stride durations, distances and per-paw contact offsets. Modify `main_line` for shoulder and trunk movement, attention shifts, ears or tail. Change `trace` for touchdown, wrist rotation, toe roll and clearance. The solver places each support paw against the moving ground before smoothing the swing. The walk action stores distance in metres and contact times in frames. The cycle covers 8.677 m in 290 frames at 24 fps. All styles share the same performance.
 

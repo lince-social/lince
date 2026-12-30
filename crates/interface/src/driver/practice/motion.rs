@@ -9,7 +9,7 @@ pub(super) struct Clip {
     mark: u8,
     side: bool,
     slow: bool,
-    ice: bool,
+    ghost: bool,
     log: bool,
     muted: bool,
     high: bool,
@@ -99,7 +99,7 @@ impl Clip {
         );
         u.button("Move log", |s| s.log = !s.log);
         u.button("Side camera", |s| s.side = !s.side);
-        u.button("Ice light", |s| s.ice = !s.ice);
+        u.button("Ghost light", |s| s.ghost = !s.ghost);
         u.button(if self.muted { "Enable cue" } else { "Mute cue" }, |s| {
             s.muted = !s.muted
         });
@@ -115,10 +115,10 @@ impl Clip {
             10.,
             300.,
             299.,
-            if self.ice { "#2b5569" } else { "#37434c" },
+            if self.ghost { "#19182c" } else { "#37434c" },
         );
         a.lynx(
-            Frame::jump_phase(tick as f32 / 60., self.side, self.ice),
+            Frame::jump_phase(tick as f32 / 60., self.side, self.ghost),
             10,
             10,
             298,

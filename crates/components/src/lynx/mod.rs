@@ -17,7 +17,7 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Style {
     White,
-    Ice,
+    Ghost,
     Black,
 }
 
@@ -60,8 +60,8 @@ impl Lynx {
             Action::Right => self.yaw += 0.17,
             Action::Style => {
                 self.style = match self.style {
-                    Style::White => Style::Ice,
-                    Style::Ice => Style::Black,
+                    Style::White => Style::Ghost,
+                    Style::Ghost => Style::Black,
                     Style::Black => Style::White,
                 }
             }
@@ -73,7 +73,7 @@ impl Lynx {
     pub fn style(&self) -> &'static str {
         match self.style {
             Style::White => "white",
-            Style::Ice => "ice",
+            Style::Ghost => "ghost",
             Style::Black => "black",
         }
     }

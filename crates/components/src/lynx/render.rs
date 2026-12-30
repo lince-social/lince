@@ -113,16 +113,14 @@ impl View {
                 let v = (tone * 255.) as u8;
                 [v, v, v, 255]
             }
-            Style::Ice => {
-                let alpha = (0.18 + 0.12 * light + 0.32 * edge + 0.08 * gloss) * 255.;
-                let t = (tone * 1.68 - 0.73).clamp(0., 1.);
-                let red = (0.57 + 0.414 * t - 0.08 * edge + 0.05 * gloss).min(1.);
-                let green = (0.835 + 0.165 * t + 0.06 * edge + 0.05 * gloss).min(1.);
+            Style::Ghost => {
+                let alpha = 0.12 + 0.08 * light + 0.24 * edge + 0.06 * gloss;
+                let t = (tone - 0.55 + 0.16 * edge + 0.1 * gloss).clamp(0., 0.7);
                 [
-                    (red * alpha) as u8,
-                    (green * alpha) as u8,
-                    alpha as u8,
-                    alpha as u8,
+                    ((99. + 156. * t) * alpha) as u8,
+                    ((102. + 153. * t) * alpha) as u8,
+                    ((241. + 14. * t) * alpha) as u8,
+                    (255. * alpha) as u8,
                 ]
             }
             Style::Black => {

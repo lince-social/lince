@@ -5,7 +5,7 @@ timeout 160
 patience 22
 limit 260
 place "Lynx"
-wait for button "Cycle through White, Ice and Black" in "Lynx"
+wait for button "Cycle through White, Ghost and Black" in "Lynx"
 sleep 0.7
 snapshot "home"
 click button "Directed" in "Lynx"
@@ -30,13 +30,13 @@ sleep 0.6
 snapshot "still"
 sleep 3
 snapshot "still_again"
-click button "Cycle through White, Ice and Black" in "Lynx"
+click button "Cycle through White, Ghost and Black" in "Lynx"
 sleep 0.4
-snapshot "ice"
-click button "Cycle through White, Ice and Black" in "Lynx"
+snapshot "ghost"
+click button "Cycle through White, Ghost and Black" in "Lynx"
 sleep 0.4
 snapshot "black"
-click button "Cycle through White, Ice and Black" in "Lynx"
+click button "Cycle through White, Ghost and Black" in "Lynx"
 click button "Stand" in "Lynx"
 click button "Directed" in "Lynx"
 sleep 0.6

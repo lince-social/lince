@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 
 scene = bpy.context.scene
-assert set(bpy.data.scenes.keys()) == {"White", "Ice", "Black"}
+assert set(bpy.data.scenes.keys()) == {"White", "Ghost", "Black"}
 rig = bpy.data.objects["Lynx Rig"]
 cat = bpy.data.objects["White"]
 assert tuple(rig.scale) == (1.0, 1.0, 1.0)

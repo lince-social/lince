@@ -228,12 +228,12 @@ dt{font-weight:600}
 #variants button{padding:0 14px;height:31px;gap:7px;font-size:13px;border-radius:20px}
 #variants button[aria-pressed=true]{color:#fff;background:var(--ink)}
 #variants i{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px #2638373d,inset 1px 1px 2px #ffffff3d;background:white}
-#variants [data-variant=ice] i{background:linear-gradient(125deg,#edfaff,#7eb8e1)}
+#variants [data-variant=ghost] i{background:linear-gradient(125deg,#e4e4ff,#6366f1)}
 #variants [data-variant=black] i{background:#0a0b0c;box-shadow:0 0 0 1px #80898f}
 #variants [data-variant=silver] i{background:linear-gradient(115deg,#57606a 4%,#e9ecee 44%,#b1acbc 65%,#697880)}
 body[data-style=white] #stage{background:radial-gradient(ellipse at 52% 45%,#a8b8c1,transparent 63%),linear-gradient(164deg,#7d909c,#a0afba 53%,#c4cfd5 80%,#98aab5)}
-body[data-style=ice] #stage{background:radial-gradient(ellipse at 53% 100%,#5a809d,transparent 73%),linear-gradient(146deg,#102036,#253d56 58%,#3e5f78)}
-body[data-style=ice] #hint{color:#f0f7fe}
+body[data-style=ghost] #stage{background:radial-gradient(ellipse at 53% 100%,#403d70,transparent 73%),linear-gradient(146deg,#100f1a,#1c1b30 58%,#302e50)}
+body[data-style=ghost] #hint{color:#f0f7fe}
 body[data-mode=gait] #stage .caption{top:auto;bottom:14px}
 body[data-mode=gait] #variants{top:14px;left:14px}
 body[data-mode=gait] #variants button{padding:0 9px;font-size:12px}
@@ -271,7 +271,7 @@ body:not([data-life]) #commands{display:none}
 body:not([data-life]) #status{display:none}
 #status b{font-weight:650}
 #due:not(:empty)::before{content:"·";margin-right:10px}
-body[data-style=ice] #status{color:#edf6fa}
+body[data-style=ghost] #status{color:#edf6fa}
 #habitat{font-size:13px;width:min(321px,calc(100% - 22px));padding:11px 18px 14px;scrollbar-width:thin}
 #behaviorHelp{color:var(--muted);line-height:1.55;font-size:12px;margin:5px 0 10px}
 #habitat input[type=number]{cursor:text;border:1px solid var(--line);border-radius:7px;background:white;font:inherit;padding:5px 3px 5px 7px;width:68px}

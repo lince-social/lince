@@ -16,7 +16,7 @@ node "$lynx/viewer/Checks.cjs" trash/lynx-low.html
 
 | Keep | Bytes | Purpose |
 | --- | ---: | --- |
-| [lynx_facets.blend](../lynx_facets.blend) | 2,391,657 | Editable White, Ice and Black scenes |
+| [lynx_facets.blend](../lynx_facets.blend) | 2,391,598 | Editable White, Ghost and Black scenes |
 | [facets.bin](../facets.bin) | 407,625 | All three styles, three resolutions and ten animations |
 | [facets](../facets) and [winter](../winter) | | Geometry, motion generation and export code |
 

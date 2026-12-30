@@ -25,7 +25,7 @@ click button "Landing" in "Practice bench"
 click button "Move log" in "Practice bench"
 wait for label "Jump" in "Practice bench" value "Frame 4*Log hit*"
 click button "Mark frame" in "Practice bench"
-click button "Ice light" in "Practice bench"
+click button "Ghost light" in "Practice bench"
 settle 0.3
 snapshot "landing"
 click button "Rig" in "Practice bench"

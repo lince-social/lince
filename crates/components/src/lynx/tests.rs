@@ -21,17 +21,17 @@ fn turning_and_changing_style_do_not_unpause() {
     lynx.advance(Duration::from_secs(1));
     assert_eq!(picture(&mut lynx, 192), white);
     lynx.act(Action::Style).unwrap();
-    let ice = picture(&mut lynx, 192);
+    let ghost = picture(&mut lynx, 192);
     assert!(
-        ice.as_chunks::<4>()
+        ghost.as_chunks::<4>()
             .0
             .iter()
             .filter(|p| p[2] > 0 && p[3] < 255)
             .count()
             > 3000
     );
-    assert!(ice.as_chunks::<4>().0.iter().all(|p| p[2] <= p[3]));
-    assert!(ice.as_chunks::<4>().0.iter().any(|p| p == &[255; 4]));
+    assert!(ghost.as_chunks::<4>().0.iter().all(|p| p[2] <= p[3]));
+    assert!(ghost.as_chunks::<4>().0.iter().any(|p| p == &[255; 4]));
     lynx.act(Action::Style).unwrap();
     let black = picture(&mut lynx, 192);
     assert!(black.as_chunks::<4>().0.iter().any(|p| p == &[255; 4]));

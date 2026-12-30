@@ -356,7 +356,7 @@ fn build(w: &mut World, root: NodeIdx, handle: &Rc<Handle>) {
         &[
             ("↶", "Turn left", Action::Left),
             ("↷", "Turn right", Action::Right),
-            ("Style", "Cycle through White, Ice and Black", Action::Style),
+            ("Style", "Cycle through White, Ghost and Black", Action::Style),
             ("Push", "Push with a paw", Action::Push),
             ("Pull", "Pull with a paw", Action::Pull),
             ("Mind +", "Move the ball away by mind", Action::MindPush),

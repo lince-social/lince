@@ -211,7 +211,7 @@ for sign in [-1, 1]:
         t = k / 9
         x = sign * (21 + 49 * t)
         mid = 649 + 17 * t + 2 * t * t
-        half = 4.65 * (4 * t * (1 - t)) ** 0.68
+        half = 5.4 * (4 * t * (1 - t)) ** 0.68
 
         def corner(z, x=x):
             return point((x, front(x, z) - 2.1, z), "head")

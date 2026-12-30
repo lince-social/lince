@@ -3,18 +3,23 @@ use std::sync::OnceLock;
 type Vec3 = [f32; 3];
 type Matrix = [[f32; 4]; 3];
 
+const GUARD: u8 = 0;
+const DETAIL: u8 = 1;
+const REFLECTIVE_GUARD: u8 = 2;
+
 struct Sample {
     point: Vec3,
     normal: Vec3,
     strand: Vec3,
     color: Vec3,
-    radius: f32,
+    size: u8,
     joints: [u8; 4],
     weights: [f32; 4],
 }
 
 pub(super) struct Model {
-    pub starts: [usize; 8],
+    pub starts: [usize; 10],
+    sheen: Sheen,
     pub fps: usize,
     tracks: Vec<Vec<Matrix>>,
     samples: Vec<Sample>,
@@ -27,12 +32,22 @@ impl Model {
     }
 
     fn load(bytes: &[u8]) -> Self {
-        assert_eq!(&bytes[..4], b"LYX1");
+        assert_eq!(&bytes[..4], b"LYX2");
         let word = |i| u16::from_le_bytes([bytes[i], bytes[i + 1]]) as usize;
         let joints = word(4);
         let fps = word(6);
-        let starts: [usize; 8] = std::array::from_fn(|i| word(8 + i * 2) - 1);
-        let (frames, samples) = bytes[24..].split_at(starts[7] * joints * 48);
+        let starts: [usize; 10] = std::array::from_fn(|i| word(8 + i * 2) - 1);
+        let value = |i: usize| {
+            let offset = 28 + i * 4;
+            f32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
+        };
+        let sheen = Sheen {
+            strength: value(0),
+            roughness: value(1),
+            plum: std::array::from_fn(|i| value(2 + i)),
+            violet: std::array::from_fn(|i| value(5 + i)),
+        };
+        let (frames, samples) = bytes[60..].split_at(starts[9] * joints * 48);
         let tracks = frames
             .chunks_exact(joints * 48)
             .map(|frame| {
@@ -63,13 +78,14 @@ impl Model {
                 normal: std::array::from_fn(|i| b[6 + i] as i8 as f32 / 127.),
                 strand: std::array::from_fn(|i| b[9 + i] as i8 as f32 / 1024.),
                 color: std::array::from_fn(|i| b[12 + i] as f32),
-                radius: b[15] as f32 * 0.0001,
+                size: b[15],
                 joints: b[16..20].try_into().unwrap(),
                 weights: std::array::from_fn(|i| b[20 + i] as f32 / 255.),
             })
             .collect();
         Self {
             starts,
+            sheen,
             fps,
             tracks,
             samples,
@@ -121,46 +137,48 @@ impl Sample {
     }
 }
 
-fn interference(cosine: f32) -> Vec3 {
-    let path = 1100. * (1.1025 + cosine * cosine).sqrt();
-    let phase = (path - 1160.) / 310.;
-    const BAND: [(f32, Vec3); 6] = [
-        (0.22, [0.; 3]),
-        (0.334, [0.003, 0.0008, 0.012]),
-        (0.406, [0.029, 0.003, 0.125]),
-        (0.458, [0.096, 0.009, 0.19]),
-        (0.54, [0.032, 0.004, 0.059]),
-        (0.651, [0.; 3]),
-    ];
-    if !(0.22..0.651).contains(&phase) {
-        return [0.; 3];
-    }
-    for pair in BAND.windows(2) {
-        let [(lo, a), (hi, b)] = [pair[0], pair[1]];
-        if phase < hi {
-            let t = (phase - lo) / (hi - lo);
-            let mix = t * t * (3. - 2. * t);
-            return std::array::from_fn(|i| a[i] + mix * (b[i] - a[i]));
-        }
-    }
-    [0.; 3]
+struct Sheen {
+    strength: f32,
+    roughness: f32,
+    plum: Vec3,
+    violet: Vec3,
 }
 
-fn shade(base: Vec3, normal: Vec3, light: Vec3, coat: bool) -> [u8; 4] {
-    let [x, y, z] = normal;
-    let key = (light[0] * x + light[1] * y + light[2] * z).max(0.);
-    let diffuse = 0.72 + 0.38 * key + 0.055 * z;
-    let mut color = base.map(|v| v * diffuse);
-    if coat {
-        let pigment = (0.58 - (base[1] / 255.).powi(2)) * 1.81;
-        if pigment > 0. {
-            let glint = interference(z);
-            for i in 0..3 {
-                color[i] = (color[i] * color[i] + 65025. * pigment.min(1.) * glint[i]).sqrt();
-            }
+fn unit(v: Vec3) -> Vec3 {
+    let [x, y, z] = v;
+    let len = (x * x + y * y + z * z).sqrt().max(1e-6);
+    v.map(|a| a / len)
+}
+
+fn cosine(a: Vec3, b: Vec3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+impl Sheen {
+    fn tip(&self, base: [u8; 4], tangent: Vec3, half: Vec3, exposure: f32) -> [u8; 4] {
+        let phase = cosine(unit(tangent), half);
+        let width = self.roughness.clamp(0.01, 0.5) * 1.8;
+        let lobe = |offset: f32| (1. - ((phase - offset) / width).powi(2)).max(0.).powi(2);
+        let a = lobe(-0.046);
+        let b = lobe(0.042);
+        let mix = self.strength.clamp(0., 1.) * exposure * (a + b).min(1.);
+        if mix <= 0. {
+            return base;
         }
+        let mut out = base;
+        for i in 0..3 {
+            let tint = (a * self.plum[i] + b * self.violet[i]) / (a + b);
+            let pigment = (base[i] as f32).powi(2);
+            out[i] = (pigment + mix * (22500. * tint - pigment)).sqrt() as u8;
+        }
+        out
     }
-    [color[0] as u8, color[1] as u8, color[2] as u8, 255]
+}
+
+fn shade(base: Vec3, key: f32, facing: f32) -> [u8; 4] {
+    let diffuse = 0.76 + 0.36 * key + 0.057 * facing;
+    let [r, g, b] = base.map(|v| (v * diffuse) as u8);
+    [r, g, b, 255]
 }
 
 #[derive(Default)]
@@ -183,40 +201,36 @@ impl Raster {
         self.joints
             .extend(model.tracks[frame].iter().map(|m| view(m, yaw)));
         let light = view(&[[0.07; 4], [-0.72; 4], [0.69; 4]], yaw).map(|row| row[0]);
-        let scale = edge as f32 / 1.395;
+        let half = unit([light[0], light[1], light[2] + 1.]);
+        let elevation = model.tracks[frame][0][2][3];
+        let scale = edge as f32 / (1.52 + 2.28 * elevation);
         let origin = [
-            edge as f32 * 0.5 + 0.032 * yaw.sin() * scale,
-            edge as f32 * 0.835 + model.tracks[frame][0][2][3] * scale * 0.50,
+            edge as f32 * 0.5 + 0.084 * yaw.sin() * scale,
+            edge as f32 * 0.835 + elevation * scale * 0.56,
         ];
         for sample in &model.samples {
             let m = sample.skin(&self.joints);
-            let strand = sample.radius < 0.0002;
-            let detail = strand && sample.radius > 0.;
+            let strand = matches!(sample.size, GUARD | DETAIL | REFLECTIVE_GUARD);
+            let detail = sample.size == DETAIL;
             let nz = dot(sample.normal, &m[2]);
             if !detail && nz < if strand { -0.48 } else { -0.14 } {
                 continue;
             }
             let normal = [dot(sample.normal, &m[0]), dot(sample.normal, &m[1]), nz];
-            let len = (normal[0] * normal[0] + normal[1] * normal[1] + nz * nz)
-                .sqrt()
-                .max(1e-5);
+            let normal = unit(normal);
+            let key = cosine(light, normal).max(0.);
             let rgba = if detail {
                 let opacity = if sample.point[1] < -0.49 { 0.42 } else { 1. };
                 let [r, g, b] = sample.color.map(|v| (v * opacity) as u8);
                 [r, g, b, (255. * opacity) as u8]
             } else {
-                shade(
-                    sample.color,
-                    normal.map(|v| v / len),
-                    light,
-                    strand || sample.radius > 0.004,
-                )
+                shade(sample.color, key, normal[2])
             };
             let at = |i: usize| (dot(sample.point, &m[i]) + m[i][3]) * scale;
             let mut x = at(0) + origin[0];
             let mut y = at(1) + origin[1];
             let mut z = at(2);
-            let mut put = |x: i32, y: i32, z: f32| {
+            let mut put = |x: i32, y: i32, z: f32, rgba: [u8; 4]| {
                 if (x as usize) < edge && (y as usize) < edge {
                     let i = y as usize * edge + x as usize;
                     if z > self.depth[i] {
@@ -246,14 +260,26 @@ impl Raster {
                 let dz = dot(sample.strand, &m[2]) * scale;
                 let n = dx.abs().max(dy.abs()).ceil().max(1.);
                 let [sx, sy, sz] = [dx / n, dy / n, dz / n];
-                for _ in 0..=n as usize {
-                    put(x as i32, y as i32, z);
+                let tip = if sample.size == REFLECTIVE_GUARD {
+                    model
+                        .sheen
+                        .tip(rgba, [dx, dy, dz], half, key * normal[2].max(0.).sqrt())
+                } else {
+                    rgba
+                };
+                for i in 0..=n as usize {
+                    put(
+                        x as i32,
+                        y as i32,
+                        z,
+                        if i as f32 > 0.47 * n { tip } else { rgba },
+                    );
                     x += sx;
                     y += sy;
                     z += sz;
                 }
             } else {
-                let r = (sample.radius * scale).max(0.73);
+                let r = (sample.size as f32 * 0.0001 * scale).max(0.73);
                 let (cx, cy) = (x as i32, y as i32);
                 let span = r.round() as i32;
                 for iy in cy - span..=cy + span {
@@ -261,7 +287,7 @@ impl Raster {
                     for ix in cx - span..=cx + span {
                         let w = ix as f32 + 0.5 - x;
                         if w * w + h * h <= r * r {
-                            put(ix, iy, z);
+                            put(ix, iy, z, rgba);
                         }
                     }
                 }
@@ -297,21 +323,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn violet_is_limited_to_dark_fibers_at_an_intermediate_angle() {
-        let response = |v: f32, level, coat| {
-            shade(
-                [level; 3],
-                [(1. - v * v).sqrt(), 0., v],
-                [0., -1., 0.],
-                coat,
-            )
+    fn only_lit_tips_reflect_across_the_strand() {
+        let mut sheen = Sheen {
+            strength: 0.46,
+            roughness: 0.073,
+            plum: [0.305, 0.127, 0.285],
+            violet: [0.299, 0.112, 0.731],
         };
-        for angle in [0., 0.2, 0.8, 1.] {
-            assert_eq!(response(angle, 55., true), response(angle, 55., false));
-        }
-        let [r, g, b, _] = response(0.54, 55., true);
+        let dark = [51, 51, 51, 255];
+        let view = [0., 0., 1.];
+        let tangent = [1., 0., 0.];
+        let [r, g, b, _] = sheen.tip(dark, tangent, view, 1.);
         assert!(b > r && r > g);
-        assert_eq!(response(0.54, 238., true), response(0.54, 238., false));
+        assert_eq!(sheen.tip(dark, tangent, view, 0.), dark);
+        assert_eq!(sheen.tip(dark, tangent, unit([1., 0., 1.]), 1.), dark);
+        sheen.strength = 0.;
+        assert_eq!(sheen.tip(dark, tangent, view, 1.), dark);
     }
 
     #[test]

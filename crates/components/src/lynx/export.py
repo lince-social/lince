@@ -6,7 +6,7 @@ import bpy
 import numpy as np
 
 
-def samples(obj, bones, radius):
+def samples(obj, bones, radius, fraction):
     mesh = obj.data
     hair = radius == 0
     step = 3 if hair else 1
@@ -35,6 +35,13 @@ def samples(obj, bones, radius):
         records[:, 9:12] = np.rint(tips * 1024).astype(np.int8).view(np.uint8)
     records[:, 12:15] = np.rint(rgb[::step, :3].clip(0, 1) * 255)
     records[:, 15] = radius
+    if hair:
+        coal = np.empty(len(xyz), np.float32)
+        mesh.attributes["Coal"].data.foreach_get("value", coal)
+        chosen = np.random.default_rng(2444).random(len(root)) < coal[::step] * fraction
+        records[chosen, 15] = 2
+        tone = 0.55 * rgb[::3, :3] + 0.45 * rgb[2::3, :3]
+        records[:, 12:15] = np.rint(tone.clip(0, 1) * 255)
     if obj.name == "Body":
         records[root[:, 2] < 0.09, 15] = 56
     groups = [bones.get(group.name) for group in obj.vertex_groups]
@@ -65,16 +72,21 @@ def export(path):
     rig = bpy.data.objects["Lynx Rig"]
     bones = list(rig.pose.bones)
     indices = {bone.name: i for i, bone in enumerate(bones)}
-    clips = ["Idle", "Walk", "Swat", "Jump", "Lie down", "Rest", "Get up"]
+    clips = ["Idle", "Walk", "Swat", "Jump", "Lie down", "Rest", "Get up", "Seated", "High swat"]
     starts = [scene.timeline_markers[name].frame for name in clips]
     starts.append(scene.frame_end + 1)
     if starts[0] != 1 or any(a >= b for a, b in zip(starts, starts[1:])):
-        raise ValueError("Keep the seven motion markers in order, starting at frame 1")
+        raise ValueError("Keep the nine motion markers in order, starting at frame 1")
     if scene.render.fps_base != 1 or not 1 <= len(bones) <= 256:
         raise ValueError("Expected an integer frame rate and at most 256 joints")
     objects = [("Body", 44), ("Face and ears", 29), ("Eyes", 9),
                ("Ear tufts and whiskers", 1), ("Guard hairs", 0)]
-    geometry = [samples(bpy.data.objects[name], indices, width) for name, width in objects]
+    nodes = bpy.data.node_groups["Winter silver • controls"].nodes
+    strength, fraction, roughness = (
+        nodes[key].outputs[0].default_value for key in ("Strength", "Eligible fraction", "Roughness")
+    )
+    tints = [c for key in ("Plum", "Violet") for c in nodes[key].outputs[0].default_value[:3]]
+    geometry = [samples(bpy.data.objects[name], indices, width, fraction) for name, width in objects]
     for obj in scene.objects:
         if obj != rig:
             obj.hide_viewport = True
@@ -86,7 +98,8 @@ def export(path):
             pose[i] = (bone.matrix @ inverse[i])[:3]
     if not np.isfinite(tracks).all():
         raise ValueError("Non-finite pose")
-    header = struct.pack("<4sHH8H", b"LYX1", len(bones), scene.render.fps, *starts)
+    header = struct.pack("<4sHH10H8f", b"LYX2", len(bones), scene.render.fps, *starts,
+                         strength, roughness, *tints)
     path.write_bytes(header + tracks.tobytes() + b"".join(geometry))
     print(f"{path.name}  {len(bones)} joints, {len(tracks)} poses, {sum(map(len, geometry)) // 24} samples")
 

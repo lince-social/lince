@@ -58,7 +58,7 @@ impl Lynx {
         use Motion::*;
         let s = self.model.starts;
         match self.motion {
-            Sequence => (s[0], s[7], Sequence),
+            Sequence => (s[0], s[9], Sequence),
             Idle => (s[0], s[1], Idle),
             Walk => (s[1], s[2], Walk),
             Swat => (s[2], s[3], Idle),
@@ -153,6 +153,23 @@ mod tests {
         l.act(Action::Right);
         l.draw(192, &mut pixels);
         assert_ne!(original, pixels);
+    }
+
+    #[test]
+    fn sequence_includes_both_new_actions_before_looping() {
+        let mut l = Lynx::default();
+        let starts = l.model.starts;
+        let tick = Duration::from_secs_f64(1.0 / l.model.fps as f64);
+        for i in [7, 8, 9] {
+            l.frame = starts[i] - 1;
+            l.advance(tick);
+            assert_eq!(l.frame, starts[i] % starts[9]);
+            assert_eq!(l.motion, Motion::Sequence);
+        }
+        l.start(Motion::GetUp);
+        l.frame = starts[7] - 1;
+        l.advance(tick);
+        assert_eq!(l.motion, Motion::Idle);
     }
 
     #[test]

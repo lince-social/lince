@@ -308,6 +308,41 @@ fn bounds(items: &[NewItem]) -> [f64; 4] {
     [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]]
 }
 
+fn tour() -> Result<Vec<NewItem>, String> {
+    use nucleus::canvas::declaration::Definition;
+    let def = Definition::parse(include_str!(
+        "../../../../institute/workspaces/Showoff.sandbox/Workspace.lingua"
+    ))?;
+    let mut out = Vec::new();
+    for item in def.layout.items {
+        let at = [item.center[0], item.center[1] - 850.];
+        let size = item.size.map(|x| x as f32);
+        match item.kind.as_str() {
+            "practice" => {
+                let mut bench = component(super::practice::ENTRY.kind, at, Some(size))
+                    .ok_or("Missing practice bench")?;
+                for (name, value) in item.config {
+                    let text = value.as_str().ok_or("Invalid tour setting")?;
+                    bench
+                        .settings
+                        .push((format!("practice.{name}").into(), Value::Text(text.into())));
+                }
+                out.push(bench);
+            }
+            "text-sand" | "editable-sand" => {
+                let text = item
+                    .state
+                    .get("areas")
+                    .and_then(|a| a[0]["text"].as_str())
+                    .ok_or("Missing tour card")?;
+                out.push(note(text, item.kind == "editable-sand", at, size));
+            }
+            _ => return Err("Unsupported tour item".into()),
+        }
+    }
+    Ok(out)
+}
+
 pub fn open(w: &mut World) {
     open_to(w, false);
 }
@@ -477,7 +512,11 @@ fn placed(w: &mut World, stage: Option<u8>, domains: bool) {
     crate::workspace::set_physics(w, pid, true);
     let uids = pebble_records(w);
     let mesh = mesh_record(w);
-    let items = items(&uids, &mesh);
+    let mut items = items(&uids, &mesh);
+    match tour() {
+        Ok(cards) => items.extend(cards),
+        Err(e) => w.notices.push(e.into()),
+    }
     let frame = bounds(&items);
     let Some(adder) = w
         .ext::<crate::store::Placing>()
@@ -534,6 +573,18 @@ mod tests {
 
     fn uids() -> [Arc<str>; 3] {
         std::array::from_fn(|_| lince_records::create::identity())
+    }
+
+    #[test]
+    fn laboratory_includes_the_packaged_tour_and_both_cards() {
+        let cards = tour().unwrap();
+        assert_eq!(cards.len(), 3);
+        assert!(cards.iter().any(|card| {
+            card.settings.iter().any(|(name, value)| {
+                &**name == "practice.lesson"
+                    && matches!(value, Value::Text(text) if &**text == "Showoff")
+            })
+        }));
     }
 
     #[test]

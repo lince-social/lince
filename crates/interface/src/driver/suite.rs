@@ -102,7 +102,8 @@ fn frozen(
             case.providers.clone(),
         ));
     }
-    let states: std::collections::BTreeSet<&str> = seen.iter().map(|(_, state)| state.as_str()).collect();
+    let states: std::collections::BTreeSet<&str> =
+        seen.iter().map(|(_, state)| state.as_str()).collect();
     frozen.cache_state = match states.into_iter().collect::<Vec<_>>().as_slice() {
         [one] => (*one).to_owned(),
         _ => seen
@@ -178,7 +179,8 @@ fn profile_root(case: &Case, dir: &Path, o: &Options) -> PathBuf {
 }
 
 pub(super) fn mesh_cache() -> Result<PathBuf, String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from)
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
         .filter(|h| made_here(&h.join("x")))
         .ok_or("meshes can only be cached in a drive scratch profile")?;
     Ok(home.join(".cache/ailuros/meshes"))
@@ -274,7 +276,12 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, 2d, 3d, input, ailuros or a tag")?),
+            "--suite" => {
+                o.suite =
+                    Some(args.next().ok_or(
+                        "--suite needs all, protein, edit, 2d, 3d, input, ailuros or a tag",
+                    )?)
+            }
             "--host" => {
                 host_explicit = true;
                 o.host = match args.next().as_deref() {
@@ -285,7 +292,10 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             }
             "--report" => {
                 let file = PathBuf::from(args.next().ok_or("--report needs a file")?);
-                if file.extension().is_some_and(|x| x.eq_ignore_ascii_case("ailuros")) {
+                if file
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("ailuros"))
+                {
                     return Err("--report names a project file: a test-run report is kept outside the design".into());
                 }
                 o.report = Some(file);
@@ -293,19 +303,34 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             "--stop" => o.stop = Some(PathBuf::from(args.next().ok_or("--stop needs a file")?)),
             "--pictures" => {
                 let dir = PathBuf::from(args.next().ok_or("--pictures needs a directory")?);
-                o.pictures = Some(std::path::absolute(&dir).map_err(|e| format!("--pictures {}: {e}", dir.display()))?);
+                o.pictures = Some(
+                    std::path::absolute(&dir)
+                        .map_err(|e| format!("--pictures {}: {e}", dir.display()))?,
+                );
             }
             "--keep" => o.keep = true,
             "--list" => o.list = true,
             "--patient" => o.patient = true,
             "--reference" => {
-                let file = PathBuf::from(args.next().ok_or("--reference needs the recorded installation's file")?);
-                o.reference = Some(std::path::absolute(&file).map_err(|e| format!("--reference {}: {e}", file.display()))?);
+                let file = PathBuf::from(
+                    args.next()
+                        .ok_or("--reference needs the recorded installation's file")?,
+                );
+                o.reference = Some(
+                    std::path::absolute(&file)
+                        .map_err(|e| format!("--reference {}: {e}", file.display()))?,
+                );
             }
             "--temperature" => o.temperature = Temperature::parse(args.next().as_deref())?,
             "--baseline" => {
-                let program = PathBuf::from(args.next().ok_or("--baseline needs the other version's lince-interface")?);
-                o.baseline = Some(std::path::absolute(&program).map_err(|e| format!("--baseline {}: {e}", program.display()))?);
+                let program = PathBuf::from(
+                    args.next()
+                        .ok_or("--baseline needs the other version's lince-interface")?,
+                );
+                o.baseline = Some(
+                    std::path::absolute(&program)
+                        .map_err(|e| format!("--baseline {}: {e}", program.display()))?,
+                );
             }
             "--instrumentation" => {
                 o.instrumented = match args.next().as_deref() {
@@ -316,32 +341,65 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             }
             "--tests" => {
                 let file = PathBuf::from(args.next().ok_or("--tests needs a cargo test log")?);
-                o.tests = Some(std::path::absolute(&file).map_err(|e| format!("--tests {}: {e}", file.display()))?);
+                o.tests = Some(
+                    std::path::absolute(&file)
+                        .map_err(|e| format!("--tests {}: {e}", file.display()))?,
+                );
             }
-            "--revision" => o.revision = Some(args.next().filter(|r| !r.trim().is_empty()).ok_or("--revision needs the revision this run verifies")?),
+            "--revision" => {
+                o.revision = Some(
+                    args.next()
+                        .filter(|r| !r.trim().is_empty())
+                        .ok_or("--revision needs the revision this run verifies")?,
+                )
+            }
             "--needs" => {
-                let names = args.next().ok_or("Give --needs a group or checklist key.")?;
+                let names = args
+                    .next()
+                    .ok_or("Give --needs a group or checklist key.")?;
                 for item in names.split(',').map(str::trim) {
                     if item.is_empty() {
-                        return Err("Give one group or checklist key between commas in --needs.".into());
+                        return Err(
+                            "Give one group or checklist key between commas in --needs.".into()
+                        );
                     }
                     o.needs.push(item.to_owned());
                 }
             }
-            "--trials" => o.trials = args.next().and_then(|v| v.parse().ok()).filter(|n| (1..=50).contains(n)).ok_or("--trials needs a count from 1 to 50")?,
-            "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
+            "--trials" => {
+                o.trials = args
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .filter(|n| (1..=50).contains(n))
+                    .ok_or("--trials needs a count from 1 to 50")?
+            }
+            "--limit" => {
+                o.limit = args
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .filter(|s| (1..=86_400).contains(s))
+                    .ok_or("--limit needs seconds")?
+            }
             "--one" => {
                 let dir = PathBuf::from(args.next().ok_or("--one needs the case's directory")?);
                 if !made_here(&dir) {
-                    return Err(format!("drive: {} is not a directory the driver made: a case runs only in its own temporary directory", dir.display()));
+                    return Err(format!(
+                        "drive: {} is not a directory the driver made: a case runs only in its own temporary directory",
+                        dir.display()
+                    ));
                 }
                 o.one = Some(dir);
             }
-            other if other.starts_with("--") => return Err(format!("drive: unknown option {other}")),
+            other if other.starts_with("--") => {
+                return Err(format!("drive: unknown option {other}"));
+            }
             file => o.cases.push(PathBuf::from(file)),
         }
     }
-    if o.suite.as_deref().is_some_and(|s| s.split(',').any(|t| matches!(t.trim(), "2d" | "3d"))) {
+    if o.suite
+        .as_deref()
+        .is_some_and(|s| s.split(',').any(|t| matches!(t.trim(), "2d" | "3d")))
+    {
         if host_explicit && o.host == DriveHost::Null {
             return Err("2D and 3D checks require --host headless".into());
         }
@@ -570,6 +628,34 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/motion-workspace-reopen.case"),
     ),
     (
+        "studio-workspace.case",
+        include_str!("../../cases/studio-workspace.case"),
+    ),
+    (
+        "studio-workspace-reopen.case",
+        include_str!("../../cases/studio-workspace-reopen.case"),
+    ),
+    (
+        "desk-workspace.case",
+        include_str!("../../cases/desk-workspace.case"),
+    ),
+    (
+        "desk-workspace-reopen.case",
+        include_str!("../../cases/desk-workspace-reopen.case"),
+    ),
+    (
+        "showoff-workspace.case",
+        include_str!("../../cases/showoff-workspace.case"),
+    ),
+    (
+        "showoff-workspace-reopen.case",
+        include_str!("../../cases/showoff-workspace-reopen.case"),
+    ),
+    (
+        "matter-workspace-reopen.case",
+        include_str!("../../cases/matter-workspace-reopen.case"),
+    ),
+    (
         "geist-workspace.case",
         include_str!("../../cases/geist-workspace.case"),
     ),
@@ -634,10 +720,7 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/fiote-keys.case"),
     ),
     #[cfg(unix)]
-    (
-        "fiote-mcp.case",
-        include_str!("../../cases/fiote-mcp.case"),
-    ),
+    ("fiote-mcp.case", include_str!("../../cases/fiote-mcp.case")),
     (
         "fiote-sand.case",
         include_str!("../../cases/fiote-sand.case"),
@@ -1336,10 +1419,12 @@ pub fn select(
             for c in all.iter().filter(|c| {
                 tagged(c, "interface") || tagged(c, "lifecycle") || tagged(c, AILUROS_JOURNEY)
             }) {
-                if c.steps.iter().any(|s| matches!(
-                    s.step,
-                    case::Step::Snapshot(_) | case::Step::Expect(_, case::State::Painted)
-                )) {
+                if c.steps.iter().any(|s| {
+                    matches!(
+                        s.step,
+                        case::Step::Snapshot(_) | case::Step::Expect(_, case::State::Painted)
+                    )
+                }) {
                     names.insert(c.name.as_str());
                 }
             }
@@ -1353,9 +1438,13 @@ pub fn select(
                 }
             }
             let mut chosen = vec![mandatory.clone()];
-            chosen.extend(all.iter()
-                .filter(|c| c.name != requirements::MANDATORY && names.contains(c.name.as_str()))
-                .cloned());
+            chosen.extend(
+                all.iter()
+                    .filter(|c| {
+                        c.name != requirements::MANDATORY && names.contains(c.name.as_str())
+                    })
+                    .cloned(),
+            );
             return Ok((chosen, rules));
         }
         let mut chosen: Vec<Case> = vec![mandatory.clone()];
@@ -1375,11 +1464,7 @@ pub fn select(
     Ok((chosen, rules))
 }
 
-fn check_recipes(
-    cases: &[(PathBuf, Case)],
-    results: &mut [serde_json::Value],
-    bundled: &[Case],
-) {
+fn check_recipes(cases: &[(PathBuf, Case)], results: &mut [serde_json::Value], bundled: &[Case]) {
     for ((_, case), row) in cases.iter().zip(results) {
         if let Some(known) = bundled.iter().find(|c| c.name == case.name)
             && case.source_sha256 != known.source_sha256
@@ -1403,7 +1488,12 @@ fn reproduced(cases: &[(PathBuf, Case)], results: &[serde_json::Value]) -> Vec<s
                 .filter_map(|input| Some((input[0].as_str()?.into(), input[1].as_str()?.into())))
                 .collect();
             Some(super::verification::reproduce(
-                order, &case.name, &case.source_sha256, &read, &case.providers, result,
+                order,
+                &case.name,
+                &case.source_sha256,
+                &read,
+                &case.providers,
+                result,
             ))
         })
         .collect()
@@ -1414,7 +1504,9 @@ fn verification_report(
     results: &[serde_json::Value],
 ) -> Result<Option<serde_json::Value>, String> {
     let selected = o.suite.as_deref().is_some_and(|s| {
-        s.split(',').map(str::trim).any(|tag| tag == AILUROS || tag.starts_with("ailuros-"))
+        s.split(',')
+            .map(str::trim)
+            .any(|tag| tag == AILUROS || tag.starts_with("ailuros-"))
     });
     if !selected && o.tests.is_none() {
         return Ok(None);
@@ -1425,7 +1517,8 @@ fn verification_report(
         super::verification::embedded(&names).map_err(|problems| problems.join("\n"))?;
     let log = match &o.tests {
         Some(file) => Some(super::verification::tests(
-            &std::fs::read_to_string(file).map_err(|e| format!("--tests {}: {e}", file.display()))?,
+            &std::fs::read_to_string(file)
+                .map_err(|e| format!("--tests {}: {e}", file.display()))?,
             &record,
         )),
         None => None,
@@ -1476,9 +1569,15 @@ fn notes(cases: &[(PathBuf, Case)]) -> Vec<&'static str> {
 
 fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String> {
     use super::verification::sha256;
-    let mut read = vec![("Divider.ailuros".to_owned(), sha256(super::ailuros_project::example_bytes()))];
+    let mut read = vec![(
+        "Divider.ailuros".to_owned(),
+        sha256(super::ailuros_project::example_bytes()),
+    )];
     if case.name == "ailuros_packaged_study" || case.name == "ailuros_package_repeat" {
-        read.push(("Divider-study.ailuros".to_owned(), sha256(super::ailuros_project::STUDY_EXAMPLE)));
+        read.push((
+            "Divider-study.ailuros".to_owned(),
+            sha256(super::ailuros_project::STUDY_EXAMPLE),
+        ));
     }
     if let Some((folder, upstream)) = &case.library {
         let home = std::env::var_os("HOME")
@@ -1524,7 +1623,9 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
             .map(PathBuf::from)
             .filter(|h| made_here(&h.join("x")))
             .ok_or("a case's KiCad project is placed only in the driver's scratch HOME")?;
-        read.extend(super::ailuros_project::kicad::place_sample(&home.join(folder))?);
+        read.extend(super::ailuros_project::kicad::place_sample(
+            &home.join(folder),
+        )?);
     }
     if !case.folders.is_empty() {
         let home = std::env::var_os("HOME").map(PathBuf::from);
@@ -1621,13 +1722,19 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
             })?;
         if program == "kicad-cli" {
             use lince_worker::tool::kicad;
-            let real = found.canonicalize().map_err(|e| format!("{}: {e}", found.display()))?;
+            let real = found
+                .canonicalize()
+                .map_err(|e| format!("{}: {e}", found.display()))?;
             for engine in kicad::engines(&kicad::NETLIST) {
                 let source = real.with_file_name(engine);
                 if source.is_file() {
                     let file = folder.join(engine);
-                    std::fs::copy(&source, &file).map_err(|e| format!("{}: {e}", source.display()))?;
-                    read.push((format!("provider/{engine}"), super::verification::file_sha256(&file)?));
+                    std::fs::copy(&source, &file)
+                        .map_err(|e| format!("{}: {e}", source.display()))?;
+                    read.push((
+                        format!("provider/{engine}"),
+                        super::verification::file_sha256(&file)?,
+                    ));
                 }
             }
         }
@@ -1635,7 +1742,8 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
             let bin = folder.join("bin");
             std::fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
             let helpers = lince_worker::tool::icarus::helpers(&found)?;
-            let layout = lince_worker::tool::icarus::HELPERS.iter()
+            let layout = lince_worker::tool::icarus::HELPERS
+                .iter()
                 .find(|layout| helpers.ends_with(layout))
                 .ok_or_else(|| format!("unknown Icarus layout at {}", helpers.display()))?;
             let dest = folder.join(layout);
@@ -1663,7 +1771,10 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
         };
         std::fs::copy(&found, &to)
             .map_err(|e| format!("{}: provider \"{program}\": {e}", case.path))?;
-        read.push((format!("provider/{program}"), super::verification::file_sha256(&to)?));
+        read.push((
+            format!("provider/{program}"),
+            super::verification::file_sha256(&to)?,
+        ));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1716,10 +1827,20 @@ fn place(
             .ok_or_else(|| format!("{}: after \"{producer}\" names no bundled case", case.path))?;
         let selected = chosen.iter().any(|c| c.name == *producer);
         let named = case.name.clone();
-        place(all, chosen, found, (!selected).then_some(named.as_str()), path, out)?;
+        place(
+            all,
+            chosen,
+            found,
+            (!selected).then_some(named.as_str()),
+            path,
+            out,
+        )?;
     }
     path.pop();
-    out.push((case.clone(), dependent.map(|d| vec![d.to_owned()]).unwrap_or_default()));
+    out.push((
+        case.clone(),
+        dependent.map(|d| vec![d.to_owned()]).unwrap_or_default(),
+    ));
     Ok(())
 }
 
@@ -1791,7 +1912,8 @@ fn mint_grants(
             std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
         if grant.mode == case::GrantMode::Unpacked {
-            std::fs::create_dir(&path).map_err(|e| format!("Cannot prepare {} · {e}", grant.path))?;
+            std::fs::create_dir(&path)
+                .map_err(|e| format!("Cannot prepare {} · {e}", grant.path))?;
         }
         let scope = if path.is_dir() {
             Scope::Folder
@@ -1910,7 +2032,9 @@ fn survey_origin(config: &Config, case: &Case) -> Result<(), String> {
             return;
         };
         for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else { continue };
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
             if kind.is_dir() {
                 count(&entry.path(), files, bytes);
             } else if kind.is_file() {
@@ -1978,7 +2102,10 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     survey_origin(&program, &case)?;
     let mut staged = prepare(&program, &case)?;
     if o.temperature == Temperature::Mixed && measured(&case) {
-        staged.push(("background-room".into(), super::verification::sha256(BACKGROUND_PRELUDE.as_bytes())));
+        staged.push((
+            "background-room".into(),
+            super::verification::sha256(BACKGROUND_PRELUDE.as_bytes()),
+        ));
     }
     let provider = if case.scripted_provider {
         let provider = super::provider::Scripted::start()?;
@@ -2215,7 +2342,9 @@ fn spawn_as(
             result["received"] = json!(received);
             if result["passed"] == json!(true) {
                 if !status.is_some_and(|code| code.success()) {
-                    return failed("A recipient must finish successfully to supply its outputs.".into());
+                    return failed(
+                        "A recipient must finish successfully to supply its outputs.".into(),
+                    );
                 }
                 let image = if case.offline {
                     match offline::compare(&result["installation"], &received) {
@@ -2239,7 +2368,11 @@ fn spawn_as(
         (Some(mut result), status) => {
             if result["passed"] == true && !status.is_some_and(|s| s.success()) {
                 let reason = status.map_or_else(
-                    || format!("the case took longer than {limit} s and was stopped after reporting"),
+                    || {
+                        format!(
+                            "the case took longer than {limit} s and was stopped after reporting"
+                        )
+                    },
                     |s| format!("the case failed after reporting ({s})"),
                 );
                 result["passed"] = json!(false);
@@ -2268,10 +2401,13 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     if o.one.is_some() {
         return one(config, o);
     }
-    if let (Some(expected), Some(actual)) = (o.revision.as_deref(), utils::build_info::stamped_revision())
+    if let (Some(expected), Some(actual)) =
+        (o.revision.as_deref(), utils::build_info::stamped_revision())
         && expected != actual
     {
-        return Err(format!("the driver was built at {actual}, the report requested {expected}"));
+        return Err(format!(
+            "the driver was built at {actual}, the report requested {expected}"
+        ));
     }
     let root = &config.data_dir;
     if !made_here(&root.join("case")) {
@@ -2392,28 +2528,47 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 };
                 let word = version.word();
                 let run = root.join(format!("case-{i}-a{attempt}-t{trial}-{word}"));
-                let own = o.root.join(format!("profile-{}-{word}-a{attempt}-t{trial}", case.name));
+                let own = o
+                    .root
+                    .join(format!("profile-{}-{word}-a{attempt}-t{trial}", case.name));
                 let own = (case.after.is_empty() && !case.recipient).then_some(own);
                 if let Err(e) = std::fs::create_dir_all(&run) {
                     return json!({ "case": case.name, "passed": false, "failure": { "reason": format!("{}: {e}", run.display()) } });
                 }
                 if o.temperature != Temperature::Cold {
                     let priming = root.join(format!("case-{i}-a{attempt}-t{trial}-{word}-priming"));
-                    let primed = std::fs::create_dir_all(&priming)
-                        .map(|()| spawn_as(&program, own.as_deref(), file, &priming, case, o, Temperature::Cold));
+                    let primed = std::fs::create_dir_all(&priming).map(|()| {
+                        spawn_as(
+                            &program,
+                            own.as_deref(),
+                            file,
+                            &priming,
+                            case,
+                            o,
+                            Temperature::Cold,
+                        )
+                    });
                     if !primed.as_ref().is_ok_and(|r| r["passed"] == json!(true)) {
                         return json!({ "case": case.name, "passed": false, "failure": { "reason": format!("the {} run's priming run failed", o.temperature.word()) } });
                     }
                 }
-                let home = own.clone().unwrap_or_else(|| profile_root(case, &run, o)).join("home");
+                let home = own
+                    .clone()
+                    .unwrap_or_else(|| profile_root(case, &run, o))
+                    .join("home");
                 let started_with = cache_state(&home);
                 competing.extend(super::cost::competing_jobs());
-                let mut result = spawn_as(&program, own.as_deref(), file, &run, case, o, o.temperature);
+                let mut result =
+                    spawn_as(&program, own.as_deref(), file, &run, case, o, o.temperature);
                 competing.extend(super::cost::competing_jobs());
                 result["cache_state"] = json!(started_with);
                 result["temperature"] = json!(o.temperature.word());
                 super::ailuros_project::workload::check_version(
-                    case, &mut result, o.instrumented, o.host == DriveHost::Headless, version,
+                    case,
+                    &mut result,
+                    o.instrumented,
+                    o.host == DriveHost::Headless,
+                    version,
                 );
                 result["directory"] = json!(run);
                 if version == super::trials::Version::Candidate && first.is_none() {
@@ -2432,9 +2587,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             let primed = std::fs::create_dir_all(&priming)
                 .map_err(|e| format!("{}: {e}", priming.display()))
                 .map(|()| spawn(file, &priming, case, o, Temperature::Cold));
-            let passed = primed
-                .as_ref()
-                .is_ok_and(|r| r["passed"] == json!(true));
+            let passed = primed.as_ref().is_ok_and(|r| r["passed"] == json!(true));
             if !passed {
                 let why = match &primed {
                     Ok(r) => r
@@ -2444,7 +2597,10 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                         .to_owned(),
                     Err(e) => e.clone(),
                 };
-                let reason = format!("the {} run's priming run failed: {why}", o.temperature.word());
+                let reason = format!(
+                    "the {} run's priming run failed: {why}",
+                    o.temperature.word()
+                );
                 results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } }));
                 continue;
             }
@@ -2456,7 +2612,10 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             result["temperature"] = json!(o.temperature.word());
         }
         super::ailuros_project::workload::check(
-            case, &mut result, o.instrumented, o.host == DriveHost::Headless,
+            case,
+            &mut result,
+            o.instrumented,
+            o.host == DriveHost::Headless,
         );
         if o.stopped() {
             stopped = true;
@@ -2578,19 +2737,39 @@ mod tests {
     fn separate_performance_suites_report_their_own_evidence() {
         let scratch = tempfile::tempdir().unwrap();
         let revision = option_env!("LINCE_REVISION").unwrap_or("r2");
-        for tag in ["ailuros-timing", "ailuros-workspace", "ailuros-scale", "ailuros-authoring-cost"] {
+        for tag in [
+            "ailuros-timing",
+            "ailuros-workspace",
+            "ailuros-scale",
+            "ailuros-authoring-cost",
+        ] {
             let path = scratch.path().join(format!("{tag}.json"));
-            let args = ["--list", "--suite", tag, "--revision", revision, "--report", path.to_str().unwrap()];
+            let args = [
+                "--list",
+                "--suite",
+                tag,
+                "--revision",
+                revision,
+                "--report",
+                path.to_str().unwrap(),
+            ];
             let options = parse_options(&mut args.into_iter().map(str::to_owned)).unwrap();
             let (report, ok) = command(&Config::product(options.data_dir()), &options).unwrap();
             assert!(ok);
-            let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            let saved: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             assert_eq!(saved, report);
             let tally = &saved["verification"]["tally"];
             assert_eq!(tally["revision"], revision);
             assert_eq!(tally["items"].as_object().unwrap().len(), 365);
-            assert_eq!(tally["items"]["Workbench.lingua#dffa8452f3d9"]["required"], 7);
-            assert_eq!(tally["items"]["Workbench.lingua#dffa8452f3d9"]["complete"], false);
+            assert_eq!(
+                tally["items"]["Workbench.lingua#dffa8452f3d9"]["required"],
+                7
+            );
+            assert_eq!(
+                tally["items"]["Workbench.lingua#dffa8452f3d9"]["complete"],
+                false
+            );
         }
     }
 
@@ -2617,17 +2796,30 @@ mod tests {
         let row = &rows[0];
         assert_eq!(row["recipe"]["sha256"], json!(sha256(source.as_bytes())));
         let reads = row["read"].as_array().unwrap();
-        let recorded = |key: &str| {
-            reads.iter().find(|r| r["input"] == key).unwrap()["sha256"].clone()
-        };
+        let recorded =
+            |key: &str| reads.iter().find(|r| r["input"] == key).unwrap()["sha256"].clone();
         assert_eq!(recorded("parts/parts.sqlite"), json!(sha256(&sql)));
         assert_ne!(recorded("parts/parts.sqlite"), json!(sha256(b"later")));
         let symbol = "symbols/Lince_Passive.kicad_sym";
-        assert_eq!(recorded(&format!("parts/{symbol}")), json!(sha256(&std::fs::read(dir.join(symbol)).unwrap())));
-        for name in ["divider.kicad_prl", "_autosave-divider.kicad_sch", "divider.kicad_sch"] {
-            assert_eq!(recorded(&format!("KiCad/{name}")), json!(sha256(&std::fs::read(pcb.join(name)).unwrap())));
+        assert_eq!(
+            recorded(&format!("parts/{symbol}")),
+            json!(sha256(&std::fs::read(dir.join(symbol)).unwrap()))
+        );
+        for name in [
+            "divider.kicad_prl",
+            "_autosave-divider.kicad_sch",
+            "divider.kicad_sch",
+        ] {
+            assert_eq!(
+                recorded(&format!("KiCad/{name}")),
+                json!(sha256(&std::fs::read(pcb.join(name)).unwrap()))
+            );
         }
-        assert!(reads.iter().all(|r| r["sha256"].as_str().unwrap().len() == 64));
+        assert!(
+            reads
+                .iter()
+                .all(|r| r["sha256"].as_str().unwrap().len() == 64)
+        );
     }
 
     #[test]
@@ -2668,7 +2860,10 @@ mod tests {
             assert_eq!(args(&["--suite", suite]).unwrap().host, DriveHost::Headless);
             assert!(args(&["--suite", suite, "--host", "null"]).is_err());
         }
-        assert_eq!(args(&["--suite", "workspace"]).unwrap().host, DriveHost::Null);
+        assert_eq!(
+            args(&["--suite", "workspace"]).unwrap().host,
+            DriveHost::Null
+        );
         assert_eq!(args(&["--suite", "edit"]).unwrap().host, DriveHost::Null);
         let o =
             args(&["--suite", "edit", "--host", "headless", "--keep", "a.case"]).expect("options");
@@ -2677,15 +2872,40 @@ mod tests {
             (Some("edit"), DriveHost::Headless, true, 1)
         );
         assert!(o.data_dir().starts_with(&tmp) && made_here(&o.data_dir().join("case-0")));
-        let o = args(&["--suite", "ailuros", "--tests", "t.log", "--revision", "r2", "--needs", "logic, fmi"])
-            .expect("verification options");
-        assert!(o.tests.as_deref().is_some_and(|t| t.is_absolute() && t.ends_with("t.log")));
-        assert_eq!((o.revision.as_deref(), o.needs.as_slice()), (Some("r2"), &["logic".to_owned(), "fmi".to_owned()][..]));
+        let o = args(&[
+            "--suite",
+            "ailuros",
+            "--tests",
+            "t.log",
+            "--revision",
+            "r2",
+            "--needs",
+            "logic, fmi",
+        ])
+        .expect("verification options");
+        assert!(
+            o.tests
+                .as_deref()
+                .is_some_and(|t| t.is_absolute() && t.ends_with("t.log"))
+        );
+        assert_eq!(
+            (o.revision.as_deref(), o.needs.as_slice()),
+            (Some("r2"), &["logic".to_owned(), "fmi".to_owned()][..])
+        );
         assert!(args(&["--revision", " ", "a.case"]).is_err() && args(&["--tests"]).is_err());
-        let grouped = args(&["--suite", "ailuros", "--needs", "logic", "--needs", "silicon"]).unwrap();
-        assert_eq!(grouped.needs, vec!["logic".to_owned(), "silicon".to_owned()]);
+        let grouped = args(&[
+            "--suite", "ailuros", "--needs", "logic", "--needs", "silicon",
+        ])
+        .unwrap();
+        assert_eq!(
+            grouped.needs,
+            vec!["logic".to_owned(), "silicon".to_owned()]
+        );
         assert!(args(&["--suite", "ailuros", "--needs", "logic, "]).is_err());
-        assert!(args(&["--report", "run.ailuros", "a.case"]).is_err(), "a report is never a project");
+        assert!(
+            args(&["--report", "run.ailuros", "a.case"]).is_err(),
+            "a report is never a project"
+        );
         let o = args(&["--pictures", "/p/new/{case}/before", "a.case"]).expect("pictures");
         assert_eq!(
             pictures_dir(o.pictures.as_deref().expect("a directory"), "todo"),
@@ -2698,21 +2918,44 @@ mod tests {
         let o = args(&["--suite", "showoff", "--patient"]).expect("patient");
         assert!(o.patient);
         assert_eq!(o.reference, None);
-        assert_eq!((o.baseline.as_deref(), o.trials), (None, super::super::trials::TRIALS));
-        let o = args(&["--suite", "ailuros-scale", "--baseline", "/b/lince-interface", "--trials", "7"])
-            .expect("a baseline");
-        assert_eq!((o.baseline.as_deref(), o.trials), (Some(Path::new("/b/lince-interface")), 7));
+        assert_eq!(
+            (o.baseline.as_deref(), o.trials),
+            (None, super::super::trials::TRIALS)
+        );
+        let o = args(&[
+            "--suite",
+            "ailuros-scale",
+            "--baseline",
+            "/b/lince-interface",
+            "--trials",
+            "7",
+        ])
+        .expect("a baseline");
+        assert_eq!(
+            (o.baseline.as_deref(), o.trials),
+            (Some(Path::new("/b/lince-interface")), 7)
+        );
         assert!(args(&["--suite", "ailuros-scale", "--trials", "0"]).is_err());
         assert!(args(&["--suite", "ailuros-scale", "--baseline"]).is_err());
         assert!(o.instrumented);
         let off = args(&["--suite", "ailuros-scale", "--instrumentation", "off"]).expect("off");
         assert!(!off.instrumented);
         assert!(args(&["--suite", "ailuros-scale", "--instrumentation", "maybe"]).is_err());
-        let o = args(&["--suite", "ailuros-scale", "--reference", "/r/reference.json"])
-            .expect("a reference");
+        let o = args(&[
+            "--suite",
+            "ailuros-scale",
+            "--reference",
+            "/r/reference.json",
+        ])
+        .expect("a reference");
         assert_eq!(o.reference.as_deref(), Some(Path::new("/r/reference.json")));
         assert!(args(&["--suite", "ailuros-scale", "--reference"]).is_err());
-        assert_eq!(args(&["--suite", "ailuros-scale"]).expect("cold").temperature, Temperature::Cold);
+        assert_eq!(
+            args(&["--suite", "ailuros-scale"])
+                .expect("cold")
+                .temperature,
+            Temperature::Cold
+        );
         let o = args(&["--suite", "ailuros-scale", "--temperature", "mixed"]).expect("mixed");
         assert_eq!(o.temperature, Temperature::Mixed);
         assert!(args(&["--suite", "ailuros-scale", "--temperature", "tepid"]).is_err());
@@ -2752,12 +2995,18 @@ mod tests {
         let names: Vec<_> = chosen.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names[0], requirements::MANDATORY);
         for name in [
-            "protein_preview_spawn_update_remove", "edit_panel_usable_bounds",
-            "edit_panel_usable_bounds_narrow", "ailuros_keys", "ailuros_narrow_layout",
-            "ailuros_bench_views", "ailuros_native_bench", "ailuros_native_bench_reopen",
+            "protein_preview_spawn_update_remove",
+            "edit_panel_usable_bounds",
+            "edit_panel_usable_bounds_narrow",
+            "ailuros_keys",
+            "ailuros_narrow_layout",
+            "ailuros_bench_views",
+            "ailuros_native_bench",
+            "ailuros_native_bench_reopen",
             "ailuros_firmware_pins",
             "ailuros_module_reassignment",
-            "ailuros_component_behavior", "ailuros_component_behavior_reopen",
+            "ailuros_component_behavior",
+            "ailuros_component_behavior_reopen",
             "ailuros_service_options",
             "ailuros_member_inventory",
             "ailuros_member_inventory_reopen",
@@ -2795,16 +3044,26 @@ mod tests {
         ] {
             assert!(names.contains(&name), "{name} missing from {names:?}");
         }
-        assert!(!chosen.iter().any(measured), "timing needs its own selection");
-        let mut results: Vec<_> = names.iter()
+        assert!(
+            !chosen.iter().any(measured),
+            "timing needs its own selection"
+        );
+        let mut results: Vec<_> = names
+            .iter()
             .map(|case| json!({"case": case, "passed": true}))
             .collect();
         let credited = |ran: &[serde_json::Value]| {
-            requirements::report(&rules, ran).as_array().unwrap().iter()
+            requirements::report(&rules, ran)
+                .as_array()
+                .unwrap()
+                .iter()
                 .any(|rule| rule["id"] == "ailuros-native-bench" && rule["credited"] == true)
         };
         assert!(credited(&results));
-        let i = names.iter().position(|n| *n == "ailuros_native_bench").unwrap();
+        let i = names
+            .iter()
+            .position(|n| *n == "ailuros_native_bench")
+            .unwrap();
         results[i]["steps"] = json!([{"detail":{"skipped":"requires a picture"}}]);
         assert!(!credited(&results));
         results[i]["steps"] = json!([]);
@@ -2816,12 +3075,14 @@ mod tests {
     fn a_shortened_recipient_case_cannot_stand_in_for_the_bundled_one() {
         let all = bundled().unwrap();
         let (chosen, rules) = select(&all, AILUROS_PAINTED).unwrap();
-        let mut cases: Vec<_> = chosen.into_iter()
+        let mut cases: Vec<_> = chosen
+            .into_iter()
             .filter(|c| c.name.starts_with("ailuros_native_bench"))
             .map(|c| (PathBuf::from(&c.path), c))
             .collect();
         assert_eq!(cases.len(), 2);
-        let mut rows: Vec<_> = cases.iter()
+        let mut rows: Vec<_> = cases
+            .iter()
             .map(|(_, c)| json!({"case": c.name, "passed": true}))
             .collect();
         check_recipes(&cases, &mut rows, &all);
@@ -2829,14 +3090,19 @@ mod tests {
         cases[1].1 = case::parse(
             "short.case",
             "case ailuros_native_bench_reopen\nplace \"Ailuros Project\"\n",
-        ).unwrap();
+        )
+        .unwrap();
         check_recipes(&cases, &mut rows, &all);
         assert_eq!(rows[1]["passed"], true);
         assert!(rows[1]["uncredited"].is_string());
         let report = requirements::report(&rules, &rows);
-        assert!(report.as_array().unwrap().iter().any(|rule|
-            rule["id"] == "ailuros-native-bench" && rule["credited"] == false
-        ));
+        assert!(
+            report
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|rule| rule["id"] == "ailuros-native-bench" && rule["credited"] == false)
+        );
     }
 
     #[test]
@@ -2922,7 +3188,10 @@ mod tests {
         assert!(!names.contains(&"ailuros_package_repeat"), "{names:?}");
         assert!(!names.contains(&"ailuros_kicad_check"), "{names:?}");
         let (whole, _) = select(&all, "all").expect("the whole suite");
-        assert!(whole.iter().all(|c| c.providers.is_empty()), "no provider case in all");
+        assert!(
+            whole.iter().all(|c| c.providers.is_empty()),
+            "no provider case in all"
+        );
         assert_eq!(
             names[0],
             requirements::MANDATORY,
@@ -3132,7 +3401,11 @@ mod tests {
             .filter(|n| *n != requirements::MANDATORY)
             .collect();
         assert_eq!(run[0], requirements::MANDATORY);
-        assert_eq!(&run[1..], &interface[..], "all runs the interface cases in order");
+        assert_eq!(
+            &run[1..],
+            &interface[..],
+            "all runs the interface cases in order"
+        );
         let (journeys, untied) = select(&all, AILUROS_JOURNEY).expect("the journeys' tag");
         assert!(untied.is_empty(), "a tag ties nothing");
         assert_ne!(journeys[0].name, requirements::MANDATORY);
@@ -3160,7 +3433,11 @@ mod tests {
                 .and_then(|r| r.iter().find(|t| t["id"] == json!(id)))
                 .unwrap_or_else(|| panic!("{case} is tied to {id}"));
             assert_eq!(tie["source"], json!(requirements::AILUROS_RECORDS), "{tie}");
-            assert_eq!(tie["record_uid"], json!("r_3GWVNS7CR7DSMGT4NQ26GKJ8D3"), "{tie}");
+            assert_eq!(
+                tie["record_uid"],
+                json!("r_3GWVNS7CR7DSMGT4NQ26GKJ8D3"),
+                "{tie}"
+            );
         }
         assert!(requirements::proposed().is_empty());
         requirements::activate_proposed().expect("every tie has its Record UID");
@@ -3170,11 +3447,15 @@ mod tests {
     fn each_ailuros_workload_has_a_balanced_interval_in_an_executable_case() {
         let cases = bundled().expect("every case parses and closes its intervals");
         for id in super::super::ailuros_project::workload::WORKLOADS {
-            assert!(cases.iter().any(|case| {
-                case.path.starts_with("cases/ailuros-") && case.steps.iter().any(|l| {
-                    matches!(&l.step, case::Step::Workload(name, true) if name == id)
-                })
-            }), "missing {id}");
+            assert!(
+                cases.iter().any(|case| {
+                    case.path.starts_with("cases/ailuros-")
+                        && case.steps.iter().any(
+                            |l| matches!(&l.step, case::Step::Workload(name, true) if name == id),
+                        )
+                }),
+                "missing {id}"
+            );
         }
     }
 
@@ -3183,7 +3464,10 @@ mod tests {
         use case::{State, Step};
 
         let cases = bundled().expect("every case parses");
-        let bench = cases.iter().find(|c| c.name == "ailuros_bench_timing").unwrap();
+        let bench = cases
+            .iter()
+            .find(|c| c.name == "ailuros_bench_timing")
+            .unwrap();
         let mut readings = 0;
         for pair in bench.steps.windows(2) {
             let Step::Expect(target, State::Number(volts, tolerance)) = &pair[0].step else {
@@ -3192,7 +3476,11 @@ mod tests {
             if target.name != "Control reading" || !pair[0].text.starts_with("wait for ") {
                 continue;
             }
-            let expected = if readings % 2 == 0 { 20.0 / 19.0 } else { 60.0 / 19.0 };
+            let expected = if readings % 2 == 0 {
+                20.0 / 19.0
+            } else {
+                60.0 / 19.0
+            };
             assert!(*tolerance <= 0.001 && (*volts - expected).abs() <= *tolerance);
             assert_eq!(pair[1].step, Step::Expect(target.clone(), State::Painted));
             readings += 1;
@@ -3236,9 +3524,14 @@ mod tests {
         let all = bundled().unwrap();
         for case in all.iter().filter(|c| {
             c.path.starts_with("cases/ailuros-")
-                && c.steps.iter().any(|s| matches!(s.step, case::Step::Relaunch))
+                && c.steps
+                    .iter()
+                    .any(|s| matches!(s.step, case::Step::Relaunch))
         }) {
-            let previous: Vec<_> = all.iter().filter(|c| case.after.contains(&c.name)).collect();
+            let previous: Vec<_> = all
+                .iter()
+                .filter(|c| case.after.contains(&c.name))
+                .collect();
             if !case.recipient {
                 assert!(case.data.is_some(), "{} needs a journal", case.name);
                 assert_eq!(previous.len(), 1, "{}", case.name);
@@ -3248,11 +3541,15 @@ mod tests {
             }
             assert!(case.input_grants().next().is_some(), "{}", case.name);
             for input in case.input_grants() {
-                let providers: Vec<_> = previous.iter().filter(|p| {
-                    p.recipient && p.grants.iter().any(|g| {
-                        g.mode != case::GrantMode::Read && g.path == input.path
+                let providers: Vec<_> = previous
+                    .iter()
+                    .filter(|p| {
+                        p.recipient
+                            && p.grants
+                                .iter()
+                                .any(|g| g.mode != case::GrantMode::Read && g.path == input.path)
                     })
-                }).collect();
+                    .collect();
                 assert_eq!(providers.len(), 1, "{} needs {}", case.name, input.path);
                 assert!(!case.offline || providers[0].offline, "{}", case.name);
             }
@@ -3269,23 +3566,41 @@ mod tests {
                 .unwrap_or_else(|| panic!("{name} is bundled"))
         };
         let producers = [
-            ("ailuros_independent_handoff_reopen", "ailuros_independent_handoff"),
+            (
+                "ailuros_independent_handoff_reopen",
+                "ailuros_independent_handoff",
+            ),
             ("ailuros_kept_result_reopen", "ailuros_kept_result"),
             ("ailuros_blank_project_reopen", "ailuros_blank_project"),
-            ("ailuros_blank_project_recovered", "ailuros_blank_project_reopen"),
+            (
+                "ailuros_blank_project_recovered",
+                "ailuros_blank_project_reopen",
+            ),
             ("ailuros_new_component_reopen", "ailuros_new_component"),
             ("ailuros_loaded_probe_reopen", "ailuros_loaded_probe"),
             ("ailuros_new_part_reopen", "ailuros_new_part"),
-            ("ailuros_coupon_assignment_reopen", "ailuros_coupon_assignment"),
+            (
+                "ailuros_coupon_assignment_reopen",
+                "ailuros_coupon_assignment",
+            ),
             ("ailuros_sandbox_reopen", "ailuros_sandbox"),
             ("ailuros_project_reopen", "ailuros_project_round_trip"),
             ("ailuros_native_bench_reopen", "ailuros_native_bench"),
-            ("ailuros_component_behavior_reopen", "ailuros_component_behavior"),
-            ("ailuros_independent_build_reopen", "ailuros_independent_build"),
+            (
+                "ailuros_component_behavior_reopen",
+                "ailuros_component_behavior",
+            ),
+            (
+                "ailuros_independent_build_reopen",
+                "ailuros_independent_build",
+            ),
             ("ailuros_commodity_reopen", "ailuros_commodity"),
             ("ailuros_material_grade_reopen", "ailuros_material_grade"),
             ("ailuros_release_reopen", "ailuros_release"),
-            ("ailuros_simulation_detail_reopen", "ailuros_simulation_detail"),
+            (
+                "ailuros_simulation_detail_reopen",
+                "ailuros_simulation_detail",
+            ),
             ("ailuros_commodity_lamp", "ailuros_simulation_detail"),
             ("ailuros_commodity_lamp_reopen", "ailuros_commodity_lamp"),
             ("ailuros_package_repeat", "ailuros_packaged_study"),
@@ -3304,7 +3619,10 @@ mod tests {
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),
             ("ailuros_unpack_reopen", "ailuros_unpack"),
-            ("ailuros_connector_clearance_reopen", "ailuros_connector_clearance"),
+            (
+                "ailuros_connector_clearance_reopen",
+                "ailuros_connector_clearance",
+            ),
         ];
         for (dependent, producer) in producers {
             assert_eq!(named(dependent).after, [producer], "{dependent}");
@@ -3321,7 +3639,10 @@ mod tests {
             let order: Vec<&str> = planned.iter().map(|(c, _)| c.name.as_str()).collect();
             let asked: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
             assert_eq!(order, asked, "{selection} is unchanged");
-            assert!(planned.iter().all(|(_, s)| s.is_empty()), "{selection} supplies nothing");
+            assert!(
+                planned.iter().all(|(_, s)| s.is_empty()),
+                "{selection} supplies nothing"
+            );
         }
 
         let plan = |names: &[&str]| -> Vec<(String, Vec<String>)> {
@@ -3333,31 +3654,46 @@ mod tests {
                 .collect()
         };
         let owned = |name: &str, supplies: &[&str]| -> (String, Vec<String>) {
-            (name.into(), supplies.iter().map(|s| s.to_string()).collect())
+            (
+                name.into(),
+                supplies.iter().map(|s| s.to_string()).collect(),
+            )
         };
         assert_eq!(
             plan(&["ailuros_custom"]),
-            [owned("ailuros_commodity", &["ailuros_custom"]), owned("ailuros_custom", &[])]
+            [
+                owned("ailuros_commodity", &["ailuros_custom"]),
+                owned("ailuros_custom", &[])
+            ]
         );
         assert_eq!(
             plan(&["ailuros_blank_project_recovered"]),
             [
                 owned("ailuros_blank_project", &["ailuros_blank_project_reopen"]),
-                owned("ailuros_blank_project_reopen", &["ailuros_blank_project_recovered"]),
+                owned(
+                    "ailuros_blank_project_reopen",
+                    &["ailuros_blank_project_recovered"]
+                ),
                 owned("ailuros_blank_project_recovered", &[]),
             ]
         );
         assert_eq!(
             plan(&["ailuros_commodity_reopen", "ailuros_custom"]),
             [
-                owned("ailuros_commodity", &["ailuros_commodity_reopen", "ailuros_custom"]),
+                owned(
+                    "ailuros_commodity",
+                    &["ailuros_commodity_reopen", "ailuros_custom"]
+                ),
                 owned("ailuros_commodity_reopen", &[]),
                 owned("ailuros_custom", &[]),
             ]
         );
         assert_eq!(
             plan(&["ailuros_project_reopen", "ailuros_project_round_trip"]),
-            [owned("ailuros_project_round_trip", &[]), owned("ailuros_project_reopen", &[])]
+            [
+                owned("ailuros_project_round_trip", &[]),
+                owned("ailuros_project_reopen", &[])
+            ]
         );
 
         let read = |name: &str, source: &str| {
@@ -3395,21 +3731,40 @@ mod tests {
             );
         }
         let all = bundled().expect("every bundled case reads");
-        let blink = all.iter().find(|c| c.name == "blink_room").expect("the room");
-        let plain = all.iter().find(|c| !measured(c) && !c.recipient).expect("a plain case");
+        let blink = all
+            .iter()
+            .find(|c| c.name == "blink_room")
+            .expect("the room");
+        let plain = all
+            .iter()
+            .find(|c| !measured(c) && !c.recipient)
+            .expect("a plain case");
         let o = parse_options(&mut ["x.case"].iter().map(|s| s.to_string())).expect("options");
         let dir = o.root.join("case-0");
-        assert_eq!(profile_root(blink, &dir, &o), o.root.join("profile-blink_room"));
+        assert_eq!(
+            profile_root(blink, &dir, &o),
+            o.root.join("profile-blink_room")
+        );
         assert_eq!(profile_root(plain, &dir, &o), o.root);
         let cases = vec![(PathBuf::from(&blink.path), blink.clone())];
         let seen = |state: &str| vec![json!({ "case": "blink_room", "cache_state": state })];
         let warm = frozen(&cases, &seen("populated"), &o.root, Temperature::Warm);
         assert_eq!(warm.cases[0].1, blink.source_sha256);
-        assert_eq!((warm.cache_state.as_str(), warm.temperature), ("populated", "warm"));
+        assert_eq!(
+            (warm.cache_state.as_str(), warm.temperature),
+            ("populated", "warm")
+        );
         let cold = frozen(&cases, &seen("empty"), &o.root, Temperature::Cold);
-        assert_eq!((cold.cache_state.as_str(), cold.temperature), ("empty", "cold"));
+        assert_eq!(
+            (cold.cache_state.as_str(), cold.temperature),
+            ("empty", "cold")
+        );
         let unseen = frozen(&cases, &[], &o.root, Temperature::Cold);
-        assert!(unseen.cache_state.starts_with("not observed"), "{}", unseen.cache_state);
+        assert!(
+            unseen.cache_state.starts_with("not observed"),
+            "{}",
+            unseen.cache_state
+        );
     }
 
     #[test]

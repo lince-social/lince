@@ -1,0 +1,21 @@
+case studio_workspace_reopen
+after "studio_workspace"
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-studio"
+
+relaunch
+wait for group "Practice bench"
+camera 0 0 zoom 1.25
+wait for label "Connections" in "Practice bench" value "Porch on*Street off*"
+click button "Toggle street" in "Practice bench"
+wait for label "Connections" in "Practice bench" value "Porch on*Street on*"
+click button "Undo" in "Practice bench"
+wait for label "Connections" in "Practice bench" value "Porch on*Street off*"
+click button "Place on canvas" in "Practice bench"
+settle 0.6
+camera 550 0 zoom 0.55
+wait for group "Lamp controls"
+tree

@@ -1,0 +1,30 @@
+case showoff_workspace
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-showoff"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Showoff.sandbox"
+wait for button "Review Showoff.sandbox"
+click button "Review Showoff.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+camera 0 0 zoom 1.25
+click button "Find front door" in "Practice bench"
+settle 0.3
+snapshot "porch"
+click button "Next stop" in "Practice bench"
+click button "Open entrance" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "*Dark*"
+click button "Next stop" in "Practice bench"
+click button "Confirm transfer" in "Practice bench"
+click button "Replay receipt" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "*1 receipt*TW80-001*"
+tree

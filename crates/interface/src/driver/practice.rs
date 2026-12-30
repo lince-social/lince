@@ -1,7 +1,10 @@
 mod art;
 mod commons;
+mod desk;
 mod matter;
 mod motion;
+mod showoff;
+mod studio;
 mod village;
 
 use crate::store::{self, ComponentKinds, Entry};
@@ -158,6 +161,9 @@ fn declare(
         "Village" => bind::<village::House>(w, item, title, settings, pid),
         "Matter" => bind::<matter::Sample>(w, item, title, settings, pid),
         "Motion" => bind::<motion::Clip>(w, item, title, settings, pid),
+        "Studio" => bind::<studio::Builder>(w, item, title, settings, pid),
+        "Desk" => bind::<desk::Desk>(w, item, title, settings, pid),
+        "Showoff" => bind::<showoff::Tour>(w, item, title, settings, pid),
         _ => bind::<commons::Order>(w, item, title, settings, pid),
     }
     true

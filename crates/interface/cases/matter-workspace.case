@@ -16,7 +16,6 @@ wait for button "Create private copy"
 click button "Create private copy"
 wait for group "Practice bench"
 edit off
-click button "Dismiss"
 camera 0 0 zoom 1.25
 click button "Pin result" in "Practice bench"
 click button "Rotate 45°" in "Practice bench"

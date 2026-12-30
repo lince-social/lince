@@ -1,0 +1,17 @@
+case desk_workspace_reopen
+after "desk_workspace"
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-desk"
+
+relaunch
+wait for group "Practice bench"
+camera 0 0 zoom 1.25
+wait for label "Reading" in "Practice bench" value "Page 2*Retorno*Passed*"
+click button "Task" in "Practice bench"
+wait for label "Task query" in "Practice bench" value "Open repairs 0*Done*15 min*"
+click button "Reopen task" in "Practice bench"
+wait for label "Task query" in "Practice bench" value "Open repairs 1*"
+tree

@@ -1,0 +1,47 @@
+Desk (@desk-example: 0) { r_719B8E2R20N1K6R43NG0DQEHDM
+Edit a Lingua Record and see the Protein query, task board and weekly log follow. Read a circuit manual, set a challenge and rehearse recovery.
+} r_719B8E2R20N1K6R43NG0DQEHDM
+
+Extension @desk-example "lince.workspace" {
+    version 1
+    physics false
+    rules { paused true }
+    items [
+        {
+            id "practice"
+            kind "practice"
+            center [-128 0]
+            size [1090 710]
+            config {
+                lesson "Desk"
+                inputs "{}"
+            }
+        }
+        {
+            id "guide"
+            kind "text-sand"
+            center [555 -183]
+            size [234 344]
+            state { areas [{
+                text "ONE RECORD\n\n1. Set repair. Watch the open repair count.\n\n2. Mark done. Check the Fact and the log. Undo.\n\n3. Use the Reader to set a return-wire challenge.\n\nNext · Replay the same visit after midnight."
+                size 15
+                wrap true
+                editable false
+            }] }
+            tokens { SandBackground "#493a30" SandInk "#E8F7FA" }
+        }
+        {
+            id "log"
+            kind "editable-sand"
+            center [555 183]
+            size [234 344]
+            state { areas [{
+                text "PROJECT NOTES\n\nAssertion changed\nResult count\n\nReading page\nLearner answer\n\nTime logged\nNext reminder\n\nBackup match"
+                size 15
+                wrap true
+                editable true
+            }] }
+            tokens { SandBackground "#2b3542" SandInk "#E8F7FA" }
+        }
+    ]
+}

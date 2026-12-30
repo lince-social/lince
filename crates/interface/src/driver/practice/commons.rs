@@ -929,3 +929,21 @@ mod tests {
         assert_eq!(o.receipt(true), (20, 0));
     }
 }
+
+pub(super) fn spare() -> Option<String> {
+    let p = Order {
+        delay: true,
+        local: 80,
+        ..Default::default()
+    }
+    .plan();
+    let lamp = p.units.get(56)?;
+    (p.free[2] > 0 && lamp.lot == Lot::Local).then(|| {
+        format!(
+            "L057 · {} · T{:02} · day {}. Repair board TW80-001.",
+            lamp.lot.name(),
+            lamp.truck,
+            lamp.day + 1
+        )
+    })
+}

@@ -1,0 +1,49 @@
+case studio_workspace
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-studio"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Studio.sandbox"
+wait for button "Review Studio.sandbox"
+click button "Review Studio.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+camera 0 0 zoom 1.25
+click button "Bind lamp" in "Practice bench"
+click button "Change theme" in "Practice bench"
+click button "Save Castle" in "Practice bench"
+click button "Place two copies" in "Practice bench"
+click button "Toggle porch" in "Practice bench"
+wait for label "Connections" in "Practice bench" value "Porch on*Street off*"
+settle 0.3
+snapshot "control"
+click button "Fiote" in "Practice bench"
+click button "Load request" in "Practice bench"
+click button "Grant sample folder" in "Practice bench"
+click button "Test bindings" in "Practice bench"
+wait for label "Review" in "Practice bench" value "*Failed*"
+click button "Accept edit" in "Practice bench"
+click button "Test bindings" in "Practice bench"
+wait for label "Review" in "Practice bench" value "*Passed*"
+click button "Revoke folder" in "Practice bench"
+click button "Test bindings" in "Practice bench"
+wait for label "Review" in "Practice bench" value "*Access denied*"
+click button "Surfaces" in "Practice bench"
+click button "Projected table" in "Practice bench"
+click button "Calibrate" in "Practice bench"
+click button "Start drag" in "Practice bench"
+click button "Move hand" in "Practice bench"
+click button "Cover camera" in "Practice bench"
+wait for label "Surface" in "Practice bench" value "Table*released*x 74%*"
+settle 0.3
+snapshot "table"
+click button "Control" in "Practice bench"
+tree

@@ -1,0 +1,53 @@
+case showoff_workspace_reopen
+after "showoff_workspace"
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-showoff"
+
+relaunch
+wait for group "Practice bench"
+camera 0 0 zoom 1.25
+wait for label "Repair tour" in "Practice bench" value "*1 receipt*"
+click button "Replay receipt" in "Practice bench"
+click button "Next stop" in "Practice bench"
+click button "Test bracket" in "Practice bench"
+click button "Next stop" in "Practice bench"
+click button "Move jumper" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "*49.90 mA*"
+click button "Next stop" in "Practice bench"
+click button "Keep fresh rule" in "Practice bench"
+click button "Stale reading" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "*Ignored*"
+click button "Keep fresh rule" in "Practice bench"
+click button "Next stop" in "Practice bench"
+click button "Save switches" in "Practice bench"
+click button "Porch switch" in "Practice bench"
+click button "Porch switch" in "Practice bench"
+click button "Next stop" in "Practice bench"
+click button "Replay visit" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "*Visit passed*"
+settle 0.3
+snapshot "visitor"
+click button "Shift path" in "Practice bench"
+click button "Replay visit" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "*Miss*"
+click button "Shift path" in "Practice bench"
+click button "Replay visit" in "Practice bench"
+click button "Next stop" in "Practice bench"
+click button "Close request" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "*Done*15 min*"
+click button "Evidence" in "Practice bench"
+wait for label "Evidence" in "Practice bench" value "Open repairs 0*"
+settle 0.3
+snapshot "evidence"
+click button "Undo" in "Practice bench"
+click button "Index" in "Practice bench"
+click button "Motion" in "Practice bench"
+click button "Load earlier steps" in "Practice bench"
+click button "Replay visit" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "*Visit passed*"
+click button "Reset" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "Stop 1*Awaiting visit*0 receipt*"
+tree

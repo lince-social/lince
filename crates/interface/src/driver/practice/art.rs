@@ -42,6 +42,9 @@ impl Art {
         write!(self.0,r#"<path d="M{x} {y} L{x2} {y2}" stroke="{color}" fill="none" stroke-width="{width}" stroke-linecap="round"/>"#).unwrap();
     }
     pub fn rect(&mut self, x: f64, y: f64, w: f64, h: f64, c: &str) {
+        if w <= 0. || h <= 0. {
+            return;
+        }
         write!(
             self.0,
             r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="3" fill="{c}"/>"#

@@ -1,0 +1,56 @@
+case desk_workspace
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-desk"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Desk.sandbox"
+wait for button "Review Desk.sandbox"
+click button "Review Desk.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+camera 0 0 zoom 1.25
+wait for label "Task query" in "Practice bench" value "Open repairs 0*"
+click button "Set repair" in "Practice bench"
+wait for label "Task query" in "Practice bench" value "Open repairs 1*"
+settle 0.3
+snapshot "graph"
+click button "Mark done" in "Practice bench"
+wait for label "Task query" in "Practice bench" value "Open repairs 0*Done*15 min*"
+click button "Undo" in "Practice bench"
+wait for label "Task query" in "Practice bench" value "Open repairs 1*"
+click button "Reader" in "Practice bench"
+click button "Return" in "Practice bench"
+click button "Translate term" in "Practice bench"
+click button "Set assessment" in "Practice bench"
+click button "Check return" in "Practice bench"
+wait for label "Reading" in "Practice bench" value "Page 2*Retorno*Passed*"
+settle 0.3
+snapshot "reader"
+click button "Week" in "Practice bench"
+click button "Weekly reminder" in "Practice bench"
+click button "Finish visit" in "Practice bench"
+click button "Device B" in "Practice bench"
+click button "Cross midnight" in "Practice bench"
+click button "Replay completion" in "Practice bench"
+wait for label "Weekly totals" in "Practice bench" value "Device B*Day 2*1 completion*1 work log*15 min*day 8*"
+settle 0.3
+snapshot "week"
+click button "Backup" in "Practice bench"
+click button "Save backup" in "Practice bench"
+click button "Edit offline" in "Practice bench"
+click button "Reconnect" in "Practice bench"
+wait for label "Recovery" in "Practice bench" value "Conflict*"
+click button "Accept remote" in "Practice bench"
+wait for label "Recovery" in "Practice bench" value "*Backup match false*"
+click button "Restore backup" in "Practice bench"
+wait for label "Recovery" in "Practice bench" value "*Backup match true*"
+click button "Reader" in "Practice bench"
+tree

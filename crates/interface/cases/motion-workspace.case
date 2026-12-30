@@ -16,7 +16,6 @@ wait for button "Create private copy"
 click button "Create private copy"
 wait for group "Practice bench"
 edit off
-click button "Dismiss"
 camera 0 0 zoom 1.25
 wait for label "Jump" in "Practice bench" value "Frame 30*Log clear*"
 settle 0.3

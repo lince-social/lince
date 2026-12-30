@@ -1,0 +1,15 @@
+case matter_workspace_reopen
+after "matter_workspace"
+tags workspace practice
+output 1920x1200
+timeout 180
+patience 16
+data "practice-matter"
+
+relaunch
+wait for group "Practice bench"
+camera 0 0 zoom 1.25
+wait for label "Duct flow" in "Practice bench" value "*343.0 Hz*"
+click button "Beam" in "Practice bench"
+wait for label "Beam result" in "Practice bench" value "45°*Different material*"
+tree

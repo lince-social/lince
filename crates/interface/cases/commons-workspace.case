@@ -16,7 +16,6 @@ wait for button "Create private copy"
 click button "Create private copy"
 wait for group "Practice bench"
 edit off
-click button "Dismiss"
 camera 0 0 zoom 1.25
 wait for label "Order forecast" in "Practice bench" value "120 / 120*day 10*"
 click button "Delay 8 days" in "Practice bench"

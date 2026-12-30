@@ -1,0 +1,47 @@
+Showoff (@showoff-example: 0) { r_4XZ8JVZBKVZN1ACNKH9AXECSJ5
+Restore a dark porch light in nine interactive stops. Take over the tour, explore a specialist workspace, and close the repair with a receipt and visitor test.
+} r_4XZ8JVZBKVZN1ACNKH9AXECSJ5
+
+Extension @showoff-example "lince.workspace" {
+    version 1
+    physics false
+    rules { paused true }
+    items [
+        {
+            id "practice"
+            kind "practice"
+            center [-128 0]
+            size [1090 710]
+            config {
+                lesson "Showoff"
+                inputs "{\"stop\":0}"
+            }
+        }
+        {
+            id "guide"
+            kind "text-sand"
+            center [555 -183]
+            size [234 344]
+            state { areas [{
+                text "THE PORCH LIGHT\n\nOne repair. Nine stops.\n\n1. Use the first button at each stop, then Next stop.\n\n2. The first visit should stay dark. Make the repair, then check the second visit.\n\n3. Skip via Index. Use Load earlier steps to try any stop."
+                size 15
+                wrap true
+                editable false
+            }] }
+            tokens { SandBackground "#3d3553" SandInk "#E8F7FA" }
+        }
+        {
+            id "log"
+            kind "editable-sand"
+            center [555 183]
+            size [234 344]
+            state { areas [{
+                text "REPAIR JOURNAL\n\nLocation and door\nSupplier and receipt\nBracket result\nLamp voltage\nController rule\nSwitch test\nVisitor result\n\nEvidence attached\nTime logged"
+                size 15
+                wrap true
+                editable true
+            }] }
+            tokens { SandBackground "#1d3142" SandInk "#E8F7FA" }
+        }
+    ]
+}

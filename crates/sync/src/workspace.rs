@@ -2,6 +2,8 @@ use super::*;
 use serde_json::json;
 mod catalog;
 mod replica;
+mod participants;
+pub use participants::ManageAccounts;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Expectation {
@@ -155,7 +157,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         w,
         root,
         "Participants, permissions and ceiling",
-        r#"{"required_capabilities":[],"ceiling":{"read":{"all":[]},"grants":[]}}"#,
+        &participants::private(),
         65536,
     );
     let layout = field(
@@ -165,6 +167,16 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         r#"{"elements":[],"areas":{}}"#,
         262144,
     );
+    participants::choose(panel,w,root,destination,policy,feedback);
+    button(w,root,"Draft a shared Lynx window",move|w|{
+        let id=nucleus::new_uid("placement");
+        let draft=json!({"elements":[{"id":id,"geometry":{"position":[0,0],"size":[240,240]},
+            "component":{"source":"native","kind":"lynx","settings":{"lynx.style":"white"},"bindings":[]}}],"areas":{}});
+        w.set_field_text(new_name,"Desk window");
+        w.set_field_text(layout,&pretty(&draft));
+        w.set(validated,None);
+        w.set(feedback,"Only the Lynx appearance is in the draft. Choose the audience, then validate before publishing.".into());
+    });
     super::policy::controls(w, root, policy, true, feedback);
     note(
         w,
@@ -297,6 +309,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     w.effect(move|w|{
         let Some((host,workspace))=w.get(selection)else{return};
         let current=w.signal(Value::Null);let permitted=toggle(w,root,"Show only permitted elements",true);
+        participants::roster(w,root,current);
         let change=field(w,root,"Proposed change",r#"{"operation":"rename","name":""}"#,131072);let proposal=field(w,root,"Proposal or history cursor","",128);
         let target_id=field(w,root,"Placement or Record ID","",128);
         let body_text=field(w,root,"Text or referenced Record","",4096);
@@ -319,6 +332,22 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         let baseline = w.signal(Value::Null);
         let reviewed = w.signal(None::<(i64,Value,String)>);
         let reviewed_proposal = w.signal(None::<(String,i64,String)>);
+        button(w,root,"Load current permissions",move |w|{
+            let data=w.get(current);
+            if data["policy"].is_object() && data["can_review"]==true {
+                w.set_field_text(policy,&pretty(&data["policy"]));
+                w.set(feedback,"Loaded the current host policy. Edit its audience, then prepare a permission change.".into());
+            }else{w.set(feedback,"Open a full replica with permission to manage its policy.".into());}
+        });
+        button(w,root,"Prepare permission change",move|w|{
+            if w.get(current)["can_review"]!=true || w.get(permitted){w.set(feedback,"Choose a full workspace you manage.".into());return;}
+            let Ok(doc)=serde_json::from_str::<Value>(&value(w,policy)) else{w.set(feedback,"Check the policy draft.".into());return;};
+            w.set_field_text(change,&pretty(&json!({"operation":"policy","policy":doc})));
+            let rev=w.get(revision);
+            w.set(draft_base,Some(rev));
+            w.set(reviewed,None);
+            w.set(feedback,"Preview the proposed change, then submit it to the host.".into());
+        });
         let confirm_rejection = toggle(w,root,"Confirm rejection without a current preview",false);
         let confirm = toggle(w,root,"Confirm deletion",false);
         let target = host.clone();
@@ -477,10 +506,11 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                 });
             });
         }
+        let drawing=w.memo(move|w|w.get(current)["layout"].clone());
         w.effect(move|w|{
-            let snap=w.get(current);if snap.is_null(){return;}
-            title(w,root,"Hosted elements");let layout=&snap["layout"];
-            replica::draw(w,root,layout,change,target_id);
+            let layout=w.read(drawing);if layout.is_null(){return;}
+            title(w,root,"Hosted elements");
+            replica::draw(w,root,&layout,change,target_id);
         });
     });
     let p = panel.clone();

@@ -1,6 +1,19 @@
 use super::*;
 use lince_content::style::Dir;
 
+fn resident(w:&mut W,elem:Node,style:&str) {
+    use lince_components::lynx::{Lynx,Mode,Painter,Posture,Rules};
+    use lince_content::image::ImageFit;
+    let mut cat=Lynx::new(Rules{mode:Mode::Static,pose:Posture::Sit,..Default::default()},1).unwrap();
+    cat.set_style(style);
+    let size=[144,144];
+    let mut pixels=vec![0;144*144*4];
+    Painter::default().draw(cat.view(),144,&mut pixels);
+    let key=w.image_canvas(size);
+    w.image(elem, LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),Visual::NONE,key,ImageFit::Contain);
+    w.set_image_pixels(key,size,pixels.into());
+}
+
 fn bounds(value: &Value) -> Option<[f32; 4]> {
     let v = &value["geometry"];
     let number = |k: &str, i: usize| v[k][i].as_f64().filter(|n| n.is_finite()).map(|n| n as f32);
@@ -144,6 +157,9 @@ pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selectio
         let item = id.clone();
         let disabled = rows(layout, "disabled_controls").iter().any(|v| v == &id);
         match string(body, "kind") {
+            _ if e["component"]["source"]=="native" && e["component"]["kind"]=="lynx" => {
+                resident(w,elem,string(&e["component"]["settings"],"lynx.style"));
+            }
             "text" => {
                 look::paragraph(w, elem, look::SMALL, text_ink(fill), string(body, "text"));
             }

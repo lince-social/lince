@@ -127,7 +127,7 @@ pub fn controls(w: &mut W, root: Node, raw: Node, workspace: bool, status: Signa
         for (caption, key) in [
             ("Viewers", "viewers"),
             ("Editors", "editors"),
-            ("Reviewers", "reviewers"),
+            ("Managers", "managers"),
         ] {
             let everyone = toggle(
                 w,
@@ -138,7 +138,9 @@ pub fn controls(w: &mut W, root: Node, raw: Node, workspace: bool, status: Signa
             let actors = field(w, root, &format!("{caption} Actors"), "", 4096);
             let roles = field(w, root, &format!("{caption} Roles"), "", 4096);
             button(w, root, &format!("Set {caption}"), move |w| {
-                if let Ok(mut v) = serde_json::from_str::<Value>(&value(w, raw)) {
+                if let Ok(mut v) = serde_json::from_str::<Value>(&value(w, raw))
+                    && v.is_object()
+                {
                     let all = w.get(everyone);
                     let list = |n| {
                         value(w, n)

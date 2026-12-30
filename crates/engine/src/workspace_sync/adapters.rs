@@ -247,6 +247,19 @@ pub(super) fn valid(component: &Component) -> bool {
             return false;
         }
         match component {
+            Component::Native {
+                kind,
+                settings,
+                bindings,
+            } if kind == "lynx" => {
+                depth == 0
+                    && bindings.is_empty()
+                    && settings.len() == 1
+                    && matches!(
+                        settings.get("lynx.style").and_then(Value::as_str),
+                        Some("white" | "ghost" | "black")
+                    )
+            }
             Component::Builtin {
                 state: ComponentState::Text { text },
             } => text.len() <= 65536,

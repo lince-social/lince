@@ -37,6 +37,20 @@ fn portable(mut component: Component) -> Result<Component, String> {
                 state: ComponentState::Text { text: text.into() },
             });
         }
+        Component::Native {
+            kind,
+            settings,
+            bindings,
+        } if kind == "lynx" && bindings.is_empty() => {
+            let style = settings
+                .get("lynx.style")
+                .and_then(Value::as_str)
+                .unwrap_or("white");
+            if !matches!(style, "white" | "black" | "ghost") {
+                return Err("Choose a known Lynx style.".into());
+            }
+            *settings = [("lynx.style".into(), Value::String(style.into()))].into();
+        }
         Component::Native { .. } => {
             return Err("A native component has no compatible host adapter. Select supported items to capture.".into());
         }

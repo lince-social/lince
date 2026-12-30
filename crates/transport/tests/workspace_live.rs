@@ -838,3 +838,96 @@ async fn sustained_network_consequences_tolerate_slow_readers_and_connection_chu
     second_wire.shutdown().await;
     serving.abort();
 }
+
+#[tokio::test]
+async fn desk_window_shows_only_the_invited_organ_and_drops_its_tag_on_revocation() {
+    let (host, owner, _) = cell(101).await;
+    let (_, guest, guest_organ) = cell(102).await;
+    let (_, outside, outside_organ) = cell(103).await;
+    let invited = grant(&host, &guest, &guest_organ).await;
+    grant(&host, &outside, &outside_organ).await;
+    let login = host
+        .login_granted(&guest.node_id().to_string())
+        .await
+        .unwrap();
+    let other = host
+        .login_granted(&outside.node_id().to_string())
+        .await
+        .unwrap();
+    let nobody = json!({"actors":[],"roles":[],"everyone":false});
+    let policy = json!({"viewers":{"actors":[invited],"roles":[],"everyone":false},"editors":nobody,"managers":nobody,"visitors":false,"required_capabilities":[],"ceiling":{"read":{"all":[]},"grants":[]}});
+    let mut layout = json!({"elements":[{"id":nucleus::new_uid("placement"),"geometry":{"position":[0,0],"size":[240,240]},"component":{"source":"native","kind":"lynx","bindings":[],"settings":{"lynx.style":"white"}}}],"areas":{}});
+    let publish = |layout| Action::Workspace {
+        request: Request {
+            client: Client::default(),
+            command: Command::Publish {
+                name: "Desk window".into(),
+                policy: policy.clone(),
+                layout,
+            },
+        },
+    };
+    let workspace = host
+        .act(publish(layout.clone()), None)
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    layout["elements"][0]["component"]["settings"]["lynx.fiote"] = json!(nucleus::new_uid("r"));
+    assert!(host.act(publish(layout), None).await.is_err());
+    let hub = Arc::new(LaneHub::new());
+    let mut peer = transport::Session::authenticated(host.clone(), hub.clone(), "guest", login);
+    let mut denied = transport::Session::authenticated(host.clone(), hub, "outside", other);
+    let join = || ClientMessage::WorkspaceSubscribe {
+        id: "desk".into(),
+        workspace: workspace.clone(),
+        client: Client::default(),
+    };
+    assert!(
+        denied
+            .handle(join())
+            .await
+            .iter()
+            .all(|v| !matches!(v, ServerMessage::Workspace { .. }))
+    );
+    let shown = peer.handle(join()).await;
+    let snapshot = shown
+        .iter()
+        .find_map(|v| match v {
+            ServerMessage::Workspace { workspace, .. } => Some(workspace),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(snapshot["can_edit"], false);
+    assert_eq!(snapshot["can_review"], false);
+    let session = snapshot["self_participant"].as_str().unwrap();
+    let roster = host
+        .workspace_view(None, &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(roster["participants"], json!([session]));
+    assert_eq!(
+        roster["participant_names"][session],
+        "Workspace participant"
+    );
+    let filtered = host
+        .workspace_view(None, &workspace, &Client::default(), true)
+        .await
+        .unwrap();
+    assert_eq!(filtered["participant_names"], json!({}));
+    assert_eq!(filtered["participants"], json!([]));
+    host.act(Action::RevokeOrganLogin { organ: guest_organ }, None)
+        .await
+        .unwrap();
+    let events = peer.refresh().await;
+    assert!(
+        !events
+            .iter()
+            .any(|v| matches!(v, ServerMessage::Workspace { .. }))
+    );
+    drop(peer);
+    assert!(host.workspace_presence.participants(&workspace).is_empty());
+    owner.shutdown().await;
+    guest.shutdown().await;
+    outside.shutdown().await;
+}

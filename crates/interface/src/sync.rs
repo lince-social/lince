@@ -340,6 +340,9 @@ pub fn install(
     w.set_ext(Rc::new(ui::transfer::OpenTrust(Rc::new(|w| {
         crate::store::add_item(w, crate::trust::CASTLE);
     }))));
+    w.set_ext(Rc::new(ui::workspace::ManageAccounts(Rc::new(|w,organ|{
+        crate::store::add_item(w,if organ{ORGAN.kind}else{ACCESS.kind});
+    }))));
     w.set_ext(Rc::new(ui::workspace::OpenSharedWorkspaces(Rc::new(
         |w, host| {
             let placement = crate::adding::new_placement(

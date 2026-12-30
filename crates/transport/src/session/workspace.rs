@@ -115,11 +115,11 @@ impl Session {
     }
 
     fn join_workspace(&self, workspace: &str) -> Result<(), EngineError> {
-        if self
-            .engine
-            .workspace_presence
-            .join(workspace, &self.workspace_participant)?
-        {
+        if self.engine.workspace_presence.join_as(
+            workspace,
+            &self.workspace_participant,
+            self.subject.as_deref(),
+        )? {
             self.engine.notify_query_changed();
         }
         Ok(())
@@ -135,6 +135,10 @@ impl Session {
         view.insert(
             "participants".into(),
             json!(self.engine.workspace_presence.participants(workspace)),
+        );
+        view.insert(
+            "self_participant".into(),
+            json!(&self.workspace_participant),
         );
         ServerMessage::Workspace {
             id,

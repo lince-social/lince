@@ -37,22 +37,38 @@ pub const FEATURES: &[&str] = &[
     "catalog-listing-v1",
 ];
 
+type Members = BTreeMap<String, Option<String>>;
+
 #[derive(Default)]
-pub struct Presence(std::sync::Mutex<BTreeMap<String, BTreeSet<String>>>);
+pub struct Presence(std::sync::Mutex<BTreeMap<String, Members>>);
 
 impl Presence {
     pub fn join(&self, workspace: &str, participant: &str) -> Result<bool, EngineError> {
+        self.join_as(workspace, participant, None)
+    }
+
+    pub fn join_as(
+        &self,
+        workspace: &str,
+        participant: &str,
+        actor: Option<&str>,
+    ) -> Result<bool, EngineError> {
         let mut state = self
             .0
             .lock()
             .map_err(|_| invalid("Workspace presence unavailable"))?;
         let participants = state.entry(workspace.into()).or_default();
-        if participants.len() >= 64 && !participants.contains(participant) {
+        if participants.len() >= 64 && !participants.contains_key(participant) {
             return Err(invalid(
                 "This workspace already has 64 connected participants",
             ));
         }
-        Ok(participants.insert(participant.into()))
+        let actor = actor.map(str::to_owned);
+        if participants.get(participant) == Some(&actor) {
+            return Ok(false);
+        }
+        participants.insert(participant.into(), actor);
+        Ok(true)
     }
 
     pub fn leave(&self, workspace: Option<&str>, participant: &str) -> bool {
@@ -63,7 +79,7 @@ impl Presence {
             let Some(participants) = state.get_mut(workspace) else {
                 return false;
             };
-            let changed = participants.remove(participant);
+            let changed = participants.remove(participant).is_some();
             if participants.is_empty() {
                 state.remove(workspace);
             }
@@ -71,7 +87,7 @@ impl Presence {
         }
         let mut changed = false;
         state.retain(|_, participants| {
-            changed |= participants.remove(participant);
+            changed |= participants.remove(participant).is_some();
             !participants.is_empty()
         });
         changed
@@ -84,9 +100,50 @@ impl Presence {
             .and_then(|state| {
                 state
                     .get(workspace)
-                    .map(|participants| participants.iter().cloned().collect())
+                    .map(|participants| participants.keys().cloned().collect())
             })
             .unwrap_or_default()
+    }
+
+    async fn labels(
+        &self,
+        tx: &mut Transaction<'_, Sqlite>,
+        workspace: &str,
+        viewer: Option<&str>,
+        readable: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, String>, EngineError> {
+        let members = self
+            .0
+            .lock()
+            .ok()
+            .and_then(|s| s.get(workspace).cloned())
+            .unwrap_or_default();
+        let mut names = BTreeMap::<String, String>::new();
+        let mut tags = BTreeMap::new();
+        for (session, actor) in members {
+            let Some(actor) = actor else { continue };
+            if viewer.is_some() && viewer != Some(actor.as_str()) && !readable.contains(&actor) {
+                continue;
+            }
+            if !names.contains_key(&actor) {
+                let display:Option<String>=store::sqlx::query_scalar("SELECT substr(head,1,80) FROM record WHERE uid=? AND kind='person' AND deleted_at IS NULL")
+                    .bind(&actor).fetch_optional(&mut **tx).await?;
+                names.insert(
+                    actor.clone(),
+                    display
+                        .unwrap_or_default()
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(40)
+                        .collect(),
+                );
+            }
+            let name = &names[&actor];
+            if !name.trim().is_empty() {
+                tags.insert(session, name.clone());
+            }
+        }
+        Ok(tags)
     }
 }
 
@@ -1338,9 +1395,16 @@ impl Engine {
         };
         let host: String = store::sqlx::query_scalar("SELECT uid FROM record WHERE slug='local-organ' AND kind='organ' AND deleted_at IS NULL").fetch_one(&mut *tx).await?;
         let access = approval::audience(&mut tx, actor, &hosted.uid).await?;
+        let tags = if permitted_view {
+            BTreeMap::new()
+        } else {
+            self.workspace_presence
+                .labels(&mut tx, &hosted.uid, actor, &readable)
+                .await?
+        };
         tx.commit().await?;
         Ok(
-            json!({ "uid": if permitted_view { format!("permitted:{}", hosted.uid) } else { hosted.uid.clone() }, "host":host, "access":access, "participants":if permitted_view { vec![] } else { self.workspace_presence.participants(&hosted.uid) }, "hosted_workspace":hosted.uid, "name":hosted.name, "revision":hosted.revision, "layout":layout, "separate_view":permitted_view, "can_edit":can_edit, "can_review":can_review, "policy_unavailable":can_review && !may_read_policy, "policy":if may_read_policy { serde_json::to_value(hosted.policy)? } else { Value::Null }, "client":Client::default() }),
+            json!({ "uid": if permitted_view { format!("permitted:{}", hosted.uid) } else { hosted.uid.clone() }, "host":host, "access":access, "participant_names":tags,"participants":if permitted_view { vec![] } else { self.workspace_presence.participants(&hosted.uid) }, "hosted_workspace":hosted.uid, "name":hosted.name, "revision":hosted.revision, "layout":layout, "separate_view":permitted_view, "can_edit":can_edit, "can_review":can_review, "policy_unavailable":can_review && !may_read_policy, "policy":if may_read_policy { serde_json::to_value(hosted.policy)? } else { Value::Null }, "client":Client::default() }),
         )
     }
 

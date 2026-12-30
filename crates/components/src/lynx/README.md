@@ -4,18 +4,27 @@ Open **Lynx** in the Sands section of the store. Scroll over the animal or use t
 
 ## Building the Taiga scene
 
+The realistic scenes live in a separate archive at `$HOME/git/lynx-realistic`. Set `LYNX_REALISTIC` to use a different location. The manual winter workflow reads only V1 and V3 from the last revision with those inputs. To recover a copy elsewhere, choose a new empty directory and run
+
+```sh
+archive="${LYNX_REALISTIC:-$HOME/git/lynx-realistic}"
+lynx=crates/components/src/lynx
+mkdir -p "$archive"
+git archive a81e2e740488201fe04efe53042991f5196fda9e "$lynx/lynx.blend" "$lynx/lynx_v2.blend" "$lynx/lynx_v3.blend" "$lynx/lynx_v4.blend" "$lynx/lynx.bin" | tar -xk --strip-components=4 -C "$archive"
+```
+
 The files in [winter](winter) build the fourth version in Blender 5.3.1. The starting scene supplies the original clips. The V3 project supplies the two packed reference photographs. The builder copies the source into Blender text blocks. You can work from the directory or edit the embedded blocks and use **Rebuild.py** from that file. Both paths require a fresh output filename.
 
 ```sh
 lynx=crates/components/src/lynx
 out=target/lynx/taiga
 mkdir -p "$out"
-blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 -P "$lynx/winter/Rebuild.py" -- "$lynx/lynx.blend" "$out/winter.blend"
+blender -b "$archive/lynx_v3.blend" --python-exit-code 1 -P "$lynx/winter/Rebuild.py" -- "$archive/lynx.blend" "$out/winter.blend"
 blender -b "$out/winter.blend" --python-exit-code 1 --python-text Checks.py
 blender -b "$out/winter.blend" --python-exit-code 1 --python-text Study.py -- "$out" neutral .68 18 standing profile face shoulder
 ```
 
-**Checks.py** checks skin deformation and foot clearance across 450 frames, plus surface bindings on both curve layers in six poses. **Study.py** accepts `clay`, `silhouette`, `neutral` and `snow`. For the reference cameras use `01_walk`, `02_rest`, `03_leap`, `04_seated`, `05_swat` and `06_reach`. The corresponding portraits are `face_1` through `face_6`. To compare V3 with the same cameras and exposure use `-P "$lynx/winter/Study.py"` on each project.
+**Checks.py** checks skin deformation and foot clearance across 595 frames, plus surface bindings on both curve layers in nine poses. **Study.py** accepts `clay`, `silhouette`, `neutral` and `snow`. For the reference cameras use `01_walk`, `02_rest`, `03_leap`, `04_seated`, `05_swat` and `06_reach`. The corresponding portraits are `face_1` through `face_6`. To compare V3 with the same cameras and exposure use `-P "$lynx/winter/Study.py"` on each project.
 
 The manual **Lynx studio** workflow builds the scene in a temporary directory. Choose **portraits** for all six views and their head details under studio lights, **daylight** to see the same animal in snow and **comparison** for matching V3 and V4 images. Full quality uses the reference dimensions for the six compositions. **Start here** in the Blender Text Editor lists the clip ranges, rig controls and coat settings.
 
@@ -43,11 +52,11 @@ Choose **reflections** to render each sample twice, first with strength zero and
 
 ## V4 runtime data
 
-Choose **runtime** in the manual workflow to rebuild and check the scene, then download the `lynx-runtime` artifact. It contains the project and the matching LYX4 binary. To bake an edited project, run this command from the repository root.
+Choose **runtime** in the manual workflow to rebuild and check the scene, then download the `lynx-runtime` artifact. It contains the project and the matching LYX5 binary. To bake an edited project, run this command from the repository root.
 
 ```sh
 lynx=crates/components/src/lynx
-blender -b "$lynx/lynx_v4.blend" --python-exit-code 1 -P "$lynx/winter/Bake.py" -- target/lynx/edited.bin
+blender -b "$archive/lynx_v4.blend" --python-exit-code 1 -P "$lynx/winter/Bake.py" -- target/lynx/edited.bin
 ```
 
 The exporter keeps the joint transforms for every frame. It transfers the hair guides onto a simplified body and samples its deformed surface. It omits intermediate mesh samples only when interpolation stays within 0.81 mm of the sampled positions, before coordinate quantization. The six reference frames and the endpoints of each action are always kept. Use `--study` only for local inspection of the reference poses.
@@ -92,16 +101,16 @@ In the Shader Editor choose **Silver guard hairs**, select **Winter silver • c
 
 The shader uses the native strand tangent. Curves Info supplies the per-strand variation and root-to-tip coordinate. Light direction and view direction change the reflection. The **Primary reflection** node keeps the tint out of indirect illumination. This is a two-lobe approximation of structural color.
 
-## Updating the Sand
+## Exporting the archived V3 model
 
 Save V3 and run these commands from the repository root.
 
 ```sh
 lynx=crates/components/src/lynx
-blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 -P "$lynx/export.py"
+blender -b "$archive/lynx_v3.blend" --python-exit-code 1 -P "$lynx/export.py" -- "$archive/lynx.bin"
 ```
 
-Commit the new `lynx.bin` with the scene. The exporter reads all nine timeline markers, sampled joint transforms, the skinned guides, the mask and the five reflection settings. The Sand draws one stroke per guide and blends its guard and down colors during export. A perspective camera follows the jump and eases back for the ground strike. The light is fixed in world space. It approximates the two reflections at eligible tips using the deformed strand direction and the light-view half vector. The stream stops drawing while hidden and can redraw a paused frame from a different angle.
+Keep the V3 playback file with the archived scene. The exporter reads all nine timeline markers, sampled joint transforms, the skinned guides, the mask and the five reflection settings. The Sand draws one stroke per guide and blends its guard and down colors during export. A perspective camera follows the jump and eases back for the ground strike. The light is fixed in world space. It approximates the two reflections at eligible tips using the deformed strand direction and the light-view half vector. The stream stops drawing while hidden and can redraw a paused frame from a different angle.
 
 ## Rebuilding and checking the model
 
@@ -111,12 +120,12 @@ The Blender Text Editor contains **Common.py**, **Volume.py**, **Performance.py*
 lynx=crates/components/src/lynx
 output=target/lynx/review-v3
 mkdir -p "$output"
-blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 --python-text Rebuild.py -- "$lynx/lynx.blend" "$output/rebuilt.blend"
-blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 --python-text Study.py -- "$output" snow 1 14 standing walking resting shoulder
-blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 --python-text Study.py -- "$output" snow 1 32 trail
+blender -b "$archive/lynx_v3.blend" --python-exit-code 1 --python-text Rebuild.py -- "$archive/lynx.blend" "$output/rebuilt.blend"
+blender -b "$archive/lynx_v3.blend" --python-exit-code 1 --python-text Study.py -- "$output" snow 1 14 standing walking resting shoulder
+blender -b "$archive/lynx_v3.blend" --python-exit-code 1 --python-text Study.py -- "$output" snow 1 32 trail
 for test in orbit key stride
 do
-    blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 --python-text Tests.py -- "$output" "$test"
+    blender -b "$archive/lynx_v3.blend" --python-exit-code 1 --python-text Tests.py -- "$output" "$test"
 done
 ```
 

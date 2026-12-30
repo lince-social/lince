@@ -61,6 +61,17 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: crates/components/src/lynx
+      - name: Read the archived winter inputs
+        if: ${{ inputs.review != 'runtime' || inputs.runtime_from == '' }}
+        uses: actions/checkout@v7
+        with:
+          ref: a81e2e740488201fe04efe53042991f5196fda9e
+          persist-credentials: false
+          path: target/lynx-sources
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /crates/components/src/lynx/lynx.blend
+            /crates/components/src/lynx/lynx_v3.blend
       - uses: actions/download-artifact@v4
         if: ${{ inputs.review == 'runtime' && inputs.runtime_from != '' }}
         with:
@@ -81,6 +92,7 @@ jobs:
           REVIEW: ${{ inputs.review }}
           QUALITY: ${{ inputs.quality }}
           PART: ${{ matrix.part }}
+          LYNX_REALISTIC: ${{ github.workspace }}/target/lynx-sources/crates/components/src/lynx
         run: |
           export RUSTUP_HOME="$HOME/.rustup"
           export HOME="$RUNNER_TEMP/home"

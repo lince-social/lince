@@ -5,13 +5,14 @@ suite="$2"
 quality="$3"
 part="$4"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-base="$root/lynx_v3.blend"
+archive="${LYNX_REALISTIC:-$HOME/git/lynx-realistic}"
+base="$archive/lynx_v3.blend"
 model="$out/winter.blend"
 mkdir -p "$out"
 if [[ $suite == runtime && -f "$out-reuse/lynx.bin" ]]; then
     cp "$out-reuse"/{lynx.bin,winter.blend} "$out/"
 else
-    blender -b "$base" --python-exit-code 1 -P "$root/winter/Rebuild.py" -- "$root/lynx.blend" "$model"
+    blender -b "$base" --python-exit-code 1 -P "$root/winter/Rebuild.py" -- "$archive/lynx.blend" "$model"
     if [[ $part == 1 ]]; then
         blender -b "$model" --python-exit-code 1 --python-text Checks.py
     fi

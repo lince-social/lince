@@ -16,6 +16,7 @@ fn ghost_shows_the_toy_through_its_legs() {
     let mut together = vec![0; alone.len()];
     frame.scene.show_objects = false;
     painter.draw(frame, 320, &mut alone);
+    assert!(alone.chunks_exact(4).all(|p| p[3] == 0 || p[3] >= 25));
     frame.scene.show_objects = true;
     painter.draw(frame, 320, &mut together);
     let overlap = alone
@@ -33,6 +34,7 @@ fn turning_and_changing_style_do_not_unpause() {
     let mut lynx = Lynx::default();
     lynx.act(Action::Pause).unwrap();
     let white = picture(&mut lynx, 192);
+    assert!(white.chunks_exact(4).any(|p| p == [99, 102, 241, 255]));
     let count = white
         .as_chunks::<4>()
         .0

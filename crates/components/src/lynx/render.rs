@@ -114,7 +114,7 @@ impl View {
                 [v, v, v, 255]
             }
             Style::Ghost => {
-                let alpha = 0.05 + 0.55 * edge + 0.16 * gloss;
+                let alpha = 0.1 + 0.55 * edge + 0.16 * gloss;
                 let t = (tone - 0.55 + 0.36 * edge + 0.1 * gloss).clamp(0., 0.7);
                 [
                     ((99. + 156. * t) * alpha) as u8,
@@ -336,11 +336,13 @@ impl Raster {
                 world,
             }
         }));
-        for (i, joint) in model.paws.iter().enumerate() {
-            let x = if i % 2 == 0 { 0.084 } else { -0.084 };
-            let y = if i < 2 { -0.343 } else { 0.27 };
-            let p = pose.joints[*joint].map(|[a, b, c, d]| a * x + b * y + c * 0.016 + d);
-            target.shadow(&view, p);
+        if style != Style::Ghost {
+            for (i, joint) in model.paws.iter().enumerate() {
+                let x = if i % 2 == 0 { 0.084 } else { -0.084 };
+                let y = if i < 2 { -0.343 } else { 0.27 };
+                let p = pose.joints[*joint].map(|[a, b, c, d]| a * x + b * y + c * 0.016 + d);
+                target.shadow(&view, p);
+            }
         }
         if scene.show_objects {
             for (index, &point) in scene.objects.positions().iter().enumerate() {
@@ -362,14 +364,22 @@ impl Raster {
         } else {
             None
         };
+        let mut eyes = if style == Style::White {
+            [99, 102, 241, 255]
+        } else {
+            [255; 4]
+        };
+        if scene.mind_active {
+            for channel in &mut eyes[..3] {
+                *channel = 255 - *channel;
+            }
+        }
         for (i, tri) in mesh.triangles.iter().enumerate() {
             let v = tri.map(|k| self.projected[k as usize]);
             let color = if i < mesh.body {
                 view.shade(v.map(|q| q.world))
-            } else if (style != Style::White) != scene.mind_active {
-                [255; 4]
             } else {
-                [0, 0, 0, 255]
+                eyes
             };
             target.triangle(v.map(|q| q.screen), color);
         }

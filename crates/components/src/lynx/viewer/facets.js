@@ -85,7 +85,8 @@ function createFacets(canvas,ground,data){
  out vec4 color;
  void main(){
    if(eyes!=0){
-     color=eyes==1 ? vec4(1.) : vec4(0.,0.,0.,1.);
+     vec3 iris=style==0?vec3(99.,102.,241.)/255.:vec3(1.);
+     color=vec4(eyes==1?iris:vec3(1.)-iris,1.);
      return;
    }
    vec3 n=normalize(cross(dFdx(position),dFdy(position)));
@@ -101,7 +102,7 @@ function createFacets(canvas,ground,data){
    float ground=.85+.15*smoothstep(.0,.145,position.z);
    float tone=(.47+.236*top+.31*light+.143*bounce+.062*shine+.039*edge)*ground;
    if(style==1){
-     float opacity=.05+.55*edge+.16*shine;
+     float opacity=.10+.55*edge+.16*shine;
      float t=clamp(tone-.55+.36*edge+.1*shine,0.,.7);
      vec3 ghost=mix(vec3(99.,102.,241.)/255.,vec3(1.),t);
      color=vec4(ghost*opacity,opacity);
@@ -194,7 +195,8 @@ function createFacets(canvas,ground,data){
    const style=document.body.dataset.style
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
    gl.uniform1i(u.eyes,0)
-   shadow(ground,figure,view)
+   if(style==="ghost")ground.getContext("2d").clearRect(0,0,w,h)
+   else shadow(ground,figure,view)
    if(state.life){
     const toys=floorMarks(ground,view,state.life)
     for(const {p,color} of toys){
@@ -221,7 +223,7 @@ function createFacets(canvas,ground,data){
      gl.depthFunc(gl.LESS)
    }
    const mind=state.life?.motion==="moving_object"
-   gl.uniform1i(u.eyes,(style!=="white")!==mind?1:2)
+   gl.uniform1i(u.eyes,mind?2:1)
    gl.drawElements(gl.TRIANGLES,(mesh.faces-mesh.body)*3,gl.UNSIGNED_SHORT,mesh.body*6)
    return mesh.faces
  }

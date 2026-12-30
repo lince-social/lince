@@ -338,12 +338,13 @@ def material(name, color, alpha=1.0, eye=False):
 
 
 white = material("Snow", (1.0, 1.0, 1.0))
-ghost = material("Ghost", (0.12477, 0.13287, 0.87962), 0.05)
+purple = (0.12477, 0.13287, 0.87962)
+ghost = material("Ghost", purple, 0.10)
 black = material("Obsidian", (0.003, 0.003, 0.004))
-night = material("Ink", (0.0, 0.0, 0.0), eye=True)
+iris = material("Nocturnal Purple", purple, eye=True)
 glow = material("Light", (1.0, 1.0, 1.0), eye=True)
 geometry.materials.append(white)
-geometry.materials.append(night)
+geometry.materials.append(iris)
 original = bpy.data.objects.new("White", geometry)
 groups = [original.vertex_groups.new(name=key) for key in bones]
 for j, row in enumerate(weights):
@@ -380,7 +381,7 @@ for label, pos, power, size in [
 
 for n, (label, coat, eyes, background) in enumerate(
     [
-        ("White", white, night, (0.118, 0.147, 0.19)),
+        ("White", white, iris, (0.118, 0.147, 0.19)),
         ("Ghost", ghost, glow, (0.012, 0.011, 0.029)),
         ("Black", black, glow, (0.47, 0.52, 0.56)),
     ]
@@ -391,6 +392,7 @@ for n, (label, coat, eyes, background) in enumerate(
         studio.collection.objects.link(rig)
     cat = original.copy() if n else original
     cat.name = label
+    cat.visible_shadow = label != "Ghost"
     for obj in [cat, camera, *lights]:
         studio.collection.objects.link(obj)
     for slot, mat in zip(cat.material_slots, [coat, eyes]):

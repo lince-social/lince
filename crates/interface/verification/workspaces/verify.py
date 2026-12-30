@@ -90,6 +90,8 @@ def cases(output):
         yield pair
     yield CASES / "showoff-index.case"
     yield CASES / "showoff-directions.case"
+    yield HERE / "handoff.case"
+    yield HERE / "handoff-reopen.case"
 
 
 def main():

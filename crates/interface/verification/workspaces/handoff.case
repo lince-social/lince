@@ -1,0 +1,51 @@
+case showoff_handoff
+tags workspace
+output 1600x1000
+timeout 160
+patience 12
+data "showoff-handoff"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Showoff.sandbox"
+wait for button "Review Showoff.sandbox"
+click button "Review Showoff.sandbox"
+wait for button "Create private copy"
+click button "Create private copy"
+wait for group "Practice bench"
+edit off
+click button "Find front door" in "Practice bench"
+click button "Next stop" in "Practice bench"
+click button "Open entrance" in "Practice bench"
+click button "Take over" in "Practice bench"
+click button "Next stop" in "Practice bench"
+click button "Confirm transfer" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "Stop 3*1 receipt*TW80-001*"
+click button "Review Commons.sandbox" in "Practice bench"
+wait for button "Create private copy" in "Practice bench"
+click button "Create private copy" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "120 / 120*day 10*"
+click button "Delay 8 days" in "Practice bench"
+wait for label "Order forecast" in "Practice bench" value "40 / 120*day 18*"
+
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+click button "Showoff"
+edit off
+wait for label "Repair tour" in "Practice bench" value "Stop 3*1 receipt*"
+click button "Resume tour" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "Stop 2*Village*1 receipt*"
+click button "Next stop" in "Practice bench"
+click button "Replay receipt" in "Practice bench"
+wait for label "Repair tour" in "Practice bench" value "Stop 3*1 receipt*TW80-001*"
+
+edit on
+wait for group "Edit panel"
+click button "Workspaces"
+click button "Commons"
+edit off
+wait for label "Order forecast" in "Practice bench" value "40 / 120*day 18*"
+tree

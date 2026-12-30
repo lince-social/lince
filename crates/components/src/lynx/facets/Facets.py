@@ -206,24 +206,26 @@ piece(
 )
 eye_start = len(faces)
 eye_profile = [
-    (21, 651, 651),
-    (27, 651.6, 656.9),
-    (33, 652.2, 661.4),
-    (36, 649.6, 663.1),
-    (41, 648.0, 665.4),
-    (46, 648.8, 667.0),
-    (50, 651.7, 667.9),
-    (52, 655.2, 668.2),
-    (61, 660.6, 668.0),
-    (70, 666, 666),
+    (24, 645, 645),
+    (31, 650.2, 653.6),
+    (36, 653.0, 659.4),
+    (39, 649.8, 662.2),
+    (44, 648.0, 665.1),
+    (49, 648.8, 666.8),
+    (53, 651.7, 667.5),
+    (56, 656.1, 667.7),
+    (63, 664.7, 667.3),
+    (73, 666.5, 666.5),
 ]
+inner_x, inner_z, _ = eye_profile[0]
+outer_x, outer_z, _ = eye_profile[-1]
 blink_points = {}
 for sign in [-1, 1]:
     pairs = []
     for offset, lower, upper in eye_profile:
         x = sign * offset
-        t = (offset - 21) / 49
-        mid = 651 + 13 * t + 2 * t * t
+        t = (offset - inner_x) / (outer_x - inner_x)
+        mid = outer_z - (outer_z - inner_z) * (1 - t) ** 2
 
         def corner(z, x=x):
             return point((x, front(x, z) - 2.1, z), "head")

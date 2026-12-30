@@ -188,4 +188,42 @@ fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
     let saved = Space::decode(&surface.raw.borrow()).unwrap();
     assert_eq!(saved.destinations.len(), count + 1);
     assert_eq!(saved.destinations.last().unwrap().view, frozen);
+    let sh = d.w().ext::<Shared>().unwrap();
+    d.click(Role::Button, "Edit").unwrap();
+    let mut scene = saved.clone();
+    scene.camera = Some(scene.destinations[18].view.clone());
+    restore_test(&mut d, &sh, scene.clone());
+    d.click(Role::Button, "+ 1").unwrap();
+    assert_eq!(surface.data.borrow().records[0].quantity, 1);
+    d.click(Role::Button, "− 1").unwrap();
+    assert_eq!(surface.data.borrow().records[0].quantity, 0);
+    scene.camera = Some(scene.destinations[19].view.clone());
+    restore_test(&mut d, &sh, scene.clone());
+    d.click(Role::Button, "Grids").unwrap();
+    d.click(Role::Button, "○   Local metric").unwrap();
+    d.click(Role::Button, "Edit").unwrap();
+    d.click(Role::Button, "Add box").unwrap();
+    let (item, node, bind_gen, _, _) = d.hit([640., 360.]).unwrap();
+    assert_eq!(node.0, d.find(Role::Image, "Spatial workspace").unwrap());
+    for phase in [lince_wire::ValuePhase::Begin, lince_wire::ValuePhase::End] {
+        d.send(lince_wire::UiEvent::Value {
+            item,
+            node,
+            bind_gen,
+            phase,
+            fraction: [0.5, 0.5],
+        });
+    }
+    d.pump();
+    assert_eq!(surface.data.borrow().nodes.len(), scene.nodes.len() + 1);
+    assert_eq!(
+        surface.data.borrow().nodes.last().unwrap().parent,
+        scene.destinations[19].view.node
+    );
+    fn restore_test(d: &mut StageDouble, sh: &Shared, data: Space) {
+        sh.feed.borrow_mut().workspaces[0].space =
+            Some(serde_json::to_string(&data).unwrap().into());
+        sync(d.w(), sh);
+        d.pump();
+    }
 }

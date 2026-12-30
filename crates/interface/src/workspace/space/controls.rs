@@ -453,7 +453,7 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
     let v = h.camera.borrow();
     let refs = navigation::camera(&s, &v);
     let focal = 0.5 * height as f64 / (v.fov.to_radians() * 0.5).tan();
-    if s.markers && !h.moving.get() && !s.grids[1] {
+    if s.markers && !s.grids[1] {
         let mut occupied: Vec<(f32, f32, f32)> = vec![];
         for (i, target) in s.destinations.iter().enumerate() {
             let t = &target.view;
@@ -506,7 +506,7 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
         }
         let x = width * 0.5 + (p.x * focal / -p.z) as f32;
         let y = height * 0.5 - (p.y * focal / -p.z) as f32;
-        if x < 32. || y < 36. || x > width - 32. || y > height - 36. {
+        if x < 73. || y < 126. || x > width - 73. || y > height - 36. {
             continue;
         }
         if navigation::pick(&s, &v, p.normalize_or_zero()) != Some(i) {
@@ -574,7 +574,14 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         let size = [x, y].map(|a| (factor * a).round().clamp(1., 2048.) as u32);
         let view = render::draw(&c.data.borrow(), &c.camera.borrow(), size, c.moving.get());
         w.update_scale_view(picture, view);
-        w.untrack(|w| mounted(w, area, &c, x, y));
+    });
+    let c = h.clone();
+    w.effect(move |w| {
+        w.get(c.generation);
+        if w.get(c.menu) == Menu::None && !c.moving.get() && c.placing.get().is_none() {
+            let [x, y] = w.item_size(c.item);
+            w.untrack(|w| mounted(w, area, &c, x, y));
+        }
     });
     let bar = block(
         w,

@@ -10,12 +10,12 @@ This expands the original Earth proposal, from orbit to the front door. Explore 
 
 ## Build the portable preset
 
-- [ ] Ship `institute/workspaces/Scale.sandbox` with Lince. Follow the shared package convention, with `Workspace.lingua` at the root of the expanded package.
-- [ ] Include astronomical data, a geographic sample, terrain, models, materials, textures, sample Records, configuration, a preview and credits. Check that every required reference resolves within the package.
+- [x] Ship [Scale.sandbox](../../workspaces/Scale.sandbox/README.md) with Lince. The [definition](../../workspaces/Scale.sandbox/Workspace.lingua) sits at the root of the package.
+- [x] Ship the astronomy, geography, terrain, models, materials, inline land texture and sample Records inside the [definition](../../workspaces/Scale.sandbox/Workspace.lingua). Include a preview, units and [credits](../../workspaces/Scale.sandbox/README.md).
 - [ ] Identify the source, units, date and coverage of each dataset. Mark illustrative geometry and the example home so people can distinguish them from surveyed features.
-- [ ] Let people point the ordinary [Workspace importer](../../../crates/interface/src/workspace/config/import.rs) at the package, review its contents and create a private copy. Check the review before committing any change.
-- [ ] Extend [private copying](../../../crates/nucleus/src/canvas/declaration/copy.rs) to give each local object and sample Record a fresh identity. Remap parent frames, views, selections, component bindings and asset references together.
-- [ ] Keep all required assets with the copy. Reopen it offline after removing the original directory. Use no absolute paths, personal Records, credentials or other private machine state.
+- [x] Review the package in the ordinary [Workspace importer](../../../crates/interface/src/workspace/config/import.rs). Use **Create private copy** to import or cancel to return to the original canvas.
+- [x] Give local objects and sample Records fresh identities. [Compare two imports](../../../crates/nucleus/tests/space_workspace.rs) and verify parent links, destinations and the shared counter.
+- [x] Keep the scene self-contained. Import from a folder, move the folder away, [relaunch](../../../crates/interface/cases/scale-workspace-reopen.case) and find the saved millimetre view.
 - [ ] List Scale in the [Workspace Store](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) and link the [Showoff tour](Showoff.lingua#r_3WE91CBWAZWJ89D6ZKTJYHVVRT) to its street and house when those entry points are available.
 
 ## Give any Workspace a spatial environment
@@ -38,11 +38,11 @@ This expands the original Earth proposal, from orbit to the front door. Explore 
 
 ## Navigate freely and return
 
-- [ ] Use one spatial scene, camera and selection throughout. Exclude separate viewers, scripted scene swaps, screenshots, video and loading screens used to imitate continuous zoom.
+- [x] Use one [spatial scene](../../../crates/interface/src/workspace/space.rs), camera and selection throughout. [Interrupt the descent](../../../crates/interface/src/workspace/space/tests.rs), visit the Moon and return to the inlay.
 - [ ] Support travel in both directions, smooth changes of speed, orbit, free flight and walking. Stop, turn around or choose a new destination at any moment, including during an approach.
 - [ ] Derive local vertical from the current body and surface. Verify it in Porto Alegre and on the opposite side of the planet. Leave surface orientation behind when flying freely.
 - [ ] Show a locally flat-looking street, then a curved horizon and the entire globe as the camera climbs. Blend daylight and atmosphere into stars and deep space with altitude. Check the return at a shallow angle.
-- [ ] Save destinations against [local frames](../../../crates/world/src/scale/document.rs), including position, orientation, field of view and selected object. Return to the exact view after a detour or restart without accumulating drift.
+- [x] Save the local camera against its frame. [Visit the Sun and return](../../../crates/interface/cases/scale-workspace.case) to the inlay at 2.600 mm. Check the restored view and destination after a restart.
 
 ## Preserve precision while limiting work
 

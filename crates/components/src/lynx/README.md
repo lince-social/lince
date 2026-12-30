@@ -4,7 +4,7 @@ Open **Lynx** in the Sands section of the store. Scroll over the animal or use t
 
 ## Editing Winter Silver
 
-Open `lynx_v2.blend` in Blender 5.3. The original `lynx.blend` is the V1 source. V2 opens on the walk at frame 109. The armature uses metres, Z up and −Y forward. Toggle overlays to see the rig. In the Nonlinear Animation editor, select a strip in **Silver • motion** and press Tab to edit the action. The seven V1 actions remain in the file under **Original •**.
+Open `lynx_v3.blend` in Blender 5.3. The original `lynx.blend` is the V1 source and `lynx_v2.blend` retains the previous design. V3 opens on the walk at frame 109. The armature uses metres, Z up and −Y forward. Toggle overlays to see the rig. In the Nonlinear Animation editor, select a strip in **Silver • motion** and press Tab to edit the action. The seven V1 actions remain in the file under **Original •**.
 
 | Start | Action | Review frame |
 | --- | --- | --- |
@@ -18,18 +18,18 @@ Open `lynx_v2.blend` in Blender 5.3. The original `lynx.blend` is the V1 source.
 | 345 | Seated | 384 |
 | 407 | High swat | 429 |
 
-Use **Portrait** for the walk and **Full motion** to frame the entire sequence. Material Preview draws lightweight skinned locks. Render with F12 in Cycles to see the strand groom and the directional sheen. The packed **Guide luminance** image holds neutral values from the supplied walking reference for the face. The live model has no external texture dependencies.
+Use **Portrait** for the walk and **Full motion** to frame the entire sequence. Material Preview draws lightweight skinned locks. Render with F12 in Cycles to see the strand groom and the directional sheen. V3 uses two packed user references. **Winter reference** supplies the facial luminance mask, and **Winter fleece** supplies a small sample of flank texture. The face and body use neutral values only. The snow study samples a separate area of distant trees from the second image. All body parts, the coat, the foreground branches and the snow are 3D.
 
 ## Groom and reflection
 
-Each triangle in **Guard hairs** carries an axis, a width, neutral guard and down colors, and the **Coal** mask. Keep its root attached to the body and maintain its skin weights when editing. The **Groom** collection contains two render-only curve objects. In their Geometry Nodes modifiers, **Winter undercoat** has Density 4 and **Winter guards** has Guards per guide 2. Both follow the same 119,064 guides. Lowering density reduces render work. Keep the two curve objects separate so each gets its own Cycles material.
+Each triangle in **Guard hairs** carries an axis, a width, neutral guard and down colors, and the **Coal** mask. Keep its root attached to the body and maintain its skin weights when editing. The **Groom** collection contains two render-only curve objects. In their Geometry Nodes modifiers, **Winter undercoat** has Density 4 and **Winter guards** has Guards per guide 2. Both follow the same 128,298 guides. Lowering density reduces render work. Keep the two curve objects separate so each gets its own Cycles material.
 
 In the Shader Editor choose **Silver guard hairs**, select **Winter silver • controls** and press Tab. The group is also available in the groom preview material.
 
 | Control | Saved setting | Effect |
 | --- | --- | --- |
-| Strength | 0.46 | Controls the mix at the outer shaft. Zero keeps only the neutral hair shader. |
-| Eligible fraction | 0.247 | Selects a stable subset of the dark guards. |
+| Strength | 0.308 | Controls the mix at the outer shaft. Zero keeps only the neutral hair shader. |
+| Eligible fraction | 0.253 | Selects a stable subset of the dark guards. |
 | Roughness | 0.073 | Broadens the reflection along the strand as it increases. |
 | Plum and Violet | Two RGB nodes | Tint two reflection lobes with different angular offsets. |
 
@@ -37,29 +37,33 @@ The shader uses the native strand tangent. Curves Info supplies the per-strand v
 
 ## Updating the Sand
 
-Save V2 and run these commands from the repository root.
+Save V3 and run these commands from the repository root.
 
 ```sh
 lynx=crates/components/src/lynx
-blender -b "$lynx/lynx_v2.blend" --python-exit-code 1 -P "$lynx/export.py"
+blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 -P "$lynx/export.py"
 ```
 
-Commit the new `lynx.bin` with the scene. The exporter reads all nine timeline markers, sampled joint transforms, the skinned guides, the mask and the five reflection settings. The Sand draws one tapered-color stroke per guide with a fixed world light. It approximates the two reflections at eligible tips using the deformed strand direction and the light-view half vector. The stream stops drawing while hidden and can redraw a paused frame from a different angle.
+Commit the new `lynx.bin` with the scene. The exporter reads all nine timeline markers, sampled joint transforms, the skinned guides, the mask and the five reflection settings. The Sand draws one stroke per guide and blends its guard and down colors during export. A perspective camera follows the jump and eases back for the ground strike. The light is fixed in world space. It approximates the two reflections at eligible tips using the deformed strand direction and the light-view half vector. The stream stops drawing while hidden and can redraw a paused frame from a different angle.
 
 ## Rebuilding and checking the model
 
-The Blender Text Editor contains **Common.py**, **Volume.py**, **Performance.py**, **Winter.py** and **Studio.py**. **Rebuild.py** runs those stages in a background session. It starts from V1, uses the packed reference and requires an unused output path. Direct edits to V2 survive saving and exporting. To reproduce additional edits from V1, make those changes in the corresponding embedded stage too.
+The Blender Text Editor contains **Common.py**, **Volume.py**, **Performance.py**, **Winter.py** and **Studio.py**. **Rebuild.py** runs those stages in a background session. It starts from V1, uses both packed references and requires an unused output path. Direct edits to V3 survive saving and exporting. To reproduce additional edits from V1, make those changes in the corresponding embedded stage too.
 
 ```sh
 lynx=crates/components/src/lynx
-output=target/lynx/review
+output=target/lynx/review-v3
 mkdir -p "$output"
-blender -b "$lynx/lynx_v2.blend" --python-exit-code 1 --python-text Rebuild.py -- "$lynx/lynx.blend" "$output/rebuilt.blend"
-blender -b "$lynx/lynx_v2.blend" --python-exit-code 1 --python-text Study.py -- "$output" snow 1 14 standing walking resting shoulder
-blender -b "$lynx/lynx_v2.blend" --python-exit-code 1 --python-text Tests.py -- "$output" orbit
+blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 --python-text Rebuild.py -- "$lynx/lynx.blend" "$output/rebuilt.blend"
+blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 --python-text Study.py -- "$output" snow 1 14 standing walking resting shoulder
+blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 --python-text Study.py -- "$output" snow 1 32 trail
+for test in orbit key stride
+do
+    blender -b "$lynx/lynx_v3.blend" --python-exit-code 1 --python-text Tests.py -- "$output" "$test"
+done
 ```
 
-**Study.py** accepts an output directory, lighting setup, resolution multiplier, samples per pixel and a list of views. The setups are `clay`, `sil`, `neutral` and `snow`. The views are `standing`, `walking`, `resting`, `side_rest`, `seated`, `leap`, `swat`, `reach`, `face` and `shoulder`. The snow ground is generated for the selected pose. **Tests.py** supports `orbit`, `key` and `stride`. The first two include paired zero-strength images at the start, middle and end. Stride repeats the middle frame for a stability check.
+**Study.py** accepts an output directory, lighting setup, resolution multiplier, samples per pixel and a list of views. The setups are `clay`, `sil`, `neutral` and `snow`. The views are `standing`, `walking`, `resting`, `side_rest`, `seated`, `leap`, `swat`, `reach`, `face` and `shoulder`. Use `snow` with `trail` for a 1536 × 1024 walking portrait. The snow ground is generated for the selected pose. **Tests.py** supports `orbit`, `key` and `stride`. The first two include paired zero-strength images at the start, middle and end. Stride repeats the middle frame for a stability check.
 
 ## Interaction with the workspace
 

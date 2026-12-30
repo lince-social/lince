@@ -175,8 +175,8 @@ impl Sheen {
     }
 }
 
-fn shade(base: Vec3, key: f32, facing: f32) -> [u8; 4] {
-    let diffuse = 0.76 + 0.36 * key + 0.057 * facing;
+fn shade(base: Vec3, key: f32, facing: f32, depth: f32) -> [u8; 4] {
+    let diffuse = 0.708 + 0.387 * key + 0.063 * facing + 0.118 * depth.clamp(-0.65, 0.5);
     let [r, g, b] = base.map(|v| (v * diffuse) as u8);
     [r, g, b, 255]
 }
@@ -200,14 +200,23 @@ impl Raster {
         self.joints.clear();
         self.joints
             .extend(model.tracks[frame].iter().map(|m| view(m, yaw)));
-        let light = view(&[[0.07; 4], [-0.72; 4], [0.69; 4]], yaw).map(|row| row[0]);
-        let half = unit([light[0], light[1], light[2] + 1.]);
+        let light = view(&[[0.49; 4], [-0.69; 4], [0.533; 4]], yaw).map(|row| row[0]);
         let elevation = model.tracks[frame][0][2][3];
-        let scale = edge as f32 / (1.52 + 2.28 * elevation);
-        let origin = [
-            edge as f32 * 0.5 + 0.084 * yaw.sin() * scale,
-            edge as f32 * 0.835 + elevation * scale * 0.56,
-        ];
+        let rise = if frame >= model.starts[8] { 2.45 } else { 0.99 };
+        let strike = if (model.starts[2]..model.starts[3]).contains(&frame) {
+            let t = (frame - model.starts[2]) as f32 / (model.starts[3] - model.starts[2]) as f32;
+            (std::f32::consts::PI * t).sin().powi(2)
+        } else {
+            0.
+        };
+        let target_y = -0.084 - 0.079 * strike;
+        let target_z = 0.46 + rise * elevation - 0.054 * strike;
+        let focus = view(&[[0.; 4], [target_y; 4], [target_z; 4]], yaw).map(|row| row[0]);
+        let center = edge as f32 * 0.5;
+        let scale =
+            edge as f32 / (1.315 + 0.226 * yaw.sin().powi(2) + 2.48 * elevation + 0.15 * strike);
+        let distance = 4.25;
+        let focal = distance * scale;
         for sample in &model.samples {
             let m = sample.skin(&self.joints);
             let strand = matches!(sample.size, GUARD | DETAIL | REFLECTIVE_GUARD);
@@ -219,17 +228,18 @@ impl Raster {
             let normal = [dot(sample.normal, &m[0]), dot(sample.normal, &m[1]), nz];
             let normal = unit(normal);
             let key = cosine(light, normal).max(0.);
+            let at = |i: usize| dot(sample.point, &m[i]) + m[i][3] - focus[i];
+            let mut z = at(2);
+            let projected = focal / (distance - z);
+            let mut x = at(0) * projected + center;
+            let mut y = at(1) * projected + center;
             let rgba = if detail {
                 let opacity = if sample.point[1] < -0.49 { 0.42 } else { 1. };
                 let [r, g, b] = sample.color.map(|v| (v * opacity) as u8);
                 [r, g, b, (255. * opacity) as u8]
             } else {
-                shade(sample.color, key, normal[2])
+                shade(sample.color, key, normal[2], z)
             };
-            let at = |i: usize| (dot(sample.point, &m[i]) + m[i][3]) * scale;
-            let mut x = at(0) + origin[0];
-            let mut y = at(1) + origin[1];
-            let mut z = at(2);
             let mut put = |x: i32, y: i32, z: f32, rgba: [u8; 4]| {
                 if (x as usize) < edge && (y as usize) < edge {
                     let i = y as usize * edge + x as usize;
@@ -241,7 +251,7 @@ impl Raster {
                                     + ((u16::from(px[channel]) * (255 - u16::from(rgba[3]))) / 255)
                                         as u8;
                             }
-                        } else if strand && px[3] == 255 && z - self.depth[i] < scale * 0.055 {
+                        } else if strand && px[3] == 255 && z - self.depth[i] < 0.055 {
                             for channel in 0..3 {
                                 px[channel] = ((u16::from(px[channel]) * 5
                                     + u16::from(rgba[channel]) * 3)
@@ -255,15 +265,22 @@ impl Raster {
                 }
             };
             if strand {
-                let dx = dot(sample.strand, &m[0]) * scale;
-                let dy = dot(sample.strand, &m[1]) * scale;
-                let dz = dot(sample.strand, &m[2]) * scale;
+                let tangent = m.map(|row| dot(sample.strand, &row));
+                let [tx, ty, dz] = tangent;
+                let projection = (distance - z - dz).recip();
+                let dx = (focal * tx + (x - center) * dz) * projection;
+                let dy = (focal * ty + (y - center) * dz) * projection;
                 let n = dx.abs().max(dy.abs()).ceil().max(1.);
                 let [sx, sy, sz] = [dx / n, dy / n, dz / n];
                 let tip = if sample.size == REFLECTIVE_GUARD {
-                    model
-                        .sheen
-                        .tip(rgba, [dx, dy, dz], half, key * normal[2].max(0.).sqrt())
+                    let sight = unit([center - x, center - y, focal]);
+                    let half = unit(std::array::from_fn(|i| light[i] + sight[i]));
+                    model.sheen.tip(
+                        rgba,
+                        tangent,
+                        half,
+                        key * cosine(normal, sight).max(0.).sqrt(),
+                    )
                 } else {
                     rgba
                 };
@@ -279,7 +296,7 @@ impl Raster {
                     z += sz;
                 }
             } else {
-                let r = (sample.size as f32 * 0.0001 * scale).max(0.73);
+                let r = (sample.size as f32 * 0.0001 * projected).max(0.73);
                 let (cx, cy) = (x as i32, y as i32);
                 let span = r.round() as i32;
                 for iy in cy - span..=cy + span {
@@ -339,6 +356,26 @@ mod tests {
         assert_eq!(sheen.tip(dark, tangent, unit([1., 0., 1.]), 1.), dark);
         sheen.strength = 0.;
         assert_eq!(sheen.tip(dark, tangent, view, 1.), dark);
+    }
+
+    #[test]
+    fn extended_paws_fit_the_perspective_view() {
+        let model = Model::get();
+        let mut raster = Raster::default();
+        let side = 128;
+        let mut rgba = vec![0; side * side * 4];
+        for (clip, offset, yaw) in [(2, 11, 0.), (2, 11, 1.4), (3, 16, -1.5), (8, 22, 0.54)] {
+            let frame = model.starts[clip] + offset;
+            raster.draw(model, frame, yaw, side, &mut rgba);
+            let (pixels, _) = rgba.as_chunks::<4>();
+            assert!(pixels.iter().any(|pixel| pixel[3] == 255));
+            for (i, pixel) in pixels.iter().enumerate() {
+                let (x, y) = (i % side, i / side);
+                if x == 0 || x == side - 1 || y == 0 || y == side - 1 {
+                    assert_eq!(pixel[3], 0, "frame {frame} at yaw {yaw}");
+                }
+            }
+        }
     }
 
     #[test]

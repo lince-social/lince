@@ -40,10 +40,14 @@ def samples(obj, bones, radius, fraction):
         mesh.attributes["Coal"].data.foreach_get("value", coal)
         chosen = np.random.default_rng(2444).random(len(root)) < coal[::step] * fraction
         records[chosen, 15] = 2
-        tone = 0.55 * rgb[::3, :3] + 0.45 * rgb[2::3, :3]
+        down = np.empty_like(rgb)
+        mesh.attributes["Down"].data.foreach_get("color_srgb", down.ravel())
+        tone = 0.42 * down[::3, :3] + 0.34 * rgb[::3, :3] + 0.24 * rgb[2::3, :3]
         records[:, 12:15] = np.rint(tone.clip(0, 1) * 255)
     if obj.name == "Body":
         records[root[:, 2] < 0.09, 15] = 56
+    if obj.name == "Face and ears":
+        records[root[:, 1] < -0.54, 15] = 14
     groups = [bones.get(group.name) for group in obj.vertex_groups]
     for i, row in enumerate(records):
         weights = [(groups[g.group], g.weight) for g in mesh.vertices[step * i].groups

@@ -47,7 +47,7 @@ impl Default for Lynx {
             motion: Motion::Sequence,
             paused: false,
             frame: (model.starts[1] + model.fps * 3 / 2).min(model.starts[2] - 1),
-            yaw: 0.59,
+            yaw: -0.31,
             remainder: Duration::ZERO,
         }
     }

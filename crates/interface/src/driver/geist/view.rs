@@ -1610,7 +1610,7 @@ pub(super) fn challenge(
         start: 0,
         main: "Against rule",
         alternate: "Against free swing",
-        legend: "Left in gold is the tested controller. Right in blue is the chosen comparison. The green lines mark zero. Both trials use the same start and clock.",
+        legend: "Gold shows the tested controller. Blue shows the selected comparison. The green lines mark zero. Both trials use the same start and clock.",
     })
 }
 

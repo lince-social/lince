@@ -66,7 +66,7 @@ pub(super) struct Station {
     degrees: i64,
 }
 
-pub(super) fn declare(
+pub(crate) fn declare(
     w: &mut World,
     item: ItemId,
     title: &str,

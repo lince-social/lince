@@ -18,6 +18,10 @@ on:
           - daylight
           - reflections
           - comparison
+      runtime_from:
+        description: Optional Lynx runtime run ID to reuse the Blender bake for renderer tests
+        type: string
+        default: ""
       quality:
         description: Render quality
         type: choice
@@ -28,6 +32,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   LYNX: crates/components/src/lynx
@@ -46,8 +51,17 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: crates/components/src/lynx
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.review == 'runtime' && inputs.runtime_from != '' }}
+        with:
+          name: lynx-runtime
+          run-id: ${{ inputs.runtime_from }}
+          github-token: ${{ github.token }}
+          path: target/lynx-reuse
       - uses: cachix/install-nix-action@v31
+        if: ${{ inputs.review != 'runtime' || inputs.runtime_from == '' }}
       - name: Use Blender 5.3.1
+        if: ${{ inputs.review != 'runtime' || inputs.runtime_from == '' }}
         run: |
           nix copy --from https://cache.nixos.org "$BLENDER"
           echo "$BLENDER/bin" >> "$GITHUB_PATH"
@@ -58,6 +72,7 @@ jobs:
           QUALITY: ${{ inputs.quality }}
           PART: ${{ matrix.part }}
         run: |
+          export RUSTUP_HOME="$HOME/.rustup"
           export HOME="$RUNNER_TEMP/home"
           export XDG_STATE_HOME="$HOME/state" XDG_DATA_HOME="$HOME/data"
           export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache" XDG_RUNTIME_DIR="$HOME/run"
@@ -78,6 +93,8 @@ jobs:
           path: |
             target/lynx/lynx.bin
             target/lynx/winter.blend
+            target/lynx/walkers.bin
+            target/lynx/native
           retention-days: 7
           if-no-files-found: error
 

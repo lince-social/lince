@@ -8,9 +8,16 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 base="$root/lynx_v3.blend"
 model="$out/winter.blend"
 mkdir -p "$out"
-blender -b "$base" --python-exit-code 1 -P "$root/winter/Rebuild.py" -- "$root/lynx.blend" "$model"
-if [[ $part == 1 ]]; then
-    blender -b "$model" --python-exit-code 1 --python-text Checks.py
+if [[ $suite == runtime && -f "$out-reuse/lynx.bin" ]]; then
+    cp "$out-reuse"/{lynx.bin,winter.blend} "$out/"
+else
+    blender -b "$base" --python-exit-code 1 -P "$root/winter/Rebuild.py" -- "$root/lynx.blend" "$model"
+    if [[ $part == 1 ]]; then
+        blender -b "$model" --python-exit-code 1 --python-text Checks.py
+    fi
+    if [[ $suite == runtime ]]; then
+        blender -b "$model" --python-exit-code 1 -P "$root/winter/Bake.py" -- "$out/lynx.bin"
+    fi
 fi
 
 case "$quality" in
@@ -37,7 +44,15 @@ render() {
 case "$suite" in
     checks) ;;
     runtime)
-        blender -b "$model" --python-exit-code 1 -P "$root/winter/Bake.py" -- "$out/lynx.bin"
+        mkdir -p "$out/actor"
+        cp "$root/actor/"*.rs "$out/actor/"
+        rustc --version
+        rustc --edition=2024 -O "$out/actor/atlas.rs" -o "$out/atlas"
+        "$out/atlas" "$out/walkers.bin"
+        rustc --edition=2024 --test "$out/actor/mod.rs" -o "$out/suite"
+        "$out/suite"
+        rustc --edition=2024 -O --test "$out/actor/mod.rs" -o "$out/measure"
+        LYNX_OUTPUT="$out/native" "$out/measure" --ignored --nocapture
         ;;
     portraits) render v4 neutral "$samples" "${frames[@]}" "${heads[@]}" ;;
     shapes)

@@ -90,11 +90,14 @@ def levels(cat, names):
     if len(mesh.polygons) != len(f):
         raise ValueError("Triangulate the editable mesh before export")
     eye = np.array([m.material_index == 1 for m in mesh.polygons])
-    f = np.vstack((f[~eye], f[eye]))
+    whiskers = mesh.attributes.get("Whiskers")
+    close = np.array([item.value for item in whiskers.data]) if whiskers else np.zeros_like(eye)
+    full = np.vstack((f[~eye], f[eye]))
     eyes = int(eye.sum())
     count = len(f) - eyes
     closed = np.array([tuple(v.co) for v in mesh.shape_keys.key_blocks["Blink"].data])
-    yield p, w, f, closed - p, count
+    yield p, w, full, closed - p, count
+    f = np.vstack((f[~eye & ~close], f[eye]))
     main = torso_faces(p, f)
     animal, body = remap(f[main])
     detail, accents = remap(f[~main])

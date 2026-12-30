@@ -10,8 +10,9 @@ rig = bpy.data.objects["Lynx Rig"]
 cat = bpy.data.objects["White"]
 assert tuple(rig.scale) == (1.0, 1.0, 1.0)
 assert len(rig.data.bones) == 74
-assert len(cat.data.vertices) == 1083
-assert len(cat.data.polygons) == 2082
+assert len(cat.data.vertices) == 1143
+assert len(cat.data.polygons) == 2178
+assert sum(item.value for item in cat.data.attributes["Whiskers"].data) == 96
 assert all(len(face.vertices) == 3 for face in cat.data.polygons)
 assert sum(face.material_index == 1 for face in cat.data.polygons) == 32
 strips = rig.animation_data.nla_tracks[0].strips

@@ -107,7 +107,7 @@ mod checks {
         for track in &m.tracks {
             assert!(track.keys.windows(2).all(|w| w[0][0] < w[1][0]));
         }
-        for (mesh, limit) in m.meshes.iter().zip([2082, 1162, 682]) {
+        for (mesh, limit) in m.meshes.iter().zip([2178, 1162, 682]) {
             assert_eq!(mesh.triangles.len(), limit);
             assert_eq!(limit - mesh.body, 32);
             assert!(

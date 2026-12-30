@@ -16,11 +16,11 @@ node "$lynx/viewer/Checks.cjs" trash/lynx-low.html
 
 | Keep | Bytes | Purpose |
 | --- | ---: | --- |
-| [lynx_facets.blend](../lynx_facets.blend) | 2,387,741 | Editable White, Ice and Black scenes |
-| [facets.bin](../facets.bin) | 405,996 | All three styles, three resolutions and ten animations |
+| [lynx_facets.blend](../lynx_facets.blend) | 2,391,664 | Editable White, Ice and Black scenes |
+| [facets.bin](../facets.bin) | 407,620 | All three styles, three resolutions and ten animations |
 | [facets](../facets) and [winter](../winter) | | Geometry, motion generation and export code |
 
-The close mesh has 1,083 vertices and 2,082 triangles. Medium uses 1,162 triangles and Distant uses 682. The three styles share the mesh buffers. The walk contains ten independently timed strides, with a separate **Start & stop** clip that includes the first and last steps.
+The close mesh has 1,143 vertices and 2,178 triangles, including six tapered whiskers visible only at close range. Medium uses 1,162 triangles and Distant uses 682. The three styles share the mesh buffers. The walk contains ten independently timed strides, with a separate **Start & stop** clip that includes the first and last steps.
 
 ## Full gallery
 

@@ -37,12 +37,14 @@ def shape_muzzle(points):
             ((side * 12, -641, 581), (side * 14, 582)),
             ((side * 31, -630, 572), (side * 30, 572)),
             ((side * 30, -610, 558), (side * 28, 560)),
+            ((side * 46, -618, 575), (side * 46, 575)),
+            ((side * 43, -592, 559), (side * 42, 559)),
         ])
     for source, (x, z) in landmarks:
         center = Vector(source) * 0.001
         index = min(range(len(points)), key=lambda i: (Vector(points[i]) - center).length_squared)
-        if (Vector(points[index]) - center).length < 0.006:
-            y = -644 + 0.8 * (582 - z) + 0.2 * abs(x)
+        if (Vector(points[index]) - center).length < 0.009:
+            y = -644 + 0.8 * (582 - z) + 0.2 * abs(x) + 0.6 * max(0, abs(x) - 30)
             points[index] = list(Vector((x, y, z)) * 0.001)
 
 
@@ -225,6 +227,28 @@ piece(
     [(-17, -642, 602), (17, -642, 602), (0, -645, 580), (0, -652, 597), (0, -622, 597)],
     [(0, 1, 3), (1, 2, 3), (2, 0, 3), (0, 1, 4), (1, 2, 4), (2, 0, 4)],
 )
+def whisker(side, path):
+    coords = []
+    facets = [(0, 1, 2)]
+    for (x, y, z), r in zip(path, (1.6, 1.1, 0.66)):
+        i = len(coords)
+        coords.extend([(x, y - r, z), (x, y + r / 2, z + r), (x, y + r / 2, z - r)])
+        for j in range(3):
+            a, b = i + j, i + (j + 1) % 3
+            if i:
+                facets.extend([(a - 3, b - 3, a), (a, b - 3, b)])
+            if i == 6:
+                facets.append((a, b, 9))
+    coords.append(path[-1])
+    piece(side, "head", coords, facets)
+
+
+whisker_start = len(faces)
+for side in (-1, 1):
+    whisker(side, [(24, -617, 591), (55, -643, 601), (94, -645, 606), (131, -634, 603)])
+    whisker(side, [(21, -625, 585), (56, -650, 588), (98, -655, 585), (143, -644, 573)])
+    whisker(side, [(20, -624, 579), (49, -645, 574), (85, -651, 564), (118, -647, 545)])
+
 eye_start = len(faces)
 eye_profile = [
     (29, 644.44, 644.44),
@@ -269,6 +293,9 @@ bm.from_mesh(geometry)
 bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces)[:eye_start])
 bm.to_mesh(geometry)
 bm.free()
+whiskers = geometry.attributes.new("Whiskers", "BOOLEAN", "FACE")
+for i in range(whisker_start, eye_start):
+    whiskers.data[i].value = True
 for face in geometry.polygons:
     face.material_index = int(face.index >= eye_start)
     face.use_smooth = False

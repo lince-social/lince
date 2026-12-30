@@ -510,23 +510,33 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
             _ => "Use Fiote folder",
         };
         let path = text(project, "directory");
-        caption(
-            w,
-            part,
-            &if array(&s["thread_choices"])
-                .iter()
-                .any(|c| text(c, "fiote") == record && c["chat_only"] == true)
-            {
-                "Chat only disables all tools. Turn it off under Who answers to use these settings."
-                    .to_string()
-            } else if path.is_empty() && text(&s["working_directory"], "effective").is_empty() {
-                "Choose a folder to give this thread project tools.".to_string()
-            } else if path.is_empty() {
-                "This thread can read, edit and run commands in the Fiote folder.".to_string()
-            } else {
-                format!("This thread · {path} · {access}")
-            },
-        );
+        if array(&s["thread_choices"])
+            .iter()
+            .any(|c| text(c, "fiote") == record && c["chat_only"] == true)
+        {
+            caption(
+                w,
+                part,
+                "Chat only disables all tools. Turn it off under Who answers to use these settings.",
+            );
+        } else if path.is_empty() {
+            caption(
+                w,
+                part,
+                if text(&s["working_directory"], "effective").is_empty() {
+                    "Choose a folder to give this thread project tools."
+                } else {
+                    "This thread can read, edit and run commands in the Fiote folder."
+                },
+            );
+        } else {
+            settings::parts::folder_path(
+                w,
+                part,
+                &format!("This thread · {path} · {access}"),
+                look::text(look::SMALL, look::MUTED),
+            );
+        }
         look::paragraph(
             w,
             part,
@@ -585,18 +595,22 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
     }
     let wd = &s["working_directory"];
     let effective = text(wd, "effective");
-    let said = if effective.is_empty() {
-        "No working folder".to_owned()
+    if effective.is_empty() {
+        words(
+            w,
+            part,
+            LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+            look::text(look::BODY, look::INK),
+            "No working folder",
+        );
     } else {
-        format!("Working folder · {}", settings::folder_label(s))
-    };
-    words(
-        w,
-        part,
-        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::BODY, look::INK),
-        &said,
-    );
+        settings::parts::folder_path(
+            w,
+            part,
+            &format!("Working folder · {}", settings::folder_label(s)),
+            look::text(look::BODY, look::INK),
+        );
+    }
     let record = text(s, "record").to_owned();
     if !record.is_empty() {
         let row = if text(wd, "error").is_empty() {

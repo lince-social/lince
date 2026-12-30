@@ -1051,7 +1051,6 @@ fn touches(
         let (wd, label) = w.read(folder);
         let staged = read(&panel, w, &rec, |d| d.folder.clone()).flatten();
         w.untrack(|w| {
-            let row = words_and_buttons(w, shown);
             let effective = text(&wd, "effective");
             let said = match (&staged, effective.is_empty()) {
                 (Some(chosen), _) if chosen.is_empty() => {
@@ -1061,8 +1060,15 @@ fn touches(
                 (None, true) => "No folder".to_owned(),
                 (None, false) => label,
             };
-            words(w, row, &said);
-            let row = trailing(w, row);
+            let row = if staged.is_none() && effective.is_empty() {
+                let row = words_and_buttons(w, shown);
+                words(w, row, &said);
+                trailing(w, row)
+            } else {
+                let line = super::parts::on_caption_line(w, shown);
+                super::parts::folder_path(w, line, &said, look::text(look::BODY, look::INK));
+                buttons(w, shown)
+            };
             let (p, k) = (panel.clone(), pick.clone());
             let b = action(w, row, "Change", move |w| {
                 choose(&p, w, &k, Picking::Folder)
@@ -2127,6 +2133,62 @@ mod tests {
         }
         stage.click(Role::Button, "Cancel").unwrap();
         assert!(stage.find(Role::Button, "Save changes").is_none());
+    }
+
+    #[test]
+    fn long_folder_names_wrap_above_their_controls() {
+        let path = format!("/projects/{}/résumé", "W".repeat(96));
+        for size in [[640., 660.], [260., 660.]] {
+            for inherited in [false, true] {
+                let folder = json!({
+                    "record":"design",
+                    "fiotes":[{"record":"parent","title":"Research"}],
+                    "working_directory":{
+                        "configured":if inherited { "" } else { path.as_str() },
+                        "effective":path,
+                        "source":if inherited { "parent" } else { "design" }
+                    }
+                });
+                let expected = super::super::folder_label(&folder);
+                let mut stage = crate::session::test_stage(
+                    size,
+                    Rc::new(move |w, item, root| {
+                        let panel = Panel::new(w, item, "design", "", "");
+                        let folder = folder.clone();
+                        let status = w.memo(move |_| folder.clone());
+                        let body = scroll(w, root);
+                        touches(&panel, w, body, "design", status, &Rc::new(Cell::new(None)));
+                    }),
+                );
+                let label = stage.find(Role::Label, &expected).unwrap();
+                let [x, y, width, height] = stage.node_rect(label).unwrap();
+                assert!(x >= 0. && x + width <= size[0] + 0.5);
+                let chunks: Vec<_> = stage.w().rows.children(label).collect();
+                let mut rendered = String::new();
+                let mut wrapped = false;
+                for chunk in chunks {
+                    let [left, top, _, _] = stage.node_rect(chunk).unwrap();
+                    let text = &stage.w().rows.text[&chunk];
+                    let layout = text.layout.as_ref().unwrap();
+                    assert!(left >= x - 0.5 && left + layout.width <= x + width + 0.5);
+                    assert!(top >= y - 0.5 && top + layout.height <= y + height + 0.5);
+                    wrapped |= top > y + 0.5;
+                    rendered.push_str(&text.text);
+                }
+                assert!(wrapped);
+                assert_eq!(rendered, expected);
+                for name in ["Change", "Use parent's"] {
+                    let button = stage.find(Role::Button, name);
+                    if inherited && name == "Use parent's" {
+                        assert!(button.is_none());
+                        continue;
+                    }
+                    let [left, top, button_width, _] = stage.node_rect(button.unwrap()).unwrap();
+                    assert!(left >= 0. && left + button_width <= size[0] + 0.5);
+                    assert!(top >= y + height, "{size:?} {name} overlaps the folder");
+                }
+            }
+        }
     }
 
     #[test]

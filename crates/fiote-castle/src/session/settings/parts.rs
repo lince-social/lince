@@ -3,7 +3,7 @@ use lince_content::{
     reactive::{Memo, RtExt, Signal},
     rows::{NIL, NodeIdx, NodeKind, Role, Semantics, dirty},
     runs::RunState,
-    style::{Align, Dir, LayoutStyle, Sizing, Visual},
+    style::{Align, Dir, LayoutStyle, Sizing, TextStyle, Visual},
     text::keys::keysym,
     vocab::{ItemId, Mods, PopupSide, layer},
     world::{Builder, World},
@@ -492,6 +492,37 @@ pub(in crate::session) fn note(w: &mut World, parent: NodeIdx, s: &str) {
 pub(in crate::session) fn words(w: &mut World, parent: NodeIdx, s: &str) {
     if !s.is_empty() {
         look::paragraph(w, parent, look::BODY, look::INK, s);
+    }
+}
+
+pub(in crate::session) fn folder_path(
+    w: &mut World,
+    parent: NodeIdx,
+    path: &str,
+    style: TextStyle,
+) {
+    let line = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::wrap().w(Sizing::Fill(1.)).clip(),
+        Visual::NONE,
+    );
+    w.semantics(
+        line,
+        Semantics {
+            role: Role::Label,
+            name: Some(path.into()),
+            ..Default::default()
+        },
+    );
+    for mut part in path.split_inclusive(['/', '\\']) {
+        while !part.is_empty() {
+            let end = part.char_indices().nth(10).map_or(part.len(), |(i, _)| i);
+            let trimmed = part[..end].trim_end().len();
+            let (chunk, rest) = part.split_at(if trimmed == 0 { end } else { trimmed });
+            w.label(line, LayoutStyle::default(), style, chunk);
+            part = rest;
+        }
     }
 }
 

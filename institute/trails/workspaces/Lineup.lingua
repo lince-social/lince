@@ -8,7 +8,7 @@ Choose by what you want to do. Each preset gives one feature a place to learn it
 
 [Sketches of the nine workspaces](sketches/Nine.png)
 
-Scale and Geist have bundled presets. The other seven and the packaged tour are proposed. The numbers here are positions on the shelf. The original 01–67 workflow numbers stay stable. Each of those Records has one teaching home through the contains links. The industrial order expands Commons without renumbering the existing workflows.
+Scale, Geist and Ailuros have bundled presets. The other six and the packaged tour are proposed. The numbers here are positions on the shelf. The original 01–67 workflow numbers stay stable. Each of those Records has one teaching home through the contains links. The industrial order expands Commons without renumbering the existing workflows.
 
 1. [Scale.sandbox](Lineup.lingua#r_7M7ZVA5P1HWVVRZ11XE4F9367A) — From the cosmic web to a millimetre.
 2. [Geist.sandbox](Lineup.lingua#r_5V517E86NMKW0ARXNR8NN0K3QH) — Teach an object to respond.
@@ -30,7 +30,7 @@ Open [01 · Showoff, an interactive tour of Lince](Showoff.lingua#r_3WE91CBWAZWJ
 
 ## Ship one working path at a time
 
-- [ ] First, link the two shipped presets to the tour and preserve their import and reopen tests. Build the Ailuros sensor bench and a single Commons order next. Agree on the shared board revision, unit and lot identifiers before attempting the factory view.
+- [ ] First, link the three shipped presets to the tour and preserve their import and reopen tests. Seed a single Commons order using the Ailuros repair kit. Agree on the shared board revision, unit and lot identifiers before attempting the factory view.
 - [ ] Next, let Village host the porch, Matter test its bracket and Motion supply a visitor. Keep the story playable from packaged sample inputs if a specialist workspace is absent.
 - [ ] Then use Studio to build the control, Desk to keep the evidence and Commons to reconcile a shipment. Finish the tour and test a detour into each complete example.
 - [ ] For every package, review from the Store in a fresh offline Cell. Import twice. Compare identities, internal links and state after changing just one copy. Remove the source, restart and prove both copies still open. Keep credentials, device access, real messages and private Records out of the exercise.
@@ -119,13 +119,13 @@ Ailuros.sandbox — From sensor to repairable machine (
     #contains "Ailuros.lingua#r_34932R5YSSDWD78TA1AN9CWV9K",
     #contains "Ailuros.lingua#r_15EWAZFB25B817AKHM301434F1"
 ) { r_7AMHVWV7G405T4F1E1CN0395SE
-**Proposed.** Put a small sensor board on the workbench with its lamp in view, a probe on the supply rail and a scope below. Keep fabrication and mechanical tools folded away.
+**Available.** Open the [Ailuros workbench](../../workspaces/Ailuros.sandbox/README.md) for a simulated sensor, a powered lamp, a scope and a repair log. The board, folded cover and rover use the same saved setup.
 
-**First action.** Move a misplaced jumper and pass a target in front of the sensor. See the pin transition, scope trace and light agree. Unplug the supply and repeat. Let the learner diagnose a broken link in either direction.
+**First action.** Pass a target. The gate rises but the lamp draws no current. Move the return jumper and watch the lamp draw 49.90 mA. Unplug the supply, restore it and double the load resistance. [See the measured pulse](../../workspaces/Ailuros.sandbox/Preview.png).
 
-- [ ] **Make the board.** Turn a datasheet into a symbol, footprint and behavior. Move from protoboard to schematic and PCB, catch an open and short, and export fabrication files. Change firmware, follow a pin and decode a bus transaction. Offer filters, radio, logic and the 256-lamp test as separate bench experiments.
-- [ ] **Build a machine.** Constrain the enclosure and hatch, unfold a sheet and check connector clearance. Combine a motor, driver and pair of wheels. Alter the load, inspect heating and test the stop with a delayed sensor. Issue drawings, parts, revision and repair tests in a portable project.
-- [ ] **Check the result.** Swap a driver for a mechanically fitting part with the wrong pinout. Block acceptance and highlight the failing test. Reopen as a second builder, restore the compatible part and show which checks must rerun.
+- [x] **Make the board.** Rip up DRIVE, route the top trace, via and bottom trace, and clear a bridge across the supply rails. Try I²C, AVR, logic, audio, AC and RF in Instruments. Open an Ailuros Project beside the bench for component design and the 256-lamp room.
+- [x] **Build a machine.** Change the flange and bend radius. Check J2 clearance, open the pattern or length drawing and inspect the rover stopping test with cargo, slip or sensor delay. Compare wheel travel and winding losses.
+- [x] **Check the result.** Swap U1 for a driver with the wrong pinout. Export the fault for diagnosis, import a second copy and restore the driver. Recheck the circuit and cover before issuing the repair kit. Freeform tools such as the hatch and schematic editor work on separate copies.
 
 **Showoff.** Repair the porch jumper. Send the compatible driver definition and evidence to Commons as an editable example of a qualified part.
 

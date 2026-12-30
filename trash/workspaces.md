@@ -2,13 +2,13 @@
 
 Build **nine focused presets and one editable tour**. Each opens on something you can do immediately. The same feature can appear across all ten, with one place to learn it in depth. A pendulum can swing in a Village house. Teach its controller in Geist.
 
-In Lince, open **Workspace → Workspace Store and shared presets → Nine workspaces and Showoff**. The [lineup](../institute/trails/workspaces/Lineup.lingua) leads to the first action, optional paths, failure checks and source workflows for each package. Scale and Geist have bundled examples. Other rows describe proposed packages. The [existing Laboratory tour](../crates/interface/src/driver/showoff.rs) is the starting point for Showoff.
+In Lince, open **Workspace → Workspace Store and shared presets → Nine workspaces and Showoff**. The [lineup](../institute/trails/workspaces/Lineup.lingua) leads to the first action, optional paths, failure checks and source workflows for each package. Scale, Geist and Ailuros have bundled examples. Other rows describe proposed packages. The [existing Laboratory tour](../crates/interface/src/driver/showoff.rs) is the starting point for Showoff.
 
 [![Concept sketches for Scale, Geist, Ailuros, Village, Matter, Motion, Studio, Desk and Commons](../institute/trails/workspaces/sketches/Nine.png)](../institute/trails/workspaces/sketches/Nine.png)
 
 ## The shelf
 
-The first column gives a shelf position. The last column preserves the original workflow numbers for review in Lince. The sketches illustrate proposed experiences. See the [Scale](../institute/workspaces/Scale.sandbox/README.md) and [Geist](../institute/workspaces/Geist.sandbox/README.md) guides for what ships today.
+The first column gives a shelf position. The last column preserves the original workflow numbers for review in Lince. The sketches illustrate proposed experiences. See the [Scale](../institute/workspaces/Scale.sandbox/README.md), [Geist](../institute/workspaces/Geist.sandbox/README.md) and [Ailuros](../institute/workspaces/Ailuros.sandbox/README.md) guides for what ships today.
 
 | Preset | First action and result | Two ways to go deeper | Workflows |
 | --- | --- | --- | --- |
@@ -86,7 +86,7 @@ The picture shows the **successful replay**. Begin in darkness. Keep a single re
 
 ## Delivery order
 
-- [ ] **First working chain.** Keep the existing Scale and Geist journeys working. Build the Ailuros bench and a seeded Commons order with the same driver revision. Test one missing shipment, one local substitute and one partial receipt before expanding the network.
+- [ ] **First working chain.** Keep Scale, Geist and Ailuros working. Seed a Commons order with the B43 board and a matching U1 pinout from the Ailuros repair kit. Test one missing shipment, one local substitute and one partial receipt before expanding the network.
 - [ ] **The setting.** Make the Village house editable, connect Matter’s load test and add Motion’s visitor. Verify the second replay after a doorway edit.
 - [ ] **The handoff.** Package the control in Studio, attach evidence in Desk and verify a completed repair in Showoff. Test skipping ahead, returning to a saved view and resetting one example.
 - [ ] **Each release.** Follow the [shared checks](../institute/trails/workspaces/Lineup.lingua#L25) for independent imports, offline use, failure, undo, redo, reopening, keyboard navigation and the desktop case. Keep sample inputs available without hardware or a live account.
@@ -105,7 +105,7 @@ Use these stable numbers to review tasks inside each preset. An open box can inc
 
 - [ ] [01 · Showoff, an interactive tour of Lince](../institute/trails/workspaces/Showoff.lingua#L1)
 - [ ] [02 · Scale — From the Observable Universe to a Millimetre](../institute/trails/workspaces/Scale.lingua#L1)
-- [ ] [03 · Electronics lab, from loose parts to a simulated circuit](../institute/trails/workspaces/Ailuros.lingua#L1)
+- [x] [03 · Electronics lab, from loose parts to a simulated circuit](../institute/trails/workspaces/Ailuros.lingua#L1)
 - [ ] [04 · Model a 3D house with Geist inside](../institute/trails/workspaces/Places.lingua#L1)
 
 ### Places to build and explore
@@ -119,6 +119,8 @@ Use these stable numbers to review tasks inside each preset. An open box can inc
 - [ ] [11 · Step inside a machine](../institute/trails/workspaces/Places.lingua#L88)
 
 ### Ailuros, machines and electronics
+
+Open [Ailuros.sandbox](../institute/workspaces/Ailuros.sandbox/README.md) to repair the lamp, test a driver, fit a cover and compare stops with a delayed or disconnected sensor. **Export for diagnosis** keeps the fault for a second builder. **Export repair kit** requires a working board and clearance at J2. The remaining tasks include extending the examples to freeform construction and the Commons order.
 
 - [ ] [12 · From pencil sketch to working hatch](../institute/trails/workspaces/Ailuros.lingua#L13)
 - [ ] [13 · Fold a case around a board](../institute/trails/workspaces/Ailuros.lingua#L25)

@@ -4,8 +4,8 @@
     #part-of @workspace-examples: 3,
     #workspace-examples "Places.lingua#r_7J2WBRSZ8J1JKAK1AGAWEHADA7"
 ) { r_4B0YKECM92H88F1EP1GWP67FT2
-- [ ] Wire a sensor to a lamp on the [Ailuros bench](../../../crates/interface/cases/ailuros-native-bench.case).
-- [ ] Probe the switching threshold, move a jumper to the wrong rail and find the fault from the trace.
+- [x] Connect the lamp return to ground on the [Ailuros workbench](../../workspaces/Ailuros.sandbox/README.md) and pass a target across the sensor.
+- [x] Probe the switching threshold, move the jumper back to the spare row and find the fault from the [scope trace](../../workspaces/Ailuros.sandbox/previews/open-return.png).
 
 [All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [04 · Model a 3D house with Geist inside](Places.lingua#r_7J2WBRSZ8J1JKAK1AGAWEHADA7)
 } r_4B0YKECM92H88F1EP1GWP67FT2
@@ -29,8 +29,8 @@
     #workspace-examples "Ailuros.lingua#r_28BWGTNAWHZRDZKASVSD9CM5H6"
 ) { r_4AYB74M487K65Q8BTJDB29P8BT
 - [ ] Fit a board, connectors and fasteners into a sheet-metal enclosure.
-- [ ] Unfold the [flat pattern](../../../crates/interface/src/driver/sheet_pattern.rs), change a bend and refold.
-- [ ] Catch the blocked connector before issuing a dimensioned shop drawing.
+- [x] Unfold the [flat pattern](../../../crates/interface/src/driver/sheet_pattern.rs), change the inside radius and refold the cover.
+- [x] Catch a blocked J2 connector before issuing a repair kit with the [dimensioned cover length](../../../crates/interface/src/driver/ailuros_project/workshop/cover.rs).
 
 [All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [14 · Make a component from a datasheet](Ailuros.lingua#r_28BWGTNAWHZRDZKASVSD9CM5H6)
 } r_4AYB74M487K65Q8BTJDB29P8BT
@@ -54,7 +54,7 @@
     #workspace-examples "Ailuros.lingua#r_415ZMY4E5PX6BBDXMHDMR65BF5"
 ) { r_16BGTV62KQYQD5X2XFMKW778W3
 - [ ] Turn the prototype into a KiCad schematic, route a board and [compare copper with the nets](../../../crates/interface/cases/ailuros-board-routing.case).
-- [ ] Repair an open and a short before exporting the fabrication files.
+- [x] Repair an open and a short before [exporting the fabrication files](../../../crates/interface/src/driver/ailuros_project/workshop/handoff.rs).
 
 [All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [16 · Write firmware and watch the pins](Ailuros.lingua#r_415ZMY4E5PX6BBDXMHDMR65BF5)
 } r_16BGTV62KQYQD5X2XFMKW778W3
@@ -139,7 +139,7 @@
     #workspace-examples "Ailuros.lingua#r_15EWAZFB25B817AKHM301434F1"
 ) { r_34932R5YSSDWD78TA1AN9CWV9K
 - [ ] Drive a [virtual pair of pods](../../../crates/ailuros-project/src/motion.rs) around a marked course.
-- [ ] Compare the requested path with wheel odometry, delay a sensor reading and inspect the stop in the replay.
+- [x] Compare wheel odometry with the body path, delay the sensor and inspect the stop in the [rover replay](../../workspaces/Ailuros.sandbox/previews/rover.png).
 
 [All workspaces](General.lingua#r_19Q7GZJY2AK3JBQQ5MKH881K6P) · Next [23 · Build a machine another workshop can repair](Ailuros.lingua#r_15EWAZFB25B817AKHM301434F1)
 } r_34932R5YSSDWD78TA1AN9CWV9K

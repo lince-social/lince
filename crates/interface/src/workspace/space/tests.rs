@@ -113,6 +113,37 @@ fn local_up_and_free_plane_are_independent_of_global_up() {
 }
 
 #[test]
+fn zoom_stays_above_the_surface_and_placement_uses_the_selected_plane() {
+    let mut s = sample();
+    let mut v = s
+        .destinations
+        .iter()
+        .find(|d| d.name == "Moon")
+        .unwrap()
+        .view
+        .clone();
+    for _ in 0..32 {
+        navigation::zoom(&s, &mut v, 0.74);
+    }
+    let altitude = navigation::eye(&v).length() - s.nodes[v.node].size[0] * 0.5;
+    assert!(altitude > 0. && altitude < 1000.);
+    let i = s.nodes.len();
+    s.nodes.push(Node {
+        name: "Board".into(),
+        parent: v.node,
+        angles: [0., 0., 90.],
+        ..Default::default()
+    });
+    v.selected = Some(i);
+    v.offset = [0., 0.62, 0.42];
+    v.distance = 2.;
+    v.angles = [0., -90., 0.];
+    let (index, p) = navigation::on_grid(&s, &v, -V::Z).unwrap();
+    assert_eq!(index, i);
+    assert!((p - V::new(0.6, 0., 0.4)).length() < 1e-9);
+}
+
+#[test]
 fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
     use lince_content::{
         harness::{StageDouble, headless_content},

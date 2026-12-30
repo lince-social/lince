@@ -406,16 +406,35 @@ pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView>
             Form::Cloud | Form::Web | Form::Spiral => draw.swarm(n, f, i, px),
             Form::Body => draw.sphere(n, f, c, px, s.grids[2] && !n.land.is_empty()),
             Form::Box | Form::Panel | Form::Plane => draw.solid(n, f, c),
+            Form::Terrain | Form::Blocks => {
+                let tint = rgb(n.secondary.unwrap_or(n.colour));
+                for q in navigation::terrain(n) {
+                    let pts = q.map(|p| f.apply(p));
+                    if !draw.visible(pts[0], (pts[0] - pts[2]).length()) {
+                        continue;
+                    }
+                    let normal = (pts[1] - pts[0]).cross(pts[3] - pts[0]).normalize_or_zero();
+                    if normal.dot(pts[0]) > 0. {
+                        continue;
+                    }
+                    let light = 0.63 + 0.45 * normal.dot(draw.light).max(0.);
+                    let colours = q.map(|p| c.lerp(tint, p.y / n.size[1]) * light);
+                    draw.quad(pts, colours);
+                }
+            }
             Form::Ring => draw.ring(n, f, c, px),
             Form::Frame => {}
         }
     }
-    let step = 10f64.powf((v.distance * 0.14).log10().floor());
+    let step = navigation::grid_step(v);
     if s.grids[0] {
         draw.grid(refs[v.node], step, rgb(0xa5c5db));
     }
     if s.grids[1] {
-        draw.grid(refs[v.selected.unwrap_or(v.node)], step, rgb(0x59e2cc));
+        let i = v.selected.unwrap_or(v.node);
+        let mut grid = refs[i];
+        grid.trans = grid.apply(V::Y * (navigation::plane(&s.nodes[i]) + 0.001 * step));
+        draw.grid(grid, step, rgb(0x59e2cc));
     }
     if s.grids[3] {
         draw.grid(refs[0], step, rgb(0xeeaa6c));

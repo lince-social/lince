@@ -20,7 +20,11 @@ pub(super) fn capture(scene: &Scene, pid: Pid) -> Result<Environment, String> {
     };
     let value = Environment {
         space: match scene.settings.get(&(pid, KEY.into())) {
-            Some(Value::Text(raw)) => Some(Box::new(Space::decode(raw)?)),
+            Some(Value::Text(raw)) => Some(Box::new(Space::decode(
+                crate::workspace::space::source(scene, pid)
+                    .as_deref()
+                    .unwrap_or(raw),
+            )?)),
             None => None,
             _ => return Err("Invalid spatial environment.".into()),
         },
@@ -56,6 +60,11 @@ pub(super) fn operations(
             pid,
             key: KEY.into(),
             value: raw.map(|s| Value::Text(s.into())),
+        });
+        ops.push(SceneOp::Setting {
+            pid,
+            key: crate::workspace::space::CAMERA.into(),
+            value: None,
         });
     }
     if before.lighting != after.lighting {

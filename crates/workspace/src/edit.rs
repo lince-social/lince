@@ -1404,6 +1404,13 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, works
         *s.filter.borrow_mut() = t.to_string();
         t.trim().to_lowercase()
     });
+    if let Some(presets) = w.ext::<lince_component_hosts::WorkspacePresets>() {
+        let section = look::column(w, page, 6.);
+        w.effect(move |w| {
+            let query = w.read(filter);
+            w.untrack(|w| (presets.0)(w, section, &query));
+        });
+    }
     for (group, title) in [
         (Some(StoreGroup::Sands), "Sands"),
         (Some(StoreGroup::Castles), "Castles"),

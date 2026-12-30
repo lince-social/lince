@@ -431,19 +431,55 @@ impl Panel {
     }
 }
 
-pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
-    let panel = Panel {
+fn panel(w: &mut World, parent: lince_sync::Node) -> Panel {
+    Panel {
         item: w.rows.item[parent as usize],
         working: w.signal(false),
         prompt: w.signal(None),
-    };
+    }
+}
+
+fn bundled(w: &mut World, parent: lince_sync::Node, panel: Panel, query: Option<&str>) -> bool {
+    let mut found = false;
     for &(name, raw) in PRESETS {
+        if let Some(query) = query {
+            let description = raw.lines().nth(1).unwrap_or_default().trim();
+            if !format!("workspace {name}.sandbox {description}")
+                .to_lowercase()
+                .contains(query)
+            {
+                continue;
+            }
+            if !found {
+                look::section_heading(w, parent, "Workspaces");
+            }
+            if let Some(sentence) = description.split_inclusive('.').next() {
+                look::paragraph(w, parent, look::SMALL, look::MUTED, sentence);
+            }
+        }
+        found = true;
         look::button(w, parent, &format!("Review {name}.sandbox"), move |w| {
             panel.run(w, None, move |engine, active| async move {
                 review(&engine, Origin::Bundled(raw), active, None).await
             });
         });
     }
+    found
+}
+
+pub(super) fn presets(w: &mut World, parent: lince_sync::Node, query: &str) {
+    let panel = panel(w, parent);
+    if panel.active(w).is_some()
+        && inspector::backend(w).is_some()
+        && bundled(w, parent, panel, Some(query))
+    {
+        prompt(w, parent, panel);
+    }
+}
+
+pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
+    let panel = panel(w, parent);
+    bundled(w, parent, panel, None);
     for (label, kind, scope) in [
         ("Review a .lingua workspace", FileScope::File, Scope::File),
         (
@@ -501,6 +537,10 @@ pub(super) fn mount(w: &mut World, parent: lince_sync::Node) {
             });
         },
     );
+    prompt(w, parent, panel);
+}
+
+fn prompt(w: &mut World, parent: lince_sync::Node, panel: Panel) {
     w.effect(move |w| {
         if w.get(panel.working) {
             look::label(w, parent, look::SMALL, look::MUTED, "Checking workspace…");

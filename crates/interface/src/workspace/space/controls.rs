@@ -165,6 +165,9 @@ fn events(w: &mut World, picture: NodeIdx, h: &Rc<Surface>) {
 
 fn stop(h: &Rc<Surface>, w: &mut World) {
     h.stop();
+    if h.placing.take().is_some() {
+        w.set(h.message, String::new());
+    }
     h.remember();
     h.refresh(w);
     w.set(h.menu, Menu::None);
@@ -178,6 +181,9 @@ fn next(h: &Rc<Surface>, w: &mut World) {
 }
 
 fn toggle(w: &mut World, h: &Surface, page: Menu) {
+    if h.placing.take().is_some() {
+        w.set(h.message, String::new());
+    }
     let current = w.peek(h.menu);
     w.set(
         h.menu,
@@ -252,12 +258,27 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                     },
                 );
             }
+            let markers = h.data.borrow().markers;
+            button(
+                w,
+                panel,
+                if markers {
+                    "✓   Destination labels"
+                } else {
+                    "○   Destination labels"
+                },
+                h,
+                |h, w| {
+                    h.edit(w, |s| s.markers = !s.markers);
+                    w.set_always(h.menu, Menu::Grids);
+                },
+            );
             look::paragraph(
                 w,
                 panel,
                 13.,
                 SUB,
-                "Select an object to align the local grid to its axes. The canvas grid follows the camera’s reference frame.",
+                "The local grid follows the selected object. With it enabled, use Edit to add a shape and click where it should sit on the grid. The canvas grid follows the camera’s reference frame.",
             );
         }
         Menu::Help => {
@@ -351,6 +372,19 @@ fn editor(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             })
         });
     }
+    if let Some((index, z, x)) = h.sample.get()
+        && index == i
+        && node.heights.get(z).and_then(|r| r.get(x)).is_some()
+    {
+        for (label, delta) in [("Raise", 8i8), ("Lower", -8)] {
+            button(w, row, label, h, move |h, w| {
+                h.edit(w, |s| {
+                    let sample = &mut s.nodes[i].heights[z][x];
+                    *sample = sample.saturating_add_signed(delta);
+                });
+            });
+        }
+    }
     let row = look::row(w, panel, 4.);
     for (name, form) in [
         ("Add box", Form::Box),
@@ -360,37 +394,16 @@ fn editor(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         button(w, row, name, h, move |h, w| {
             let v = h.camera.borrow().clone();
             let size = v.distance * 0.09;
-            let at = (V::from_array(v.offset) + navigation::rotation(&v).rotate(V::X) * size * 1.6)
-                .to_array();
-            let next = h.data.borrow().nodes.len();
-            h.edit(w, |s| {
-                if form == Form::Panel && s.records.is_empty() {
-                    s.records.push(nucleus::canvas::declaration::space::Note {
-                        uid: nucleus::new_uid("r"),
-                        title: "Count".into(),
-                        quantity: 0,
-                        text: "Local counter".into(),
-                    });
-                }
-                s.nodes.push(Node {
-                    uid: nucleus::new_uid("r"),
-                    parent: v.node,
-                    name: format!("Object {next}"),
-                    position: at,
-                    size: if form == Form::Panel {
-                        [size * 2., size, 0.025 * size]
-                    } else {
-                        [size; 3]
-                    },
-                    form,
-                    record: (form == Form::Panel).then_some(0),
-                    colour: 0x46cbbb,
-                    ..Default::default()
-                });
-            });
-            if h.data.borrow().nodes.len() > next {
-                h.change(w, |v| v.selected = Some(next));
-                w.set_always(h.menu, Menu::Edit);
+            let at = V::from_array(v.offset) + navigation::rotation(&v).rotate(V::X) * size * 1.6;
+            if h.data.borrow().grids[1] {
+                h.placing.set(Some(form));
+                w.set(h.menu, Menu::None);
+                w.set(
+                    h.message,
+                    "Click the local grid to place the object · Esc cancels".into(),
+                );
+            } else {
+                insert(w, h, form, v.node, at, size);
             }
         });
     }
@@ -402,11 +415,89 @@ fn editor(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
     }
 }
 
+pub(super) fn insert(w: &mut World, h: &Rc<Surface>, form: Form, parent: usize, at: V, size: f64) {
+    let next = h.data.borrow().nodes.len();
+    h.edit(w, |s| {
+        if form == Form::Panel && s.records.is_empty() {
+            s.records.push(nucleus::canvas::declaration::space::Note {
+                uid: nucleus::new_uid("r"),
+                title: "Count".into(),
+                quantity: 0,
+                text: "Local counter".into(),
+            });
+        }
+        s.nodes.push(Node {
+            uid: nucleus::new_uid("r"),
+            parent,
+            name: format!("Object {next}"),
+            position: at.to_array(),
+            size: if form == Form::Panel {
+                [size * 2., size, 0.025 * size]
+            } else {
+                [size; 3]
+            },
+            form,
+            record: (form == Form::Panel).then_some(0),
+            colour: 0x46cbbb,
+            ..Default::default()
+        });
+    });
+    if h.data.borrow().nodes.len() > next {
+        h.change(w, |v| v.selected = Some(next));
+        w.set_always(h.menu, Menu::Edit);
+    }
+}
+
 fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: f32) {
     let s = h.data.borrow();
     let v = h.camera.borrow();
     let refs = navigation::camera(&s, &v);
     let focal = 0.5 * height as f64 / (v.fov.to_radians() * 0.5).tan();
+    if s.markers && !h.moving.get() && !s.grids[1] {
+        let mut occupied: Vec<(f32, f32, f32)> = vec![];
+        for (i, target) in s.destinations.iter().enumerate() {
+            let t = &target.view;
+            let p = refs[t.node].apply(V::from_array(t.offset));
+            if p.z >= 0.
+                || p.length() > v.distance * 2.5
+                || !((12.)..=2e6).contains(&(-p.z / t.distance))
+            {
+                continue;
+            }
+            let x = width * 0.5 + (p.x * focal / -p.z) as f32;
+            let y = height * 0.5 - (p.y * focal / -p.z) as f32;
+            let label = target.name.split(" · ").next().unwrap_or(&target.name);
+            let span = 22. + 4. * label.chars().count() as f32;
+            if x < span
+                || y < 96.
+                || x > width - span
+                || y > height - 42.
+                || occupied
+                    .iter()
+                    .any(|(a, b, r)| (x - a).abs() < span + r && (y - b).abs() < 42.)
+            {
+                continue;
+            }
+            let dir = p.normalize_or_zero();
+            if s.nodes.iter().zip(&refs).any(|(n, f)| {
+                n.form == Form::Body
+                    && navigation::hit(n, f, dir).is_some_and(|d| d < p.length() - t.distance)
+            }) {
+                continue;
+            }
+            occupied.push((x, y, span));
+            let slot = w.node(
+                parent,
+                NodeKind::Box,
+                free(x - span, y + 5.).w(Fit).h(Fit),
+                Visual::NONE,
+            );
+            button(w, slot, &format!("↗ {label}"), h, move |h, w| h.go(w, i));
+            if occupied.len() == 8 {
+                break;
+            }
+        }
+    }
     for (i, (n, f)) in s.nodes.iter().zip(&refs).enumerate() {
         let Some(id) = n.record else { continue };
         let p = f.trans;

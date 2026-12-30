@@ -16,6 +16,8 @@ pub struct Space {
     pub records: Vec<Note>,
     #[serde(default)]
     pub grids: [bool; 4],
+    #[serde(default)]
+    pub markers: bool,
     pub sky: u32,
     pub light: [f64; 3],
 }
@@ -70,6 +72,8 @@ pub enum Form {
     Cloud,
     Panel,
     Plane,
+    Terrain,
+    Blocks,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -92,6 +96,8 @@ pub struct Node {
     pub atmosphere: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub land: Vec<Vec<u16>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub heights: Vec<Vec<u8>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -101,6 +107,7 @@ pub struct Node {
 impl Space {
     pub fn validate(&self) -> Result<(), String> {
         let mut ids = BTreeSet::new();
+        let mut samples = 0;
         let finite = |a: [f64; 3]| a.iter().all(|v| v.abs() <= 1e32);
         let label =
             |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
@@ -124,6 +131,21 @@ impl Space {
             }
         }
         for (i, n) in self.nodes.iter().enumerate() {
+            if matches!(n.form, Form::Terrain | Form::Blocks) {
+                let width = n.heights.first().map_or(0, Vec::len);
+                samples += width * n.heights.len();
+                if !(2..=128).contains(&n.heights.len())
+                    || !(2..=128).contains(&width)
+                    || n.heights.iter().any(|row| row.len() != width)
+                    || samples > 8192
+                {
+                    return Err(format!(
+                        "Check the rectangular height samples on object {i}."
+                    ));
+                }
+            } else if !n.heights.is_empty() {
+                return Err("Only terrain and block fields take height samples.".into());
+            }
             if !label(&n.name)
                 || (!n.uid.is_empty() && (!crate::valid_uid(&n.uid, "r") || !ids.insert(&n.uid)))
                 || n.parent >= i.max(1)

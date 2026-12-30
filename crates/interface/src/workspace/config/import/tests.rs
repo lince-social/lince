@@ -148,17 +148,22 @@ fn host(
     tokio::task::JoinHandle<()>,
     journal::Approvals,
 ) {
-    let registry = vec![api::Descriptor {
-        kind: "todo".into(),
-        name: "Todo".into(),
-        description: String::new(),
-        settings: api::declaration::fields::schema("todo"),
-        max_bindings: 32,
-        placeable: true,
-        configurable: true,
-        composable: false,
-        unavailable_reason: None,
-    }];
+    let registry: Vec<_> = [("todo", "Todo"), ("editable-sand", "Note")]
+        .into_iter()
+        .map(|(kind, name)| api::Descriptor {
+            kind: kind.into(),
+            name: name.into(),
+            description: String::new(),
+            settings: api::declaration::fields::schema(
+                api::declaration::fields::owner(kind).unwrap(),
+            ),
+            max_bindings: 32,
+            placeable: true,
+            configurable: true,
+            composable: false,
+            unavailable_reason: None,
+        })
+        .collect();
     let snapshot = api::Snapshot {
         revision: 0,
         active_workspace: 1,
@@ -213,6 +218,34 @@ fn host(
         }
     });
     (state, task, approvals)
+}
+
+#[tokio::test]
+async fn bundled_workspace_review_creates_a_private_scene_and_a_note() {
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let (state, worker, _) = host(&engine);
+    let &(_, raw) = PRESETS.iter().find(|(name, _)| *name == "Scale").unwrap();
+    let Step::Review(plan) = review(&engine, super::Origin::Bundled(raw), 1, None)
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(plan.summary.contains("Millimetre"));
+    assert_eq!(state.lock().await.snapshot.workspaces.len(), 1);
+    plan.create(&engine).await.unwrap();
+    let state = state.lock().await;
+    let created = state
+        .snapshot
+        .workspaces
+        .iter()
+        .find(|ws| ws.name == "Scale")
+        .unwrap();
+    let space = created.environment.space.as_ref().unwrap();
+    assert!(space.nodes.iter().all(|n| nucleus::valid_uid(&n.uid, "r")));
+    assert_eq!(state.snapshot.placements.len(), 1);
+    assert_eq!(state.snapshot.placements[0].workspace, created.id);
+    worker.abort();
 }
 
 const TEMPLATE: &str = r#"Desk (@desk: 0) { r_8C7KHNCDGDCPJB0B0M9WXCX1RM

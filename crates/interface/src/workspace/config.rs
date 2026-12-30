@@ -628,6 +628,9 @@ struct Report {
 }
 
 pub fn install(w: &mut World) {
+    w.set_ext(std::rc::Rc::new(lince_component_hosts::WorkspacePresets(
+        import::presets,
+    )));
     let Some(installed) = w.ext::<crate::insight::Installed>() else {
         return;
     };

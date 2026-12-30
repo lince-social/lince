@@ -17,7 +17,7 @@ use crate::adding::{NewItem, Request, new_placement};
 
 pub const NAME: &str = "showoff";
 
-const NOTE: &str = "showoff\nA real, saved workspace. Edit this note, move it, tile it alongside Firefox, or add any Sand from the editor.";
+const NOTE: &str = "showoff\nA real, saved workspace. Edit this note, move it, tile it alongside Firefox, or add any Sand from the editor.\n\nTry Scale in Sand Store → Workspaces. Fly from the cosmic web to a 40 mm ball.";
 const WORKBENCH: &str = "Model workbench\nEdit → Workspaces → Scene document\nTry the bracket example. Drag, undo and save. Open Accepted edits and measurements, or browse the example in Definition library.";
 const BRACKET: &str = "Bracket\nDrag in Edit mode.";
 pub(crate) const BRACKET_TITLE: &str = "Bracket";

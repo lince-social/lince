@@ -22,7 +22,7 @@ use std::{
 
 pub(crate) const CAMERA: &str = "workspace.space-camera";
 
-pub(super) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
+pub(crate) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
     let Value::Text(raw) = scene.settings.get(&(pid, KEY.into()))? else {
         return None;
     };
@@ -58,6 +58,8 @@ struct Surface {
     walking: Cell<bool>,
     menu: Signal<Menu>,
     drag: Cell<Option<([f32; 2], bool)>>,
+    placing: Cell<Option<Form>>,
+    sample: Cell<Option<(usize, usize, usize)>>,
     message: Signal<String>,
 }
 
@@ -124,7 +126,9 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
         let Ok(data) = Space::decode(raw) else {
             continue;
         };
-        let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+        let item = w
+            .alloc_item()
+            .unwrap_or_else(lince_controls::screen::next_item);
         let view = data
             .camera
             .clone()
@@ -156,6 +160,8 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 walking: Cell::new(false),
                 menu: w.signal(Menu::None),
                 drag: Cell::new(None),
+                placing: Cell::new(None),
+                sample: Cell::new(None),
                 message: w.signal(String::new()),
             });
             let h = host.clone();
@@ -186,6 +192,22 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
 
 pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
     let Some(sh) = w.ext::<Shared>() else { return };
+    let raw = raw.map(|raw| {
+        if let Some(mounted) = w.ext::<Surfaces>()
+            && let Some(host) = mounted.0.borrow().iter().find(|m| m.pid == pid)
+            && let Ok(mut space) = Space::decode(&raw)
+        {
+            let mut view = host.camera.borrow().clone();
+            view.selected = view.selected.filter(|i| *i < space.nodes.len());
+            space.camera = Some(view);
+            if space.validate().is_ok()
+                && let Ok(json) = serde_json::to_string(&space)
+            {
+                return json.into();
+            }
+        }
+        raw
+    });
     if let Some(ws) = sh
         .feed
         .borrow_mut()
@@ -196,6 +218,11 @@ pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
         ws.space = raw
     }
     sync(w, &sh);
+    if let Some(mounted) = w.ext::<Surfaces>()
+        && let Some(host) = mounted.0.borrow().iter().find(|m| m.pid == pid)
+    {
+        host.remember();
+    }
 }
 
 impl Surface {
@@ -275,6 +302,7 @@ impl Surface {
 
     fn fly(self: &Rc<Self>, w: &mut World, view: View) {
         let id = self.stop();
+        self.placing.set(None);
         w.set(self.menu, Menu::None);
         w.set(self.message, String::new());
         self.walking.set(false);
@@ -308,16 +336,50 @@ impl Surface {
     }
 
     fn zoom(self: &Rc<Self>, w: &mut World, factor: f64) {
-        self.change(w, |v| v.distance = (v.distance * factor).clamp(1e-10, 1e31));
+        self.change(w, |v| navigation::zoom(&self.data.borrow(), v, factor));
     }
 
     fn select(self: &Rc<Self>, w: &mut World, f: [f32; 2]) {
         let [x, y] = w.item_size(self.item);
-        let i = {
-            let view = self.camera.borrow();
-            let ray = navigation::ray(&view, f, (x / y.max(1.)) as f64);
-            navigation::pick(&self.data.borrow(), &view, ray)
-        };
+        let view = self.camera.borrow().clone();
+        let ray = navigation::ray(&view, f, (x / y.max(1.)) as f64);
+        if let Some(form) = self.placing.get() {
+            let at = navigation::on_grid(&self.data.borrow(), &view, ray);
+            if let Some((parent, p)) = at {
+                self.placing.set(None);
+                let size = navigation::grid_step(&view);
+                controls::insert(w, self, form, parent, p + V::Y * (size * 0.5), size);
+            } else {
+                w.set(
+                    self.message,
+                    "Look towards the working plane or press Esc to cancel".into(),
+                );
+            }
+            return;
+        }
+        let i = navigation::pick(&self.data.borrow(), &view, ray);
+        self.sample.set(i.and_then(|i| {
+            let data = self.data.borrow();
+            let n = &data.nodes[i];
+            if n.heights.is_empty() {
+                return None;
+            }
+            let f = navigation::camera(&data, &view)[i];
+            let local = f.inverse().apply(ray * navigation::hit(n, &f, ray)?);
+            let index = |p: f64, size: f64, len: usize| {
+                let t = (p / size + 0.5).clamp(0., 1.);
+                if n.form == Form::Blocks {
+                    ((t * len as f64) as usize).min(len - 1)
+                } else {
+                    (t * (len - 1) as f64).round() as usize
+                }
+            };
+            Some((
+                i,
+                index(local.z, n.size[2], n.heights.len()),
+                index(local.x, n.size[0], n.heights[0].len()),
+            ))
+        }));
         self.change(w, |v| v.selected = i);
         w.set(self.message, String::new());
         w.set(self.menu, Menu::None);

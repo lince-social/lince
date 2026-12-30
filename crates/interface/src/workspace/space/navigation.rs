@@ -187,17 +187,24 @@ pub fn translate(s: &Space, v: &mut View, dir: V, walk: bool) {
     }
     let p = eye(v);
     let refs = frames(s, v.node);
+    let mut surfaces = vec![false; s.nodes.len()];
+    for n in &s.nodes {
+        if n.surface.is_some() {
+            surfaces[n.parent] = true;
+        }
+    }
     let world = s
         .nodes
         .iter()
-        .zip(refs)
-        .filter(|(n, _)| n.form == Form::Body)
-        .filter(|(n, _)| {
-            n.atmosphere.is_some()
-                || s.nodes
-                    .iter()
-                    .any(|m| m.surface.is_some() && std::ptr::eq(&s.nodes[m.parent], *n))
+        .enumerate()
+        .map(|(i, n)| {
+            (
+                n,
+                n.form == Form::Body && (n.atmosphere.is_some() || surfaces[i]),
+            )
         })
+        .zip(refs)
+        .filter_map(|((n, walkable), f)| walkable.then_some((n, f)))
         .min_by(|(a, x), (b, y)| {
             ((p - x.trans).length() - a.size[0] * 0.5)
                 .abs()
@@ -213,9 +220,12 @@ pub fn translate(s: &Space, v: &mut View, dir: V, walk: bool) {
         let tangent = (delta - up * delta.dot(up)).normalize_or_zero() * 0.65;
         let test = p + tangent;
         let new_up = normal(test);
-        let h = (p - f.apply(along(p).normalize_or_zero().mul_elem(r)))
-            .dot(up)
-            .clamp(1.65, 2.1);
+        let height = (p - f.apply(along(p).normalize_or_zero().mul_elem(r))).dot(up);
+        if height.abs() > 8. {
+            v.offset = (V::from_array(v.offset) + delta * (v.distance * 0.12)).to_array();
+            return;
+        }
+        let h = height.clamp(1.65, 2.1);
         delta = f.apply(along(test).normalize_or_zero().mul_elem(r)) + new_up * h - p;
         let right = new_up.cross(q.rotate(V::Z)).normalize_or_zero();
         if right.length() > 0. {
@@ -229,6 +239,52 @@ pub fn translate(s: &Space, v: &mut View, dir: V, walk: bool) {
     v.offset = (p + delta - q.rotate(V::Z) * v.distance).to_array();
 }
 
+pub fn grid_step(v: &View) -> f64 {
+    10f64.powf((v.distance * 0.14).log10().floor())
+}
+
+pub fn plane(n: &Node) -> f64 {
+    if matches!(n.form, Form::Box | Form::Plane) {
+        n.size[1] * 0.5
+    } else {
+        0.
+    }
+}
+
+pub fn on_grid(s: &Space, v: &View, direction: V) -> Option<(usize, V)> {
+    let i = v.selected.unwrap_or(v.node);
+    let local = camera(s, v)[i].inverse();
+    let origin = local.trans;
+    let ray = local.rot.rotate(direction);
+    let y = plane(&s.nodes[i]);
+    let distance = (y - origin.y) / ray.y;
+    if !(0.0..=v.distance * 100.).contains(&distance) {
+        return None;
+    }
+    let p = origin + ray * distance;
+    let step = grid_step(v);
+    let snap = |x: f64| (x / step).round() * step;
+    Some((i, V::new(snap(p.x), y, snap(p.z))))
+}
+
+pub fn zoom(s: &Space, v: &mut View, factor: f64) {
+    if factor < 1. {
+        let front = s
+            .nodes
+            .iter()
+            .zip(camera(s, v))
+            .filter_map(|(n, f)| hit(n, &f, -V::Z))
+            .min_by(f64::total_cmp);
+        if let Some(d) = front
+            && d < v.distance * 0.46
+        {
+            v.offset = (eye(v) - rotation(v).rotate(V::Z) * d).to_array();
+            v.distance = d;
+        }
+    }
+    v.distance = (v.distance * factor).clamp(1e-10, 1e31);
+}
+
 pub fn ray(view: &View, [x, y]: [f32; 2], aspect: f64) -> V {
     let half = (view.fov.to_radians() * 0.5).tan();
     V::new(
@@ -239,12 +295,76 @@ pub fn ray(view: &View, [x, y]: [f32; 2], aspect: f64) -> V {
     .normalize_or_zero()
 }
 
+pub fn terrain(n: &Node) -> impl Iterator<Item = [V; 4]> + '_ {
+    let [sx, sy, sz] = n.size;
+    let blocks = n.form == Form::Blocks;
+    let m = n.heights.len() - usize::from(!blocks);
+    let k = n.heights[0].len() - usize::from(!blocks);
+    let (dx, dz) = (sx / k as f64, sz / m as f64);
+    let point = move |x: usize, z: usize| {
+        V::new(
+            x as f64 * dx - sx * 0.5,
+            n.heights[z][x] as f64 * sy / 255.,
+            z as f64 * dz - sz * 0.5,
+        )
+    };
+    (0..m).flat_map(move |z| {
+        (0..k).flat_map(move |x| {
+            let mut faces = [[V::ZERO; 4]; 5];
+            let a = point(x, z);
+            let count = if !blocks {
+                faces[0] = [a, point(x, z + 1), point(x + 1, z + 1), point(x + 1, z)];
+                1
+            } else if a.y > 0. {
+                let a = a + V::new(dx * 0.09, 0., dz * 0.09);
+                let u = V::X * (dx * 0.82);
+                let v = V::Z * (dz * 0.82);
+                let h = V::Y * a.y;
+                let top = [a, a + v, a + v + u, a + u];
+                faces[0] = top;
+                for i in 0..4 {
+                    let (p, q) = (top[i], top[(i + 1) % 4]);
+                    faces[i + 1] = [p, p - h, q - h, q];
+                }
+                5
+            } else {
+                0
+            };
+            faces.into_iter().take(count)
+        })
+    })
+}
+
+fn triangle(p: V, d: V, a: V, b: V, c: V) -> Option<f64> {
+    let (u, v) = (b - a, c - a);
+    let det = u.dot(d.cross(v));
+    if det == 0. {
+        return None;
+    }
+    let w = p - a;
+    let x = w.dot(d.cross(v)) / det;
+    let y = d.dot(w.cross(u)) / det;
+    let t = v.dot(w.cross(u)) / det;
+    (x >= 0. && y >= 0. && x + y <= 1. && t > 0.).then_some(t)
+}
+
 pub fn hit(n: &Node, f: &Rel, ray: V) -> Option<f64> {
     let inv = f.rot.conjugate();
     let d = inv.rotate(ray);
     let half = V::from_array(n.size) * 0.5;
     let p = inv.rotate(-f.trans);
     match n.form {
+        Form::Terrain | Form::Blocks => {
+            let extent = half.length() + half.y;
+            if p.cross(d).length() > extent || p.dot(d) > extent {
+                return None;
+            }
+            terrain(n)
+                .filter_map(|[a, b, c, e]| {
+                    triangle(p, d, a, b, c).or_else(|| triangle(p, d, a, c, e))
+                })
+                .min_by(f64::total_cmp)
+        }
         Form::Body => {
             let scale = V::new(1. / half.x, 1. / half.y, 1. / half.z);
             let o = p.mul_elem(scale);

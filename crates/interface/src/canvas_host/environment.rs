@@ -101,3 +101,78 @@ pub(super) fn operations(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_scene::{NewWorkspace, UndoHistory, Workspace};
+    use nucleus::canvas::declaration::Definition;
+
+    #[test]
+    fn spatial_edits_can_be_undone_and_redone_without_losing_the_camera() {
+        let mut scene = Scene::new();
+        let pid = Pid::generate();
+        scene
+            .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+                workspace: Workspace::new(pid, "Scene", 0),
+                settings: vec![],
+            })))
+            .unwrap();
+        let def = Definition::parse(include_str!(
+            "../../../../institute/workspaces/Scale.sandbox/Workspace.lingua"
+        ))
+        .unwrap();
+        let mut ops = vec![];
+        let env = def.layout.environment;
+        operations(pid, &Default::default(), &env, &mut ops).unwrap();
+        for op in ops {
+            scene.apply(&op).unwrap();
+        }
+        assert_eq!(capture(&scene, pid).unwrap(), env);
+        let mut space = env.space.unwrap();
+        let view = space.destinations[21].view.clone();
+        let control = |key: &str, raw: String| SceneOp::Setting {
+            pid,
+            key: key.into(),
+            value: Some(Value::Text(raw.into())),
+        };
+        let mut undo = UndoHistory::new();
+        let mut redo = UndoHistory::new();
+        space.records[0].quantity = 9;
+        undo.apply(
+            &mut scene,
+            1,
+            &control(KEY, serde_json::to_string(&space).unwrap()),
+        )
+        .unwrap();
+        undo.apply(
+            &mut scene,
+            0,
+            &control(
+                crate::workspace::space::CAMERA,
+                serde_json::to_string(&view).unwrap(),
+            ),
+        )
+        .unwrap();
+        let check = |scene: &Scene, count: i64| {
+            let space = capture(scene, pid).unwrap().space.unwrap();
+            assert_eq!(space.records[0].quantity, count);
+            assert_eq!(space.camera.as_ref(), Some(&view));
+        };
+        check(&scene, 9);
+        assert!(
+            undo.undo_into(&mut scene, &mut redo)
+                .unwrap()
+                .conflicts
+                .is_empty()
+        );
+        check(&scene, 0);
+        assert!(
+            redo.undo_into(&mut scene, &mut undo)
+                .unwrap()
+                .conflicts
+                .is_empty()
+        );
+        check(&scene, 9);
+    }
+}

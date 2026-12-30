@@ -340,7 +340,10 @@ fn capture_base(s: &Scene, p: &Placement) -> Result<api::Component, String> {
         {
             area::capture(s, p)?
         }
-        Content::Area if setting(s, p.pid, "area.layout") == Some("relation") => {
+        Content::Area
+            if crate::store::store_relation(s, p.pid)
+                && setting(s, p.pid, "area.layout") == Some("relation") =>
+        {
             let kind = if s
                 .settings
                 .contains_key(&(p.pid, crate::areas::ORBIT.into()))

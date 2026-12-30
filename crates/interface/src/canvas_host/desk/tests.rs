@@ -188,6 +188,40 @@ fn add_fiote(d: &mut Desktop, at: [f64; 2]) -> Pid {
 }
 
 #[test]
+fn background_graph_leaves_room_for_sketches_and_store_placements() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let ws = s.grant.ws;
+    let anchor = add_fiote(&mut d, [1400., 80.]);
+    let before = edits::free(&d.scene, ws, None, [360., 480.]);
+    let mut background = crate::fixtures::scene_batches(&[], 1)
+        .into_iter()
+        .flat_map(|batch| batch.ops)
+        .find_map(|op| match op {
+            SceneOp::AddPlacement(item)
+                if item.settings.iter().any(|(k, v)| {
+                    k.as_ref() == "area.layout"
+                        && matches!(v, Setting::Text(text) if text.as_ref() == "relation")
+                }) =>
+            {
+                Some(item)
+            }
+            _ => None,
+        })
+        .unwrap();
+    background.placement.workspace = ws;
+    d.scene.apply(&SceneOp::AddPlacement(background)).unwrap();
+    assert_eq!(edits::free(&d.scene, ws, None, [360., 480.]), before);
+    let request = json!({"op":"place","name":"Demeter","request_id":"beside"});
+    let entry = edits::store_entry(&request).unwrap();
+    let placed =
+        change_with_placement(&mut d, &mut s, &lib, request, Some((Some(anchor), entry))).unwrap();
+    assert_eq!(placed["placed"]["x"], 2232.);
+    assert_eq!(placed["placed"]["y"], 80.);
+}
+
+#[test]
 fn store_sands_follow_the_requested_direction_even_when_blocked() {
     let dir = tempfile::tempdir().unwrap();
     let lib = castles::Library::new(dir.path());
@@ -246,6 +280,7 @@ fn a_reviewed_orbit_without_a_sender_preserves_its_position_and_query() {
     let id = *s.pieces.placed.first().unwrap();
     let graph = &d.scene.placements[&id];
     assert_eq!(graph.pos.to_units(), [-2400.5, -125.25, 0.]);
+    assert!(crate::store::store_relation(&d.scene, id));
     assert!(matches!(graph.content, Content::Area));
     assert_eq!(d.scene.areas[&id].shape, lince_scene::Shape::Ellipse);
     assert!(

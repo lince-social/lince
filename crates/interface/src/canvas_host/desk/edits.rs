@@ -236,8 +236,7 @@ fn free_near(
         .iter()
         .filter_map(|id| scene.placements.get(id))
         .filter_map(|p| {
-            if (matches!(p.content, Content::Area)
-                && super::super::setting(scene, p.pid, "area.layout") != Some("relation"))
+            if (matches!(p.content, Content::Area) && !crate::store::store_relation(scene, p.pid))
                 || (direction.is_some() && p.pin.is_some())
             {
                 return None;

@@ -866,20 +866,37 @@ pub(crate) fn add_item_in(w: &mut World, kind: &str, workspace: Option<u8>) -> b
         }
         _ => (vec![single_item(e)], Vec::new()),
     };
-    hand_over(w, items, groups, workspace, move |adder, request| {
-        match workspace {
+    hand_over(
+        w,
+        items,
+        groups,
+        workspace,
+        move |adder, request| match workspace {
             Some(ws) => adder.send_to(ws, request),
             None => adder.send(request),
-        }
-    })
+        },
+    )
+}
+
+const STORE_RELATION: &str = "area.store-relation";
+
+pub(crate) fn store_relation(scene: &Scene, pid: Pid) -> bool {
+    matches!(
+        scene.settings.get(&(pid, STORE_RELATION.into())),
+        Some(Value::Bool(true))
+    )
 }
 
 pub(crate) fn single_item(e: &Entry) -> NewItem {
-    match e.kind {
+    let mut graph = match e.kind {
         crate::records::RELATION => crate::records::relation_area(),
         crate::records::ORBIT => crate::records::orbit_area(),
-        _ => native_item(e),
-    }
+        _ => return native_item(e),
+    };
+    graph
+        .settings
+        .push((STORE_RELATION.into(), Value::Bool(true)));
+    graph
 }
 
 pub(crate) fn native_item(e: &Entry) -> NewItem {

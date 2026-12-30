@@ -4,7 +4,7 @@ use lince_content::{
     media::MediaSource,
     reactive::RtExt,
     rows::{NodeIdx, NodeKind},
-    style::{LayoutStyle, Sizing, Visual},
+    style::{LayoutStyle, Sizing, Visual, rgba},
     text::keys::keysym,
     vocab::ItemId,
     world::World,
@@ -114,7 +114,11 @@ fn build(w: &mut World, _: ItemId, root: NodeIdx) {
         LayoutStyle::default()
             .w(Sizing::Fill(1.))
             .h(Sizing::Fill(1.)),
-        Visual::NONE,
+        Visual {
+            fill: rgba(106, 124, 137, 255),
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
         &video,
         ImageFit::Contain,
     );

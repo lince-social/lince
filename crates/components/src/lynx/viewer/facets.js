@@ -101,7 +101,7 @@ function createFacets(canvas,ground,data){
    float ground=.85+.15*smoothstep(.0,.145,position.z);
    float tone=(.47+.236*top+.31*light+.143*bounce+.062*shine+.039*edge)*ground;
    if(style==1){
-     float opacity=.12+.08*light+.24*edge+.06*shine;
+     float opacity=.05;
      float t=clamp(tone-.55+.16*edge+.1*shine,0.,.7);
      vec3 ghost=mix(vec3(99.,102.,241.)/255.,vec3(1.),t);
      color=vec4(ghost*opacity,opacity);

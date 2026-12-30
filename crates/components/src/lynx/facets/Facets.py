@@ -338,7 +338,7 @@ def material(name, color, alpha=1.0, eye=False):
 
 
 white = material("Snow", (1.0, 1.0, 1.0))
-ghost = material("Ghost", (0.12477, 0.13287, 0.87962), 0.17)
+ghost = material("Ghost", (0.12477, 0.13287, 0.87962), 0.05)
 black = material("Obsidian", (0.003, 0.003, 0.004))
 night = material("Ink", (0.0, 0.0, 0.0), eye=True)
 glow = material("Light", (1.0, 1.0, 1.0), eye=True)

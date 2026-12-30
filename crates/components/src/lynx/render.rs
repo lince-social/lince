@@ -114,13 +114,13 @@ impl View {
                 [v, v, v, 255]
             }
             Style::Ghost => {
-                let alpha = 0.12 + 0.08 * light + 0.24 * edge + 0.06 * gloss;
+                let alpha = 0.05_f32;
                 let t = (tone - 0.55 + 0.16 * edge + 0.1 * gloss).clamp(0., 0.7);
                 [
                     ((99. + 156. * t) * alpha) as u8,
                     ((102. + 153. * t) * alpha) as u8,
                     ((241. + 14. * t) * alpha) as u8,
-                    (255. * alpha) as u8,
+                    (255. * alpha).round() as u8,
                 ]
             }
             Style::Black => {

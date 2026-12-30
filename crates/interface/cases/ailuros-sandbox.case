@@ -1,5 +1,5 @@
 case ailuros_sandbox
-tags ailuros workspace
+tags interface ailuros workspace
 output 1920x1200
 timeout 180
 patience 30

@@ -297,27 +297,21 @@ fn picture(
     node
 }
 
-fn timeline(w: &mut World, body: NodeIdx, cursor: Signal<f64>, end: usize, step: usize) {
-    let last = end as f64;
-    let _ = slider::slider(
-        w,
-        body,
-        "Sample time",
-        SliderDef::new(0., last, 1., 0, ""),
-        cursor,
-    );
+fn timeline(w: &mut World, body: NodeIdx, cursor: Signal<f64>, def: SliderDef, advance: f64) {
+    let (first, last, step) = (def.start, def.end, def.step);
+    let _ = slider::slider(w, body, "Sample time", def, cursor);
     let row = look::wrap_row(w, body);
     let playing = w.signal(false);
     look::button(w, row, "Replay", move |w| {
-        w.set(cursor, 0.);
+        w.set(cursor, first);
         w.set(playing, true);
     });
     look::button(w, row, "Pause", move |w| w.set(playing, false));
-    for (label, delta) in [("Previous", -1.), ("Next", 1.), ("End", last)] {
+    for (label, delta) in [("Previous", -step), ("Next", step), ("End", last)] {
         look::button(w, row, label, move |w| {
             w.set(playing, false);
-            let current = w.peek(cursor).unwrap_or(0.);
-            w.set(cursor, (current + delta).clamp(0., last));
+            let current = w.peek(cursor).unwrap_or(first);
+            w.set(cursor, (current + delta).clamp(first, last));
         });
     }
     w.effect(move |w| {
@@ -329,7 +323,7 @@ fn timeline(w: &mut World, body: NodeIdx, cursor: Signal<f64>, end: usize, step:
             w.set(playing, false);
             return;
         }
-        let next = (current + step as f64).min(last);
+        let next = (current + advance).min(last);
         let timer = w.after(40_000_000, move |w| w.set(cursor, next));
         w.on_cleanup(move |w| w.cancel_timer(timer));
     });
@@ -398,20 +392,20 @@ fn sensor(
     } else if !s.jumper {
         "Gate high, no current. Trace the yellow lead back to the blue rail.".into()
     } else {
-        "Current flows. Double the resistance and compare the amber trace.".into()
+        "The pulse reached the lamp. Change the resistance and compare the amber trace.".into()
     };
     readout(w, left, "Diagnosis", move |_| diagnosis.as_str().into());
     look::heading(w, right, "Sensor     →     threshold     →     lamp");
-    let cursor = w.signal(60.);
+    let cursor = w.signal(61.);
     let frames = trace.clone();
     let n = picture(w, right, move |w| {
-        view::sensor(s, &frames, w.get(cursor) as usize)
+        view::sensor(s, &frames, w.get(cursor) as usize - 1)
     });
     look::make_button(w, n, Some("Move return lead".into()), move |w| {
         bench.edit(w, |s| s.jumper = !s.jumper)
     });
     readout(w, right, "Scope", move |w| {
-        let r = trace[w.get(cursor) as usize];
+        let r = trace[w.get(cursor) as usize - 1];
         format!(
             "{:3} ms    ·    Gate {:.2} V    ·    Lamp {:.2} mA    ·    {:.1} mW    ·    {}",
             r.ns / 1_000_000,
@@ -427,7 +421,7 @@ fn sensor(
         right,
         "Cyan   Gate 0–5 V       Amber   Load 0–100 mA       10 ms per division",
     );
-    timeline(w, right, cursor, 179, 2);
+    timeline(w, right, cursor, SliderDef::new(1., 180., 1., 0, " ms"), 2.);
     Ok(())
 }
 
@@ -596,31 +590,44 @@ fn rover(
         })
         .map_err(|_| "Motor solver unavailable")?;
     w.on_cleanup(move |w| w.cancel_job(id));
-    w.effect(move|w|{
-        let frames=match w.get(data){
-            None=>return note(w,right,"Solving both windings…"),
-            Some(Err(e))=>return note(w,right,&e),
-            Some(Ok(f))=>f,
+    w.effect(move |w| {
+        let frames = match w.get(data) {
+            None => return note(w, right, "Solving both windings…"),
+            Some(Err(e)) => return note(w, right, &e),
+            Some(Ok(f)) => f,
         };
-        let last=frames.len()-1;
-        let final_frame=frames[last];
-        let onset=frames.iter().position(|f|f.braking).unwrap_or(last)-1;
-        let source=if onset==200 {"Backup stop"}else{"Sensor stop"};
-        let total=final_frame.pose.body_travel_m;
-        let slip=final_frame.ideal.body_travel_m-total;
-        let summary=format!("{source} at {} ms\nTravel {:.3} m   ·   After brake {:.3} m\nWheel error {:.3} m   ·   Heat {:.2} J",onset*10,total,total-frames[onset].pose.body_travel_m,slip,final_frame.heat);
-        readout(w,left,"Stopping test",move|_|summary.as_str().into());
-        note(w,left,if onset==200 {"Check power, return and routing on the sensor bench before repeating."}else{"Compare the stopping distance with cargo, a wet floor or a late signal. Heat is the energy lost in both windings."});
-        let cursor=w.signal(last as f64);
-        let path=frames.clone();
-        picture(w,right,move|w|view::rover(&path,w.get(cursor) as usize,onset));
-        readout(w,right,"Motor sample",move|w|{
-            let tick=w.get(cursor) as usize;
-            let f=frames[tick];
-            format!("{:.2} s    ·    {:.3} m/s    ·    {:.2} A    ·    {:.2} J    ·    {:.1}°    ·    {}",tick as f64/100.,f.speed,f.amps,f.heat,f.pose.heading_rad.to_degrees(),if f.braking {"braking"}else{"driving"}).into()
+        let last = frames.len() - 1;
+        let final_frame = frames[last];
+        let onset = frames.iter().position(|f| f.braking).unwrap_or(last) - 1;
+        let source = if onset == 200 { "Backup stop" } else { "Sensor stop" };
+        let total = final_frame.pose.body_travel_m;
+        let slip = final_frame.ideal.body_travel_m - total;
+        let summary = format!(
+            "{source} at {} ms\nTravel {:.3} m   ·   After brake {:.3} m\nWheel error {:.3} m   ·   Heat {:.2} J",
+            onset * 10, total, total - frames[onset].pose.body_travel_m, slip, final_frame.heat
+        );
+        readout(w, left, "Stopping test", move |_| summary.as_str().into());
+        let guidance = if onset == 200 {
+            "Check power, return and routing on the sensor bench before repeating."
+        } else {
+            "Compare the stopping distance with cargo, a wet floor or a late signal. Heat is the energy lost in both windings."
+        };
+        note(w, left, guidance);
+        let duration = last as f64 * 10.;
+        let cursor = w.signal(duration);
+        let path = frames.clone();
+        picture(w, right, move |w| view::rover(&path, w.get(cursor) as usize / 10, onset));
+        readout(w, right, "Motor sample", move |w| {
+            let tick = w.get(cursor) as usize / 10;
+            let f = frames[tick];
+            format!(
+                "{:.2} s    ·    {:.3} m/s    ·    {:.2} A    ·    {:.2} J    ·    {:.1}°    ·    {}",
+                tick as f64 / 100., f.speed, f.amps, f.heat, f.pose.heading_rad.to_degrees(),
+                if f.braking { "braking" } else { "driving" }
+            ).into()
         });
-        note(w,right,"Cyan   body path       Grey   wheel estimate       Amber   brake command");
-        timeline(w,right,cursor,last,4);
+        note(w, right, "Cyan   body path       Grey   wheel estimate       Amber   brake command");
+        timeline(w, right, cursor, SliderDef::new(0., duration, 10., 0, " ms"), 40.);
     });
     Ok(())
 }

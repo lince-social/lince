@@ -3,6 +3,7 @@
 case ailuros_room_copy_reopen
 after "ailuros_room_copy"
 tags ailuros-journey
+output 1920x1200
 timeout 150
 recipient
 data "ailuros-room-copy-reopen"
@@ -21,6 +22,7 @@ wait gone group "File picker"
 wait for row "Lights.ailuros"
 click row "Lights.ailuros"
 wait for button "Open as project" in "Lights.ailuros"
+settle 0.6
 click button "Open as project" in "Lights.ailuros"
 wait for label "Project revision" in "Lights.ailuros" value "Lights · revision *"
 wait for label "Ailuros Project notice" in "Lights.ailuros" value "Opened Lights *"

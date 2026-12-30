@@ -316,7 +316,12 @@ pub(super) fn board(s: Setup, doc: &Document) -> Arc<[u8]> {
             silk(&mut c, [x - 8, y - 31], &part.label, color);
         }
     }
-    silk(&mut c, [lo[0] + 14, hi[1] - 22], "B43   REV 1", PAPER);
+    silk(
+        &mut c,
+        [lo[0] + 14, hi[1] - 22],
+        &format!("B43   REV {}", doc.revision()),
+        PAPER,
+    );
     silk(&mut c, [lo[0] + 340, hi[1] - 46], "DRIVE", MINT);
     c.done()
 }

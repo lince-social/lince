@@ -5,6 +5,7 @@ pub mod composition;
 pub mod editor;
 pub mod kanban;
 pub mod look;
+pub mod lynx;
 pub mod organ;
 pub mod parts;
 pub mod protein;

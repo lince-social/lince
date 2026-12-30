@@ -210,6 +210,7 @@ pub const KINDS: &[Entry] = &[
         size: [840.0, 680.0],
         group: StoreGroup::Castles,
     },
+    crate::lynx::ENTRY,
     crate::spaces::components::MAP_ENTRY,
     crate::spaces::components::SIMULATION_ENTRY,
     Entry {
@@ -756,6 +757,9 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 false
             } else if let Some(t) = COMPONENTS.iter().find(|t| (t.is_kind)(kind)) {
                 (t.declare)(w, item, kind, &title, &n.settings, n.placement.pid, at)
+            } else if &**kind == crate::lynx::ENTRY.kind {
+                crate::lynx::declare(w, item, &title);
+                true
             } else if &**kind == crate::terminal::KIND {
                 let def = crate::terminal::open(item);
                 p.components

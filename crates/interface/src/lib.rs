@@ -75,6 +75,7 @@ mod life;
 mod lj_minimum;
 mod lj_motion;
 mod local_time;
+mod lynx;
 mod measured_registration;
 mod media;
 #[cfg(target_os = "linux")]

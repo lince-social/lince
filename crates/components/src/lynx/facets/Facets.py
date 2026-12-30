@@ -28,21 +28,22 @@ print("Loaded", len(bones), "bones", len(body.data.vertices), "vertices", flush=
 
 def shape_muzzle(points):
     landmarks = [
-        ((1, -635, 577), (0, -638, 574)),
-        ((0, -618, 567), (0, -634, 570)),
-        ((-9, -617, 558), (0, -629, 560)),
+        ((1, -635, 577), (0, 574)),
+        ((0, -618, 567), (0, 570)),
+        ((-9, -617, 558), (0, 560)),
     ]
     for side in (-1, 1):
         landmarks.extend([
-            ((side * 12, -641, 581), (side * 14, -642, 582)),
-            ((side * 31, -630, 572), (side * 30, -634, 572)),
-            ((side * 30, -610, 558), (side * 28, -619, 560)),
+            ((side * 12, -641, 581), (side * 14, 582)),
+            ((side * 31, -630, 572), (side * 30, 572)),
+            ((side * 30, -610, 558), (side * 28, 560)),
         ])
-    for source, target in landmarks:
+    for source, (x, z) in landmarks:
         center = Vector(source) * 0.001
         index = min(range(len(points)), key=lambda i: (Vector(points[i]) - center).length_squared)
         if (Vector(points[index]) - center).length < 0.006:
-            points[index] = list(Vector(target) * 0.001)
+            y = -644 + 0.8 * (582 - z) + 0.2 * abs(x)
+            points[index] = list(Vector((x, y, z)) * 0.001)
 
 
 def reduce_body():

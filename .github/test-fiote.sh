@@ -43,7 +43,7 @@ verify_isolation() {
 
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     case "${1:-}" in
-        cell|coverage|castle|interface|cases|desktop|binary|pictures) verify_isolation ;;
+        cell|coverage|castle|interface|connection|cases|desktop|binary|pictures) verify_isolation ;;
     esac
 fi
 
@@ -135,6 +135,13 @@ case "${1:-}" in
         run cargo test --locked -p lince-interface --lib -- \
             geist::coverage_tests::voice_tests canvas_host::desk::tests:: demeter::tests:: fiote driver::case::tests:: driver::provider::tests:: adapter::media::calls::agents:: \
             adapter::boards::threads::tests:: bold_and_italic_are_the_ui_familys_own_faces
+        ;;
+    connection)
+        cargo build --locked -p lince-interface --bin lince-interface
+        run python3 -B crates/interface/verification/fiote/chatgpt.py "${CARGO_TARGET_DIR:-target}/debug/lince-interface"
+        run cargo test --locked --no-fail-fast -p lince-fiote -p lince-cell-services -p lince-fiote-castle --lib -- \
+            communication::auth::tests:: fiote::tests::bootstrap:: \
+            immediate_chatgpt_sign_in_waits dismissed_login_cancels
         ;;
     cases|desktop)
         mkdir -p fiote-out

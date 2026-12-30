@@ -879,7 +879,12 @@ fn fiote_repair_offers_private_recovery_on_the_original_provider_list() {
         d.w(),
         start,
         Reply::new(Arc::new(Status {
-            visible: json!({"record":"different-fiote","login_pending":true,"login_url":"https://example.invalid/private"}),
+            visible: json!({
+                "record":"different-fiote",
+                "login_pending":true,
+                "login_attempt":"work-attempt",
+                "login_url":"https://example.invalid/private"
+            }),
             tokens: BTreeMap::new(),
         })),
     );
@@ -890,4 +895,22 @@ fn fiote_repair_offers_private_recovery_on_the_original_provider_list() {
     }
     click(&mut d, "Open again");
     assert_eq!(calls.get(), 2);
+    click(&mut d, "Cancel");
+    let cancels: Vec<_> = d
+        .w()
+        .store
+        .out
+        .iter()
+        .filter_map(|r| {
+            let Bus::Run { spec, .. } = r else {
+                return None;
+            };
+            let request: Value = serde_json::from_str(spec.strip_prefix(PREFIX)?).unwrap();
+            request.get("BrowserCancel").cloned()
+        })
+        .collect();
+    assert_eq!(
+        cancels,
+        [json!({"record":"different-fiote","attempt":"work-attempt"})]
+    );
 }

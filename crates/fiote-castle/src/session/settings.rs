@@ -683,6 +683,40 @@ fn said(w: &mut World, note: Signal<Arc<str>>, reply: &Reply, done: &str) {
     w.set(note, line);
 }
 
+pub(super) fn folder_label(status: &Value) -> String {
+    let folder = &status["working_directory"];
+    let path = text(folder, "effective");
+    let source = text(folder, "source");
+    if path.is_empty() || source.is_empty() || source == text(status, "record") {
+        return path.to_owned();
+    }
+    match parts::array(&status["fiotes"])
+        .iter()
+        .find(|fiote| text(fiote, "record") == source)
+        .map(|fiote| text(fiote, "title").trim())
+        .filter(|title| !title.is_empty() && *title != source)
+    {
+        Some(name) => format!("{path} · from {name}"),
+        None => format!("{path} · inherited"),
+    }
+}
+
+#[test]
+fn working_folders_only_name_other_fiotes() {
+    let mut status = json!({
+        "record":"r_child",
+        "working_directory":{"effective":"/project","source":"r_child"},
+        "fiotes":[{"record":"r_parent","title":"Design"}]
+    });
+    assert_eq!(folder_label(&status), "/project");
+    status["working_directory"]["source"] = "r_parent".into();
+    assert_eq!(folder_label(&status), "/project · from Design");
+    status["fiotes"][0]["title"] = "r_parent".into();
+    assert_eq!(folder_label(&status), "/project · inherited");
+    status["fiotes"] = Value::Null;
+    assert_eq!(folder_label(&status), "/project · inherited");
+}
+
 pub(super) fn folder_permissions(
     p: &Rc<Panel>,
     w: &mut World,

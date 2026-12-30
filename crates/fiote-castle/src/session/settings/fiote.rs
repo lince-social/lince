@@ -1039,23 +1039,27 @@ fn touches(
     let value = line(w, s, "Folder");
     let shown = look::column(w, value, 4.);
     let (panel, rec) = (p.clone(), record.to_owned());
-    let folder = w.memo(move |w| w.read(status)["working_directory"].clone());
+    let folder = w.memo(move |w| {
+        let state = w.read(status);
+        (
+            state["working_directory"].clone(),
+            super::folder_label(&state),
+        )
+    });
     let pick = picking.clone();
     w.effect(move |w| {
-        let wd = w.read(folder);
+        let (wd, label) = w.read(folder);
         let staged = read(&panel, w, &rec, |d| d.folder.clone()).flatten();
         w.untrack(|w| {
             let row = words_and_buttons(w, shown);
             let effective = text(&wd, "effective");
-            let source = text(&wd, "source");
             let said = match (&staged, effective.is_empty()) {
                 (Some(chosen), _) if chosen.is_empty() => {
                     "The parent's folder, once saved".to_owned()
                 }
                 (Some(chosen), _) => format!("{}, once saved", chosen_name(chosen)),
                 (None, true) => "No folder".to_owned(),
-                (None, false) if source.is_empty() => effective.to_owned(),
-                (None, false) => format!("{effective} · from {source}"),
+                (None, false) => label,
             };
             words(w, row, &said);
             let row = trailing(w, row);

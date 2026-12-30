@@ -558,6 +558,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/fiote-settings.case"),
     ),
     (
+        "fiote-access.case",
+        include_str!("../../cases/fiote-access.case"),
+    ),
+    (
         "fiote-quiet.case",
         include_str!("../../cases/fiote-quiet.case"),
     ),

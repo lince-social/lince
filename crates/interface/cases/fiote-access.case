@@ -1,0 +1,88 @@
+case fiote_folder_access
+tags fiote
+output 1600x900
+timeout 20
+patience 8
+limit 240
+folder "scope-demo/project"
+
+place "Fiote Castle"
+wait for button "Settings" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Fiotes" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Lince Fiote" in "Fiote Castle"
+click button "Lince Fiote" in "Fiote Castle"
+wait for button "Back to fiotes" in "Fiote Castle"
+wait for any "*Needs a provider" in "Fiote Castle"
+wait for label "No folder" in "Fiote Castle"
+wait rest
+expect button "Read sibling folders" in "Fiote Castle" absent
+expect button "Unrestricted access" in "Fiote Castle" absent
+click button "Change" in "Fiote Castle"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/scope-demo/project"
+key Enter
+wait for label "Folder shown" in "File picker" value "*/scope-demo/project"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for button "Save changes" in "Fiote Castle"
+expect button "Read sibling folders" in "Fiote Castle" absent
+expect button "Unrestricted access" in "Fiote Castle" absent
+click button "Save changes" in "Fiote Castle"
+wait for label "Save state" in "Fiote Castle" value "Saved*"
+wait for label "*/scope-demo/project*" in "Fiote Castle"
+wait for label "Commands use only the chosen folder*" in "Fiote Castle"
+wait for label "Danger. Commands can read credentials*" in "Fiote Castle"
+wait for button "Context for this Fiote" in "Fiote Castle" collapsed
+wait rest
+expect button "Read sibling folders" in "Fiote Castle" inside
+expect button "Unrestricted access" in "Fiote Castle" inside
+expect button "Read sibling folders" in "Fiote Castle" clear-of button "Unrestricted access" in "Fiote Castle"
+expect button "Restrict to folder" in "Fiote Castle" absent
+tree
+snapshot "folder-only"
+
+click button "Read sibling folders" in "Fiote Castle"
+wait for button "Confirm Read sibling folders" in "Fiote Castle"
+expect button "Unrestricted access" in "Fiote Castle" shown
+expect button "Restrict to folder" in "Fiote Castle" absent
+expect label "Commands use only the chosen folder*" in "Fiote Castle" shown
+wait rest
+snapshot "confirm-sibling-read"
+click button "Confirm Read sibling folders" in "Fiote Castle"
+wait for label "Commands can also read visible sibling folders*" in "Fiote Castle"
+wait for button "Restrict to folder" in "Fiote Castle"
+expect button "Read sibling folders" in "Fiote Castle" absent
+expect button "Unrestricted access" in "Fiote Castle" shown
+wait rest
+snapshot "sibling-read"
+click button "Restrict to folder" in "Fiote Castle"
+wait for label "Commands use only the chosen folder*" in "Fiote Castle"
+wait gone button "Restrict to folder" in "Fiote Castle"
+wait for button "Read sibling folders" in "Fiote Castle"
+
+click button "Unrestricted access" in "Fiote Castle"
+wait for button "Confirm Unrestricted access" in "Fiote Castle"
+expect button "Read sibling folders" in "Fiote Castle" shown
+expect button "Restrict to folder" in "Fiote Castle" absent
+expect label "Commands use only the chosen folder*" in "Fiote Castle" shown
+expect label "Danger. Commands can read credentials*" in "Fiote Castle" shown
+wait rest
+snapshot "confirm-unrestricted"
+click button "Confirm Unrestricted access" in "Fiote Castle"
+wait for label "Unrestricted commands have full access*" in "Fiote Castle"
+wait for button "Restrict to folder" in "Fiote Castle"
+expect button "Unrestricted access" in "Fiote Castle" absent
+expect button "Read sibling folders" in "Fiote Castle" shown
+wait rest
+snapshot "unrestricted"
+click button "Restrict to folder" in "Fiote Castle"
+wait for label "Commands use only the chosen folder*" in "Fiote Castle"
+wait gone button "Restrict to folder" in "Fiote Castle"
+wait for button "Read sibling folders" in "Fiote Castle"
+wait for button "Unrestricted access" in "Fiote Castle"
+wait for button "Context for this Fiote" in "Fiote Castle" collapsed
+wait rest
+snapshot "restricted-again"

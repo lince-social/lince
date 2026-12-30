@@ -585,11 +585,10 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
     }
     let wd = &s["working_directory"];
     let effective = text(wd, "effective");
-    let source = text(wd, "source");
-    let said = match (effective.is_empty(), source.is_empty()) {
-        (true, _) => "No working folder".to_owned(),
-        (false, true) => format!("Working folder · {effective}"),
-        (false, false) => format!("Working folder · {effective} · from {source}"),
+    let said = if effective.is_empty() {
+        "No working folder".to_owned()
+    } else {
+        format!("Working folder · {}", settings::folder_label(s))
     };
     words(
         w,

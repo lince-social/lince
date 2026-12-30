@@ -196,7 +196,17 @@ fn native_studio_geist_workspace_trains_compares_and_reopens_only_its_own_sessio
     editor.0.click(Role::Button, "Against free swing").unwrap();
     editor.0.pump();
     editor.field("Starting angle (degrees)", "-45");
-    assert!(editor.press("Test both").starts_with("Test at -45.0°"));
+    let compared = editor.press("Test both");
+    assert!(compared.starts_with("Test at -45.0°"));
+    assert!(editor.press("Swap models").starts_with("Rule selected"));
+    let swapped = editor.press("Test both");
+    assert_eq!(compared.lines().nth(1), swapped.lines().nth(1));
+    assert!(swapped.contains("Rule selected"));
+    assert!(
+        editor
+            .press("Swap models")
+            .starts_with("Controller selected")
+    );
     editor.press("Preview controller");
     assert!(
         editor
@@ -222,7 +232,7 @@ fn native_studio_geist_workspace_trains_compares_and_reopens_only_its_own_sessio
     );
     assert!(reopened.press("Next epoch").starts_with("Training ·"));
     let other = lince_scene::Pid::generate();
-    let mut second = workspace_editor(root, other, "chair");
+    let second = workspace_editor(root, other, "chair");
     assert!(second.0.find(Role::Button, "Push chair").is_some());
     assert!(
         root.join("geist-studios")
@@ -232,6 +242,54 @@ fn native_studio_geist_workspace_trains_compares_and_reopens_only_its_own_sessio
     );
     assert!(!root.join("geist-studios").join(other.ulid()).exists());
     assert!(!root.join("geist").exists());
+}
+
+#[test]
+#[ignore]
+fn native_studio_geist_workspace_compares_conditions_and_plays_the_other_studies() {
+    std::env::var_os("LINCE_GEIST_TEST_WORKER").expect("Select the bounded Lince worker");
+    let scratch = tempfile::tempdir().unwrap();
+    let mut editor = workspace_editor(scratch.path(), lince_scene::Pid::generate(), "chair");
+    for (action, detail) in [
+        ("Push chair", "Tile 20 N"),
+        ("Timber · 20 N", "Timber 20 N"),
+        ("Tile · 30 N", "Tile 30 N"),
+        ("Next result", "Tile 30 N"),
+        ("Timber · 30 N", "Timber 30 N"),
+    ] {
+        let text = editor.press(action);
+        assert!(text.contains(detail), "{text}");
+        assert!(
+            editor
+                .0
+                .find(Role::Button, "Assistance withdrawn")
+                .is_some()
+        );
+    }
+    for (tab, command, comparison) in [
+        ("Clock", "Run clock", "Calibrated clock"),
+        ("Clock", "Compare gusts", "Passive reference"),
+        ("Tank", "Run tank", "Withhold rain"),
+        ("Room", "Welcome visitor", "Ordinary room"),
+        ("Bell", "Plan bell", "Late start outcome"),
+    ] {
+        editor.0.click(Role::Button, tab).unwrap();
+        editor.0.pump();
+        let report = editor.press(command);
+        assert!(
+            editor.0.find(Role::Button, comparison).is_some(),
+            "{command} · {report}"
+        );
+        if command == "Compare gusts" {
+            assert!(editor.press("Reversed gust").contains("Reversed"));
+            assert!(editor.press("Next result").contains("Reversed"));
+            assert!(editor.press("Shifted gust").contains("Shifted"));
+        }
+        editor.0.click(Role::Button, comparison).unwrap();
+        editor.0.pump();
+        editor.0.click(Role::Button, "End").unwrap();
+        editor.0.pump();
+    }
 }
 
 fn saved(path: &Path) -> (u64, Value) {

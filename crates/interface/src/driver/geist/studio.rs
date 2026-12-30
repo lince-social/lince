@@ -9,6 +9,7 @@ use lince_laboratory::geist::{
     learning::{Study, feedback::Preference, teaching::Lesson},
     matrix::Matrix,
     runtime::{VisitTrial, Will},
+    scenarios::chair::Floor,
     short, site, wind,
     worker::{self, Capture, Evidence, Subject},
 };
@@ -110,12 +111,46 @@ impl Choice {
     }
 }
 
+#[derive(Clone, Copy, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum Condition {
+    Tile,
+    Timber,
+    HardTile,
+    HardTimber,
+    Reference,
+    Reversed,
+    Shifted,
+}
+
+impl Condition {
+    pub fn gust(self) -> Option<(usize, wind::Gust)> {
+        match self {
+            Self::Reference => Some((0, wind::Gust::Reference)),
+            Self::Reversed => Some((1, wind::Gust::Reversed)),
+            Self::Shifted => Some((2, wind::Gust::Shifted)),
+            _ => None,
+        }
+    }
+
+    pub fn push(self) -> Option<(Floor, bool)> {
+        match self {
+            Self::Tile => Some((Floor::Tile, false)),
+            Self::Timber => Some((Floor::Timber, false)),
+            Self::HardTile => Some((Floor::Tile, true)),
+            Self::HardTimber => Some((Floor::Timber, true)),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "op", content = "args", rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) enum Action {
     Control(super::control::Edit),
     Select(Choice),
     RunStudy(Choice),
+    ShowCondition(Condition),
     Observe,
     Restrict,
     All,
@@ -276,6 +311,7 @@ pub(super) struct Studio {
     result: Option<Capture>,
     parent: Option<Digest>,
     index: usize,
+    condition: Option<Condition>,
     review_pairs: Option<Review>,
     evidence: Option<(String, usize, Digest)>,
     matrix: Matrix,
@@ -305,6 +341,7 @@ impl Studio {
             evidence: None,
             inventory: None,
             index: 0,
+            condition: None,
             fork: None,
             paused: false,
         }
@@ -320,7 +357,7 @@ impl Studio {
         if self.controls_visible {
             return self.workshop.timeline();
         }
-        super::view::prepare(self.result.as_ref()?, self.index)
+        super::view::prepare(self.result.as_ref()?, self.index, self.condition)
     }
 
     fn preview(&self) -> Result<String, String> {
@@ -428,6 +465,7 @@ impl Studio {
         self.fork = None;
         self.paused = false;
         self.index = 0;
+        self.condition = None;
         self.preview()
     }
 
@@ -546,6 +584,7 @@ impl Studio {
             self.matrix.record(&capture)?;
         }
         self.index = capture.initial_selection();
+        self.condition = None;
         self.parent = parent;
         self.review_pairs = None;
         self.evidence = None;
@@ -617,15 +656,20 @@ impl Studio {
                 .iter()
                 .enumerate()
                 .map(|(i, c)| {
-                    let m = &c.results[0];
+                    let (position, gust) = self.condition.and_then(Condition::gust)
+                        .unwrap_or((0, wind::Gust::Reference));
+                    let Some(m) = c.results.get(position) else {
+                        return "Missing gust trace".to_owned();
+                    };
                     format!(
-                        "{} {:?} · {} fits · {:.3}° · {:.3} rad/s · {:.4} J · {:.1} kg · {}",
+                        "{} {:?} · {gust:?} · {} fits · {:.3}° · {:.3} rad/s · {:.4} J · {} interventions · {:.1} kg · {}",
                         if i == self.index { "→" } else { " " },
                         c.mode,
                         c.evaluated,
                         m.angle_rad.to_degrees(),
                         m.rate_rad_s,
                         m.work_j,
+                        m.interventions,
                         c.design.model.mass_kg,
                         if w.frontier.contains(&i) {
                             "frontier".to_owned()
@@ -706,10 +750,22 @@ impl Studio {
                 .iter()
                 .enumerate()
                 .map(|(i, b)| {
+                    let (floor, hard) = self.condition.and_then(Condition::push)
+                        .unwrap_or((Floor::Tile, false));
+                    let Some((trial, _)) = b.playback(floor, hard) else {
+                        return "Missing push trace".to_owned();
+                    };
+                    let score = trial.assisted;
+                    let outcome = if !trial.resolved { "unresolved" }
+                        else if score.stable() { "stable" } else { "limit exceeded" };
                     format!(
-                        "{} {:?} · {} passed · {} without assistance · {} held out",
+                        "{} {:?} · {:.0} cm stance · {floor:?} {:.0} N · {outcome} · {:.2}° · {:.1} mm slip\n   {} passed · {} without assistance · {} held out",
                         if i == self.index { "→" } else { " " },
                         b.response,
+                        b.design.half_spread_m * 200.,
+                        trial.push.force_n,
+                        score.max_tilt_deg,
+                        score.max_slip_m * 1000.,
                         b.passes,
                         b.passes_after_withdrawal,
                         b.held_out_passes
@@ -745,8 +801,8 @@ impl Studio {
                 .iter()
                 .map(|r| {
                     format!(
-                        "{:?} · inflow {} L · final {} L · cost {} · met {}",
-                        r.policy, r.rain_l, r.at_90_l, r.cost, r.feasible
+                        "{:?} · rain {} L · at 60 s {} L · {:?} · final {} L · cost {} · met {}",
+                        r.policy, r.rain_l, r.at_60_l, r.decisions[1], r.at_90_l, r.cost, r.feasible
                     )
                 })
                 .collect::<Vec<_>>()
@@ -939,6 +995,7 @@ impl Studio {
             && matches!(
                 &action,
                 Action::Evidence
+                    | Action::ShowCondition(_)
                     | Action::Matrix
                     | Action::Next
                     | Action::Keep
@@ -958,6 +1015,17 @@ impl Studio {
             Action::RunStudy(c) => {
                 self.select(c.subject())?;
                 self.run(stop)
+            }
+            Action::ShowCondition(condition) => {
+                let evidence = &self.result()?.report.evidence;
+                if condition.gust().is_some() && !matches!(evidence, Evidence::Wind(_)) {
+                    return Err("Run Compare gusts first.".into());
+                }
+                if condition.push().is_some() && !matches!(evidence, Evidence::Chair(_)) {
+                    return Err("Run Push chair first.".into());
+                }
+                self.condition = Some(condition);
+                self.review()
             }
             Action::ResetHand(value) => {
                 let target_degrees = value

@@ -79,7 +79,7 @@ impl Proposal {
                 let moment = shape.force(u) * a.cos() * shape.model.length_m;
                 controller.torque(a, v, Some(moment)).unwrap_or(f64::NAN)
             },
-            gust == Gust::Reference,
+            true,
         )
     }
 }

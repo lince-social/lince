@@ -335,16 +335,17 @@ fn pendulum(
 }
 
 fn study(w: &mut World, parent: NodeIdx, button: &Button, page: Page) {
-    use Action::RunStudy as Run;
+    use super::studio::Condition;
+    use Action::{RunStudy as Run, ShowCondition as Show};
     let (title, help, experiments): (&str, &str, &[(&str, Action)]) = match page {
         Page::Chair => (
             "Can a chair catch itself?",
-            "Use Next result to compare the original chair, wider feet, counterforce and moving ballast. Inspect the harder pushes.",
+            "Push the chair, then select a floor and force. Use Next result to compare the original chair, a repair, counterforce and moving ballast.",
             &[("Push chair", Run(Choice::Chair))],
         ),
         Page::Clock => (
             "Time in a gust",
-            "Run the clock to see the moving frame. Compare gusts tests stabilization and alternative designs. Fit gains tests reversed and shifted wind.",
+            "Run the clock to see how its frame moves. Choose Compare gusts to test four designs. Change the wind and compare their motion, work and interventions.",
             &[
                 ("Run clock", Run(Choice::Clock)),
                 ("Compare gusts", Run(Choice::Wind)),
@@ -376,6 +377,30 @@ fn study(w: &mut World, parent: NodeIdx, button: &Button, page: Page) {
     look::heading(w, parent, title);
     look::paragraph(w, parent, look::BODY, look::INK, help);
     actions(w, parent, button, experiments);
+    match page {
+        Page::Chair => actions(
+            w,
+            parent,
+            button,
+            &[
+                ("Tile · 20 N", Show(Condition::Tile)),
+                ("Timber · 20 N", Show(Condition::Timber)),
+                ("Tile · 30 N", Show(Condition::HardTile)),
+                ("Timber · 30 N", Show(Condition::HardTimber)),
+            ],
+        ),
+        Page::Clock => actions(
+            w,
+            parent,
+            button,
+            &[
+                ("Reference gust", Show(Condition::Reference)),
+                ("Reversed gust", Show(Condition::Reversed)),
+                ("Shifted gust", Show(Condition::Shifted)),
+            ],
+        ),
+        _ => {}
+    }
     look::heading(w, parent, "Review the latest trial");
     look::paragraph(
         w,

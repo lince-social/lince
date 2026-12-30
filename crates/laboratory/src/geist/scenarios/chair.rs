@@ -369,6 +369,13 @@ pub struct Trial {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Playback {
+    pub trial: usize,
+    pub assisted: Vec<Point>,
+    pub withdrawn: Vec<Point>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Branch {
     pub design: Design,
     pub response: Response,
@@ -376,8 +383,16 @@ pub struct Branch {
     pub passes: usize,
     pub passes_after_withdrawal: usize,
     pub held_out_passes: usize,
-    pub example: Vec<Point>,
-    pub unassisted_example: Vec<Point>,
+    pub playbacks: Vec<Playback>,
+}
+
+impl Branch {
+    pub fn playback(&self, floor: Floor, held_out: bool) -> Option<(&Trial, &Playback)> {
+        self.playbacks.iter().find_map(|track| {
+            let trial = self.trials.get(track.trial)?;
+            (trial.push.floor == floor && trial.held_out == held_out).then_some((trial, track))
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -488,8 +503,7 @@ fn evaluate(d: Design, response: Response, steps: &mut u64) -> Result<Branch, St
         passes: 0,
         passes_after_withdrawal: 0,
         held_out_passes: 0,
-        example: Vec::new(),
-        unassisted_example: Vec::new(),
+        playbacks: Vec::with_capacity(4),
     };
     let mut plot = Vec::with_capacity(151);
     let mut free = Vec::with_capacity(151);
@@ -502,9 +516,12 @@ fn evaluate(d: Design, response: Response, steps: &mut u64) -> Result<Branch, St
         } else {
             run(d, push, Response::Passive, steps, &mut free)?
         };
-        if !held_out && push.floor == Floor::Tile && push.height_m == 0.9 && push.force_n > 0.0 {
-            branch.example.clone_from(&plot);
-            branch.unassisted_example.clone_from(&free);
+        if push.height_m == 0.9 && push.force_n > 0.0 {
+            branch.playbacks.push(Playback {
+                trial: branch.trials.len(),
+                assisted: plot.clone(),
+                withdrawn: free.clone(),
+            });
         }
         if a_ok && assisted.stable() {
             if held_out {
@@ -644,6 +661,23 @@ mod tests {
             [Floor::Timber.contact(), Floor::Tile.contact()]
         );
         assert_eq!(result.branches[1].passes, 8);
+        for branch in &result.branches {
+            for floor in [Floor::Tile, Floor::Timber] {
+                for held_out in [false, true] {
+                    let (trial, track) = branch.playback(floor, held_out).unwrap();
+                    assert_eq!(trial.push.force_n, if held_out { 30. } else { 20. });
+                    assert_eq!(track.assisted.len(), track.withdrawn.len());
+                    assert_eq!(track.assisted.last().unwrap().at_ns, HORIZON);
+                    assert!(
+                        track
+                            .assisted
+                            .iter()
+                            .zip(&track.withdrawn)
+                            .all(|(a, b)| a.at_ns == b.at_ns)
+                    );
+                }
+            }
+        }
         assert!(result.branches[1].passes_after_withdrawal < 8);
         for trial in &result.branches[1].trials {
             let baseline = result.branches[0]

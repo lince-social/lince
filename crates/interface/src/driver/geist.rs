@@ -135,6 +135,7 @@ fn mount(
                     action,
                     Action::Control(_)
                         | Action::RunStudy(_)
+                        | Action::ShowCondition(_)
                         | Action::Run
                         | Action::Pause
                         | Action::Epoch

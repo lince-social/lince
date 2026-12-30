@@ -1,4 +1,5 @@
 use super::super::spatial_sample::{Scene, cube, shade};
+use super::studio::Condition;
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -156,7 +157,11 @@ pub(super) fn build(w: &mut World, page: NodeIdx) -> Signal<Option<Arc<Timeline>
     result
 }
 
-pub(super) fn prepare(capture: &Capture, index: usize) -> Option<Arc<Timeline>> {
+pub(super) fn prepare(
+    capture: &Capture,
+    index: usize,
+    condition: Option<Condition>,
+) -> Option<Arc<Timeline>> {
     let timeline = match (&capture.input.subject, &capture.report.evidence) {
         (Subject::Site(study), Evidence::Site(report)) => {
             hillside(study, report.alternatives.get(index)?)?
@@ -166,8 +171,10 @@ pub(super) fn prepare(capture: &Capture, index: usize) -> Option<Arc<Timeline>> 
         (_, Evidence::Clock(c)) => timekeeping(c),
         (_, Evidence::Learning(r)) => motions(r)?,
         (_, Evidence::Engineering(e)) => circuitry(&e.board)?,
-        (_, Evidence::Wind(w)) => wind_trial(w, index)?,
-        (_, Evidence::Chair(c)) => seat(c.branches.get(index)?)?,
+        (_, Evidence::Wind(w)) => wind_trial(w, index, condition.unwrap_or(Condition::Reference))?,
+        (_, Evidence::Chair(c)) => {
+            seat(c.branches.get(index)?, condition.unwrap_or(Condition::Tile))?
+        }
         (_, Evidence::Bridge(b)) => crossing(b, b.trials.get(index)?)?,
         (_, Evidence::Tank(t)) => water(t)?,
         _ => return None,
@@ -928,7 +935,11 @@ fn circuitry(change: &engineering::BoardChange) -> Option<Timeline> {
     })
 }
 
-fn wind_frame(candidate: &wind::Alternative, sample: (u64, f64, f64, f64)) -> Arc<ScaleView> {
+fn wind_frame(
+    candidate: &wind::Alternative,
+    sample: (u64, f64, f64, f64),
+    gust: wind::Gust,
+) -> Arc<ScaleView> {
     let (at, angle, _, torque) = sample;
     let mut scene = Scene::default();
     let mut design = candidate.design;
@@ -965,14 +976,15 @@ fn wind_frame(candidate: &wind::Alternative, sample: (u64, f64, f64, f64)) -> Ar
         (design.area_m2 / std::f64::consts::PI).sqrt(),
         AMBER,
     );
-    let speed = wind::Gust::Reference.speed(at.saturating_sub(1) / 1_000_000);
+    let speed = gust.speed(at.saturating_sub(1) / 1_000_000);
+    let from = -0.82 * speed.signum();
     for h in [0.18, 0.28, 0.38] {
-        let end = -0.82 + 0.052 * speed;
-        bar(&mut scene, [-0.82, 0., h], [end, 0., h], 0.017, WATER);
+        let end = from + 0.052 * speed;
+        bar(&mut scene, [from, 0., h], [end, 0., h], 0.017, WATER);
         for dy in [-0.04, 0.04] {
             bar(
                 &mut scene,
-                [end - 0.05, 0., h + dy],
+                [end - 0.05 * speed.signum(), 0., h + dy],
                 [end, 0., h],
                 0.014,
                 WATER,
@@ -991,14 +1003,15 @@ fn wind_frame(candidate: &wind::Alternative, sample: (u64, f64, f64, f64)) -> Ar
     scene.view(SIZE, [0.12, -2.38, 0.91], [0., 0., 0.69], 0.7)
 }
 
-fn wind_trial(report: &wind::Comparison, index: usize) -> Option<Timeline> {
+fn wind_trial(report: &wind::Comparison, index: usize, condition: Condition) -> Option<Timeline> {
+    let (position, gust) = condition.gust()?;
     let selected = report.candidates.get(index)?;
     let passive = report
         .candidates
         .iter()
         .find(|c| c.mode == wind::Mode::Passive)?;
-    let trace = &selected.results.first()?.trace;
-    let reference = &passive.results.first()?.trace;
+    let trace = &selected.results.get(position)?.trace;
+    let reference = &passive.results.get(position)?.trace;
     let mut frames = Vec::new();
     let mut start = 0;
     let mut peak: f64 = 0.;
@@ -1013,10 +1026,10 @@ fn wind_trial(report: &wind::Comparison, index: usize) -> Option<Timeline> {
             start = frames.len();
         }
         frames.push(Frame {
-            main: wind_frame(selected, sample),
-            alternate: wind_frame(passive, ordinary),
+            main: wind_frame(selected, sample, gust),
+            alternate: wind_frame(passive, ordinary, gust),
             caption: format!(
-                "{:.1} s · {:?} {:.3}° · passive {:.3}° · torque {:.3} N m",
+                "{gust:?} · {:.1} s · {:?} {:.3}° · passive {:.3}° · torque {:.3} N m",
                 sample.0 as f64 / 1e9,
                 selected.mode,
                 sample.1.to_degrees(),
@@ -1070,9 +1083,14 @@ fn chair_parts(scene: &mut Scene, origin: [f64; 3], spread: f64, point: chair::P
     part([point.ballast_m, 0., 0.36], [0.09, 0.09, 0.09], AMBER);
 }
 
-fn seat_frame(branch: &chair::Branch, p: chair::Point) -> Arc<ScaleView> {
+fn seat_frame(branch: &chair::Branch, p: chair::Point, push: chair::Push) -> Arc<ScaleView> {
     let mut scene = Scene::default();
-    scene.add(cube(), [0., 0., -0.046], [2., 1.2, 0.09], 0xffa6acaa);
+    let floor = if push.floor == chair::Floor::Timber {
+        WOOD
+    } else {
+        0xffa6acaa
+    };
+    scene.add(cube(), [0., 0., -0.046], [2., 1.2, 0.09], floor);
     for i in -4..=4 {
         let x = i as f64 * 0.20;
         bar(&mut scene, [x, -0.6, 0.], [x, 0.6, 0.], 0.006, STEEL);
@@ -1081,16 +1099,16 @@ fn seat_frame(branch: &chair::Branch, p: chair::Point) -> Arc<ScaleView> {
     if (100_000_000..300_000_000).contains(&p.at_ns) {
         bar(
             &mut scene,
-            [-0.68, 0., 0.90],
-            [-0.31, 0., 0.90],
+            [-0.31 - 0.018 * push.force_n, 0., push.height_m],
+            [-0.31, 0., push.height_m],
             0.022,
             WATER,
         );
         for y in [-0.05, 0.05] {
             bar(
                 &mut scene,
-                [-0.39, 0., 0.90 + y],
-                [-0.31, 0., 0.90],
+                [-0.39, 0., push.height_m + y],
+                [-0.31, 0., push.height_m],
                 0.022,
                 WATER,
             );
@@ -1099,19 +1117,22 @@ fn seat_frame(branch: &chair::Branch, p: chair::Point) -> Arc<ScaleView> {
     scene.view(SIZE, [0.82, -1.84, 0.97], [0., 0., 0.46], 0.62)
 }
 
-fn seat(branch: &chair::Branch) -> Option<Timeline> {
+fn seat(branch: &chair::Branch, condition: Condition) -> Option<Timeline> {
+    let (floor, hard) = condition.push()?;
+    let (trial, track) = branch.playback(floor, hard)?;
     let mut frames = Vec::new();
-    for i in indices(branch.example.len()) {
-        let p = branch.example[i];
-        let free = *branch.unassisted_example.get(i)?;
+    for i in indices(track.assisted.len()) {
+        let p = track.assisted[i];
+        let free = *track.withdrawn.get(i)?;
         if p.at_ns != free.at_ns {
             return None;
         }
         frames.push(Frame {
-            main: seat_frame(branch, p),
-            alternate: seat_frame(branch, free),
+            main: seat_frame(branch, p, trial.push),
+            alternate: seat_frame(branch, free, trial.push),
             caption: format!(
-                "{:.2} s · {:?} {:.2}° / {:.1} mm · released {:.2}° / {:.1} mm",
+                "{floor:?} {:.0} N · {:.2} s · {:?} {:.2}° / {:.1} mm · released {:.2}° / {:.1} mm",
+                trial.push.force_n,
                 p.at_ns as f64 / 1e9,
                 branch.response,
                 p.tilt_deg,
@@ -1127,7 +1148,7 @@ fn seat(branch: &chair::Branch) -> Option<Timeline> {
         frames,
         main: "Chair response",
         alternate: "Assistance withdrawn",
-        legend: "The blue arrow shows the 20 N push at 0.9 m on tile. The yellow block tracks the movable ballast.",
+        legend: "The blue arrow shows force at the backrest. The yellow block tracks ballast. Look for more than 20 mm of slip or 5° of tilt.",
     })
 }
 

@@ -615,7 +615,15 @@ impl Workshop {
         };
         start.angle = degrees.to_radians();
         start.rate = 0.;
-        let active = self.project.model()?.clone();
+        let selected_rule = self.project.model()?.rule_text().is_some();
+        let learner = if selected_rule {
+            self.other
+                .as_ref()
+                .filter(|m| m.rule_text().is_none())
+                .ok_or("Record the teacher and fit one epoch before testing both.")?
+        } else {
+            self.project.model()?
+        };
         let reference = Model::rule(rule, problem.binding.senses.len(), problem.binding.outputs)?;
         let run = |model| {
             let ResultData::Comparison(c) =
@@ -625,11 +633,19 @@ impl Workshop {
             };
             Ok(c)
         };
-        let candidate = run(active)?;
+        let candidate = run(learner.clone())?;
         let baseline = run(reference.clone())?;
         let frames = view::challenge(&candidate, &baseline)
             .ok_or("The trials have different sample times.")?;
-        self.other = Some(reference);
+        let selected = if selected_rule {
+            if self.project.model()?.rule_text() != Some(rule) {
+                self.model(reference, "Pendulum teacher".into())?;
+            }
+            "Rule"
+        } else {
+            self.other = Some(reference);
+            "Controller"
+        };
         self.frames = Some(Arc::new(frames));
         self.comparison = None;
         let difference = candidate.score - baseline.score;
@@ -641,7 +657,7 @@ impl Workshop {
             "Rule ahead"
         };
         Ok(format!(
-            "Test at {degrees:+.1}° · {best}\nController {:+.6} · rule {:+.6} · free swing {:+.6}\nHigher scores mean less error and effort. The controller stays selected. Swap models to choose the rule.",
+            "Test at {degrees:+.1}° · {best}\nController {:+.6} · rule {:+.6} · free swing {:+.6}\nHigher scores mean less error and effort. {selected} selected. Use Swap models to change your pick.",
             candidate.score, baseline.score, candidate.ordinary
         ))
     }
@@ -732,6 +748,7 @@ impl Workshop {
                 let b = self.project.binding();
                 let model = Model::rule(&rule, b.senses.len(), b.outputs)?;
                 self.model(model, "Pendulum teacher".into())?;
+                self.other = None;
                 if record {
                     self.teach(false, false, stop)
                 } else {
@@ -1140,8 +1157,14 @@ impl Workshop {
             }
             Edit::Swap => {
                 let m = self.other.take().ok_or("Pin a model first")?;
+                let label = if m.rule_text().is_some() {
+                    "Rule"
+                } else {
+                    "Controller"
+                };
                 self.other = self.project.model.take();
-                self.model(m, "Pinned model".into())
+                let check = self.model(m, "Pinned model".into())?;
+                Ok(format!("{label} selected · {check}"))
             }
             Edit::Compare | Edit::Replay => self.compare(matches!(edit, Edit::Replay), stop),
             Edit::Train { method, one, warm } => self.fit(method, one, warm, false, stop),

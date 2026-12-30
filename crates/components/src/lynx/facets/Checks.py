@@ -69,6 +69,12 @@ with path.open("wb") as out:
             if side in shoulder:
                 assert abs(shoulder[side].dot(turn)) > 0.90, (side, i, "shoulder flip")
             shoulder[side] = turn
+            if 145 <= i <= 168 or i >= 451:
+                wrist = bones["carpus" + side].head
+                forearm = wrist - bones["radius" + side].head
+                hand = bones["forepaw" + side].head - wrist
+                limit = 56 if i <= 168 else 72
+                assert np.degrees(forearm.angle(hand)) < limit, (i, side, "wrist overfold")
             if settling or landing:
                 drop = bones["humerus" + side].head.z - bones["radius" + side].head.z
                 assert drop > 0.04, (side, i, "folded elbow", drop)

@@ -92,7 +92,7 @@ def levels(cat, names):
     eye = np.array([m.material_index == 1 for m in mesh.polygons])
     whiskers = mesh.attributes.get("Whiskers")
     close = np.array([item.value for item in whiskers.data]) if whiskers else np.zeros_like(eye)
-    full = np.vstack((f[~eye & ~close], f[close], f[eye]))
+    full = np.vstack((f[~eye], f[eye]))
     eyes = int(eye.sum())
     count = len(f) - eyes
     closed = np.array([tuple(v.co) for v in mesh.shape_keys.key_blocks["Blink"].data])

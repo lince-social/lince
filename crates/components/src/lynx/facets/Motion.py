@@ -250,14 +250,14 @@ def trace(k, j, body, lateral, start):
             * shape_line(
                 unroll,
                 [-0.464, -0.205, 0.0, 0.208, 0.404, 0.576, 0.776, 0.919, 1.0],
-                [0.0, 6.0, 27.0, 69.0, 102.0, 96.0, 51.0, 9.32, 0.0],
+                [0.0, 6.0, 25.0, 48.0, 63.0, 56.0, 33.0, 8.0, 0.0],
             )
             * (1.0 + 0.058 * var(4))
         )
-        toe = -0.46 * shoe + pace * (57.24 * fold + 12.6 * trail)
+        toe = -0.40 * shoe + pace * (29.0 * fold + 10.0 * trail)
         lift = (
             pace
-            * (97.7 * air + 33.72 * fold + 20.62 * trail + 38.1 * pulse(pull, 0.0, 0.191, 0.511))
+            * (76.0 * air + 23.0 * fold + 17.0 * trail + 35.0 * pulse(pull, 0.0, 0.191, 0.511))
             * (1.0 + 0.124 * var(7) + 0.204 * high)
         )
         side = sign * pace * (19.6 * air + 7.42 * fold + 6.4 * var(8) * trail)
@@ -268,7 +268,7 @@ def trace(k, j, body, lateral, start):
             lift=3.71 * settle - 4.2 * arc - 2.6 * fold,
             upper=2.78 - 20.15 * reach + 4.11 * fold - 10.23 * trail,
             lower=-3.3 - 19.2 * reach - 24.62 * air - 5.37 * trail,
-            carpal=-3.1 - 19.83 * reach + 71.42 * fold - 7.43 * trail,
+            carpal=-3.1 - 19.83 * reach + 30.0 * fold - 7.43 * trail,
             out=1.85 + 1.21 * fold,
             ankle=0.6 + 4.5 * fold,
             pivot=sign * (2.06 * reach + 1.49 * unloading),
@@ -729,12 +729,36 @@ def landing(v, j, leap):
     return placefeet(v, goals, rounds=24)
 
 
+def paw_strike(j):
+    q = rake(j)
+    pads = pad_goals(q)
+    reach = ease(j, 3.0, 7.5) * ease(j, 20.5, 14.0)
+    windup = pulse(j, 4.15, 7.0, 10.0)
+    recover = pulse(j, 12.4, 15.4, 20.8)
+    pads["Rf"][:, 2] -= 28.0 * windup + 18.0 * recover
+    pads["Rf"][:, 0] -= 44.0 * pulse(j, 10.0, 12.6, 17.0)
+    pads["Lf"][:, 0] -= 42.0 * ease(j, 0.3, 6.0) * ease(j, 23.0, 17.0)
+    for leg in ("Lf", "Rf"):
+        for name in ("out", "in", "ankle"):
+            shifted(q, leg + name)[:] *= 1.0 - 0.59 * reach
+    align = 12.0 * pulse(j, 3.5, 9.0, 12.4)
+    bend(q, Rfpivot=-align, Rftwist=align)
+    foot = shifted(q, "Rffoot")
+    foot -= 18.0 * windup + 16.0 * recover
+    carpal = shifted(q, "Rfcarpal")
+    carpal += reach * (0.55 * shifted(q, "Rflower") + 0.45 * foot - carpal)
+    wanted = {leg: pads[leg] for leg in ("Lf", "Rf")}
+    return placefeet(q, wanted, rounds=28)
+
+
 def animate(label, total):
     j = np.arange(total + 1, dtype=float)
     if label == "snow_walk":
         return trail_walk(j)
     if label == "walk":
         return approach(j)
+    if label == "swat":
+        return paw_strike(j)
     if label == "seated":
         return sit_down(j)
     if label in ("lie_down", "get_up"):

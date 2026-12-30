@@ -240,7 +240,8 @@ pub(super) fn guide(sample: &mut Sample, offset: Ground, t: f32, pull: bool) {
     if pull {
         x -= 0.13 * pulse(0.424, 0.511, 0.591, 0.719);
         y -= 0.052 * pulse(0.367, 0.507, 0.590, 0.701);
-        z = 0.125 * pulse(0.245, 0.45, 0.565, 0.74) - 0.011 * pulse(0.526, 0.577, 0.585, 0.627);
+        z = 0.125 * pulse(0.245, 0.45, 0.565, 0.74) + 0.011 * pulse(0.598, 0.635, 0.65, 0.71)
+            - 0.011 * pulse(0.526, 0.577, 0.585, 0.627);
     }
     paw[1].shift = [x, y, z];
     sample.paws = Some(paw);

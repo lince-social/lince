@@ -33,7 +33,7 @@ def reduce_channels(v, d, tol, hold):
     keep[hold, :] = True
     order = np.arange(n)[:, None]
     cols = np.arange(channels)
-    for _ in range(18):
+    for _ in range(32):
         a = np.maximum.accumulate(np.where(keep, order, 0), axis=0)
         b = np.minimum.accumulate(np.where(keep, order, n - 1)[::-1], axis=0)[::-1]
         h = b - a

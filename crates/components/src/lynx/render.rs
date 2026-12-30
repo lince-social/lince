@@ -364,14 +364,8 @@ impl Raster {
         } else {
             None
         };
-        let purple = [99, 102, 241, 255];
-        let coat = if level == 0 && style == Style::White {
-            mesh.body - 96
-        } else {
-            mesh.body
-        };
         let mut eyes = if style == Style::White {
-            purple
+            [99, 102, 241, 255]
         } else {
             [255; 4]
         };
@@ -382,10 +376,8 @@ impl Raster {
         }
         for (i, tri) in mesh.triangles.iter().enumerate() {
             let v = tri.map(|k| self.projected[k as usize]);
-            let color = if i < coat {
+            let color = if i < mesh.body {
                 view.shade(v.map(|q| q.world))
-            } else if i < mesh.body {
-                purple
             } else {
                 eyes
             };

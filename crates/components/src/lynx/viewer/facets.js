@@ -181,7 +181,8 @@ function createFacets(canvas,ground,data){
    if(ground.width!==w||ground.height!==h){ground.width=w;ground.height=h}
    pose(state.frame,state.life)
    const view=viewFor(figure,state,w,h)
-   automatic=detailLevel(.82*view.px,automatic)
+   const scale=state.focus==="body"?Math.min(w/1.57,h/1.09)*.953*state.zoom:view.px
+   automatic=detailLevel(.82*scale,automatic)
    const level=state.detail==="auto"?automatic:Number(state.detail)
    const mesh=data.meshes[level]
    const theta=state.light*rad
@@ -217,17 +218,12 @@ function createFacets(canvas,ground,data){
      gl.enable(gl.BLEND)
      gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
    }
-   const coat=style==="white"&&level===0?mesh.body-96:mesh.body
-   gl.drawElements(gl.TRIANGLES,coat*3,gl.UNSIGNED_SHORT,0)
+   gl.drawElements(gl.TRIANGLES,mesh.body*3,gl.UNSIGNED_SHORT,0)
    if(style==="ghost"){
      gl.disable(gl.BLEND)
      gl.depthFunc(gl.LESS)
    }
    const mind=state.life?.motion==="moving_object"
-   if(coat<mesh.body){
-     gl.uniform1i(u.eyes,1)
-     gl.drawElements(gl.TRIANGLES,(mesh.body-coat)*3,gl.UNSIGNED_SHORT,coat*6)
-   }
    gl.uniform1i(u.eyes,mind?2:1)
    gl.drawElements(gl.TRIANGLES,(mesh.faces-mesh.body)*3,gl.UNSIGNED_SHORT,mesh.body*6)
    return mesh.faces

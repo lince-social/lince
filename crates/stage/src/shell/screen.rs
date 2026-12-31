@@ -174,7 +174,7 @@ impl<H: Host> Stage<H> {
             d.height as f32 / d.scale.max(1e-3),
         ];
         Some(match rect {
-            CoverRect::Output => whole,
+            CoverRect::Output | CoverRect::Workspace => whole,
             CoverRect::Usable => self
                 .screen
                 .usable
@@ -438,6 +438,42 @@ impl<H: Host> Stage<H> {
         self.place_pinned(row);
     }
 
+    pub(crate) fn position_workspace_base(&mut self, output: usize) {
+        for k in 0..self.outputs[output].views.len() {
+            let id = self.outputs[output].views[k];
+            let v = &self.shell.views[id as usize];
+            if v.is_overlay() {
+                continue;
+            }
+            let Some(&row) = self.shell.workspaces[v.workspace as usize].z_list.first() else {
+                continue;
+            };
+            if self.row_fill(row) != Some(CoverRect::Workspace) {
+                continue;
+            }
+            let scale = self.outputs[output].desc.scale.max(0.001);
+            let centre = v.camera.centre;
+            let size = [
+                v.target.width() as f32 / scale,
+                v.target.height() as f32 / scale,
+            ];
+            let ratio = (f64::from(scale) / v.px_per_unit().max(1e-12)) as f32;
+            let pl = &mut self.shell.placements;
+            let pose = &mut pl.resolved[row as usize];
+            let changed =
+                pose.scale != ratio || pose.pos[0] != centre[0] || pose.pos[1] != centre[1];
+            if pose.scale != ratio {
+                pose.scale = ratio;
+                pl.refresh_bounds(row);
+            }
+            if self.wanted_size(row) != size {
+                self.resize_row(row, size, centre);
+            } else if changed {
+                self.move_row(row, centre[0], centre[1]);
+            }
+        }
+    }
+
     pub(crate) fn place_pinned(&mut self, row: Row) {
         if self.row_grabbed(row) {
             return;
@@ -642,7 +678,7 @@ impl<H: Host> Stage<H> {
         match fill {
             Some(rect) => {
                 let ws = self.shell.placements.workspace[row as usize];
-                if !self.is_screen_workspace(ws) {
+                if rect != CoverRect::Workspace && !self.is_screen_workspace(ws) {
                     self.attach_pin(row, ScreenPin::at([0.0, 0.0]));
                 } else {
                     self.unpin_from_window(row);
@@ -775,7 +811,11 @@ impl<H: Host> Stage<H> {
         let at = w
             .z_list
             .iter()
-            .filter(|&&r| r != row && self.row_layer(r) <= layer)
+            .filter(|&&r| {
+                r != row
+                    && self.row_layer(r) <= layer
+                    && self.row_fill(row) != Some(CoverRect::Workspace)
+            })
             .count();
         self.shell.place_in_stack(row, at);
         let b = crate::geom::Rect::from_xywh(
@@ -950,12 +990,14 @@ impl<H: Host> Stage<H> {
                     x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1
                 })
             };
-            let corner = self.item_row(self.screen.reveals[&row].trigger).filter(|r| {
-                matches!(
-                    self.screen.controls.get(r),
-                    Some(WorkspaceControl::Corner | WorkspaceControl::DrawerCorner)
-                )
-            });
+            let corner = self
+                .item_row(self.screen.reveals[&row].trigger)
+                .filter(|r| {
+                    matches!(
+                        self.screen.controls.get(r),
+                        Some(WorkspaceControl::Corner | WorkspaceControl::DrawerCorner)
+                    )
+                });
             let button = self.screen.controls.get(&row) == Some(&WorkspaceControl::Toolbar)
                 && self.screen.controls.iter().any(|(&r, &role)| {
                     let pl = &self.shell.placements;
@@ -1014,12 +1056,13 @@ impl<H: Host> Stage<H> {
                 _ => {
                     self.screen.edit
                         || focus.is_some()
-                            && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger))
+                            && (focus == item
+                                || focus == Some(r.trigger)
+                                || sibling == Some(r.trigger))
                 }
             };
-            let shown = (held || r.hovered)
-                && !self.hidden_with_window(row)
-                && !self.held_hidden(row);
+            let shown =
+                (held || r.hovered) && !self.hidden_with_window(row) && !self.held_hidden(row);
             if (row as usize) < self.shell.placements.flags.len()
                 && self.shell.placements.hidden(row) == shown
             {
@@ -1119,6 +1162,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn workspace_control_locked(&self, row: Row) -> bool {
+        if self.row_fill(row) == Some(CoverRect::Workspace) {
+            return true;
+        }
         if !self.workspace_control(row) {
             return false;
         }

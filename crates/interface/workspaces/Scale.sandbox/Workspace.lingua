@@ -14,6 +14,7 @@ Extension @scale "lince.workspace" {
             records [
                 { uid "r_5DT98D4EMV2026FY9Y7V3J4ADJ" title "Studio log" text "Count the pale inlays on the ball" quantity 0 }
             ]
+            camera { node 340 travel "walk" distance 4 offset [0 1.123307596 0] angles [8 0 0] }
             destinations [
                 { name "Observable Universe" view { node 0 distance 1.05e+27 angles [17 -18 0] } }
                 { name "Cosmic web" view { node 1 distance 3.9e+25 angles [25 9 0] } }
@@ -46,6 +47,7 @@ Extension @scale "lince.workspace" {
                 { name "Saturn" view { node 23 distance 273690400.0 angles [15 -12 0] } }
                 { name "Uranus" view { node 35 distance 82172880.0 angles [15 -12 0] } }
                 { name "Neptune" view { node 37 distance 79775280.0 angles [15 -12 0] } }
+                { name "Stonehenge" view { node 340 travel "walk" distance 4 offset [0 1.123307596 0] angles [8 0 0] } }
             ]
             nodes [
                 { name "Observable Universe" form "web" size [8.8e+26 8.8e+26 8.8e+26] colour 8229600 secondary 15904134 }
@@ -792,6 +794,7 @@ Extension @scale "lince.workspace" {
                         [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
                     ]
                 }
+                { name "Stonehenge" form "frame" parent 15 surface [51.1789 -1.8262 0] }
             ]
         }
     }

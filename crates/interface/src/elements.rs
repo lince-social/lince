@@ -349,7 +349,7 @@ fn seed_ops_with(
                 PlacementFlags::default().with(PlacementFlags::MAXIMISED, true),
                 FILL_NATURAL,
             ),
-            Place::Fill(CoverRect::Output) => (
+            Place::Fill(CoverRect::Output | CoverRect::Workspace) => (
                 top_left,
                 PlacementFlags::default().with(PlacementFlags::FULLSCREEN, true),
                 FILL_NATURAL,

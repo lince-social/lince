@@ -8,10 +8,10 @@ data "scale-shelf-workspace"
 
 relaunch
 edit off
-wait for label "Spatial position" value "* / 32*Orbit*2.600 mm*"
+wait for label "Spatial position" value "* / 33*Orbit*2.600 mm*"
 settle 0.5
 snapshot "reopened"
 click button "Destinations"
 click button "›"
-wait for button "32   Ball return"
+wait for button "33   Ball return"
 tree

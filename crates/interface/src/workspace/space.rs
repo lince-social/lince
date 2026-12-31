@@ -1,4 +1,5 @@
 mod controls;
+mod ground;
 mod navigation;
 mod render;
 #[cfg(test)]
@@ -8,13 +9,13 @@ use super::Shared;
 use crate::adding::Adder;
 use lince_content::{
     reactive::{RtExt, Signal},
-    vocab::{CoverRect, ItemId, Pose, Visible},
+    vocab::{CoverRect, ItemId, Pose},
     world::{DeclareAt, World},
 };
 use lince_scene::{Pid, Scene, SceneOp, Text, Value};
 use lince_world::math::DVec3 as V;
 use navigation::Flight;
-use nucleus::canvas::declaration::space::{Destination, Form, KEY, Node, Space, View};
+use nucleus::canvas::declaration::space::{Destination, Form, KEY, Node, Space, Travel, View};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -58,7 +59,10 @@ struct Surface {
     generation: Signal<u64>,
     motion: Cell<u64>,
     moving: Cell<bool>,
-    walking: Cell<bool>,
+    speed: Cell<f64>,
+    sensitivity: Cell<f64>,
+    jump: Cell<Option<u64>>,
+    picture: Cell<Option<lince_content::rows::NodeIdx>>,
     menu: Signal<Menu>,
     drag: Cell<Option<([f32; 2], bool)>>,
     placing: Cell<Option<Form>>,
@@ -77,6 +81,9 @@ enum Menu {
 
 pub(super) fn install(w: &mut World, sh: &Shared) {
     w.set_ext(Rc::new(Surfaces::default()));
+    w.set_ext(Rc::new(lince_workspace::toolbar::NavigationControls(
+        Rc::new(controls::toolbar),
+    )));
     sync(w, sh);
 }
 
@@ -154,7 +161,6 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                     .position(|d| d.view.node == view.node)
             })
             .unwrap_or(0);
-        let edit = sh.components.model().edit;
         let surface = w.within(w.rt.root(), |w| {
             let host = Rc::new(Surface {
                 pid: ws.pid,
@@ -168,7 +174,10 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 generation: w.signal(0),
                 motion: Cell::new(0),
                 moving: Cell::new(false),
-                walking: Cell::new(false),
+                speed: Cell::new(1.),
+                sensitivity: Cell::new(1.),
+                jump: Cell::new(None),
+                picture: Cell::new(None),
                 menu: w.signal(Menu::None),
                 drag: Cell::new(None),
                 placing: Cell::new(None),
@@ -184,17 +193,10 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                     workspace: stage,
                     pose: Pose::flat(0., 0.),
                     size: [1280., 720.],
-                    layer: 1,
+                    layer: 0,
                 },
             );
-            w.fill(item, Some(CoverRect::Output));
-            let scope = w.kept_scope(item);
-            w.within(scope, |w| {
-                w.effect(move |w| {
-                    let show = !w.get(edit);
-                    w.set_visible(item, Visible::Shown(show));
-                })
-            });
+            w.fill(item, Some(CoverRect::Workspace));
             host
         });
         mounted.push(surface);
@@ -261,6 +263,8 @@ impl Surface {
     fn change(self: &Rc<Self>, w: &mut World, f: impl FnOnce(&mut View)) {
         let serial = self.stop();
         f(&mut self.camera.borrow_mut());
+        self.constrain();
+
         self.moving.set(true);
         self.refresh(w);
         let h = self.clone();
@@ -316,7 +320,7 @@ impl Surface {
         self.placing.set(None);
         w.set(self.menu, Menu::None);
         w.set(self.message, String::new());
-        self.walking.set(false);
+        self.jump.set(None);
         let flight = Flight::new(&self.data.borrow(), &self.camera.borrow(), view);
         self.moving.set(true);
         self.tick(w, flight, lince_wire::now_ns(), id);
@@ -328,6 +332,9 @@ impl Surface {
         }
         let t = lince_wire::now_ns().saturating_sub(start) as f64 / 1e9 / flight.seconds;
         *self.camera.borrow_mut() = flight.sample(t);
+        if t >= 1. {
+            self.constrain();
+        }
         self.moving.set(t < 1.);
         if t < 1. {
             let h = self.clone();
@@ -347,7 +354,12 @@ impl Surface {
     }
 
     fn zoom(self: &Rc<Self>, w: &mut World, factor: f64) {
-        self.change(w, |v| navigation::zoom(&self.data.borrow(), v, factor));
+        self.change(w, |v| {
+            if v.travel != Travel::Orbit {
+                self.orbit(v);
+            }
+            navigation::zoom(&self.data.borrow(), v, factor);
+        });
     }
 
     fn select(self: &Rc<Self>, w: &mut World, f: [f32; 2]) {
@@ -407,8 +419,6 @@ impl Surface {
     }
 
     fn step(self: &Rc<Self>, w: &mut World, d: V) {
-        self.change(w, |v| {
-            navigation::translate(&self.data.borrow(), v, d, self.walking.get())
-        });
+        self.change(w, |v| self.advance(v, d));
     }
 }

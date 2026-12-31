@@ -612,6 +612,7 @@ fn pieces_around(clip: IRect, holes: &[(IRect, Row)], out: &mut [IRect; MAX_PIEC
 
 impl<H: Host> Stage<H> {
     pub(crate) fn compose(&mut self, o: usize) {
+        self.position_workspace_base(o);
         #[cfg(feature = "measure")]
         let cpu_start = thread_cpu_ns();
         let t_latch = now_ns();

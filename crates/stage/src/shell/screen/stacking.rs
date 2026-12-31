@@ -61,7 +61,14 @@ impl Screen {
         let Some(workspace) = shell.workspaces.get_mut(ws as usize) else {
             return;
         };
-        let layer = |row: &Row| self.layer_of(*row, &shell.tiling);
+        let layer = |row: &Row| {
+            (
+                self.fills
+                    .get(row)
+                    .is_none_or(|f| f.0 != CoverRect::Workspace),
+                self.layer_of(*row, &shell.tiling),
+            )
+        };
         if workspace.z_list.iter().map(layer).is_sorted() {
             return;
         }

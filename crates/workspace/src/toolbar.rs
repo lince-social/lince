@@ -20,6 +20,8 @@ pub const REVEAL_MS: u32 = 200;
 pub const SIZE: [f32; 2] = [strip_width(), ROW_H];
 pub type Bell = Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>;
 
+pub struct NavigationControls(pub Rc<dyn Fn(&mut World, NodeIdx, u8)>);
+
 pub struct VoiceIndicator(pub Rc<dyn Fn(&mut World,NodeIdx)>);
 
 pub const EDIT_OFF: &str = "Edit mode";
@@ -200,6 +202,9 @@ fn strip(
     );
     let group = strip_group(item);
     w.follow_scroll(group, strip);
+    if let Some(navigation) = w.ext::<NavigationControls>() {
+        (navigation.0)(w,strip,workspace);
+    }
     let wheel: lince_content::rows::WheelHandler =
         Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {
             let x = w.scroll_group_offset(group).map_or(0.0, |o| o[0]);

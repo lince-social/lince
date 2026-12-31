@@ -41,6 +41,8 @@ pub struct Destination {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct View {
+    #[serde(default, skip_serializing_if = "Travel::orbit")]
+    pub travel: Travel,
     pub node: usize,
     pub distance: f64,
     #[serde(default)]
@@ -53,6 +55,20 @@ pub struct View {
     pub selected: Option<usize>,
     #[serde(default = "fov")]
     pub fov: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Travel {
+    #[default]
+    Orbit,
+    Walk,
+    Fly,
+}
+impl Travel {
+    fn orbit(&self) -> bool {
+        *self == Self::Orbit
+    }
 }
 
 fn fov() -> f64 {

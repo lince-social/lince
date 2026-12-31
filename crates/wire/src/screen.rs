@@ -40,6 +40,7 @@ impl ScreenPin {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CoverRect {
+    Workspace,
     Usable,
     Output,
 }

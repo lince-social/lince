@@ -17,23 +17,13 @@ pub fn rotation(v: &View) -> Q {
     )
 }
 
-fn set_rotation(v: &mut View, q: Q) {
+pub fn set_rotation(v: &mut View, q: Q) {
     let q = q.normalize();
     v.orientation = Some([q.x, q.y, q.z, q.w]);
 }
 
-fn surface(body: &Node, [latitude, longitude, h]: [f64; 3]) -> Rel {
-    let (s, c) = latitude.to_radians().sin_cos();
-    let (u, v) = longitude.to_radians().sin_cos();
-    let normal = V::new(c * u, s, c * v);
-    let east = V::new(v, 0., -u);
-    let radii = V::from_array(body.size) * 0.5;
-    let point = radii.mul_elem(normal);
-    Rel {
-        trans: radii.mul_elem(point) / point.length() + normal * h,
-        rot: Q::from_basis(east, normal, east.cross(normal)),
-        scale: 1.,
-    }
+pub fn surface(body: &Node, at: [f64; 3]) -> Rel {
+    lince_world::scale::geodesy::Ellipsoid(V::from_array(body.size) * 0.5).site(at)
 }
 
 pub fn frames(s: &Space, anchor: usize) -> Vec<Rel> {
@@ -415,6 +405,7 @@ pub fn pick(s: &Space, v: &View, d: V) -> Option<usize> {
 pub fn focus(v: &View, s: &Space, i: usize) -> View {
     let mut out = v.clone();
     out.node = i;
+    out.travel = super::Travel::Orbit;
     out.selected = Some(i);
     out.offset = [0.; 3];
     out.distance = (V::from_array(s.nodes[i].size).max_element() * 1.7).clamp(1e-9, 1e31);

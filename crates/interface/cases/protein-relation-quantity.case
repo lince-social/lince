@@ -1,0 +1,60 @@
+case relation_quantity
+tags interface protein park
+output 1440x900
+record rule "Debt" quantity -7
+record rule "Empty" quantity 0
+record rule "Savings" quantity 8
+camera 20000 0 zoom 1
+settle 0.5
+place "Relation Sand"
+edit on
+wait for button "Physics"
+click button "Configure Protein"
+wait for button "Add a condition" in "Protein Castle"
+edit off
+wait gone button "Physics"
+settle 0.35
+click button "Add a condition" in "Protein Castle"
+choose combo "Condition" in "Protein Castle" "Kind"
+click field "Record kind" in "Protein Castle"
+wait for button "Rule"
+settle 0.3
+click button "Rule"
+settle 0.3
+click button "Run this query and keep results live" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Live"
+click button "Remove this Castle from the workspace" in "Protein Castle"
+wait gone group "Protein Castle"
+wait for button "Savings"
+wait for button "Empty"
+wait for button "Debt"
+camera 20000 0 zoom 1.2
+settle 2
+snapshot "signs"
+camera 20000 0 zoom 0.25
+settle 1
+snapshot "small"
+camera 20000 0 zoom 1
+edit on
+wait for button "Area settings…"
+click button "Area settings…"
+wait for button "Negative · Gold"
+settle 0.5
+snapshot "appearance"
+click button "Negative · Gold"
+wait for button "Positive · Accent"
+click button "Positive · Accent"
+settle 0.5
+snapshot "changes"
+click button "Remove this Castle from the workspace" in "Relation appearance"
+wait gone group "Relation appearance"
+edit off
+camera 20000 0 zoom 1.2
+settle 0.5
+expect button "Savings" shown
+expect button "Empty" shown
+expect button "Debt" shown
+snapshot "newcolors"
+camera 20000 0 zoom 0.25
+settle 0.5
+snapshot "proxycolors"

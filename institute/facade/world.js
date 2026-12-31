@@ -101,6 +101,7 @@ const visits = {
 }
 const defaults = () => ({
   active: 'scale',
+  streaming: true,
   followLooks: true,
   scale: start(),
   square: { x: 0, z: 0, zoom: 1 },
@@ -175,7 +176,8 @@ const fmt = (n) =>
       : (n < 10 ? n.toFixed(1) : Math.round(n)) + ' m'
 const xyz = (p) =>
   'X ' + +p.x.toFixed(1) + '   Y ' + +p.y.toFixed(1) + '   Z ' + +p.z.toFixed(1)
-let stream = false,
+let stream =
+    state.streaming && !new URLSearchParams(location.search).has('offline'),
   mode = '',
   tool = null,
   brush = { radius: 425, size: 5, power: 1, paint: 'Dig', soft: 0.34 },

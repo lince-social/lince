@@ -270,6 +270,9 @@ function landmark(root) {
     const rnd = seed(853),
       pos = [],
       colors = []
+    const clearings = state.pins
+      .filter((p) => p.kind === 'room' && meters(site, p) < 66)
+      .map((p) => local(p, site))
     for (let i = 0; i < 26600; i++) {
       const a = rnd() * tau,
         d = Math.sqrt(rnd()) * 30,
@@ -285,9 +288,11 @@ function landmark(root) {
           (0.06 + rnd() * 0.23) * (0.68 + 0.32 * Math.cos(x * 2.5 + z * 1.6)),
         y = groundAt(x, z) - 0.025
       const g = 0.19 + rnd() * 0.28
+      const hidden = clearings.some((p) => Math.hypot(p.x - x, p.z - z) < 4)
       for (let j = 0; j < 3; j++) {
         const dx = rnd() * 0.08 - 0.04,
           dz = rnd() * 0.08 - 0.04
+        if (hidden) continue
         pos.push(
           x + dx - 0.014,
           y,
@@ -381,6 +386,8 @@ function landmark(root) {
     update,
     avoid,
     floorHeight,
+    tufts,
+    stones: () => (field.visible && ruins.visible ? ruins : null),
     edit() {
       floor()
       tufts()

@@ -2,6 +2,100 @@ const { chromium } = require('playwright-core')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const assert = require('node:assert/strict')
+async function testDetail(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 960, height: 660 } })
+  const errors = [],
+    requests = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const sample = (name) =>
+    Buffer.from(
+      require('node:fs')
+        .readFileSync(path.join(__dirname, 'samples', name + '.js'), 'utf8')
+        .split("'")[3],
+      'base64',
+    )
+  const vector = sample('osm-14-8108-5472')
+  const elevation = sample('dem-12-1465-2406')
+  let retry = true,
+    hold = false
+  const respond = (route, body, status = 200) =>
+    route.fulfill({
+      status,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body,
+    })
+  await page.route('https://tiles.versatiles.org/**', (route) => {
+    const u = route.request().url().split('/tiles/')[1]
+    requests.push(u)
+    if (u.startsWith('osm-vector/')) {
+      if (hold) return respond(route, '', 503)
+      if (retry && u === 'osm-vector/14/5863/9625') {
+        retry = false
+        return respond(route, '', 503)
+      }
+      return respond(route, vector)
+    }
+    return respond(route, elevation)
+  })
+  const run = (s) => page.evaluate(s),
+    wait = (s) => page.waitForFunction(s, null, { timeout: 45000 })
+  const settled =
+    '!Tiles.status().missing && !Tiles.status().loading && !Tiles.status().refining'
+  await page.goto(url)
+  await wait('Globe.ready')
+  assert.equal(await run('stream'), true)
+  await run(
+    "motion.go('Porto Alegre',true);state.scale.clear=530;state.scale.lon=-51.165*rad",
+  )
+  await wait('Tiles.status().vectorZoom===14 && ' + settled)
+  assert.equal(requests.length, 0)
+  await run('state.scale.lat=-30.027*rad')
+  await wait('Tiles.status().bad>0')
+  await wait(settled)
+  assert.equal(
+    requests.filter((v) => v === 'osm-vector/14/5863/9625').length,
+    2,
+  )
+  await run('state.scale.lat=-30.0474*rad')
+  await wait('Tiles.status().count>100 && ' + settled)
+  await run('state.scale.lat=-30.027*rad')
+  await wait('Tiles.status().count===1 && ' + settled)
+  assert.equal(
+    requests.filter((v) => v === 'osm-vector/14/5863/9625').length,
+    2,
+  )
+  await run(
+    'Object.assign(state.scale,{lat:-29.9851*rad,lon:-51.1589*rad,clear:7800})',
+  )
+  await wait('Tiles.status().vectorZoom===13 && ' + settled)
+  assert(requests.some((u) => u === 'osm-vector/13/2931/4811'))
+  assert(!requests.some((u) => u.startsWith('satellite-raster')))
+  hold = true
+  await run('state.scale.clear=500')
+  await wait(
+    'Tiles.status().bad>0 && Tiles.status().detail>=15 && !Tiles.status().refining',
+  )
+  assert.equal(await run('Tiles.status().vectorZoom'), 13)
+  hold = false
+  await wait('Tiles.status().vectorZoom===14 && ' + settled)
+  await run("preset('Terrain')")
+  await wait('Tiles.status().cityTiles===0 && ' + settled)
+  assert(requests.some((u) => u === 'satellite-raster/12/1465/2405'))
+  await run(
+    "changeField({dataset:{field:'live'},type:'checkbox',checked:false})",
+  )
+  const count = requests.length
+  await page.reload()
+  await wait('Globe.ready && !Tiles.status().refining')
+  assert.equal(await run('stream'), false)
+  assert.equal(requests.length, count)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log(
+    'Automatic coverage after a pan, retry, cache reuse, 7.8 km view, vector refinement and offline preference',
+  )
+}
+
 async function test() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM,
@@ -14,6 +108,10 @@ async function test() {
     ],
   })
   try {
+    const url = pathToFileURL(
+      process.argv[2] || path.join(__dirname, 'index.html'),
+    ).href
+    await testDetail(browser, url)
     const page = await browser.newPage({
       viewport: { width: 960, height: 660 },
     })
@@ -38,7 +136,7 @@ async function test() {
           .locator('[data-do="' + s + '"]:visible')
           .first()
           .click(),
-      wait = (s) => page.waitForFunction(s, null, { timeout: 30000 }),
+      wait = (s) => page.waitForFunction(s, null, { timeout: 55000 }),
       field = (s) => page.locator('[data-field="' + s + '"]')
     const shot = async (n) => {
       if (process.env.OUTPUT)
@@ -46,9 +144,7 @@ async function test() {
           path: path.join(process.env.OUTPUT, n + '.png'),
         })
     }
-    await page.goto(
-      pathToFileURL(process.argv[2] || path.join(__dirname, 'index.html')).href,
-    )
+    await page.goto(url + '?offline')
     await wait(
       "Globe.ready && document.getElementById('mark1')?.hidden===false",
     )
@@ -65,6 +161,69 @@ async function test() {
     await page.waitForTimeout(350)
     assert.equal(await run('state.active'), 'scale')
     console.log('Portal and reverse crossing')
+    await run(
+      'motion.setPose({...start(),...offset(site,0,59),yaw:0,pitch:-.175})',
+    )
+    await wait('!Tiles.status().refining')
+    assert.deepEqual(
+      await run(`(()=>{
+      const p=state.scale, target=offset(p,0,-20), h=Globe.floor(target)+1.8
+      const visible=Globe.inSight(target,h)
+      state.edits.push({...offset(p,0,-10),size:4,soft:.6,depth:5})
+      Globe.edit()
+      const hidden=!Globe.inSight(target,h)
+      state.edits.pop()
+      Globe.edit()
+      return [visible, hidden, !Globe.inSight(offset(p,0,-200),150)]
+    })()`),
+      [true, true, true],
+    )
+    await click('edit')
+    await click('placeRoom')
+    await page.mouse.click(480, 330)
+    await wait("panel==='room'")
+    const anchor =
+      'state.pins.map(({lat,lon,height,bearing})=>[lat,lon,height,bearing])'
+    const location = await run(anchor)
+    await click('find:3')
+    await wait("$('mark1').hidden && !$('mark3').hidden")
+    await shot('fixed-room')
+    await page.keyboard.down('w')
+    await wait('state.pins[0].angle>0.4')
+    await wait('state.pins[0].ball.z<-.08')
+    await page.keyboard.up('w')
+    await run('state.scale.pitch=-.8')
+    await wait('state.pins[0].ball.z<-.3')
+    await shot('pushed-ball')
+    assert.deepEqual(await run(anchor), location)
+    await run('motion.stop();save()')
+    await page.reload()
+    await wait('Globe.ready && !!state.pins[0]')
+    assert.deepEqual(await run(anchor), location)
+    assert(await run('state.pins[0].ball.z<-.3'))
+    await click('edit')
+    await click('inspect:3')
+    await click('remove')
+    await click('placeNote')
+    await page.mouse.click(480, 400)
+    await page.locator('#drawer summary').click()
+    await page.locator('#lat').fill('51.1784')
+    await page.locator('#lon').fill('-1.8263')
+    await page.locator('#alt').fill('104.25')
+    await click('saveNote')
+    assert(
+      await run(
+        'state.pins[0].height===104.25 && state.pins[0].lat===51.1784*rad && state.pins[0].lon===-1.8263*rad',
+      ),
+    )
+    await click('edit')
+    await click('inspect:3')
+    await click('remove')
+    await key('Home')
+    console.log(
+      'Near and hidden markers, anchored walls, door, ball and reload',
+    )
+
     await click('edit')
     await click('newPortal')
     await field('dest.x').fill('12')
@@ -118,8 +277,9 @@ async function test() {
     await shot('orbit')
     await click('places')
     await click('go:Matterhorn')
-    await wait('Tiles.status().hit>=4 && !Tiles.status().loading')
-    await page.waitForTimeout(1500)
+    await wait(
+      'Tiles.status().hit>=4 && !Tiles.status().loading && !Tiles.status().refining && Globe.floor(state.scale)>2000',
+    )
     await shot('alpine')
     await click('places')
     await click('go:Porto Alegre')

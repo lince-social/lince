@@ -1,27 +1,17 @@
 'use strict'
 const Tiles = (() => {
-  const samples = new Set(parkFiles),
-    cache = new Map(),
-    requests = new Map(),
-    waiting = new Map(),
-    bad = new Set()
-  let wanted = new Map(),
-    tick = 0,
-    paused = 0,
-    loading = 0,
+  let tick = -100,
     revision = 0,
     dirty = true,
-    last = null,
-    refreshAt = 0,
-    total = 0,
+    last = '',
     generation = 0
   const live = new Map(),
-    base = () => state.style
-  const urls = {
-    sat: 'satellite-raster',
-    dem: 'elevation-raster',
-    osm: 'osm-vector',
-  }
+    staging = new Map(),
+    base = () => state.style,
+    sources = mapSources(() => {
+      dirty = true
+    }),
+    { cache } = sources
   const merc = (p) => [
     (p.lon / tau + 0.5 + 1) % 1,
     clamp(0.5 - Math.asinh(Math.tan(p.lat)) / tau, 0, 0.999999999),
@@ -39,122 +29,6 @@ const Tiles = (() => {
       id(k, z, Math.floor(u * n) % n, clamp(Math.floor(v * n), 0, n - 1)),
     )
   }
-  const decode = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0))
-  function localData(key) {
-    if (window.parkEmbedded)
-      return Promise.resolve(decode(window.parkEmbedded[key]))
-    return new Promise((ok, fail) => {
-      const s = document.createElement('script')
-      s.src = 'samples/' + key + '.js'
-      s.onerror = () => {
-        waiting.delete(key)
-        s.remove()
-        fail(new Error(key))
-      }
-      waiting.set(key, (str) => {
-        s.remove()
-        ok(decode(str))
-      })
-      document.head.append(s)
-    })
-  }
-  window.parkSample = (key, data) => {
-    waiting.get(key)?.(data)
-    waiting.delete(key)
-  }
-  async function fetchTile(key, signal) {
-    const [k, z, x, y] = key.split('-')
-    let bytes
-    if (samples.has(key)) bytes = await localData(key)
-    else {
-      const url =
-        'https://tiles.versatiles.org/tiles/' +
-        urls[k] +
-        '/' +
-        [z, x, y].join('/')
-      const res = await fetch(url, {
-        signal,
-        referrerPolicy: 'strict-origin-when-cross-origin',
-      })
-      if (res.status === 429) {
-        const delay = res.headers.get('Retry-After')
-        paused = Math.max(
-          paused,
-          Number(delay) > 0
-            ? Date.now() + 1000 * Number(delay)
-            : Date.parse(delay) || Date.now() + 60000,
-        )
-        throw Error('rate')
-      }
-      if (!res.ok) throw Error(res.status)
-      bytes = new Uint8Array(await res.arrayBuffer())
-    }
-    if (k === 'osm') {
-      if (bytes[0] === 31 && bytes[1] === 139)
-        bytes = new Uint8Array(
-          await new Response(
-            new Blob([bytes])
-              .stream()
-              .pipeThrough(new DecompressionStream('gzip')),
-          ).arrayBuffer(),
-        )
-      return T.readTile(bytes).layers
-    }
-    const image = await createImageBitmap(
-      new Blob([bytes], { type: 'image/webp' }),
-    )
-    if (k === 'sat') return image
-    const c = canvas(512).getContext('2d')
-    c.drawImage(image, 0, 0)
-    image.close()
-    const rgba = c.getImageData(0, 0, 512, 512).data
-    const h = new Float32Array(512 * 512)
-    for (let i = 0; i < h.length; i++)
-      h[i] = rgba[4 * i] * 256 + rgba[4 * i + 1] + rgba[4 * i + 2] / 256 - 32768
-    return h
-  }
-  function pump() {
-    if (!earth() || document.hidden) return
-    const order = Array.from(wanted.entries()).sort((a, b) => a[1] - b[1])
-    for (let [key] of order) {
-      if (loading >= 3) break
-      if (cache.has(key) || bad.has(key) || requests.has(key)) continue
-      if (!samples.has(key) && (!stream || Date.now() < paused)) continue
-      const ctl = new AbortController()
-      requests.set(key, ctl)
-      loading++
-      fetchTile(key, ctl.signal)
-        .then((data) => {
-          cache.set(key, data)
-          total++
-          for (let [k, v] of cache)
-            if (cache.size > 90 && !wanted.has(k)) {
-              v.close?.()
-              cache.delete(k)
-            }
-          if (wanted.has(key)) {
-            if (!dirty) refreshAt = performance.now() + 90
-            dirty = true
-          }
-        })
-        .catch((e) => {
-          if (!ctl.signal.aborted && e.message !== 'rate') bad.add(key)
-        })
-        .finally(() => {
-          requests.delete(key)
-          loading--
-          pump()
-        })
-    }
-  }
-  function cancel() {
-    for (const [key, ctl] of requests)
-      if (
-        !samples.has(key) &&
-        (!stream || !wanted.has(key) || !earth() || document.hidden)
-      )
-        ctl.abort()
-  }
   const pad = unit(site)
   function edges(kind, z, u, v) {
     let n = 2 ** z,
@@ -167,14 +41,27 @@ const Tiles = (() => {
       [0, 1],
     ].map(([dx, dy]) => cache.has(id(kind, z, (i + dx + n) % n, j + dy)))
   }
-  function readDEM(u, v) {
-    let sum = 0
-    for (let z = 6; z <= base().detail; z++) {
+  function elevations(u, v, top = base().detail) {
+    const layers = []
+    for (let z = 6; z <= top; z++) {
       const h = lookup('dem', z, u, v)
       if (!h) continue
-      const n = 2 ** z,
-        x = clamp(((u * n) % 1) * 512 - 0.5, 0, 510.999),
-        y = clamp(((v * n) % 1) * 512 - 0.5, 0, 510.999)
+      const n = 2 ** z
+      layers.push({
+        n,
+        h,
+        x0: Math.floor(n * u),
+        y0: Math.floor(n * v),
+        sides: edges('dem', z, u, v),
+      })
+    }
+    return layers
+  }
+  function readDEM(u, v, layers = elevations(u, v)) {
+    let sum = 0
+    for (const { n, h, x0, y0, sides: d } of layers) {
+      const x = clamp((u * n - x0) * 512 - 0.5, 0, 510.999),
+        y = clamp((v * n - y0) * 512 - 0.5, 0, 510.999)
       const i = Math.floor(x) + Math.floor(y) * 512
       const data = mix(
         mix(h[i], h[i + 1], x % 1),
@@ -183,7 +70,6 @@ const Tiles = (() => {
       )
       let t = 1
       if (x < 48 || x > 463 || y < 48 || y > 463) {
-        const d = edges('dem', z, u, v)
         t = smooth(
           0,
           48,
@@ -199,12 +85,12 @@ const Tiles = (() => {
     }
     return sum
   }
-  function height(p, u, v, raw = false) {
+  function height(p, u, v, raw = false, layers) {
     const s = base()
     let h = 0
     if (s.dem) {
       if (u === undefined) [u, v] = merc(p)
-      h = readDEM(u, v)
+      h = readDEM(u, v, layers)
       if (s.meadow && Math.abs(site.lat - p.lat) < 0.0002) {
         let d = unit(p).distanceTo(pad) * R
         if (d < 280) h = mix(103, h, smooth(90, 280, d))
@@ -213,17 +99,14 @@ const Tiles = (() => {
     }
     return raw ? h : h + delta(p)
   }
-  function request(k, z, x, y, d) {
-    const key = id(k, z, x, y)
-    if (!wanted.has(key) || d < wanted.get(key)) wanted.set(key, d)
-    return cache.has(key)
-  }
   function vectorAt(z, x, y) {
-    if (z < 14) return null
-    const tx = x >> (z - 14),
-      ty = y >> (z - 14)
-    const layers = cache.get(id('osm', 14, tx, ty))
-    return layers ? City.prepare(layers, tx, ty) : null
+    for (let l = Math.min(z, 14); l >= 6; l--) {
+      const tx = x >> (z - l),
+        ty = y >> (z - l)
+      const layers = cache.get(id('osm', l, tx, ty))
+      if (layers) return City.prepare(layers, tx, ty, l)
+    }
+    return null
   }
   function sample(z, x, y) {
     let found = null
@@ -249,9 +132,8 @@ const Tiles = (() => {
       n = 2 ** z
     return [u * n - x, v * n - y]
   }
-  function paintTiles(z, x, y, vector, sat, center, span) {
+  function paintTiles(z, x, y, vector, sat, center, span, size) {
     const s = base(),
-      size = vector ? 1024 : z >= 9 ? 512 : 256,
       tile = canvas(size),
       c = tile.getContext('2d', { willReadFrequently: true }),
       n = 2 ** z
@@ -377,13 +259,20 @@ const Tiles = (() => {
       .multiplyScalar(R + h)
       .sub(origin)
       .applyQuaternion(inverse)
-  function build(z, x, y, center, span, vector, sat) {
+  function build(z, x, y, center, span, vector, sat, size) {
     const n = 2 ** z,
       s = base(),
       group = place(new T.Group(), center),
       origin = group.position,
       inverse = group.quaternion.clone().invert()
-    const segments = z >= 12 && s.dem ? 74 : z < 7 || z >= 12 ? 48 : 28
+    const layers = elevations(
+      (x + 0.5) / n,
+      (y + 0.5) / n,
+      Math.min(z, s.detail),
+    )
+    const samples = ((layers.at(-1)?.n || 0) * 512) / n
+    const segments =
+      z < 7 ? 48 : clamp(samples, z < 12 ? 24 : 12, z < 12 ? 32 : 72)
     function steps(axis) {
       const set = new Set(
         Array.from({ length: segments + 1 }, (_, i) => i / segments),
@@ -413,7 +302,12 @@ const Tiles = (() => {
           s.meadow && Math.abs(site.lat - p.lat) < 0.00004
             ? 14 * (1 - smooth(91, 129, meters(site, p)))
             : 0
-        const vec = p3(p, origin, inverse, height(p, a, b) - inset)
+        const vec = p3(
+          p,
+          origin,
+          inverse,
+          height(p, a, b, false, layers) - inset,
+        )
         xyz.push(vec.x, vec.y, vec.z)
         uv.push(u[i], 1 - v[j])
         const k = j * col + i
@@ -448,7 +342,7 @@ const Tiles = (() => {
     g.setIndex(faces)
     const Surface = vector ? T.MeshBasicMaterial : T.MeshLambertMaterial
     const mat = new Surface({
-      map: paintTiles(z, x, y, vector, sat, center, span),
+      map: paintTiles(z, x, y, vector, sat, center, span, size),
       side: T.DoubleSide,
     })
     const mesh = new T.Mesh(g, mat)
@@ -504,52 +398,85 @@ const Tiles = (() => {
       }
     })
   }
+  function overlaps(a, b) {
+    if (a.z > b.z) return overlaps(b, a)
+    const level = b.z - a.z
+    return a.x === b.x >> level && a.y === b.y >> level
+  }
   function update(root, camera, time) {
     const p = state.scale,
-      s = base()
-    const next = time - tick > 165
-    if (
-      !next ||
-      (!dirty &&
-        last &&
-        meters(last, p) < Math.max(6, p.clear * 0.085) &&
-        Math.abs(last.clear - p.clear) < Math.max(1, p.clear * 0.08) &&
-        Math.abs(p.yaw - last.yaw) + Math.abs(p.pitch - last.pitch) < 0.09 &&
-        time < tick + 1200) ||
-      time < refreshAt
-    )
-      return
+      s = base(),
+      eye = p.clear + 1.68,
+      reference = camera.position.y - eye
+    const stamp = [
+      p.lat,
+      p.lon,
+      p.clear,
+      p.yaw,
+      p.pitch,
+      p.mode,
+      reference,
+      camera.fov,
+      innerWidth,
+      innerHeight,
+      devicePixelRatio,
+    ].join('/')
+    if ((!dirty && stamp === last) || time - tick < 72) return
+    last = stamp
     tick = time
-    last = { ...p }
     dirty = false
     const observer = unit(p),
       inv = frame(p).invert(),
-      heightNow = camera.position.y
+      heightNow = camera.position.y,
+      toView = camera.quaternion.clone().invert(),
+      ty = Math.tan(camera.fov * rad * 0.5),
+      tx = ty * camera.aspect,
+      throughFog = 2.38 / (root.parent.fog.density || 1e-16)
+    const pixelScale =
+      Math.min(
+        Math.max(576, innerHeight * Math.min(1.65, devicePixelRatio)),
+        1360,
+        2200 / camera.aspect,
+      ) /
+      (2 * ty)
     const city = s.view === 'City',
-      painted = state.edits.filter((e) => !e.depth)
-    const withVector =
-      (city || painted.some((e) => e.paint === 'City')) && p.clear < 7200
-    const limit = withVector
-      ? clamp(14 + Math.ceil(Math.log2(1170 / Math.max(1, p.clear))), 14, 18)
-      : p.clear < 3000
-        ? 14
-        : 12
-    const visible = new Set(),
+      painted = state.edits.filter((e) => !e.depth),
+      cityStrokes = painted.filter((e) => e.paint === 'City'),
+      terrainStrokes = painted.filter((e) => e.paint === 'Terrain')
+    const cityScale = (tau * R * Math.cos(p.lat) * pixelScale) / eye > 256 * 260
+    const demand = new Map(),
       pieces = []
-    wanted = new Map()
-    const ty = Math.tan(camera.fov * rad * 0.5),
-      tx = ty * camera.aspect
-    const toView = camera.quaternion.clone().invert()
-    const throughFog = 2.38 / (root.parent.fog.density || 1e-16)
+    const centerRay = new V(0, 0, -1).applyQuaternion(camera.quaternion)
+    const focus = centerRay.multiplyScalar(
+      Math.min(eye / Math.max(0.05, -centerRay.y), throughFog * 0.6),
+    )
+    function request(k, z, x, y, priority) {
+      const key = id(k, z, x, y)
+      if (priority < (demand.get(key) ?? Infinity)) demand.set(key, priority)
+    }
+    function source(k, z, x, y, limit, priority) {
+      const level = Math.min(limit, z)
+      let fallback = level
+      for (let l = level; l >= (k === 'sat' ? 4 : 6); l--) {
+        const tx = x >> (z - l),
+          ty = y >> (z - l),
+          key = id(k, l, tx, ty)
+        if (l === fallback || cache.has(key) || sources.samples.has(key))
+          request(k, l, tx, ty, priority + (level - l) * 0.1)
+        if (l === fallback && l > level - 2 && sources.unavailable(key))
+          fallback--
+        if (cache.has(key) && k === 'osm') break
+      }
+    }
     function intersectsView(n, x, y, span) {
       const planes = [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity]
       for (const i of [0, 1])
         for (const j of [0, 1]) {
           const v = unit(coord((x + i) / n, (y + j) / n))
             .sub(observer)
-            .multiplyScalar(R)
+            .multiplyScalar(R + reference)
             .applyQuaternion(inv)
-          v.y -= heightNow
+          v.y -= eye
           v.applyQuaternion(toView)
           const d = -v.z
           planes[0] = Math.max(planes[0], d)
@@ -558,10 +485,13 @@ const Tiles = (() => {
           planes[3] = Math.max(planes[3], d * ty - v.y)
           planes[4] = Math.max(planes[4], d * ty + v.y)
         }
-      const relief = s.dem
-        ? Math.min(9200, span * 0.09 + Math.abs(heightNow - p.clear))
-        : 0
-      const margin = (span ** 2 / R + relief + 45) * Math.hypot(1, tx, ty)
+      const relief = s.dem ? Math.min(9200, span * 0.085 + 12) : 0
+      const margin =
+        span ** 2 / R +
+        3 +
+        (p.pitch === -pi / 2
+          ? Math.min(relief, Math.max(0, reference) + 18) * Math.max(tx, ty)
+          : relief * Math.hypot(1, tx, ty))
       return planes.every((v) => v >= -margin)
     }
     function visit(z, x, y) {
@@ -570,7 +500,9 @@ const Tiles = (() => {
         v = (y + 0.5) / n,
         center = coord(u, v)
       const span = (tau * R * Math.cos(center.lat)) / n
-      const rel = unit(center).sub(observer).multiplyScalar(R),
+      const rel = unit(center)
+          .sub(observer)
+          .multiplyScalar(R + reference),
         ground = rel.length()
       const margin = span * (z < 4 ? 1.9 : z < 6 ? 1.1 : 0.82)
       if (z >= 4 && ground > margin + throughFog) return
@@ -579,21 +511,12 @@ const Tiles = (() => {
         ground > margin + Math.sqrt(2 * R * Math.max(heightNow + 8000, 9000))
       )
         return
-      if (
-        z >= 3 &&
-        ground > margin + 16000 &&
-        (ground * ground) / (2 * R) > heightNow + margin + 14000
-      )
-        return
+      rel.applyQuaternion(inv)
+      rel.y -= eye
+      const priority = rel.distanceTo(focus) / Math.max(eye, 150)
+      rel.applyQuaternion(toView)
       if (z >= 4) {
-        rel.applyQuaternion(inv)
-        rel.y -= heightNow
-        rel.applyQuaternion(toView)
-        const pad =
-          margin +
-          (s.dem
-            ? Math.min(7500, span * 0.26 + Math.abs(heightNow - p.clear))
-            : 0)
+        const pad = margin + (s.dem ? Math.min(9200, span * 0.26 + 12) : 0)
         if (
           rel.z > pad ||
           Math.abs(rel.x) + rel.z * tx > pad * Math.hypot(1, tx) ||
@@ -601,62 +524,41 @@ const Tiles = (() => {
         )
           return
       }
-      const d = Math.hypot(ground, p.clear)
-      const renderCity =
-        withVector &&
-        (city ||
-          painted.some(
-            (e) => e.paint === 'City' && meters(e, center) < e.size + margin,
-          ))
-      const maxLevel = renderCity ? limit : Math.min(limit, 14)
+      const inTile = (e) => meters(e, center) < e.size + margin
+      const renderCity = cityScale && (city || cityStrokes.some(inTile))
+      const depth = Math.max(eye, -rel.z - margin * Math.abs(Math.cos(p.pitch)))
+      const pixels = (span * pixelScale) / depth
+      const budget = renderCity ? (z < 14 ? 510 : 1050) : 560
+      const maxLevel = renderCity ? 18 : 14
       const split =
         z < 3 ||
         (z < maxLevel &&
-          d < span * (renderCity && z < 14 ? 2.1 : 1.28) &&
-          Math.abs(center.lat) < 85.05 * rad)
+          (pixels > budget ||
+            (z < 14 && span > 1300 && Math.hypot(ground, eye) < span * 0.95)))
       if (split) {
         for (let i = 0; i < 4; i++)
           visit(z + 1, x * 2 + (i % 2), y * 2 + (i >> 1))
         return
       }
-      if (z < 3 || (z === 3 && p.clear > R * 0.55)) return
+      if (z === 3 && p.clear > R * 0.55) return
       if (z >= 6 && !intersectsView(n, x, y, span)) return
-      const priority = d / Math.max(1000, p.clear + 1500) + 0.015 * z
+      const mapped = renderCity && z >= 6
+      if (mapped) source('osm', z, x, y, 14, priority)
       if (
-        !renderCity ||
+        !mapped ||
         !city ||
-        z < 14 ||
-        painted.some(
-          (e) => e.paint === 'Terrain' && meters(e, center) < e.size + margin,
-        ) ||
-        !stream
-      ) {
-        for (let l = Math.min(s.detail, z); l >= 4; l--) {
-          const f = 2 ** (z - l),
-            a = Math.floor(x / f),
-            b = Math.floor(y / f)
-          if (l === Math.min(s.detail, z) || samples.has(id('sat', l, a, b)))
-            request('sat', l, a, b, priority + (z - l))
-        }
-      }
-      if (s.dem && z >= 6 && s.detail >= 6) {
-        for (const l of new Set([Math.min(s.detail, z), 9, 6])) {
-          if (l > z || l > s.detail) continue
-          const f = 2 ** (z - l),
-            a = Math.floor(x / f),
-            b = Math.floor(y / f)
-          if (l === Math.min(s.detail, z) || samples.has(id('dem', l, a, b))) {
-            request('dem', l, a, b, priority + 0.12)
-          }
-        }
-      }
-      if (renderCity && z >= 14)
-        request('osm', 14, x >> (z - 14), y >> (z - 14), priority - 0.37)
-      pieces.push({ z, x, y, center, span, d, renderCity })
+        terrainStrokes.some(inTile) ||
+        (!stream && !vectorAt(z, x, y))
+      )
+        source('sat', z, x, y, s.detail, priority)
+      if (s.dem && z >= 6) source('dem', z, x, y, s.detail, priority + 0.2)
+      const projected = (span * pixelScale) / Math.max(eye, -rel.z)
+      const size =
+        mapped && projected > 330 ? 1024 : projected > 145 ? 512 : 256
+      pieces.push({ z, x, y, center, span, priority, mapped, size })
     }
     visit(0, 0, 0)
-    cancel()
-    pump()
+    sources.select(demand)
     function version(z, x, y) {
       let v = revision + ''
       const a = (x + 0.5) / 2 ** z,
@@ -669,16 +571,16 @@ const Tiles = (() => {
       }
       return v
     }
-    let budget = 5
-    for (let { z, x, y, center, span, renderCity } of pieces.sort(
-      (a, b) => a.d - b.d,
+    const next = new Map(),
+      deferred = []
+    let builds = 0
+    for (const { z, x, y, center, span, mapped, size } of pieces.sort(
+      (a, b) => a.priority - b.priority,
     )) {
       const key = [z, x, y].join('/'),
-        vector = renderCity && vectorAt(z, x, y),
-        sat = sample(z, x, y),
-        record = live.get(key)
+        vector = mapped && vectorAt(z, x, y),
+        sat = sample(z, x, y)
       if (!sat && !vector && z < 7) continue
-      visible.add(key)
       const strokes = vector
         ? painted
             .filter((e) => meters(e, center) < e.size + span * 1.2)
@@ -686,27 +588,59 @@ const Tiles = (() => {
         : []
       const ver = [
         version(z, x, y),
-        !!vector,
+        vector?.z,
+        size,
         vector && s.footprints,
         ...strokes,
       ].join('.')
-      if (record?.ver === ver) continue
-      if (budget-- <= 0) {
+      const current = live.get(key)
+      if (current?.ver === ver) {
+        next.set(key, current)
+        continue
+      }
+      const pending = staging.get(key)
+      if (pending?.ver === ver) {
+        next.set(key, pending)
+        continue
+      }
+      if (builds >= 5) {
+        deferred.push({ z, x, y })
         dirty = true
         continue
       }
-      if (record) dispose(record.group)
-      const group = build(z, x, y, center, span, vector, sat)
-      root.add(group)
-      generation++
-      live.set(key, { group, ver })
+      builds++
+      next.set(key, {
+        z,
+        x,
+        y,
+        group: build(z, x, y, center, span, vector, sat, size),
+        ver,
+      })
     }
-    for (const [key, r] of live)
-      if (!visible.has(key)) {
-        dispose(r.group)
-        generation++
-        live.delete(key)
+    for (const [key, record] of staging)
+      if (next.get(key) !== record) dispose(record.group)
+    staging.clear()
+    const covering = []
+    for (const [key, record] of live) {
+      if (next.get(key) === record) continue
+      if (deferred.some((tile) => overlaps(record, tile))) {
+        covering.push(record)
+        continue
       }
+      dispose(record.group)
+      generation++
+      live.delete(key)
+    }
+    for (const [key, record] of next) {
+      if (live.get(key) === record) continue
+      if (covering.some((tile) => overlaps(tile, record))) {
+        staging.set(key, record)
+        continue
+      }
+      live.set(key, record)
+      root.add(record.group)
+      generation++
+    }
   }
   function visibleData() {
     return new Set(
@@ -716,7 +650,7 @@ const Tiles = (() => {
     )
   }
   let words = []
-  function drawNames(project) {
+  function drawNames(project, inSight) {
     const stamp = [
       generation,
       revision,
@@ -724,8 +658,11 @@ const Tiles = (() => {
       base().names,
       base().places,
       state.edits.length,
+      ...state.pins
+        .filter((p) => p.kind === 'room')
+        .map((p) => p.id + '/' + p.angle.toFixed(2)),
     ].join(':')
-    words = City.labels(visibleData(), project, coord, stamp) ?? words
+    words = City.labels(visibleData(), project, coord, stamp, inSight) ?? words
   }
   function status() {
     const tiles = visibleData()
@@ -739,13 +676,10 @@ const Tiles = (() => {
         0,
         ...[...live.keys()].map((key) => Number(key.split('/')[0])),
       ),
-      loading,
-      bad: bad.size,
-      paused: Date.now() < paused,
-      loaded: cache.size,
       visible: live.size,
-      total,
-      hit: [...wanted.keys()].filter((k) => cache.has(k)).length,
+      ...sources.status(),
+      refining: dirty,
+      vectorZoom: Math.max(0, ...Array.from(tiles, (t) => t.z)),
     }
   }
   function invalidate(rebuild = true) {
@@ -754,8 +688,7 @@ const Tiles = (() => {
     tick = -300
   }
   function pause() {
-    wanted.clear()
-    cancel()
+    sources.select(new Map())
     dirty = true
   }
   return {
@@ -766,10 +699,10 @@ const Tiles = (() => {
     status,
     invalidate,
     pause,
-    cancel,
     resume() {
-      bad.clear()
-      invalidate()
+      sources.select(new Map())
+      sources.retry()
+      invalidate(false)
     },
   }
 })()

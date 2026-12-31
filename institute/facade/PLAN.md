@@ -2,7 +2,7 @@
 
 **Decision to test** — Scale owns the whole workspace. At ground level the terrain is the floor. From orbit the same ground is a point on the planet. A portal transfers focus to a different workspace, which can have an entirely different kind of floor.
 
-[Run the browser candidate](index.html) · [Quick test and limits](README.md) · [Map sources](SOURCES.md)
+[Run the browser candidate](index.html) · [Quick test and limits](README.md) · [Map sources](SOURCES.md) · [Rust requirements and acceptance runs](../trails/workspace.md#scale-native)
 
 ## First minute
 
@@ -10,7 +10,8 @@
 2. Look left. A luminous circle says **Enter Square** and shows the arrival coordinates in metres. Walk onto it, click its label or press E. Leave Scale suspended.
 3. Arrive clear of a second circle on Square's grid. Move the white point forward. Return to the meadow with the same notes, portals and terrain strokes.
 4. Use Edit to place another portal, set an arrival and choose whether to create a return. Change one end independently. Put a field note on the ground. Zoom out, rotate, descend and verify that both still mark the same place.
-5. Press P for Porto Alegre. Switch between Terrain and City at the same location. Change names, building outlines and symbols independently. Zoom toward a street, drag a local exception across a tile edge and undo the stroke.
+5. Pin a room in the meadow. Push through its door and nudge the ball. Leave the room pinned when the ball moves. Use a field note to compare holding elevation with following the ground.
+6. Press P for Porto Alegre. Pan north past the packaged streets and wait for the new blocks without zooming. Switch between Terrain and City at the same location. Change names, building outlines and symbols independently. Zoom toward a street, drag a local exception across a tile edge and undo the stroke.
 
 ## Controls to review before native work
 
@@ -65,7 +66,7 @@ Normalize horizontal coordinates, vertical datums, units, survey dates and resol
 
 ### Data budget
 
-- Ship a coarse globe and a small starting area. Permit local-only operation. Explain which provider receives visible tile coordinates before enabling the network.
+- Ship a coarse globe and a small starting area. The browser streams missing visible tiles from VersaTiles by default. Offer [local-only startup](index.html?offline) and a saved network preference. Explain which provider receives visible tile coordinates.
 - Select detail from visible coverage, projected error and a user limit. Prioritize the focus point. Keep the coarser surface until replacements are drawable. Bound concurrent work, memory, bandwidth and disk independently. Cancel irrelevant requests and respect backoff.
 - Native settings should include allowed providers, maximum resolution, cache size, metered-network policy and a way to inspect or clear saved regions. A private or shared workspace should carry references and edits only where redistribution is permitted. Each participant chooses network access locally.
 

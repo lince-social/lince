@@ -126,6 +126,7 @@ const motion = (() => {
   }
   function find(v) {
     if (!v) return
+    if (v.kind === 'room') return setPose(Room.entrance(v))
     if (!earth()) {
       setPose({ x: v.x, z: v.z + 4 + (v.radius || 1), zoom: 1 })
       return
@@ -274,7 +275,8 @@ const motion = (() => {
   function step(time, dt) {
     const p = player(),
       key = (a) => Number(keys.has(a)),
-      plane = !earth()
+      plane = !earth(),
+      before = !plane && state.pins.length ? { ...p } : null
     if (!plane) wheelStep(p, dt)
     if (route) {
       const a = route.from,
@@ -337,6 +339,7 @@ const motion = (() => {
       p.clear = Math.max(0, p.clear + jump * dt)
       if (!p.clear) jump = 0
     }
+    if (before && Room.step(before, dt)) activeUntil = time + 250
     near = null
     for (const v of state.portals)
       if (v.from === state.active) {
@@ -516,7 +519,9 @@ const motion = (() => {
     const k = e.code
     if (k === 'KeyE') {
       const closest = activeItems()
-        .filter((v) => v.dest)
+        .filter(
+          (v) => v.dest && (!earth() || Globe.inSight(v, Globe.floor(v) + 1.1)),
+        )
         .sort((a, b) => distance(player(), a) - distance(player(), b))[0]
       if (
         closest &&

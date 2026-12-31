@@ -6,6 +6,7 @@ const Globe = (() => {
   const sun = new T.DirectionalLight(0xffe8c5, 2.15),
     skyLight = new T.HemisphereLight(0xe1edff, 0xd4bea3, 1.36)
   const screen = new V(),
+    sightRay = new T.Raycaster(),
     pickRay = new T.Raycaster()
   let renderer,
     land,
@@ -15,6 +16,7 @@ const Globe = (() => {
     readyToDraw = false,
     cursor = null
   const objects = new Map()
+  let clearings = ''
   function init() {
     renderer = new T.WebGLRenderer({
       canvas: $('earth'),
@@ -90,7 +92,7 @@ const Globe = (() => {
         color: 0xf2c0ff,
         transparent: true,
         opacity: 0.91,
-        depthTest: false,
+        depthWrite: false,
       }),
     )
     ring.renderOrder = 99
@@ -195,6 +197,14 @@ const Globe = (() => {
     return g
   }
   function sync() {
+    const footprint = state.pins
+      .filter((p) => p.kind === 'room')
+      .map((p) => p.id)
+      .join()
+    if (footprint !== clearings) {
+      land.tufts()
+      clearings = footprint
+    }
     for (const [item, o] of objects)
       if (!activeItems().includes(item)) {
         planet.remove(o)
@@ -210,15 +220,54 @@ const Globe = (() => {
     if (!earth()) return
     for (const item of activeItems())
       if (!objects.has(item)) {
-        const o = item.dest ? portal() : pin()
+        const o = item.dest
+          ? portal()
+          : item.kind === 'room'
+            ? Room.build()
+            : pin()
         objects.set(item, o)
         planet.add(o)
       }
   }
+  function inRange(p) {
+    const view = state.scale
+    return (
+      view.mode === 'Orbit' ||
+      meters(view, p) < Math.min(15000, 110 + view.clear * 1.85)
+    )
+  }
+  function inSight(p, h) {
+    if (!inRange(p)) return false
+    if (state.scale.mode === 'Orbit') return true
+    const a = unit(state.scale).multiplyScalar(R + camera.position.y)
+    const b = unit(p).multiplyScalar(R + (h ?? floor(p) + 0.28))
+    const direction = b.clone().sub(a).applyQuaternion(planet.quaternion)
+    sightRay.far = direction.length() - 0.02
+    sightRay.set(camera.position, direction.normalize())
+    const stones = land.stones()
+    if (stones && sightRay.intersectObject(stones).length) return false
+    for (const [item, o] of objects)
+      if (
+        item !== p &&
+        item.kind === 'room' &&
+        o.visible &&
+        sightRay.intersectObject(o).length
+      )
+        return false
+    const distance = meters(state.scale, p)
+    const samples = clamp(Math.ceil(distance / 0.8), 4, 80)
+    const v = new V()
+    for (let i = 1; i < samples; i++) {
+      v.lerpVectors(a, b, i / samples)
+      if (v.length() - R < floor(at(v)) - 0.025) return false
+    }
+    return true
+  }
   function project(p, h, limit = 1.1) {
+    if (!inRange(p)) return null
     screen
       .copy(unit(p))
-      .multiplyScalar(R + h)
+      .multiplyScalar(R + (h ?? floor(p)))
       .applyQuaternion(planet.quaternion)
     screen.y -= R
     screen.project(camera)
@@ -230,7 +279,7 @@ const Globe = (() => {
       : [((screen.x + 1) * innerWidth) / 2, ((1 - screen.y) * innerHeight) / 2]
   }
   function floor(p) {
-    return land.floorHeight(p)
+    return Room.floor(p, land.floorHeight(p))
   }
   function pick(x, y, sea = false) {
     pickRay.setFromCamera(
@@ -297,30 +346,20 @@ const Globe = (() => {
     camera.position.y = eye + floor(p)
     camera.updateMatrixWorld()
     for (const [item, o] of objects) {
-      const a = floor(item),
+      const a = item.height ?? floor(item),
+        room = item.kind === 'room',
         r = item.radius || 1
-      o.visible = meters(p, item) < 1800 && eye < 700
-      place(o, item, a + 0.055)
+      o.visible = meters(p, item) < 1800 && eye < 700 && inRange(item)
+      place(o, item, room ? a : a + 0.055)
       o.scale.setScalar(r)
+      if (room) Room.sync(o, item)
       if (o.visible && o.userData.glints)
         for (let pt of o.userData.glints.children) {
           const phase = (time * 0.00036 * pt.userData.amp + pt.id * 0.382) % 1
           pt.position.y = 0.1 + 0.85 * phase
           pt.material.opacity = Math.sin(phase * pi)
         }
-      const el = $('mark' + item.id)
-      if (el) {
-        let pt =
-          o.visible &&
-          eye < 160 &&
-          meters(p, item) < 260 &&
-          project(item, a + (item.dest ? 1.1 : 1.9))
-        el.hidden = !pt
-        if (pt) {
-          el.style.left = pt[0] + 'px'
-          el.style.top = pt[1] + 'px'
-        }
-      }
+      o.userData.labelHeight = a + (item.dest ? 1.1 : room ? 3.14 : 1.9)
     }
     ring.visible = !!(cursor && tool)
     if (ring.visible) {
@@ -330,22 +369,41 @@ const Globe = (() => {
         ring.scale.setScalar(
           tool === 'portal'
             ? brush.portalRadius || 1.5
-            : tool === 'note'
-              ? 0.22
-              : tool === 'paint'
-                ? brush.radius
-                : brush.size,
+            : tool === 'room'
+              ? 3.8
+              : tool === 'note'
+                ? 0.22
+                : tool === 'paint'
+                  ? brush.radius
+                  : brush.size,
         )
       } else ring.visible = false
     }
     renderer.render(scene, camera)
-    Tiles.drawNames(project)
+    for (const [item, o] of objects) {
+      const el = $('mark' + item.id)
+      if (!el) continue
+      const h = o.userData.labelHeight
+      const pt =
+        o.visible &&
+        eye < 160 &&
+        meters(p, item) < 260 &&
+        (item.kind !== 'room' || meters(p, item) > 4 || eye > 6) &&
+        project(item, h)
+      el.hidden = !pt || !inSight(item, h)
+      if (!el.hidden) {
+        el.style.left = pt[0] + 'px'
+        el.style.top = pt[1] + 'px'
+      }
+    }
+    Tiles.drawNames(project, inSight)
   }
   return {
     init,
     resize,
     draw,
     floor,
+    inSight,
     project,
     pick,
     sync,
@@ -353,7 +411,7 @@ const Globe = (() => {
       land.edit()
       Tiles.invalidate()
     },
-    avoid: (p) => land.avoid(p),
+    avoid: (p) => Room.avoid(land.avoid(p)),
     pointer: (p) => (cursor = p),
     get ready() {
       return readyToDraw

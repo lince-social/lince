@@ -46,7 +46,7 @@ const City = (() => {
     if (['path', 'footway', 'steps', 'cycleway', 'track'].includes(k)) return 0
     return 2
   }
-  function prepare(layers, tx, ty) {
+  function prepare(layers, tx, ty, z) {
     if (decoded.has(layers)) return decoded.get(layers)
     const groups = new Map(),
       roadsByName = [],
@@ -126,6 +126,7 @@ const City = (() => {
     const result = {
       tx,
       ty,
+      z,
       groups,
       roadsByName,
       places,
@@ -136,7 +137,7 @@ const City = (() => {
   }
   function draw(c, tile, z, x, y, span) {
     const size = c.canvas.width,
-      factor = 2 ** (z - 14),
+      factor = 2 ** (z - tile.z),
       width = size * factor,
       scale = width / 4096
     const s = state.style
@@ -182,7 +183,8 @@ const City = (() => {
     }
     c.lineCap = 'round'
     c.lineJoin = 'round'
-    const broad = clamp(2.1 - Math.log2(factor) * 0.48, 1, 2.1)
+    const broad =
+      clamp(2.1 - Math.log2(factor) * 0.48, 1, 2.1) * Math.max(1, span / 3000)
     for (let i = 0; i < roads.length; i++) {
       const [edge, color, w] = roads[i]
       if (!i) c.setLineDash([4 * unit, 3 * unit])
@@ -206,7 +208,7 @@ const City = (() => {
       t = clamp((d - a.len) / (b.len - a.len || 1), 0, 1)
     return { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) }
   }
-  function labels(visible, project, coord, version) {
+  function labels(visible, project, coord, version, inSight) {
     const layer = $('streetText'),
       ctx = layer.getContext('2d'),
       p = state.scale,
@@ -218,6 +220,7 @@ const City = (() => {
       p.yaw,
       p.pitch,
       p.clear,
+      p.mode,
       version,
       innerWidth,
       innerHeight,
@@ -234,7 +237,7 @@ const City = (() => {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, innerWidth, innerHeight)
-    if (!visible.size || p.clear > 8000 || (!s.names && !s.places)) return []
+    if (!visible.size || (!s.names && !s.places)) return []
     const mpp = ((1.68 + p.clear) * 2 * Math.tan(30.5 * rad)) / innerHeight
     const drawn = new Map(),
       words = [],
@@ -289,18 +292,23 @@ const City = (() => {
       return widthMemo.get(k)
     }
     for (const tile of visible) {
+      const count = 2 ** tile.z,
+        units = count * 4096
       const geo = ({ x, y }) =>
-        coord((tile.tx + x / 4096) / 16384, (tile.ty + y / 4096) / 16384)
+        coord((tile.tx + x / 4096) / count, (tile.ty + y / 4096) / count)
       const center = geo({ x: 2048, y: 2048 }),
-        metersPerUnit = (tau * R * Math.cos(center.lat)) / 2 ** 26
-      const screen = (g) => project(g, Tiles.height(g), 1.25)
-      const cx = (p.lon / tau + 0.5) * 2 ** 26 - tile.tx * 4096,
-        cy =
-          (0.5 - Math.asinh(Math.tan(p.lat)) / tau) * 2 ** 26 - tile.ty * 4096
+        metersPerUnit = (tau * R * Math.cos(center.lat)) / units
+      const screen = (g) => project(g, undefined, 1.25)
+      const cx = (p.lon / tau + 0.5) * units - tile.tx * 4096,
+        cy = (0.5 - Math.asinh(Math.tan(p.lat)) / tau) * units - tile.ty * 4096
       if (s.names)
         for (const line of tile.roadsByName) {
           const major = line.rank > 2
-          if ((line.rank < 2 && mpp > 1.65) || (line.rank < 1 && mpp > 0.75))
+          if (
+            (line.rank < 3 && mpp > 8) ||
+            (line.rank < 2 && mpp > 1.65) ||
+            (line.rank < 1 && mpp > 0.75)
+          )
             continue
           const font =
             (major ? '500 ' : '400 ') +
@@ -361,6 +369,7 @@ const City = (() => {
               continue
             const angle = Math.atan2(dy, dx)
             candidates.push({
+              anchors: [anchor, g0, g1],
               x: at[0],
               y: at[1],
               a:
@@ -419,6 +428,7 @@ const City = (() => {
                   ? '#a92b31'
                   : '#584969'
           candidates.push({
+            anchors: [anchor],
             x: at[0],
             y: at[1],
             a: 0,
@@ -432,9 +442,17 @@ const City = (() => {
           })
         }
     }
-    for (const { x, y, a, w, font, text, symbol, color } of candidates.sort(
-      (a, b) => b.priority - a.priority,
-    )) {
+    for (const {
+      x,
+      y,
+      a,
+      w,
+      font,
+      text,
+      symbol,
+      color,
+      anchors,
+    } of candidates.sort((a, b) => b.priority - a.priority)) {
       if (
         x < (Math.abs(Math.cos(a)) * w) / 2 + 4 ||
         x > innerWidth - (Math.abs(Math.cos(a)) * w) / 2 - 4 ||
@@ -462,6 +480,7 @@ const City = (() => {
       )
         continue
       if (!fits(x, y, a, w)) continue
+      if (!anchors.every((point) => inSight(point))) continue
       dots(x, y, a, w, (i, j) => {
         occupied.add(i * 65536 + j)
       })

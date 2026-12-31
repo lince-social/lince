@@ -1,38 +1,46 @@
 # Park Facade
 
-Open [index.html](index.html) in a recent desktop browser with WebGL 2. Opening the tab stands in for entering Park. The demo includes its renderer, textures and small map samples. It requires no account, server, installation or network access.
+Open [index.html](index.html) in a recent desktop browser with WebGL 2. Opening the tab stands in for entering Park. Missing map tiles stream automatically from VersaTiles, which receives the coordinates of the tiles in view. For local samples only, [open offline](index.html?offline) or turn off **L → Map access → Stream visible tiles**. The switch is saved in this browser.
 
-Start with **E** to take the Stonehenge portal to Square. Hold **W** on the grid until the white point enters the return platform. The [plan](PLAN.md) records which parts of this experience we are evaluating for Lince.
+Start with **E** to take the Stonehenge portal to Square. Hold **W** on the grid until the white point enters the return platform. See the [interaction plan](PLAN.md) and [Rust checklist](../trails/workspace.md#scale-native).
 
 ## Porto Alegre
 
-Press **P** from either workspace or [open Porto Alegre directly](index.html#porto-alegre). This starts above 30.04740° S, 51.17429° W with north up. Drag to pan and zoom with the wheel toward the pointer. The map redraws vector geometry as you zoom. Coverage and the source geometry determine the available detail.
+Press **P** from either workspace or [open Porto Alegre directly](index.html#porto-alegre). This starts above 30.04740° S, 51.17429° W with north up. Drag the map down to travel north past the local sample. The next streets load at the same zoom. Scroll out to see the wider city, then zoom toward a block. The camera angle, distance and viewport determine the level of detail. At close range the viewer redraws the most detailed available vectors.
 
 Press **L** to choose **Terrain** or **City**. Terrain combines imagery and elevation. City draws mapped streets, water, land use and building outlines on that same floor. Under **City detail**, independently switch street names, building footprints, and places and symbols on or off. Hiding footprints leaves the street blocks visible.
 
 Use **Paint an area** to choose the radius and the local source. Click or drag on the map. Release to apply the stroke. Escape finishes. Ctrl Z or Cmd Z undoes one stroke. Local strokes take priority over the global view, with the last stroke on top. A City stroke needs vector coverage.
+
+## Try a world pin
+
+At Stonehenge, turn toward the open meadow. Press **B → Pin a room** and click level ground clear of the stones and portals. Choose **Face the door**. Hold **W** to push the door inward. Look down as you walk through to roll the ball. The foundation stays at its original latitude, longitude, elevation and orientation. Find the room under **G** or reset its motion under **B**.
+
+For a precise pin, use **B → Place a field note**, click the ground and expand **Position**. Enter decimal degrees. **Hold elevation** uses metres above the reference sphere. Leave it off to follow the floor when terrain changes.
 
 ## Try it
 
 - **Explore** — Drag to look. Move with WASD, hold Shift for speed, use Space to jump. Tap F for flight, Space to rise and Q to descend. M captures the mouse. Release with Escape. Roll out to orbit, drag the planet and roll in toward the pointer. Double-click a location to approach it. Home resets the current view.
 - **Link** — In Edit (B), choose Place a portal. Enter target coordinates, adjust the radius and choose whether to add a return platform. Choose location, then click the ground. In ordinary use, walk onto a platform or click its label. Right-click the label to move it or change its arrival. Try placing a field note as a landmark.
 - **Compare** — Open Destinations (G) for the overhead Salisbury view, the Matterhorn or Porto Alegre. Use Edit (B) to dig or raise the ground.
-- **Explore elsewhere** — Under Earth layers (L) open Map access and enable Stream visible tiles. Use the globe or Go to coordinates in Destinations. The switch shares visible tile coordinates with VersaTiles. Reloading disables network access. See [data credits and limitations](SOURCES.md).
+- **Explore elsewhere** — Use the globe or **G → Go to coordinates**. Try latitude −29.9851, longitude −51.1589 and height 7800 m. Switch between City and Terrain without moving the camera. See [data credits and limitations](SOURCES.md).
 - **Start over** — Open the workspace name at bottom left and choose Reset demo. Positions, edits, settings, notes and links are stored in this browser where local storage is available. A different URL or browser can have different state.
 
 ## Scope
 
 The earth and grid each fill the entire viewport. Only the focused workspace advances. The example includes Earth and nearby space up to 65,000 km above the ground. The rest of the astronomical tour, real Park authentication, collaboration and permissions are future work.
 
-Stonehenge is a procedural landmark in an illustrated meadow. The imagery, elevation samples and street data are real, with limited resolution and coverage. Detailed tiles use Web Mercator and stop near 85° latitude. Outside the small sample areas, offline views use the global image, and some layer combinations have no local detail. Coarse boundaries can be visible. The browser uses a spherical surface and approximate placement on sloping terrain. City shows mapped footprints only. No heights, roofs or facade shapes are inferred. The camera collides with the floor and avoids standing stones while walking. Buildings, trees, detailed wall collisions, overhangs and photogrammetric meshes need further work.
+Stonehenge is a procedural landmark in an illustrated meadow. The imagery, elevation samples and street data are real, with limited resolution and coverage. Detailed tiles use Web Mercator and stop near 85° latitude. Offline views fall back to the global image outside the samples. City shows mapped footprints only. No heights, roofs or facade shapes are inferred.
+
+In Walk and Fly, distant labels disappear and nearby labels are checked against the floor, stones and placed rooms. The terrain test samples the line of sight and can miss very narrow obstructions. The room is a placement experiment with a spring hinge, walking collisions and a ball rolling on a bounded floor. The demo keeps the ball inside, simulates contact near the visitor and leaves flight unrestricted by walls. Full rigid-body dynamics and registered city geometry belong to the native work.
 
 ## Iteration
 
-Edit the source and reload. The common dock and panels live in `shell.js` and `park.css`. Focus, input and portal crossing live in `motion.js`. The example state and spatial math live in `world.js`. The renderer, local scene and map layers live in `globe.js`, `landmark.js` and `tiles.js`. Street styling, symbols and collision-aware label placement live in `city.js`.
+Edit the source and reload. The common dock and panels live in `shell.js` and `park.css`. Focus, input and portal crossing live in `motion.js`. The example state and spatial math live in `world.js`. The renderer, local scene and room live in `globe.js`, `landmark.js` and `room.js`. Map selection and rendering live in `tiles.js`. Requests, backoff and caching live in `sources.js`. Street styling, symbols and label placement live in `city.js`.
 
 For a single portable file, run `node pack.cjs /path/to/Park-Facade.html` here. Keep generated copies out of the source folder.
 
-The smoke test uses Playwright Core and Chromium. It checks the initial floor, both portal directions, creation and reload, ground edits and undo, both views, drag masks, label switches, zoom detail and inactive state. Its online test intercepts browser requests and simulates successful responses and HTTP 429 locally.
+The smoke test uses Playwright Core and Chromium. It covers the portal round trip, placement, persistence, room contacts, hidden markers, ground edits, local masks, labels and camera changes. It intercepts tile requests and tests cache reuse, a temporary failure, zoom refinement and rate limiting without hitting a public service.
 
 From this folder with Node and Chromium on the path, run
 

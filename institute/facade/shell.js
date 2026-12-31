@@ -17,6 +17,7 @@ const icons = {
   plus: 'M5 12h14 M12 5v14',
   portal: 'M8 21H3V3h13v4 M11 13h11m-5-5 5 5-5 5 M6 4l6 3v14l-6-2z',
   note: 'M3 3h18v12l-6 6H3zM15 21v-6h6M7 8h9M7 12h5',
+  room: 'M2 11L12 3l10 8M5 9v12h14V9M10 21v-7h4v7',
   terrain: 'M2 20l7-15 6 10 3-5 4 10zM6 12l4-1 2 2 2-1',
   brush: 'M8 15c-3-2-5 4-6 5 3 1 7 1 8-3zM8 15L18 3q5-3 3 2L10 17',
   x: 'M5 5l14 14M5 19L19 5',
@@ -210,30 +211,44 @@ function statusLine() {
         portal: 'Click the floor to place an entrance',
         move: 'Click to move the entrance',
         note: 'Click to place a note',
+        room: 'Click level ground to pin a room',
         sculpt: 'Click the ground to shape it',
         paint: 'Paint ' + brush.source + ' · Drag or click · Ctrl Z to undo',
       }[tool] + '  ·  Esc to finish'
     : place +
       '   ·   ' +
       desc +
-      (earth() && s.loading ? '   ·   Loading ' + s.loading : '')
+      (!earth()
+        ? ''
+        : s.loading
+          ? '   ·   Loading ' + s.loading
+          : s.paused
+            ? '   ·   Map requests paused'
+            : s.bad
+              ? '   ·   Partial map coverage'
+              : s.missing && !stream
+                ? '   ·   Offline · L for maps'
+                : '')
   if ($('dataStatus')) {
     const availability = s.paused
       ? 'Cooling down'
       : stream
         ? 'Streaming'
         : 'Offline'
+    const city = state.style.view === 'City'
+    const missing = city ? s.cityMissing : s.missing
+    const detail = s.vectorZoom ? ' · Streets z' + s.vectorZoom : ''
     $('dataStatus').textContent =
       availability +
-      (s.bad ? ' · ' + s.bad + ' unavailable' : '') +
-      (s.loading
-        ? ' · Loading'
-        : s.cityTiles
-          ? ' · ' + s.cityTiles + ' map tiles in view'
-          : p.clear >= 7200
-            ? ' · Zoom in to see streets'
-            : state.style.view === 'City'
-              ? ' · No street data here'
+      detail +
+      (s.bad
+        ? ' · ' + s.bad + ' unavailable'
+        : missing && !stream
+          ? ' · Local coverage only'
+          : missing && !s.paused
+            ? ' · Loading ' + missing
+            : city && !s.cityTiles && !missing
+              ? ' · Zoom in for streets'
               : '')
   }
 }
@@ -253,10 +268,12 @@ function updateMarks() {
         ' <span class="key">E</span></strong><small>' +
         xyz(item.dest) +
         ' m</small>'
-      : icon('note') + esc(item.text)
+      : icon(item.kind || 'note') + esc(item.text)
     el.title = item.dest
       ? 'Walk onto this platform or click to enter. Right-click to edit.'
-      : 'Edit note'
+      : item.kind === 'room'
+        ? 'Visit or edit the room'
+        : 'Edit note'
     el.onclick = () => {
       if (!item.dest || panel === 'edit' || panel === 'portal' || tool) {
         inspect(item)
@@ -275,7 +292,7 @@ function inspect(item) {
   selected = item
   brush.portalRadius = item.radius || 1.5
   draft = { ...(item.dest || {}) }
-  showPanel(item.dest ? 'portal' : 'note')
+  showPanel(item.dest ? 'portal' : item.kind || 'note')
 }
 function preset(name) {
   state.style.view = name
@@ -324,7 +341,7 @@ function sources() {
     '</div>' +
     '<p>' +
     (s.view === 'City'
-      ? 'Mapped streets and building footprints. Zoom in for more detail.'
+      ? 'Mapped streets and building footprints. Zoom in for finer streets and outlines.'
       : 'Satellite imagery on elevation data. Zoom in for the local surface.') +
     '</p>' +
     '<details class="map-prefs"><summary>City detail</summary>' +
@@ -342,20 +359,21 @@ function sources() {
     '<p class="subtle">Drag to paint. Esc finishes. Ctrl Z undoes.</p>' +
     '<details><summary>Map access</summary>' +
     toggle('live', 'Stream visible tiles', stream) +
-    '<p>Send visible tile coordinates to VersaTiles for coverage outside the local examples. Resets on reload.</p></details>' +
+    '<p>Automatically fetch missing detail from VersaTiles as you move. Only visible tile coordinates are requested. Turn off for local maps only.</p></details>' +
     '<p class="subtle" id="dataStatus"></p>' +
     row('location', 'porto', 'Porto Alegre', 'Open the city example · P')
   )
 }
-function locate() {
-  const p = state.scale
+function coordinates(p, pin = false) {
   const fields = [
-    ['lat', 'Latitude', p.lat / rad, -85.05, 85.05],
+    ['lat', 'Latitude', p.lat / rad, -90, 90],
     ['lon', 'Longitude', p.lon / rad, -180, 180],
-    ['alt', 'Height · m', p.clear, 0, 65000000],
+    pin
+      ? ['alt', 'Elevation · m', p.height ?? Globe.floor(p), -12000, 65000000]
+      : ['alt', 'Height · m', p.clear, 0, 65000000],
   ]
   return (
-    '<details><summary>Go to coordinates</summary><div class="coords">' +
+    '<div class="coords">' +
     fields
       .map(
         ([id, label, n, min, max]) =>
@@ -368,11 +386,17 @@ function locate() {
           '" max="' +
           max +
           '" value="' +
-          Number(n.toFixed(6)) +
+          Number(n.toFixed(9)) +
           '" required></label>',
       )
       .join('') +
-    '</div>' +
+    '</div>'
+  )
+}
+function locate() {
+  return (
+    '<details><summary>Go to coordinates</summary>' +
+    coordinates(state.scale) +
     '<p>Decimal degrees and height above ground. Use negative values for south and west.</p>' +
     pair(act('locate', 'Go here', 'primary')) +
     '</details>'
@@ -387,6 +411,7 @@ const heads = {
   help: 'Navigation',
   portal: 'Portal',
   note: 'Field note',
+  room: 'Pinned room',
   patch: 'Surface brush',
   newPortal: 'Place a portal',
 }
@@ -479,7 +504,7 @@ function drawPanel() {
         activeItems()
           .map((v) =>
             row(
-              v.dest ? 'portal' : 'note',
+              v.dest ? 'portal' : v.kind || 'note',
               'find:' + v.id,
               v.dest
                 ? 'Portal to ' + title(other(v.from))
@@ -505,6 +530,12 @@ function drawPanel() {
         ) +
         (earth()
           ? row(
+              'room',
+              'placeRoom',
+              'Pin a room',
+              'Try a swinging door and a loose ball',
+            ) +
+            row(
               'terrain',
               'patch',
               'Shape the ground',
@@ -515,12 +546,16 @@ function drawPanel() {
         activeItems()
           .map((v) =>
             row(
-              v.dest ? 'portal' : 'note',
+              v.dest ? 'portal' : v.kind || 'note',
               'inspect:' + v.id,
               v.dest
                 ? 'Enter ' + title(other(v.from))
                 : esc(v.text).slice(0, 48),
-              v.dest ? xyz(v.dest) : 'Edit note',
+              v.dest
+                ? xyz(v.dest)
+                : v.kind === 'room'
+                  ? geoFmt(v)
+                  : 'Edit note',
             ),
           )
           .join('')
@@ -560,11 +595,31 @@ function drawPanel() {
           '<p>The return platform is independently editable. Removing this pair removes both ends.</p>'
       break
     }
+    case 'room':
+      s =
+        '<p>Fixed at ' +
+        geoFmt(selected) +
+        ' · ' +
+        selected.height.toFixed(2) +
+        ' m above the reference sphere. The walls stay put when the ground changes.</p>' +
+        '<p>Walk through the teal door and nudge the ball with your feet. The door swings back on its hinge.</p>' +
+        pair(act('find:' + selected.id, 'Face the door', 'primary')) +
+        pair(act('resetRoom', 'Reset motion'), act('remove', 'Remove', 'warn'))
+      break
     case 'note':
       s =
         '<textarea id="noteText" maxlength="160" rows="4" aria-label="Field note">' +
         esc(selected.text) +
         '</textarea>' +
+        (earth()
+          ? '<details><summary>Position · ' +
+            geoFmt(selected) +
+            '</summary>' +
+            coordinates(selected, true) +
+            '<label class="pick">Hold elevation<input type="checkbox" id="holdHeight" ' +
+            (selected.height != null ? 'checked' : '') +
+            '></label><p>Hold elevation fixes the note above the reference sphere. Clear to follow the ground.</p></details>'
+          : '') +
         pair(
           act('saveNote', 'Save note', 'primary'),
           act('remove', 'Remove', 'warn'),
@@ -592,7 +647,7 @@ function drawPanel() {
   }
   box.innerHTML =
     '<header>' +
-    (['note', 'portal', 'newPortal', 'patch'].includes(panel)
+    (['note', 'room', 'portal', 'newPortal', 'patch'].includes(panel)
       ? act('edit', icon('back'))
       : '') +
     '<span>' +
@@ -617,9 +672,10 @@ function changeField(input) {
   if (input.type === 'range')
     input.nextElementSibling.textContent = v + input.dataset.unit
   if (key === 'live') {
-    stream = v
-    Tiles.cancel()
+    stream = state.streaming = v
     Tiles.resume()
+    save()
+    statusLine()
     return
   }
   if (key.startsWith('dest.')) {
@@ -678,6 +734,11 @@ function addAt(pt) {
     })
     motion.block(selected)
     showPanel()
+  } else if (tool === 'room') {
+    const room = Room.create(pt)
+    if (!room) return
+    state.pins.push(room)
+    inspect(room)
   } else if (tool === 'note') {
     let note = { id: uid(), from: state.active, ...pt, text: 'Field note' }
     state.pins.push(note)
@@ -749,8 +810,7 @@ function press(s) {
           'Reset both demo workspaces, including portals, notes and surface edits?',
         )
       ) {
-        Object.assign(state, defaults())
-        stream = false
+        Object.assign(state, defaults(), { streaming: state.streaming })
         Globe.edit()
         motion.switchTo('scale')
         save()
@@ -817,6 +877,13 @@ function press(s) {
     case 'placeNote':
       arm('note')
       break
+    case 'placeRoom':
+      arm('room')
+      break
+    case 'resetRoom':
+      Room.reset(selected)
+      save()
+      break
     case 'armBrush':
       arm('sculpt')
       break
@@ -832,6 +899,19 @@ function press(s) {
       save()
       break
     case 'saveNote':
+      if (earth()) {
+        const hold = $('holdHeight').checked
+        for (const id of hold ? ['lat', 'lon', 'alt'] : ['lat', 'lon']) {
+          if (!$(id).checkValidity()) {
+            $(id).closest('details').open = true
+            return $(id).reportValidity()
+          }
+        }
+        selected.lat = $('lat').valueAsNumber * rad
+        selected.lon = $('lon').valueAsNumber * rad
+        if (hold) selected.height = $('alt').valueAsNumber
+        else delete selected.height
+      }
       selected.text = $('noteText').value.trim() || 'Field note'
       showPanel()
       updateMarks()
@@ -858,5 +938,6 @@ $('shell').addEventListener('click', (e) => {
   if (b) press(b.dataset.do)
 })
 $('drawer').addEventListener('input', (e) => {
+  if (e.target.id === 'alt' && panel === 'note') $('holdHeight').checked = true
   if (e.target.dataset.field) changeField(e.target)
 })

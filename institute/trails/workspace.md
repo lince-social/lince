@@ -2,7 +2,7 @@
 
 Lince ships **nine specialist workspaces and one editable tour**. Open **Sand store**, search for **Showoff.sandbox** and use the **eye** for a temporary visit or **copy with a plus** to keep a private copy. Start with the broken porch light and follow the repair through all nine stops.
 
-[Bundled guides](../../crates/interface/workspaces/README.md) · [Shelf](#shelf) · [Release checks](#release-checks) · [Workspace Store](#store) · [67 workflows](#workflow-index) · [Earth and portals](../facade/PLAN.md)
+[Bundled guides](../../crates/interface/workspaces/README.md) · [Shelf](#shelf) · [Release checks](#release-checks) · [Workspace Store](#store) · [67 workflows](#workflow-index) · [Scale in Rust](#scale-native) · [Browser demo](../facade/index.html)
 
 The [Workspace overview](Lince.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ) describes how workspaces fit into Lince. The shelf links to shipped examples and their plans. The workflow index tracks each proposal as a whole. A checked item records a completed step. A shipped example can still have open extensions or checks.
 
@@ -656,7 +656,7 @@ Start with the light off. Try the first action and choose **Next stop**. **Take 
 
 ### 02 · Scale — From the Observable Universe to a Millimetre
 
-The [bundled preset](../../crates/interface/workspaces/Scale.sandbox/README.md) is available. The [Earth and portal prototype](../facade/PLAN.md) tracks proposed changes to navigation and the ground separately from the checks below.
+The [bundled preset](../../crates/interface/workspaces/Scale.sandbox/README.md) is available. See [Scale in Rust](#scale-native) for the proposed Earth workspace, map streaming, world pins, physical interactions and portals.
 
 - [x] [Package the preset and its assets](#scale-package). Review and import a fresh private copy that survives removal of the source.
 - [ ] [Support local frames, working planes and optional grids](#scale-frames). Keep flat canvases working and space free of a universal floor.
@@ -665,7 +665,7 @@ The [bundled preset](../../crates/interface/workspaces/Scale.sandbox/README.md) 
 - [ ] [Preserve physical dimensions from 10²⁷ m to 10⁻³ m and below](#scale-precision). Refine visible detail within CPU and GPU budgets.
 - [ ] [Test editing, undo, redo and reopening](#scale-edit). Repeat the trip after moving a parent frame and try a different universe.
 
-Open **Scale** in deep space. Find the Milky Way, turn aside to visit the Moon, then head for Porto Alegre. Walk from Redenção into a house, use a Lince control in the room and inspect a millimetre mark on a ball. Fly past the stars and come back to that same mark.
+Choose **Observable Universe** to start the guided tour in deep space. Find the Milky Way, turn aside to visit the Moon, then head for Porto Alegre. Walk from Redenção into a house, use a Lince control in the room and inspect a millimetre mark on a ball. Fly past the stars and come back to that same mark.
 
 This expands the original Earth proposal, from orbit to the front door. Explore the destinations in any order in one editable Workspace. Related examples cover [building the house with Geist](#workflow-04) and [working inside a machine](#workflow-11).
 
@@ -733,6 +733,92 @@ This expands the original Earth proposal, from orbit to the front door. Explore 
 - [ ] Add a repeatable desktop test based on the existing [orbit-to-ball example](../../crates/interface/src/scale_route.rs). Use ordinary input to interrupt the descent, select the Moon, return to the room and remeasure the same ball and mark.
 - [ ] Repeat the round trip after moving the parent frame. Compare the restored local camera and object coordinates with their saved values and check that the selected mark remains under the same pixel.
 - [ ] Build a second scene from different data with two unfamiliar bodies, a floating structure and a tilted working plane. Verify navigation, editing and reopening without special cases in the engine.
+
+<a id="scale-native"></a>
+
+#### Scale in Rust · Earth, world pins and portals
+
+**First visit.** Open Scale on foot at Stonehenge, facing the stones with a nearby entrance to Square. Walk there and back, place a room, push its door and roll the ball. Fly to Porto Alegre, switch from terrain to streets and zoom in on a block. Come back to the same door. Keep **Observable Universe** as a destination for the existing guided tour. On later visits restore the saved view.
+
+[Browser demo](../facade/index.html) · [Controls and limits](../facade/README.md) · [Source credits](../facade/SOURCES.md) · [Interaction plan](../facade/PLAN.md) · [Browser checks](../facade/smoke.cjs)
+
+The checks here are **open for Rust**. The browser demonstrates the experience, including a deliberately small room experiment. Use the results below to evaluate native designs. The browser's tile tree, storage format, renderer and contact calculations can all change.
+
+##### Make the world the workspace
+
+- [ ] Extend [Environment](../../crates/nucleus/src/canvas/declaration/environment.rs) and [Space](../../crates/nucleus/src/canvas/declaration/space.rs) with a named spatial frame, arrival pose, surface sources, edit layers, anchors and entrances. Keep the seed locations in [Scale.sandbox](../../crates/interface/workspaces/Scale.sandbox/README.md). Let other workspaces use a plane, another body or open space.
+- [ ] Give the focused [workspace view](../../crates/interface/src/workspace/space.rs) the full viewport, camera, input, selection, depth and picking. Dragging the planet must never uncover a flat desktop or move a rectangular map window. The grid belongs to Square.
+- [ ] Connect Earth to the [frame hierarchy](../../crates/world/src/scale/frame.rs). Record body, coordinates, units, horizontal and vertical references and orientation. Use a local tangent frame for drawing, placement and physics. Rebase without moving an anchor, changing velocity or introducing a contact impulse. Test the date line, poles, a trip through space and the [millimetre mark](#scale-precision).
+- [ ] Support a smooth sphere and a registered ellipsoid. The demo sphere has a radius of 6,371,008.8 m. Its Stonehenge origin is 51.1789° N, 1.8262° W. In a local frame X points east, Z south and Y up. Distinguish absolute elevation from clearance above the floor in every coordinate editor.
+
+##### One dock and one movement system
+
+Connect the [workspace toolbar](../../crates/workspace/src/toolbar.rs) to [spatial controls](../../crates/interface/src/workspace/space/controls.rs) and [navigation](../../crates/interface/src/workspace/space/navigation.rs). Keep the bottom-left dock small. Offer precise settings inside it. These bindings and speeds are defaults to try.
+
+| Control | Behavior to reproduce |
+| --- | --- |
+| Workspace · Tab | Switch focus, resume the last view or reset the example with confirmation. |
+| Walk · F | WASD follows the local tangent. Drag or use arrows to look. Space jumps. Double-click approaches a reachable point. Test 1.68 m eye height, 3.45 m/s walking speed and 9.81 m/s² gravity toward Earth's centre. |
+| Fly · F | W follows the gaze, A and D strafe, Space rises, Q descends. Hover on release. Keep local up near Earth and allow free orientation in space. |
+| Orbit · wheel and ± | Drag to pan. Zoom continuously toward the point under the pointer, from walking height out to the astronomical tour. Double-click approaches. Show clearance in suitable units. Home returns to a safe start. |
+| Movement settings | Smooth acceleration and braking, normalized diagonals, Shift for a 3× boost, speed from 0.25× to 4× and look sensitivity from 0.25× to 3×. Scale flight and orbit speed with distance. M captures the mouse, Escape releases it. |
+| Focus · G | Named destinations, coordinates, portals and nearby objects. P opens Porto Alegre at 30.04740° S, 51.17429° W. Allow visits to keep the current layers. |
+| Layers · L | Terrain or City, City details, local painting, map access and coverage. |
+| Edit · B and Help · ? | Place, inspect, move or remove objects and entrances. Shape the ground. Show context-sensitive shortcuts. Escape cancels the current tool. |
+
+- [ ] Keep transitions interruptible. Stop held input on blur, editing and focus changes. Give keyboard users the same actions, including precise placement and a motion-free jump. Persist preferences independently of the shared scene.
+- [ ] Give picking, camera collision, walking, physics and drawing the same surface revision. Sweep a moving body across steps, slopes, walls and thin obstacles. Handle a fast descent, a late higher or lower tile and a cold start without tunnelling, falling through a seam or launching a visitor.
+
+##### Stream the map the camera can see
+
+- [ ] Ship a coarse planet and a small starting region. On pan, rotation, zoom, walking, flight, resize, field of view, resolution, layer change, mask edit or resume, recompute visible coverage. Include the last resting frame. A change of position at the same height must fetch newly visible detail.
+- [ ] Use [projected error](../../crates/world/src/scale/view.rs), distance, viewing angle, viewport and source limits to select detail per patch. Reject off-screen patches and those beyond the horizon or useful visibility. Give the point under the pointer or gaze and the walkable foreground priority. Refine a distant hillside only when it contributes visible pixels.
+- [ ] Track imagery, elevation and vector coverage independently by provider, data version, projection, layer and tile address. Deduplicate requests across patches. Reuse the best cached ancestor while children download, decode and upload. Replace coverage without a hole or a sudden switch from streets to photography. Redraw cached geometry as the view tightens beyond its source resolution.
+- [ ] Bound concurrent requests, bytes per second, decode time, CPU memory, GPU uploads and disk. Cancel work after a turn or portal crossing. Reject stale completions. Retry temporary failures with backoff, honor rate limits and distinguish unavailable data from a slow transfer. Recheck the current view on reconnect.
+- [ ] Show provider, visible detail, missing coverage and network state under Layers. Let each user choose local-only operation, permitted sources, metered access, maximum detail, cache size and saved regions. Explain which coordinates leave the device. Keep source credits visible and respect redistribution terms. Clearing a tile cache must preserve authored objects and edits.
+- [ ] In Walk and Fly, cull distant names, place symbols, notes, entrance labels and interaction targets. Test line of sight against terrain, buildings and closed doors. Check the extent of a street label as well as its centre. Recompute after camera motion, terrain refinement and door movement. Test a hidden marker from both sides of a ridge and from above it.
+
+##### Compose real sources and edit the ground
+
+- [ ] **Terrain** combines imagery and elevation. **City** draws mapped water, parks, blocks and streets, with independent controls for street names, building footprints, places and symbols. Use either style on the same active surface. Keep the same selection and camera while switching.
+- [ ] Keep streets, footprints, measured heights and surveyed meshes distinct. Leave missing buildings or heights unknown. Accept georeferenced local meshes or photogrammetry where available. Check datum, units, date and alignment. Offer control points for registration. Choose one collision surface per location and suppress duplicate terrain or roofs.
+- [ ] Store ordered brush strokes as workspace data with geographic extent, radius, falloff, source or signed height and author. Paint City into Terrain or restore Terrain over City across tile edges. Mask labels too. Undo and redo a whole stroke, then clear the cache and reopen.
+- [ ] Keep untouched ground a thin collidable shell. Dig or raise it locally, refreshing rendering, collision, navigation and surface attachments together. Allocate volume only where [caves or overhangs](#workflow-09) require it.
+
+##### Pin a house and let its contents move
+
+A world pin fixes an object's pose in a named workspace frame. Ground following determines the height reference. A body's response to forces is a separate choice. A collection can contain fixed, jointed and free bodies.
+
+| Object | Placement | Response |
+| --- | --- | --- |
+| Foundation and walls | Pin the root at a coordinate and orientation, optionally with a ground offset | Block contact and keep the pose under impacts. |
+| Door | Attach the hinge to a frame on the jamb | Rotate only about its axis, with limits, damping and optional spring return. |
+| Ball | Spawn in room coordinates and give it an independent body | Roll, collide, rebound, sleep and wake on contact. Let it leave through a usable opening. |
+| Field note or entrance | Hold an absolute elevation or follow the selected surface with an offset | Stay selectable without receiving unintended impulses. Hide when occluded. |
+
+- [ ] Expose pin, unpin, move, rotate and change of reference in Edit for ordinary components and assemblies. Preserve the world pose on attachment or detachment. A deliberate edit to the parent moves its fixtures. Specify what happens to loose occupants before relocating a whole assembly.
+- [ ] Connect [fixed and dynamic bodies, anchors and revolute joints](../../crates/dynamics/src/jointed.rs) to the same local frames used for placement. Keep physical identities and joint state through visual LOD swaps. Reconcile a changed floor once for ground-following roots and flag an absolute pin buried by an edit.
+- [ ] Push on the wall, pass through the door from either side and kick the ball. Measure the root pose, hinge limits and ball displacement. Repeat after changing terrain detail, sleeping and waking the simulation, saving, reopening and returning through a portal.
+
+##### Cross an entrance exactly once
+
+- [ ] Author a visible trigger volume with a source pose, radius or shape, destination workspace, arrival frame, XYZ, orientation and optional reverse link. In normal mode name the target and show its coordinates. Permit walking into the volume, clicking its label or pressing E nearby. Let each end be edited independently.
+- [ ] Use [Area crossings](../../crates/dynamics/src/triggers.rs) and swept tests so a fast visitor cannot skip a thin doorway. Require an exit before rearming at arrival. Ignore accidental crossings while placing or editing. Prevent loops on overlapping return pads.
+- [ ] Resolve the target, check access and find safe ground before committing focus. Handle locked, missing, offline or obstructed destinations with the source intact. A link conveys no permissions. Confirm unfamiliar shared destinations.
+- [ ] Hand over input and camera once. Suspend local drawing, map work, motion and timers in the old workspace. Keep authorized shared services independent of the local view. Manual switching resumes a saved view. A portal uses its authored arrival.
+- [ ] Save anchors, links and edits with stable identities. Remap internal references when copying a pair. Test separate copies, linked deletion, undo, restart and concurrent edits with different access rights.
+
+##### Native acceptance runs
+
+| Run | Observable result |
+| --- | --- |
+| Cold start and round trip | Enter Stonehenge offline, cross into Square and return ten times. One camera runs. No held movement or stale downloads survive the handoff. |
+| Porto Alegre at fixed zoom | Pan north from the sample to 30.0376° S, 51.1738° W. Newly visible streets replace the partial map without another wheel event. Reverse the pan and reuse cached data. |
+| Wider view and descent | At 29.9851° S, 51.1589° W and 7.8 km clearance, try both layers. Zoom in to see finer streets and mapped footprints. Repeat on a narrow and a high-density display. |
+| Slow or interrupted network | Hold back a child tile, return a temporary error and a rate limit, then turn away. Coarse coverage survives, irrelevant work stops and the last view refines when allowed. |
+| Occlusion and contact | Walk behind a ridge, edit its height, look through a doorway and climb above the roof. Test label visibility and picking. Check that pushing the ball never displaces the building. |
+
+Record poses, actions, coverage, request counts, frame times, peak memory and position tolerances. Compare alternative native implementations with the same runs before choosing the renderer, cache layout or scheduling algorithm.
 
 <a id="workflow-03"></a>
 

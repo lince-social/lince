@@ -7,9 +7,8 @@ fn row(p: &Panel, w: &World) -> Option<Row> {
 }
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
-    let back_to_menu = p.refocus.get() == Refocus::Menu;
-    let open_menu = p.refocus.get() == Refocus::OpenMenu;
-    if back_to_menu || open_menu {
+    let refocus = p.refocus.get();
+    if matches!(refocus, Refocus::Menu | Refocus::OpenMenu(_)) {
         p.refocus.set(Refocus::Nothing);
     }
     let col = w.node(
@@ -245,7 +244,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     let (more, under) = end(w, header, 30., [MENU_W, CALL_W], move |w, slot| {
         more_button(w, slot, "Thread menu", move |w| {
             let (more, under) = at.get();
-            menu(&panel, w, more, under, field)
+            menu(&panel, w, more, under.map(PopoverAnchor::Control), field)
         })
     });
     anchor.set((more, under));
@@ -258,16 +257,16 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             ..Default::default()
         },
     );
-    if open_menu {
+    if let Refocus::OpenMenu(point) = refocus {
         p.focus.set(false);
         let panel = p.clone();
         let id = w.after(0, move |w| {
             if w.rows.is_live(more) {
-                menu(&panel, w, more, under, field);
+                menu(&panel, w, more, [PopoverAnchor::Point(point); 2], field);
             }
         });
         w.on_cleanup(move |w| w.cancel_timer(id));
-    } else if back_to_menu {
+    } else if refocus == Refocus::Menu {
         w.set_focus(Some(more));
     }
     let first = p.first.borrow().clone();
@@ -460,7 +459,7 @@ fn menu(
     p: &Rc<Panel>,
     w: &mut World,
     anchor: NodeIdx,
-    under: [NodeIdx; 2],
+    under: [PopoverAnchor; 2],
     title: Option<NodeIdx>,
 ) {
     let shown = row(p, w);
@@ -684,7 +683,7 @@ fn menu_line(w: &mut World, col: NodeIdx, s: &str, f: impl Fn(&mut World) + 'sta
     n
 }
 
-fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, under: NodeIdx) {
+fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, under: PopoverAnchor) {
     let Some(handle) = p.handle.borrow().clone() else {
         return;
     };

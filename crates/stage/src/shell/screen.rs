@@ -408,8 +408,15 @@ impl<H: Host> Stage<H> {
     }
 
     fn set_row_box(&mut self, row: Row, r: [f32; 4]) {
+        self.set_scaled_row_box(row, r, 1.0);
+    }
+
+    fn set_scaled_row_box(&mut self, row: Row, r: [f32; 4], scale: f32) {
         let size = [r[2].max(1.0), r[3].max(1.0)];
-        let centre = [f64::from(r[0] + r[2] * 0.5), f64::from(r[1] + r[3] * 0.5)];
+        let centre = [
+            f64::from((r[0] + r[2] * 0.5) * scale),
+            f64::from((r[1] + r[3] * 0.5) * scale),
+        ];
         if self.wanted_size(row) != size {
             self.resize_row(row, size, centre);
         } else {
@@ -1669,6 +1676,16 @@ impl<H: Host> Stage<H> {
         slot: u32,
         rect: [f32; 4],
     ) -> Option<[f32; 4]> {
+        self.project_control(o, anchor, slot, rect).map(|(r, _)| r)
+    }
+
+    fn project_control(
+        &self,
+        o: usize,
+        anchor: ItemId,
+        slot: u32,
+        rect: [f32; 4],
+    ) -> Option<([f32; 4], f32)> {
         use crate::scene::nodes::apply;
         let row = self.item_row(anchor)?;
         let xf = if slot == 0 {
@@ -1719,12 +1736,14 @@ impl<H: Host> Stage<H> {
                 hi[k] = hi[k].max(d[k] / scale);
             }
         }
-        Some([
+        let bounds = [
             lo[0] as f32,
             lo[1] as f32,
             (hi[0] - lo[0]) as f32,
             (hi[1] - lo[1]) as f32,
-        ])
+        ];
+        let zoom = v.camera.zoom as f32 * self.shell.placements.resolved[row as usize].scale;
+        Some((bounds, zoom.clamp(0.05, 20.0)))
     }
 
     pub fn window_popup_area(&self, window: WindowId) -> Option<[f32; 4]> {
@@ -1798,16 +1817,26 @@ impl<H: Host> Stage<H> {
                 self.item_row(p.anchor)
                     .and_then(|r| self.window_on_screen(o, r))
                     .or_else(|| self.control_on_screen(o, p.anchor, p.slot, p.rect))
+                    .map(|r| (r, 1.0))
             } else {
-                self.control_on_screen(o, p.anchor, p.slot, p.rect)
+                self.project_control(o, p.anchor, p.slot, p.rect)
             };
-            let (Some(anchor), Some(area)) = (anchor, self.screen_rect(o, bounds)) else {
+            let (Some((anchor, scale)), Some(area)) = (anchor, self.screen_rect(o, bounds)) else {
                 continue;
             };
-            let r = place_popup(anchor, p.size, area, p.side);
-            if r != p.placed {
+            let r = place_popup(
+                anchor.map(|x| x / scale),
+                p.size,
+                area.map(|x| x / scale),
+                p.side,
+            );
+            let rescaled = self.shell.placements.resolved[row as usize].scale != scale;
+            if rescaled || r != p.placed {
                 self.screen.popups[k].placed = r;
-                self.set_row_box(row, r);
+                if rescaled {
+                    self.set_area_scale(row, scale);
+                }
+                self.set_scaled_row_box(row, r, scale);
             }
         }
     }
@@ -2386,6 +2415,66 @@ mod tests {
                 }]);
             }
             assert_eq!(s.wanted_size(row), [500., 360.]);
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn canvas_menus_and_submenus_follow_zoom_without_reflowing() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let view = s.add_view(0, ws);
+            let mut add = || {
+                s.add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [100., 50., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap()
+            };
+            let owner = add();
+            let menu = add();
+            let child = add();
+            s.open_popup(
+                menu,
+                owner,
+                0,
+                [80., 36., 40., 14.],
+                [200., 100.],
+                PopupSide::Below,
+                layer::MENU,
+            );
+            s.open_popup(
+                child,
+                menu,
+                0,
+                [10., 8., 20., 10.],
+                [80., 40.],
+                PopupSide::Below,
+                layer::MENU,
+            );
+            for zoom in [1., 0.5, 0.25, 1.5, 1.] {
+                s.set_camera(view, [0., 0.], zoom);
+                s.place_popups();
+                let z = zoom as f32;
+                for (item, x, y, w, h) in
+                    [(menu, -20., 4., 200., 100.), (child, -10., 26., 80., 40.)]
+                {
+                    let row = s.item_row(item).unwrap();
+                    assert_eq!(s.wanted_size(row), [w, h]);
+                    let actual = s.control_on_screen(0, item, 0, [0., 0., w, h]).unwrap();
+                    let expected = [400. + x * z, 240. + y * z, w * z, h * z];
+                    for (a, b) in actual.into_iter().zip(expected) {
+                        assert!((a - b).abs() < 0.01, "{actual:?} vs {expected:?}");
+                    }
+                }
+            }
         })
         .unwrap();
         stage.stop().unwrap();

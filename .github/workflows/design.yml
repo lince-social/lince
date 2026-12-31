@@ -11,6 +11,10 @@ on:
         type: boolean
         description: Capture every default Store placement in a separate workspace
         default: true
+      scale_only:
+        type: boolean
+        description: Replay Scale, from the Earth workspace to the saved millimetre view
+        default: false
       focused:
         type: boolean
         description: Run a focused desktop pass on Command, Karma, Transfer, models and workspace editing
@@ -31,6 +35,7 @@ env:
 
 jobs:
   components:
+    if: ${{ !inputs.scale_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -83,19 +88,20 @@ jobs:
           bash .github/scripts/reuse-desktop.sh debug "$DESKTOP_RUN"
       - name: Capture and exercise the desktop
         env:
+          SCALE_ONLY: ${{ inputs.scale_only }}
           STORE_GALLERY: ${{ inputs.store_gallery }}
           FOCUSED: ${{ inputs.focused }}
         run: |
           bash .github/test-desktop.sh --image-only
           mkdir -p target/design
-          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_MIN_STACK -e STORE_GALLERY -e FOCUSED \
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_MIN_STACK -e STORE_GALLERY -e SCALE_ONLY -e FOCUSED \
             -v "$PWD/target/debug/lince:/work/target/debug/lince:ro" \
             -v "$PWD/target/design:/work/target/design" \
             -v "$PWD/crates/interface:/work/crates/interface:ro" \
             -v "$PWD/.github/scripts:/work/.github/scripts:ro" \
             -w /work lince-desktop-test bash .github/scripts/design-checks.sh
       - name: Reconcile Store placements, native requests and Fiote ledger
-        if: ${{ !cancelled() && hashFiles('target/design/results.json') != '' }}
+        if: ${{ !inputs.scale_only && !cancelled() && hashFiles('target/design/results.json') != '' }}
         run: python3 -B crates/interface/verification/design/inventory.py target/design/results.json > target/design/inventory.md
       - name: Index the desktop replays and original frames
         if: ${{ !cancelled() && hashFiles('target/design/results.json') != '' }}

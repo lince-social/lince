@@ -5,6 +5,10 @@ desktop=${1:-target/debug/lince}
 results=${2:-target/design}
 mkdir -p "$results"
 status=0
+if [[ ${SCALE_ONLY:-false} == true ]]; then
+  "$desktop" drive --host headless --pictures "$results/frames" --report "$results/results.json" crates/interface/cases/scale-workspace{,-reopen}.case
+  exit 0
+fi
 cases=(
   crates/interface/verification/design/{gallery,karma,karma-reopen,command,command-recovery,benches,mechanism,mechanism-reopen,mechanism-many,mechanism-many-reopen,mechanism-presets,mechanism-selection,mechanism-pause,mechanism-gravity,mechanism-gravity-reopen}.case
   crates/interface/verification/design/{record-identity,record-identity-reopen,sands,sands-reopen}.case

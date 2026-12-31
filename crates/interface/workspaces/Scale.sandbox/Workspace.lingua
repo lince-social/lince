@@ -1,5 +1,5 @@
 Scale (@scale: 0) { r_4PSJ3ZJ1S6GYJQ8RRH3F0RT9W4
-From the observable Universe to a millimetre. Orbit the Milky Way, visit the Moon, then walk through Redenção into a studio. Find the five pale inlays on the orange ball. Click a surface to select it, drag to orbit and scroll to change distance. Use Destinations to fly anywhere. The planets are positioned for exploration. The neighbourhood and house are illustrative.
+Start on foot at Stonehenge. Enter Square through the doorway or open Scale in the workspace controls. Follow the tour from the observable Universe to a millimetre. Orbit the Milky Way, visit the Moon, then walk through Redenção into a studio. Find the five pale inlays on the orange ball. Click a surface to select it, drag to orbit and scroll to change distance. Use Destinations to fly anywhere. The planets are positioned for exploration. The neighbourhood and house are illustrative.
 } r_4PSJ3ZJ1S6GYJQ8RRH3F0RT9W4
 
 Extension @scale "lince.workspace" {
@@ -804,6 +804,6 @@ Extension @scale "lince.workspace" {
         }
     }
     items [
-        { id "field-notes" kind "editable-sand" center [0 0] size [390 220] state { text "Scale · Field notes\nWhat changes as you fly from the park to orbit? Record a discovery here." } }
+        { id "field-notes" kind "editable-sand" center [600 -220] size [320 190] state { text "Scale · Field notes\nWhat changes as you fly from the park to orbit? Record a discovery here." } }
     ]
 }

@@ -113,6 +113,7 @@ struct Surface {
     jump: Cell<Option<u64>>,
     picture: Cell<Option<lince_content::rows::NodeIdx>>,
     menu: Signal<Menu>,
+    grouped: Signal<bool>,
     held: Cell<u8>,
     boost: Cell<f64>,
     last_move: Cell<u64>,
@@ -125,6 +126,7 @@ struct Surface {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Menu {
     None,
+    Navigate,
     Destinations(usize),
     Edit,
     Help,
@@ -255,6 +257,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 jump: Cell::new(None),
                 picture: Cell::new(None),
                 menu: w.signal(Menu::None),
+                grouped: w.signal(false),
                 held: Cell::new(0),
                 boost: Cell::new(1.),
                 last_move: Cell::new(0),
@@ -566,7 +569,7 @@ impl Surface {
     fn step(self: &Rc<Self>, w: &mut World, d: V) {
         let before = self.camera.borrow().clone();
         self.change(w, |v| self.advance(v, d));
-        let blocked=self.blocked(w,&before,&self.camera.borrow());
+        let blocked = self.blocked(w, &before, &self.camera.borrow());
         if blocked {
             *self.camera.borrow_mut() = before;
             return;

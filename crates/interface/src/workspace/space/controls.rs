@@ -231,7 +231,7 @@ fn next(h: &Rc<Surface>, w: &mut World) {
 }
 
 fn toggle(w: &mut World, h: &Surface, page: Menu) {
-    if h.placing.take().is_some() {
+    if h.placing.take().is_some() || h.brush.take().is_some() {
         w.set(h.message, String::new());
     }
     let current = w.peek(h.menu);
@@ -247,12 +247,33 @@ fn toggle(w: &mut World, h: &Surface, page: Menu) {
 
 fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
     let h = host;
-    let panel = block(
-        w,
+    let [width, height] = w.item_size(h.item);
+    let mut layout = free(18., 86.)
+        .w(Fixed((width - 36.).clamp(210., 358.)))
+        .h(Fit)
+        .gap(6.)
+        .pad(12.)
+        .scroll_y();
+    layout.max[1] = (height - 164.).max(126.);
+    let panel = w.node(
         area,
-        free(18., 104.).w(Fixed(328.)).h(Fit).gap(6.).pad(12.),
+        NodeKind::Scroll,
+        layout,
+        Visual {
+            fill: rgba(12, 24, 44, 248),
+            radius: 12.,
+            border: 1.,
+            border_colour: rgba(106, 148, 186, 118),
+            ..Visual::NONE
+        },
     );
+    if w.peek(h.grouped) == Some(true) {
+        let row = look::row(w, panel, 6.);
+        button(w, row, "All tools", h, |h, w| w.set(h.menu, Menu::Navigate));
+        button(w, row, "Close", h, |h, w| w.set(h.menu, Menu::None));
+    }
     match kind {
+        Menu::Navigate => commands(w, panel, h, true),
         Menu::Destinations(page) => {
             let s = h.data.borrow();
             let row = look::row(w, panel, 5.);
@@ -741,7 +762,11 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     let c = h.clone();
     w.effect(move |w| {
         w.get(c.generation);
-        if w.get(c.menu) == Menu::None && !c.moving.get() && c.placing.get().is_none() {
+        if w.get(c.menu) == Menu::None
+            && w.get(c.visiting).is_none()
+            && !c.moving.get()
+            && c.placing.get().is_none()
+        {
             let [x, y] = w.item_size(c.item);
             w.untrack(|w| mounted(w, area, &c, x, y));
         }
@@ -801,25 +826,18 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             ))
         },
     );
-    let row = look::row(w, bar, 4.);
-    button(w, row, "Destinations", h, |h, w| {
-        toggle(w, h, Menu::Destinations(h.index.get() / PAGE))
+    let c = h.clone();
+    w.effect(move |w| {
+        if !w.get(c.grouped) && w.get(c.visiting).is_none() {
+            commands(w, bar, &c, false);
+        }
     });
-    button(w, row, "Back", h, back);
-    button(w, row, "Next", h, next);
-    button(w, row, "Stop", h, stop);
-    button(w, row, "−", h, |h, w| h.zoom(w, 1.8));
-    button(w, row, "+", h, |h, w| h.zoom(w, 1. / 1.8));
-    button(w, row, "Focus", h, |h, w| h.focus(w));
-    button(w, row, "Edit", h, |h, w| toggle(w, h, Menu::Edit));
-    button(w, row, "Grids", h, |h, w| toggle(w, h, Menu::Grids));
-    button(w, row, "Layers", h, |h, w| toggle(w, h, Menu::Layers));
-    button(w, row, "Portals", h, |h, w| toggle(w, h, Menu::Portals(0)));
-    button(w, row, "Help", h, |h, w| toggle(w, h, Menu::Help));
     let c = h.clone();
     w.effect(move |w| {
         let page = w.get(c.menu);
-        if page != Menu::None {
+        w.get(c.grouped);
+        if page != Menu::None && w.get(c.visiting).is_none() {
+            w.item_size(c.item);
             w.untrack(|w| menu(w, area, &c, page));
         }
     });
@@ -835,6 +853,26 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     visitor(w, area, h);
 }
 
+fn commands(w: &mut World, bar: NodeIdx, h: &Rc<Surface>, compact: bool) {
+    let row = look::row(w, bar, 4.);
+    button(w, row, "Destinations", h, |h, w| {
+        toggle(w, h, Menu::Destinations(h.index.get() / PAGE))
+    });
+    button(w, row, "Back", h, back);
+    button(w, row, "Next", h, next);
+    button(w, row, "Stop", h, stop);
+    let row = if compact { look::row(w, bar, 4.) } else { row };
+    button(w, row, "−", h, |h, w| h.zoom(w, 1.8));
+    button(w, row, "+", h, |h, w| h.zoom(w, 1. / 1.8));
+    button(w, row, "Focus", h, |h, w| h.focus(w));
+    button(w, row, "Edit", h, |h, w| toggle(w, h, Menu::Edit));
+    button(w, row, "Grids", h, |h, w| toggle(w, h, Menu::Grids));
+    let row = if compact { look::row(w, bar, 4.) } else { row };
+    button(w, row, "Layers", h, |h, w| toggle(w, h, Menu::Layers));
+    button(w, row, "Portals", h, |h, w| toggle(w, h, Menu::Portals(0)));
+    button(w, row, "Help", h, |h, w| toggle(w, h, Menu::Help));
+}
+
 pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) {
     let Some(all) = w.ext::<Surfaces>() else {
         return;
@@ -848,6 +886,10 @@ pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) {
     else {
         return;
     };
+    let group = h.grouped;
+    w.set(group, true);
+    w.on_cleanup(move |w| w.set(group, false));
+    button(w, row, "Scale", &h, |h, w| toggle(w, h, Menu::Navigate));
     for m in [Travel::Walk, Travel::Fly, Travel::Orbit] {
         let c = h.clone();
         let n = look::button(w, row, &format!("{m:?}"), move |w| c.mode(w, m));
@@ -869,6 +911,8 @@ pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) {
             );
         });
     }
+    button(w, row, "Layers", &h, |h, w| toggle(w, h, Menu::Layers));
+    button(w, row, "Portals", &h, |h, w| toggle(w, h, Menu::Portals(0)));
     for (name, k) in [("Slower", 0.5), ("Faster", 2.)] {
         let c = h.clone();
         look::button(w, row, name, move |w| {

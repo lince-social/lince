@@ -6990,10 +6990,10 @@ mod tests {
 
     #[test]
     fn orbit_proxies_pick_on_click_and_move_on_drag_without_panning() {
-        use super::{PointerCtl, pl_flags};
+        use super::{Hit, PointerCtl, pl_flags};
         use crate::harness::{NullStageConfig, spawn_null};
         use crate::shell::placements::{Authority, Pose};
-        use crate::shell::view::{Lod, VisRow};
+        use crate::shell::view::Lod;
         use lince_wire::{UiEvent, button};
         for zoom in [0.25, 0.1] {
             let (ends, mut content, _dynamics) = lince_wire::channels().unwrap();
@@ -7008,11 +7008,21 @@ mod tests {
                     .unwrap();
                 let row = s.item_row(item).unwrap();
                 s.shell.placements.flags[row as usize] |= pl_flags::ORBIT;
-                s.shell.views[view as usize].visible.push(VisRow {
-                    row,
-                    lod: Lod::Proxy,
-                    occluded: false,
-                });
+                let workspace = &s.shell.workspaces[ws as usize];
+                let visible = &mut s.shell.views[view as usize];
+                visible.update(
+                    &s.shell.placements,
+                    &workspace.members,
+                    &workspace.z_list,
+                    |_| None,
+                    &mut Vec::new(),
+                );
+                assert_eq!(visible.visible[0].lod, Lod::Proxy);
+                s.held_back_flipped(0, s.serial + 1);
+                assert!(matches!(
+                    s.press_hit(0, start),
+                    Some(Hit::Item { item: target, region: None, .. }) if target == item
+                ));
                 let camera = s.view_camera(view).unwrap();
                 let end = [330., 220.];
                 let expected = s.view_point(view, end);
@@ -7024,6 +7034,8 @@ mod tests {
                 s.pointer(0, end, PointerCtl::Release { button }, 5);
                 assert_eq!(s.view_camera(view).unwrap(), camera);
                 assert_eq!(s.shell.placements.resolved[row as usize].pos[..2], expected);
+                s.held_back_flipped(0, s.serial + 1);
+                assert!(matches!(s.press_hit(0, start), Some(Hit::Background { .. })));
                 s.pointer(0, start, PointerCtl::Press { button }, 6);
                 s.pointer(0, end, PointerCtl::Motion, 7);
                 s.pointer(0, end, PointerCtl::Release { button }, 8);

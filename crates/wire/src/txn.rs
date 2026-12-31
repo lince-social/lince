@@ -274,6 +274,11 @@ pub enum ShellRequest {
         rows: Vec<SpawnRow>,
         mode: SpawnMode,
     },
+    OrbitPage {
+        owner: ItemId,
+        batch: u32,
+        page: Box<crate::cards::OrbitPage>,
+    },
     Despawn {
         owner: ItemId,
         keys: Vec<u64>,

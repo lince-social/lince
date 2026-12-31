@@ -59,6 +59,7 @@ pub struct LabelRec {
     pub root: u32,
     pub at: [f64; 2],
     pub px: [f32; 4],
+    pub opacity: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -371,7 +372,11 @@ pub fn resolve(
                             offset: None,
                             under: true,
                             orbit: false,
-                            row: ra,
+                            row: if pl.opacity[ra as usize] <= pl.opacity[rb as usize] {
+                                ra
+                            } else {
+                                rb
+                            },
                         });
                     }
                 }

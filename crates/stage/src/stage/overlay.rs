@@ -106,11 +106,12 @@ impl<H: Host> Stage<H> {
         &mut self,
         owner: ItemId,
         workspace: Option<u8>,
-        shapes: Vec<OverlayShape>,
+        mut shapes: Vec<OverlayShape>,
     ) {
         if !enabled() {
             return;
         }
+        self.cards.add_page_labels(owner, &mut shapes);
         let workspace_of = |s: &Self, item: ItemId| {
             s.item_row(item)
                 .and_then(|r| s.shell.placements.workspace.get(r as usize).copied())
@@ -290,6 +291,7 @@ impl<H: Host> Stage<H> {
                 root: 0,
                 at: [0.0; 2],
                 px: [0.0; 4],
+                opacity: 1.,
             },
         );
         let mut volumes = std::mem::take(&mut self.shell.workspaces[wsi].overlay.volumes);
@@ -404,9 +406,10 @@ impl<H: Host> Stage<H> {
                     x0 + width + 2.0,
                     y0 + LABEL_LINE_PX + 2.0,
                 ];
-                self.tables
-                    .roots
-                    .write(rec.root, overlay::overlay_root(p.at[0], p.at[1]));
+                let mut root = overlay::overlay_root(p.at[0], p.at[1]);
+                root.opacity = self.orbit_label_opacity(p);
+                rec.opacity = root.opacity;
+                self.tables.roots.write(rec.root, root);
                 text_row.get_or_insert(p.row);
             }
             let old = if under {
@@ -444,19 +447,31 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    fn orbit_label_opacity(&self, label: &LabelAt) -> f32 {
+        let pl = &self.shell.placements;
+        let i = label.row as usize;
+        if pl.flags.get(i).is_some_and(|f| f & pl_flags::ORBIT != 0) {
+            pl.opacity[i]
+        } else {
+            1.
+        }
+    }
+
     fn overlay_move_labels(&mut self, wsi: usize, points: &[LabelAt]) {
         for (k, p) in points.iter().enumerate() {
             let Some(&rec) = self.shell.workspaces[wsi].overlay.labels.get(k) else {
                 return;
             };
-            if rec.root == 0 || rec.at == p.at {
+            let opacity = self.orbit_label_opacity(p);
+            if rec.root == 0 || (rec.at == p.at && rec.opacity == opacity) {
                 continue;
             }
             self.overlay_damage_label(wsi, rec.at, rec.px);
             self.overlay_damage_label(wsi, p.at, rec.px);
-            self.tables
-                .roots
-                .write(rec.root, overlay::overlay_root(p.at[0], p.at[1]));
+            let mut root = overlay::overlay_root(p.at[0], p.at[1]);
+            root.opacity = opacity;
+            self.tables.roots.write(rec.root, root);
+            self.shell.workspaces[wsi].overlay.labels[k].opacity = opacity;
             self.shell.workspaces[wsi].overlay.labels[k].at = p.at;
         }
     }

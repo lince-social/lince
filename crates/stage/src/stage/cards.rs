@@ -1,6 +1,7 @@
 mod area_navigation;
 mod area_targets;
 pub mod kanban;
+mod paging;
 mod plane;
 use super::Stage;
 use crate::host::Host;
@@ -60,6 +61,8 @@ pub(crate) struct NewMember {
 
 #[derive(Debug)]
 pub(crate) struct Cards {
+    pages: HashMap<ItemId, paging::Page>,
+    pub(super) page_next: Option<crate::time::Ns>,
     kanban: kanban::Watch,
     lifted_layout_rows: HashMap<ItemId, (ItemId, [f32; 2])>,
     owners: HashMap<ItemId, Owner>,
@@ -81,6 +84,8 @@ pub(crate) struct Cards {
 impl Default for Cards {
     fn default() -> Self {
         Cards {
+            pages: HashMap::new(),
+            page_next: None,
             kanban: kanban::Watch::default(),
             lifted_layout_rows: HashMap::new(),
             owners: HashMap::new(),
@@ -216,6 +221,17 @@ fn body(pose: Pose, size: [f32; 2], member: bool, record: u64, area: AreaId) -> 
 
 impl<H: Host> Stage<H> {
     pub fn spawn_cards(&mut self, owner: ItemId, batch: u32, rows: &[SpawnRow], mode: &SpawnMode) {
+        self.insert_cards(owner, batch, rows, mode, false);
+    }
+
+    fn insert_cards(
+        &mut self,
+        owner: ItemId,
+        batch: u32,
+        rows: &[SpawnRow],
+        mode: &SpawnMode,
+        paging: bool,
+    ) {
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
@@ -234,11 +250,12 @@ impl<H: Host> Stage<H> {
                 SpawnMode::InAreas { areas } => self.pick_area(owner, areas, r.record),
                 _ => None,
             };
-            if let Some(c) = self
-                .cards
-                .owners
-                .get_mut(&owner)
-                .and_then(|o| o.cards.iter_mut().find(|c| c.key == r.key))
+            if !paging
+                && let Some(c) = self
+                    .cards
+                    .owners
+                    .get_mut(&owner)
+                    .and_then(|o| o.cards.iter_mut().find(|c| c.key == r.key))
             {
                 c.card.order = r.order;
                 c.card.group = r.group;
@@ -349,6 +366,7 @@ impl<H: Host> Stage<H> {
             items: spawned,
         });
         match graph {
+            Some(_) if paging => {}
             Some(g) => self.spawn_bodies(owner, g, &fresh, mode),
             None => self.place_cards(owner),
         }
@@ -891,6 +909,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn graph_stop(&mut self, owner: ItemId) {
+        self.end_orbit_page(owner);
         let Some(o) = self.cards.owners.get_mut(&owner) else {
             return;
         };
@@ -921,9 +940,14 @@ impl<H: Host> Stage<H> {
         {
             return;
         }
-        let Some(ws) = self.shell.workspaces.get(workspace as usize) else {
-            return;
-        };
+        self.links.dyn_cmd.send(DynCmd::SetLinks {
+            world,
+            links: self.workspace_links(workspace),
+        });
+    }
+
+    fn workspace_links(&self, workspace: u8) -> Arc<[(Row, Row)]> {
+        let ws = &self.shell.workspaces[workspace as usize];
         let mut links: Vec<(Row, Row)> = Vec::new();
         let mut directed = Vec::new();
         for (owner, set) in &ws.edge_sets {
@@ -939,7 +963,16 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             if self.cards.orbit(*owner) {
-                directed.extend(set.iter().map(|e| (e.a, e.b)));
+                let flags = &self.shell.placements.flags;
+                directed.extend(
+                    set.iter()
+                        .filter(|e| {
+                            (flags[e.a as usize] | flags[e.b as usize])
+                                & crate::shell::placements::pl_flags::DEPARTING
+                                == 0
+                        })
+                        .map(|e| (e.a, e.b)),
+                );
             } else {
                 links.extend(set.iter().map(|e| (e.a.min(e.b), e.a.max(e.b))));
             }
@@ -947,10 +980,7 @@ impl<H: Host> Stage<H> {
         links.sort_unstable();
         links.dedup();
         links.extend(directed);
-        self.links.dyn_cmd.send(DynCmd::SetLinks {
-            world,
-            links: links.into(),
-        });
+        links.into()
     }
 
     pub(crate) fn graph_edges_changed(&mut self, owner: ItemId) {
@@ -1071,6 +1101,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn hold_body(&mut self, row: Row, drop_at_rest: bool) {
+        self.stop_page_follow_for(row);
         if let Some((_, prior)) = self.cards.held.get_mut(&row) {
             *prior = drop_at_rest;
             return;
@@ -1169,6 +1200,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn despawn_cards(&mut self, owner: ItemId, keys: &[u64]) {
+        self.end_orbit_page(owner);
         let Some(o) = self.cards.owners.get_mut(&owner) else {
             return;
         };
@@ -1200,6 +1232,10 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn cards_forget(&mut self, item: ItemId) -> Vec<ItemId> {
+        self.end_orbit_page(item);
+        if let Some(&owner) = self.cards.owner_of.get(&item) {
+            self.end_orbit_page(owner);
+        }
         self.clear_kanban_edge(item);
         self.forget_card_plane(item);
         self.cards.bound.retain(|_, i| *i != item);
@@ -1265,6 +1301,19 @@ impl<H: Host> Stage<H> {
         let Some(o) = self.cards.owners.get_mut(&owner) else {
             return;
         };
+        if o.graph.is_some() {
+            let order: HashMap<_, _> = rows
+                .iter()
+                .map(|&(key, i, group)| (key, (i, group)))
+                .collect();
+            for c in &mut o.cards {
+                if let Some(&(rank, group)) = order.get(&c.key) {
+                    c.card.order = rank;
+                    c.card.group = group;
+                }
+            }
+            return;
+        }
         for &(key, order, group) in rows {
             if let Some(c) = o.cards.iter_mut().find(|c| c.key == key) {
                 c.card.order = order;

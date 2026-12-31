@@ -19,6 +19,14 @@ pub struct SpawnRow {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct OrbitPage {
+    pub root: Option<u64>,
+    pub enter: Vec<SpawnRow>,
+    pub leave: Vec<u64>,
+    pub links: Vec<(u64, u64, u32)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum SpawnMode {
     AtSource,
     InAreas { areas: Vec<AreaId> },

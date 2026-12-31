@@ -1176,6 +1176,7 @@ pub const GRAPH: &str = "Graph layout";
 pub const GRAPH_ABOUT: &str = "Arrange matching Sands within reach and the arrows between them. Dragging a Sand wakes its neighbors.";
 pub const GRAPH_RUNS: &str = "Runs while workspace physics and Area attraction are enabled.";
 pub const GRAPH_RESTORE: &str = "Restore graph defaults";
+pub const ORBIT_PANEL_SIZE: [f32; 2] = [344., 740.];
 
 const GRAPH_SETTINGS: [(&str, &str, &str); 5] = [
     (

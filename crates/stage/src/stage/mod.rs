@@ -1147,7 +1147,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         let workspace = self.shell.placements.workspace[owner_row as usize];
-        let rows: Vec<EdgeRec> = edges
+        let mut rows: Vec<EdgeRec> = edges
             .iter()
             .filter_map(|e| {
                 let (a, b) = (self.item_row(e.a)?, self.item_row(e.b)?);
@@ -1162,6 +1162,9 @@ impl<H: Host> Stage<H> {
                     })
             })
             .collect();
+        if self.orbit_edges_unchanged(owner, workspace, &mut rows) {
+            return;
+        }
         self.shell.set_edge_set(workspace, Some(owner), rows);
         self.damage_workspace(workspace);
         self.graph_edges_changed(owner);
@@ -2593,6 +2596,7 @@ impl<H: Host> Stage<H> {
         }
         any |= self.spins_due();
         any |= self.fades_due();
+        any |= self.orbit_pages_due();
         any |= self.row_slides_due();
         any |= self.eases_due();
         any |= self.area_bodies_due();
@@ -2691,6 +2695,9 @@ impl<H: Host> Stage<H> {
                     mode,
                 } => self.spawn_cards(owner, batch, &rows, &mode),
                 ShellRequest::Despawn { owner, keys } => self.despawn_cards(owner, &keys),
+                ShellRequest::OrbitPage { owner, batch, page } => {
+                    self.orbit_page(owner, batch, *page)
+                }
                 ShellRequest::Reorder { owner, rows } => self.reorder_cards(owner, &rows),
                 ShellRequest::Arrange { owner, arrangement } => {
                     self.arrange_cards(owner, arrangement)

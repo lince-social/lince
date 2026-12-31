@@ -2,7 +2,7 @@ pub mod panel;
 
 use crate::card::{self, CardDef, Fit, MUTED, Mode, Property, Show};
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
-use lince_content::place::{Arrangement, SpawnMode, SpawnRow};
+use lince_content::place::{Arrangement, OrbitPage, SpawnMode, SpawnRow};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
@@ -1278,22 +1278,29 @@ fn run(
     };
     w.effect(move |w| {
         let mut keys = w.sub_keys(sub);
+        if orbit && w.store.subs.get(&sub).is_some_and(|s| s.reissued) {
+            return;
+        }
         let records: FxHashMap<RowKey, RecordId> = w
             .store
             .subs
             .get(&sub)
-            .map(|s| s.records.clone())
+            .map(|s| {
+                keys.iter()
+                    .map(|&k| (k, s.records.get(&k).copied().unwrap_or(k)))
+                    .collect()
+            })
             .unwrap_or_default();
         let rooted = title_only
             && w.store.subs.get(&sub).is_some_and(|s| {
                 serde_json::from_str::<serde_json::Value>(&s.query)
                     .is_ok_and(|q| q["include"]["trail_root"].is_string())
             });
+        let root = keys
+            .first()
+            .filter(|_| rooted)
+            .map(|k| records.get(k).copied().unwrap_or(*k));
         if title_only {
-            let root = keys
-                .first()
-                .filter(|_| rooted)
-                .map(|k| records.get(k).copied().unwrap_or(*k));
             w.set(active, root);
         }
         let hidden = w.get(hidden);
@@ -1375,8 +1382,14 @@ fn run(
                 p.groups = (xs.clone(), ys.clone());
                 p.arranged = true;
             }
+            let paging = orbit && rooted && !p.rows.is_empty();
+            let changed = paging
+                && (keys.len() != p.rows.len()
+                    || keys.iter().any(|&key| !p.rows.contains_key(&rec(key))));
+            let mut page_links = Vec::new();
             let mut degrees = FxHashMap::<RecordId, usize>::default();
             if orbit && let Some(field) = links {
+                let tints = ink.filter(|_| changed).and_then(|ink| w.peek(ink.tints));
                 degrees.extend(keys.iter().map(|&k| (rec(k), 0)));
                 for &key in &keys {
                     let r = rec(key);
@@ -1387,6 +1400,16 @@ fn run(
                             {
                                 *n += 1;
                                 *degrees.entry(r).or_default() += 1;
+                                if changed {
+                                    let colour = tints
+                                        .as_ref()
+                                        .and_then(|t| t.links.get(&(r, *to)))
+                                        .copied()
+                                        .unwrap_or_else(|| {
+                                            lince_content::style::rgba(166, 166, 179, 96)
+                                        });
+                                    page_links.push((r, *to, colour));
+                                }
                             }
                         }
                     }
@@ -1396,8 +1419,9 @@ fn run(
             let mut moved = Vec::new();
             let mut seen: FxHashMap<RowKey, ()> = FxHashMap::default();
             for (i, &k) in keys.iter().enumerate() {
-                seen.insert(k, ());
                 let r = rec(k);
+                let k = if orbit { r } else { k };
+                seen.insert(k, ());
                 let group = match cells.get(&k) {
                     Some(c) => *c,
                     None if backend.is_some() => [u32::MAX, u32::MAX],
@@ -1449,6 +1473,20 @@ fn run(
                 p.colours.remove(k);
             }
             drop(p);
+            if changed && (!gone.is_empty() || !spawn.is_empty()) {
+                w.reorder(item, moved);
+                w.orbit_page(
+                    item,
+                    OrbitPage {
+                        root,
+                        enter: spawn,
+                        leave: gone,
+                        links: page_links,
+                    },
+                    card_builder.clone(),
+                );
+                return;
+            }
             w.despawn(item, gone);
             w.reorder(item, moved);
             let mode = match (&def2.view, &def2.spawn) {
@@ -1465,13 +1503,13 @@ fn run(
             let _ = w.placed_signal();
             let mut placed = state.borrow_mut();
             for &key in &keys {
-                let Some(node) = w.item_of_row(item, key) else {
+                let r = w.sub_record(sub, key).unwrap_or(key);
+                let Some(node) = w.item_of_row(item, r) else {
                     continue;
                 };
-                let r = w.sub_record(sub, key).unwrap_or(key);
                 let colour = ink.fill(w, r);
-                if placed.colours.get(&key) != Some(&colour) {
-                    placed.colours.insert(key, colour);
+                if placed.colours.get(&r) != Some(&colour) {
+                    placed.colours.insert(r, colour);
                     let title =
                         head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());
                     w.set_card_summary(node, title, colour);
@@ -1486,6 +1524,15 @@ fn run(
             let title_limit = live.map_or(28, |s| w.with(s, |d| d.title_limit));
             let keys = w.sub_keys(sub);
             let _ = w.placed_signal();
+            if orbit
+                && (w.store.subs.get(&sub).is_some_and(|s| s.reissued)
+                    || keys.iter().any(|&k| {
+                        let r = w.sub_record(sub, k).unwrap_or(k);
+                        p3.borrow().rows.contains_key(&r) && w.item_of_row(item, r).is_none()
+                    }))
+            {
+                return;
+            }
             let Some(lf) = links else { return };
             w.track_theme();
             let tints = lince_content::tint::Tints::of(w, item);
@@ -1504,18 +1551,18 @@ fn run(
                 Vec<(ItemId, ItemId, u32)>,
                 Vec<lince_content::vocab::OverlayShape>,
             ) = w.untrack(|w| {
-                let records: FxHashMap<RowKey, RecordId> = w
-                    .store
-                    .subs
-                    .get(&sub)
-                    .map(|s| s.records.clone())
-                    .unwrap_or_default();
-                let by_record: FxHashMap<RecordId, RowKey> =
-                    records.iter().map(|(k, r)| (*r, *k)).collect();
+                let by_record: FxHashMap<RecordId, RowKey> = keys
+                    .iter()
+                    .map(|&k| {
+                        let r = w.sub_record(sub, k).unwrap_or(k);
+                        (r, if orbit { r } else { k })
+                    })
+                    .collect();
                 let mut out = Vec::new();
                 let mut labels = Vec::new();
                 for &k in &keys {
-                    let r = records.get(&k).copied().unwrap_or(k);
+                    let r = w.sub_record(sub, k).unwrap_or(k);
+                    let k = if orbit { r } else { k };
                     if orbit
                         && title_limit > 0
                         && let (Some(node), Some(f)) = (w.item_of_row(item, k), head)
@@ -1557,7 +1604,6 @@ fn run(
                 }
                 (out, labels)
             });
-            let _ = p3.borrow().rows.len();
             w.set_edges_coloured(item, &pairs);
             w.set_overlay(item, None, labels);
         });

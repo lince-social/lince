@@ -899,10 +899,9 @@ impl<H: Host> Stage<H> {
         test: HitTest,
         held: Option<&HeldBack>,
     ) -> Option<Hit> {
+        use crate::shell::placements::pl_flags;
         if self.shell.placements.flags[row as usize]
-            & crate::shell::placements::pl_flags::PRESENTATION
-            != 0
-        {
+            & (pl_flags::PRESENTATION | pl_flags::DEPARTING) != 0 {
             return None;
         }
         let flipped = self.outputs[o].flipped_turn;
@@ -4820,6 +4819,7 @@ impl<H: Host> Stage<H> {
             self.clipboard_deadline(),
             self.shell.spins.next,
             self.appearance.next,
+            self.cards.page_next,
             self.sizing_deadline(),
             self.drag_hover_deadline(),
         ]

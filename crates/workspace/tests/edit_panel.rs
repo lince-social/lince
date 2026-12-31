@@ -1591,7 +1591,7 @@ fn orbit_physics_edits_the_same_area_without_entering_edit_mode() {
                 w,
                 root,
                 "Physics",
-                [344., 596.],
+                page::ORBIT_PANEL_SIZE,
                 std::rc::Rc::new(move |w, _, body| page::graph_controls(w, body, &a, 102)),
             );
         }),
@@ -1626,6 +1626,15 @@ fn orbit_physics_edits_the_same_area_without_entering_edit_mode() {
     assert_eq!(graph.link_distance, 240.);
     assert_eq!(graph.charge, -483.5);
     assert_eq!(rig.value(Role::TextInput, "Link distance value"), "240");
+    assert_eq!(rig.value(Role::TextInput, "Duration value"), "625");
+    let duration = rig.find(Role::Slider, "Duration");
+    rig.focus(duration);
+    rig.press(keysym::HOME);
+    let cfg = rig.w().peek(entry.spec).unwrap().graph.unwrap().orbit.unwrap();
+    assert_eq!(cfg.page_ms, 0);
+    assert!(cfg.center_selected);
+    assert_eq!(cfg.link_distance, 240.);
+    assert_eq!(cfg.charge, -483.5);
     rig.click(Role::Button, page::GRAPH_RESTORE);
     assert_eq!(
         rig.w().peek(entry.spec).unwrap().graph.unwrap().orbit,

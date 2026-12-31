@@ -131,6 +131,11 @@ impl<H: Host> Stage<H> {
         self.appearance.next = Some(now);
     }
 
+    pub(super) fn orbit_opacity(&mut self, row: Row, opacity: f32) {
+        self.appearance.fades.retain(|f| f.row != row);
+        self.write_row_opacity(row, opacity);
+    }
+
     pub(crate) fn fades_due(&mut self) -> bool {
         if !self.appearance.fading() {
             return false;
@@ -145,6 +150,7 @@ impl<H: Host> Stage<H> {
         if focused != self.appearance.focused {
             self.appearance.focused = focused;
             if let Some(row) = focused
+                && self.shell.placements.flags[row as usize] & pl_flags::ORBIT == 0
                 && !self.appearance.fades.iter().any(|f| f.row == row)
                 && self.appearance.fades.len() < MOST_FADES
             {
@@ -215,7 +221,7 @@ impl<H: Host> Stage<H> {
         self.appearance.next = None;
     }
 
-    fn write_row_opacity(&mut self, row: Row, opacity: f32) -> bool {
+    pub(super) fn write_row_opacity(&mut self, row: Row, opacity: f32) -> bool {
         let Some(o) = self.shell.placements.opacity.get_mut(row as usize) else {
             return false;
         };
@@ -230,6 +236,9 @@ impl<H: Host> Stage<H> {
             .mark_placements_changed(self.shell.placements.workspace[row as usize]);
         let bounds = self.row_text_bounds(row);
         self.damage_row(row, &bounds);
+        if self.shell.placements.flags[row as usize] & pl_flags::ORBIT != 0 {
+            super::compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
+        }
         self.appearance.writes += 1;
         true
     }

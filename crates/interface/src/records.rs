@@ -814,7 +814,7 @@ fn relation_controls(
             controls,
             Icon::Attract,
             "Physics",
-            [344., 740.],
+            lince_workspace::areas::page::ORBIT_PANEL_SIZE,
             Rc::new(move |w, _, parent| {
                 if let Some(a) = w.ext::<lince_workspace::areas::Areas>() {
                     lince_workspace::areas::page::graph_controls(w, parent, &a, area);

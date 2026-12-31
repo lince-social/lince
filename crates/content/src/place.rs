@@ -1,4 +1,5 @@
 use crate::world::{Builder, World};
+pub use lince_wire::cards::OrbitPage;
 use lince_wire::dynamics::{AreaId, AreaRules, CrossingReview, WorldId};
 use lince_wire::{DynCmd, ItemId, ShellRequest};
 
@@ -37,11 +38,7 @@ impl World {
         if rows.is_empty() {
             return;
         }
-        let o = self.placed.entry(owner).or_default();
-        o.builder = Some(builder);
-        o.next_batch += 1;
-        let batch = o.next_batch;
-        o.waiting.insert(batch, rows.clone());
+        let batch = self.register_spawn(owner, &rows, builder);
         self.shell.push(ShellRequest::Spawn {
             owner,
             batch,
@@ -50,10 +47,40 @@ impl World {
         });
     }
 
-    pub fn despawn(&mut self, owner: ItemId, keys: Vec<u64>) {
+    fn register_spawn(&mut self, owner: ItemId, rows: &[SpawnRow], builder: Builder) -> u32 {
+        let o = self.placed.entry(owner).or_default();
+        o.builder = Some(builder);
+        o.next_batch += 1;
+        o.waiting.insert(o.next_batch, rows.to_vec());
+        o.next_batch
+    }
+
+    pub fn orbit_page(&mut self, owner: ItemId, mut page: OrbitPage, builder: Builder) {
+        self.forget_cards(owner, &page.leave);
+        let batch = self.register_spawn(owner, &page.enter, builder);
+        for (_, _, colour) in &mut page.links {
+            *colour = self.theme_of(owner).colour(*colour);
+        }
+        self.shell.push(ShellRequest::OrbitPage {
+            owner,
+            batch,
+            page: Box::new(page),
+        });
+    }
+
+    fn forget_cards(&mut self, owner: ItemId, keys: &[u64]) {
+        if keys.is_empty() {
+            return;
+        }
         let mut items = Vec::new();
         if let Some(o) = self.placed.get_mut(&owner) {
-            for k in &keys {
+            if !o.waiting.is_empty() {
+                let gone: rustc_hash::FxHashSet<_> = keys.iter().copied().collect();
+                for rows in o.waiting.values_mut() {
+                    rows.retain(|r| !gone.contains(&r.key));
+                }
+            }
+            for k in keys {
                 if let Some(i) = o.items.remove(k) {
                     items.push(i);
                 }
@@ -64,10 +91,14 @@ impl World {
             self.items.remove(&i);
             self.items_gen += 1;
         }
+        if let Some(sig) = self.placed_sig {
+            crate::reactive::RtExt::notify(self, sig);
+        }
+    }
+
+    pub fn despawn(&mut self, owner: ItemId, keys: Vec<u64>) {
         if !keys.is_empty() {
-            if let Some(sig) = self.placed_sig {
-                crate::reactive::RtExt::notify(self, sig);
-            }
+            self.forget_cards(owner, &keys);
             self.shell.push(ShellRequest::Despawn { owner, keys });
         }
     }
@@ -160,12 +191,14 @@ impl World {
                 let Some(builder) = o.builder.clone() else {
                     return;
                 };
-                for (key, item) in items {
-                    o.items.insert(key, item);
+                let received: rustc_hash::FxHashMap<_, _> = items.into_iter().collect();
+                for r in &rows {
+                    if let Some(&item) = received.get(&r.key) {
+                        o.items.insert(r.key, item);
+                    }
                 }
-                let o_items = o.items.clone();
                 for r in rows {
-                    let Some(&item) = o_items.get(&r.key) else {
+                    let Some(&item) = received.get(&r.key) else {
                         continue;
                     };
                     self.add_item(item, &r.title, builder.clone());

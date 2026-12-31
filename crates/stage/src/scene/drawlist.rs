@@ -222,8 +222,12 @@ impl DrawList {
                 },
                 |it| it.drawn_level(v.lod),
             );
-            let orbit = pl.flags[row] & crate::shell::placements::pl_flags::ORBIT != 0;
-            let drawn = if orbit && v.lod != Lod::Hidden && drawn != Lod::Live {
+            use crate::shell::placements::pl_flags;
+            let orbit = pl.flags[row] & pl_flags::ORBIT != 0;
+            let drawn = if orbit
+                && v.lod != Lod::Hidden
+                && (drawn != Lod::Live || pl.flags[row] & pl_flags::DEPARTING != 0)
+            {
                 Lod::Proxy
             } else {
                 drawn

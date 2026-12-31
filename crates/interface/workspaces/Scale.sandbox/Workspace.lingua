@@ -14,6 +14,11 @@ Extension @scale "lince.workspace" {
             records [
                 { uid "r_5DT98D4EMV2026FY9Y7V3J4ADJ" title "Studio log" text "Count the pale inlays on the ball" quantity 0 }
             ]
+            globe {
+                entrances [
+                    { name "Square" site [51.17885 -1.8262] heading 0 width 2.2 height 3 target "square" arrival [0 0 0] reveal 14 radius 800 depth 2 }
+                ]
+            }
             camera { node 340 travel "walk" distance 4 offset [0 1.123307596 0] angles [8 0 0] }
             destinations [
                 { name "Observable Universe" view { node 0 distance 1.05e+27 angles [17 -18 0] } }

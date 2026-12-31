@@ -1451,7 +1451,7 @@ impl Action {
             )
             || matches!(self, Action::Workspace { request } if matches!(request.command,
                 crate::workspace_sync::Command::List | crate::workspace_sync::Command::Capabilities
-                | crate::workspace_sync::Command::ValidateImport { .. } | crate::workspace_sync::Command::Inspect { .. }
+                | crate::workspace_sync::Command::ValidateImport { .. } | crate::workspace_sync::Command::Inspect { .. } | crate::workspace_sync::Command::Aperture { .. }
                 | crate::workspace_sync::Command::History { .. } | crate::workspace_sync::Command::Drafts
                 | crate::workspace_sync::Command::Preview { .. } | crate::workspace_sync::Command::PreviewProposal { .. }
                 | crate::workspace_sync::Command::OpenListing { .. } | crate::workspace_sync::Command::PreviewListing { .. }

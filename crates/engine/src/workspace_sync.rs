@@ -249,6 +249,11 @@ pub enum Command {
         name: String,
         policy: Value,
     },
+    Aperture {
+        workspace:String,
+        arrival:[f64;3],
+        radius:f64,
+    },
     Inspect {
         workspace: String,
         #[serde(default)]
@@ -1446,6 +1451,7 @@ impl Engine {
                 | Command::OpenListing { .. }
                 | Command::ValidateImport { .. }
                 | Command::Inspect { .. }
+                | Command::Aperture { .. }
                 | Command::History { .. }
                 | Command::Drafts
                 | Command::SaveDraft { .. }
@@ -1824,6 +1830,21 @@ impl Engine {
                 store::sqlx::query("INSERT INTO shared_workspace(uid,name,revision,policy,layout) VALUES(?,?,1,?,?)").bind(&uid).bind(name.trim()).bind(serde_json::to_string(&policy)?).bind(serde_json::to_string(&layout)?).execute(&mut *tx).await?;
                 tx.commit().await?;
                 outcome.created = Some(uid);
+            }
+            Command::Aperture{workspace,arrival,radius}=>{
+                if !(1.0..=5000.).contains(&radius) || !arrival.iter().all(|x|x.is_finite() && x.abs()<=1e8){
+                    return Err(invalid("Invalid portal extent"));
+                }
+                let scene=self.workspace_view(actor,&workspace,&request.client,false).await?;
+                let layout:Layout=serde_json::from_value(scene["layout"].clone())?;
+                let shapes:Vec<_>=layout.elements.iter().filter(|e|{
+                    if layout.areas.contains_key(&e.id) || layout.presentation.get(&e.id).is_some_and(|p|p.pinned.is_some()){return false}
+                    let g=&e.geometry;
+                    let dx=(g.position[0]-arrival[0]).abs()+g.size[0]*0.5;
+                    let dy=(g.position[1]-arrival[1]).abs()+g.size[1]*0.5;
+                    dx.hypot(dy)<=radius
+                }).take(64).map(|e|&e.geometry).collect();
+                outcome.data=Some(json!({"revision":scene["revision"],"shapes":shapes,"lease_ms":2500}));
             }
             Command::Inspect {
                 workspace,

@@ -132,6 +132,7 @@ pub struct Globe {
     pub fog: bool,
     pub range: u32,
     pub strokes: Vec<Brush>,
+    pub entrances: Vec<Entrance>,
 }
 
 impl Default for Globe {
@@ -144,6 +145,7 @@ impl Default for Globe {
             fog: false,
             range: 0,
             strokes: vec![],
+            entrances: vec![],
         }
     }
 }
@@ -163,10 +165,47 @@ pub struct Brush {
     pub city: Option<bool>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Entrance {
+    pub name: String,
+    pub site: [f64; 2],
+    pub heading: f64,
+    pub width: f64,
+    pub height: f64,
+    pub target: String,
+    #[serde(default)]
+    pub organ: String,
+    pub arrival: [f64; 3],
+    pub reveal: f64,
+    pub radius: f64,
+    pub depth: u8,
+}
+impl Entrance {
+    pub fn valid(&self) -> bool {
+        let label =
+            |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
+        label(&self.name)
+            && label(&self.target)
+            && (self.organ.is_empty() || label(&self.organ))
+            && self.site[0].abs() <= 90.
+            && self.site[1].abs() <= 180.
+            && self.heading.is_finite()
+            && (0.5..=100.).contains(&self.width)
+            && (0.5..=100.).contains(&self.height)
+            && self.arrival.iter().all(|x| x.abs() <= 1e8)
+            && (1.0..=5000.).contains(&self.radius)
+            && (0.0..=5000.).contains(&self.reveal)
+            && self.depth <= 2
+    }
+}
 impl Space {
     pub fn validate(&self) -> Result<(), String> {
         let mut ids = BTreeSet::new();
         let g = &self.globe;
+        if g.entrances.len() > 32 || g.entrances.iter().any(|e| !e.valid()) {
+            return Err("Invalid portal dimensions, target or preview budget.".into());
+        }
         if !(6..=18).contains(&g.detail)
             || !(g.range == 0 || (500..=100000).contains(&g.range))
             || g.strokes.len() > 256

@@ -2551,3 +2551,20 @@ async fn host_effect_previews_bind_exact_change_caller_record_version_and_review
         store::exact::one()
     );
 }
+
+#[tokio::test]
+async fn aperture_is_bounded_and_does_not_join_or_send_record_content(){
+    let (engine,workspace,record,_)=fixture().await;
+    for x in [0.,97.,10000.]{
+        let entry=element(ComponentState::Record{record:record.clone(),mode:Default::default(),start_call:None},[x,0.],[20.;2]);
+        propose(&engine,&workspace,Change::Add{element:entry},None).await;
+    }
+    let request=|radius|Command::Aperture{workspace:workspace.clone(),arrival:[0.;3],radius};
+    let v=act(&engine,request(100.),None).await.unwrap().data.unwrap();
+    assert_eq!(v["shapes"].as_array().unwrap().len(),1);
+    assert!(!v.to_string().contains(&record));
+    assert!(v.get("participants").is_none() && v.get("layout").is_none());
+    assert!(engine.workspace_presence.participants(&workspace).is_empty());
+    assert!(act(&engine,request(5001.),None).await.is_err());
+    assert!(act(&engine,request(100.),Some(&nucleus::new_uid("r"))).await.is_err());
+}

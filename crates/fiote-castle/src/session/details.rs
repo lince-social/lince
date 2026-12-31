@@ -26,7 +26,7 @@ const SHOWN: [&str; 17] = [
 ];
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
-    let page = scroll_page(w, body);
+    let (_, page) = scroll_page(w, body);
     let panel = p.clone();
     let back = settings::parts::buttons(w, page);
     plain(w, back, "← Conversation", move |w| {

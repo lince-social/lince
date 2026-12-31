@@ -568,7 +568,7 @@ impl Session {
                 .iter()
                 .find(|(_, g)| Some(**g) == p.group)
                 .map(|(k, _)| k);
-            let native = kind(p);
+            let native = kind(p).or_else(|| relation(scene, p));
             let piece_kind = match native {
                 Some(sands::EDITABLE) => Some("note"),
                 Some(sands::TEXT) => Some("text"),
@@ -580,6 +580,15 @@ impl Session {
                 "x":x-self.origin[0], "y":y-self.origin[1], "width":p.natural[0], "height":p.natural[1],
                 "fiote_can_edit":id!="subject"||self.grant.editable
             });
+            if id == "subject" && self.grant.relation {
+                if relation(scene, p).is_none() {
+                    return Err("The chosen Relation graph is no longer available.".into());
+                }
+                piece["fiote_can_edit"] = json!(true);
+                piece["edit_scope"] = json!(
+                    "Change this graph's saved Protein only. Send op edit with protein set to the saved slug or UID and this revision. Omit pieces."
+                );
+            }
             if let Some(k @ (sands::EDITABLE | sands::TEXT | sands::SQUARE)) = native
                 && !(id == "subject" && self.grant.parts.is_some())
             {
@@ -1048,6 +1057,34 @@ impl Session {
     ) -> Result<Vec<SceneOp>, String> {
         let r = &work.call.request;
         match r["op"].as_str() {
+            Some("edit") if r.get("protein").is_some() => {
+                let pid = self
+                    .grant
+                    .subject
+                    .filter(|id| {
+                        self.grant.relation
+                            && self.pieces.ids.get("subject") == Some(id)
+                            && scene
+                                .placements
+                                .get(id)
+                                .is_some_and(|p| relation(scene, p).is_some())
+                    })
+                    .ok_or(
+                        "Inspect the existing Relation graph and ask for Protein changes first.",
+                    )?;
+                let query = r
+                    .get("resolved_query")
+                    .filter(|q| q.is_object())
+                    .ok_or("Choose a saved Protein visible to this session.")?;
+                if r.get("pieces").is_some() || !r["protein"].is_string() {
+                    return Err("Choose one saved Protein without sketch pieces.".into());
+                }
+                Ok(vec![SceneOp::Setting {
+                    pid,
+                    key: crate::records::AREA_PROTEIN.into(),
+                    value: Some(Setting::Text(query.to_string().into())),
+                }])
+            }
             Some("edit") => self.plan(scene, pieces, r["pieces"].clone()),
             Some("add") => self.copy(scene, library, pieces, r),
             Some("place") => {

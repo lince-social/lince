@@ -258,6 +258,31 @@ pub(super) fn plan_with_removals(
             saved(s, pid).ok_or("Placement disappeared.")?
         };
         if rebuild
+            && crate::store::store_relation(s, pid)
+            && let Some(old) = b
+            && let (
+                api::Component::Native { kind: from, .. },
+                api::Component::Native { kind: to, .. },
+            ) = (
+                api::authoring::base(&old.component),
+                api::authoring::base(&a.component),
+            )
+            && from == to
+            && matches!(item.placement.content, Content::Area)
+            && item
+                .settings
+                .iter()
+                .any(|(key, _)| key.as_ref() == crate::records::AREA_PROTEIN)
+        {
+            let mut retained = saved(s, pid).ok_or("The Relation graph disappeared.")?;
+            for (key, value) in item.settings {
+                if matches!(key.as_ref(), COMPONENT | crate::records::AREA_PROTEIN) {
+                    put(&mut retained.settings, &key, value);
+                }
+            }
+            item = retained;
+        }
+        if rebuild
             && let (Some(old), Some(original)) = (b, previous)
             && matches!(&original.content, Content::Native {kind} if matches!(kind.as_ref(), "composition" | balloon::KIND))
             && matches!(&item.placement.content, Content::Native {kind} if kind.as_ref() == balloon::KIND)

@@ -668,6 +668,7 @@ pub struct FioteGrant {
     pub who: String,
     pub thread: String,
     pub target: String,
+    pub relation_only: bool,
     pub shares_view: bool,
     pub has_sketch: bool,
 }

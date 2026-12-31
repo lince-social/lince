@@ -40,7 +40,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                         title: g.who.clone(),
                         detail: [
                             g.target.as_str(),
-                            workspace_scope(g.shares_view),
+                            workspace_scope(&g),
                             g.thread.as_str(),
                         ]
                         .into_iter()

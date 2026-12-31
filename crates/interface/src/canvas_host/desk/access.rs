@@ -13,11 +13,13 @@ pub(super) struct Candidate {
     pub pid: Pid,
     pub title: String,
     pub editable: bool,
+    pub relation: bool,
     pub parts: Option<parts::Scope>,
     pub existing: Option<Arc<Pieces>>,
 }
 
 pub(super) struct Prompt {
+    pub reuse: bool,
     pub work: Work,
     pub choices: Vec<Candidate>,
     pub workspace_name: String,
@@ -163,6 +165,7 @@ pub(super) fn offer_placement(
     offer(
         w,
         Prompt {
+            reuse: true,
             work,
             choices: Vec::new(),
             workspace_name,
@@ -206,7 +209,7 @@ pub(super) fn offer(w: &mut World, p: Prompt) {
             decline(w, &waiting, "Workspace request expired");
         }
     });
-    if p.work.placement.is_some() {
+    if p.reuse {
         let Some(current) = rows
             .get_mut(&key)
             .filter(|b| Arc::ptr_eq(&b.grant.live, &grant.live))
@@ -247,15 +250,18 @@ fn decline(w: &mut World, key: &Key, reason: &str) {
     let s = state(w);
     let mut rows = s.rows.borrow_mut();
     if let Some(b) = rows.get_mut(key)
-        && b.pending
-            .as_ref()
-            .is_some_and(|p| p.work.placement.is_some())
+        && b.pending.as_ref().is_some_and(|p| p.reuse)
         && let Some(prompt) = b.pending.take()
     {
         if reason == WorkspaceCall::STOPPED {
             b.grant.interrupt();
         }
-        b.text = "Store placement cancelled".into();
+        b.text = if prompt.work.placement.is_some() {
+            "Store placement cancelled"
+        } else {
+            "Layout request cancelled"
+        }
+        .into();
         prompt.work.fail(reason);
         drop(rows);
         bump(w, &s);
@@ -293,6 +299,17 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
         remove(w, key, "Request expired or workspace changed");
         return;
     }
+    if p.work.call.request["op"] == "nearby" {
+        if !p.reuse {
+            rows.remove(key);
+        }
+        drop(rows);
+        if let Err(e) = p.send.try_send(p.work) {
+            e.into_inner().fail("Workspace unavailable");
+        }
+        bump(w, &s);
+        return;
+    }
     if let Some((anchor, _)) = p.work.placement {
         let subjects = s.subjects.borrow();
         let turn = subjects.get(&key.1);
@@ -307,6 +324,7 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
         b.grant.subject = choice.filter(|c| c.existing.is_none()).map(|c| c.pid);
         b.grant.existing = choice.and_then(|c| c.existing.clone()).unwrap_or_default();
         b.grant.editable = choice.is_some_and(|c| c.editable);
+        b.grant.relation = choice.is_some_and(|c| c.relation);
         b.grant.parts = choice.and_then(|c| c.parts.clone());
         b.grant.label = choice.map_or_else(|| p.workspace_name.clone(), |c| c.title.clone());
         p.work.grant = b.grant.clone();
@@ -361,7 +379,8 @@ pub(crate) fn grants(
             who: b.who.clone(),
             thread: thread.clone(),
             target: b.grant.label.clone(),
-            has_sketch: !b.sketch.is_empty(),
+            relation_only: b.grant.relation,
+            has_sketch: !b.grant.relation && !b.sketch.is_empty(),
             shares_view: b.grant.images.load(Ordering::Acquire),
         })
         .collect()
@@ -493,7 +512,16 @@ fn banner(
         } else {
             "Inspect and visit tabs"
         };
+        let layout = p.work.call.request["op"] == "nearby";
         let label = match p.work.placement {
+            None if layout => format!(
+                "{} asks for nearby item types, IDs, sizes and positions once. No contents or images will be shared.",
+                b.who
+            ),
+            None if p.choices.iter().any(|c| c.relation) => format!(
+                "{} asks for access in {}. Choosing a Relation graph allows only changing its saved Protein and undoing that change.",
+                b.who, p.workspace_name
+            ),
             Some((anchor, entry)) => {
                 let request = &p.work.call.request;
                 let location = edits::placement_description(request, anchor);
@@ -536,13 +564,18 @@ fn banner(
                 .or_else(|| p.work.placement.and_then(|(anchor, _)| anchor));
             let label = choice.as_ref().map_or_else(
                 || {
+                    if layout {
+                        return "Share nearby layout once".into();
+                    }
                     p.work.placement.map_or_else(
                         || "Allow here".to_string(),
                         |(_, e)| format!("Place {}", e.name),
                     )
                 },
                 |c| {
-                    if c.parts.is_some() {
+                    if c.relation {
+                        format!("Allow Protein changes · {}", c.title)
+                    } else if c.parts.is_some() {
                         format!("Allow part edits · {}", c.title)
                     } else {
                         format!("Allow here · {}", c.title)
@@ -600,6 +633,8 @@ fn banner(
                 h.keep_selection = true;
             }
         }
+    }
+    if b.pending.is_none() && !b.grant.relation {
         let on = b.grant.images.load(Ordering::Acquire);
         let g = b.grant.clone();
         let st = s.clone();

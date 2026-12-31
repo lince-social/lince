@@ -1049,8 +1049,10 @@ fn chat_only_button(
     look::tip(w, n, look::tr(look::Tr::FioteChatOnlyHelp), false);
 }
 
-fn workspace_scope(shares_view: bool) -> &'static str {
-    if shares_view {
+fn workspace_scope(grant: &lince_component_hosts::FioteGrant) -> &'static str {
+    if grant.relation_only {
+        "can change the selected graph’s Protein"
+    } else if grant.shares_view {
         "can edit sketches and see the shared view"
     } else {
         "can edit sketches"
@@ -1074,7 +1076,7 @@ fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     );
     n
 }
-fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
+fn scroll_page(w: &mut World, parent: NodeIdx) -> (NodeIdx, NodeIdx) {
     let scroll = w.node(
         parent,
         NodeKind::Scroll,
@@ -1085,7 +1087,7 @@ fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
             .scroll_y(),
         Visual::NONE,
     );
-    w.node(
+    let body = w.node(
         scroll,
         NodeKind::Box,
         LayoutStyle::column()
@@ -1093,7 +1095,8 @@ fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
             .max_w(720.)
             .gap(16.),
         Visual::NONE,
-    )
+    );
+    (scroll, body)
 }
 fn first_words(s: &str) -> String {
     let mut out = String::new();

@@ -23,10 +23,13 @@ def stacks(parent, folder):
             for task in Path(f"/proc/{child}/task").iterdir():
                 print(task.name, (task / "comm").read_text().strip(), (task / "wchan").read_text(), file=out)
         with (folder / "trace.txt").open("w") as out:
-            subprocess.run([
+            os.dup2(out.fileno(), 1)
+            os.dup2(out.fileno(), 2)
+            os.execvp("gdb", [
                 "gdb", "-nx", "-batch", "-iex", "set debuginfod enabled off", "-iex", "set auto-load off",
                 "-p", child, "-ex", "set print frame-arguments none", "-ex", "thread apply all bt 36",
-            ], stdout=out, stderr=subprocess.STDOUT, timeout=70)
+                "-ex", "quit 1",
+            ])
 
 for run in range(10):
     folder = root / str(run)

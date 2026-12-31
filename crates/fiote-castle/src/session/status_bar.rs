@@ -457,11 +457,11 @@ fn open(
         name,
         size,
         move |w, root, close| {
-            let col = scroll_page(w, root);
+            let (viewport, col) = scroll_page(w, root);
             title(w, col, name);
             if field == Field::Customize {
                 customize(&panel, w, col);
-                return col;
+                return viewport;
             }
             let (p, pick, thread, close) =
                 (panel.clone(), pick.clone(), thread.clone(), close.clone());
@@ -540,7 +540,7 @@ fn open(
                     }
                 });
             });
-            col
+            viewport
         },
         None,
     );
@@ -774,6 +774,27 @@ mod tests {
                 .unwrap()
                 .ends_with("≈13 t/s")
         );
+    }
+
+    #[test]
+    fn status_popover_frames_the_viewport_with_padding_around_the_content() {
+        let mut stage = test_stage(
+            [540., 740.],
+            Rc::new(|w, item, root| {
+                let panel = Panel::new(w, item, "design", "a", "");
+                mount(&panel, w, root);
+            }),
+        );
+        stage.click(Role::Button, "Customize status bar").unwrap();
+        let heading = stage.find(Role::Label, "Status bar").unwrap();
+        let w = stage.w();
+        let body = w.rows.parent[heading as usize] as usize;
+        let frame = w.rows.parent[body] as usize;
+        assert_eq!(w.rows.kind[frame], NodeKind::Scroll);
+        let padding = w.styles.l(w.rows.lstyle[frame]).padding;
+        assert!(padding.iter().all(|&side| side > 0.));
+        assert!(w.styles.v(w.rows.vstyle[frame]).border > 0.);
+        assert_eq!(w.styles.v(w.rows.vstyle[body]).border, 0.);
     }
 
     #[test]

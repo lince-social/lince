@@ -556,7 +556,7 @@ fn menu(
                     "Manifest Lynx",
                     [MENU_W.max(248.), height],
                     move |w, root, close| {
-                        let col = scroll_page(w, root);
+                        let (viewport, col) = scroll_page(w, root);
                         for who in candidates.clone() {
                             let (host, c) = (host.clone(), close.clone());
                             let name = who.name.clone();
@@ -565,7 +565,7 @@ fn menu(
                                 (host.0)(w, place, who.clone())
                             });
                         }
-                        col
+                        viewport
                     },
                     None,
                 );

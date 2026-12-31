@@ -261,7 +261,7 @@ mod tests {
                     }}}),
                     tokens: Default::default(),
                 });
-                let body = scroll_page(w, root);
+                let (_, body) = scroll_page(w, root);
                 instructions(&panel, w, body, status, "design");
             }),
         );

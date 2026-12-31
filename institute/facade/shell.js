@@ -211,35 +211,31 @@ function statusLine() {
         move: 'Click to move the entrance',
         note: 'Click to place a note',
         sculpt: 'Click the ground to shape it',
-        paint: 'Click a patch to change its source',
+        paint: 'Paint ' + brush.source + ' · Drag or click · Ctrl Z to undo',
       }[tool] + '  ·  Esc to finish'
     : place +
       '   ·   ' +
       desc +
       (earth() && s.loading ? '   ·   Loading ' + s.loading : '')
-  if ($('coverage')) {
-    const summary = Tiles.coverage(p)
-      .map(
-        ([name, value]) =>
-          '<div class="pick"><span>' +
-          name +
-          '</span><span class="caption">' +
-          value +
-          '</span></div>',
-      )
-      .join('')
-    if ($('coverage').innerHTML !== summary) $('coverage').innerHTML = summary
-  }
-  if ($('dataStatus'))
+  if ($('dataStatus')) {
+    const availability = s.paused
+      ? 'Cooling down'
+      : stream
+        ? 'Streaming'
+        : 'Offline'
     $('dataStatus').textContent =
-      (s.paused ? 'Cooling down' : stream ? 'Online' : 'Local only') +
-      ' · ' +
-      s.hit +
-      ' matching tiles · ' +
-      s.loaded +
-      ' cached' +
+      availability +
       (s.bad ? ' · ' + s.bad + ' unavailable' : '') +
-      (s.count ? ' · ' + s.known + ' supplied heights of ' + s.count : '')
+      (s.loading
+        ? ' · Loading'
+        : s.cityTiles
+          ? ' · ' + s.cityTiles + ' map tiles in view'
+          : p.clear >= 7200
+            ? ' · Zoom in to see streets'
+            : state.style.view === 'City'
+              ? ' · No street data here'
+              : '')
+  }
 }
 function updateMarks() {
   $('marks').replaceChildren()
@@ -282,7 +278,11 @@ function inspect(item) {
   showPanel(item.dest ? 'portal' : 'note')
 }
 function preset(name) {
-  Object.assign(state.style, looks[name])
+  state.style.view = name
+  state.style.stone = name === 'Terrain'
+  state.style.meadow =
+    name === 'Terrain' &&
+    !state.edits.some((e) => !e.depth && meters(e, site) < 150 + e.size)
   Tiles.invalidate()
   save()
 }
@@ -297,6 +297,7 @@ function guide() {
       ['E', 'Enter the nearest portal'],
       ['M', 'Capture the pointer for mouse look'],
       ['G / L', 'Destinations / layers'],
+      ['P', 'Porto Alegre'],
       ['B', 'Edit this workspace'],
       ['Tab', 'Choose workspace'],
       ['Home', 'Return to the starting position'],
@@ -310,63 +311,40 @@ function guide() {
 function sources() {
   const s = state.style
   return (
-    '<h3>Starting looks</h3>' +
-    pair(
-      ...Object.entries(looks).map(([k, v]) =>
+    '<div class="pair modes">' +
+    views
+      .map((k, i) =>
         act(
           'look:' + k,
-          k,
-          Object.keys(v).every((a) => s[a] === v[a]) ? 'on' : '',
+          icon(i ? 'grid' : 'terrain') + k,
+          s.view === k ? 'on' : '',
         ),
-      ),
-    ) +
-    '<h3>Surface</h3>' +
-    range('sat', 'Satellite', s.sat, 0, 1, 0.05) +
-    toggle('dem', 'Terrain elevation', s.dem) +
-    (s.dem ? range('gain', 'Relief', s.gain, 0.25, 3, 0.05, '×') : '') +
-    toggle('roads', 'Streets and park paths', s.roads) +
-    toggle('water', 'Rivers and lakes', s.water) +
-    drop(
-      'build',
-      'Buildings',
-      {
-        off: 'Off',
-        flat: 'Footprints',
-        reported: 'Supplied heights',
-        estimated: 'Fill missing heights',
-      },
-      s.build,
-    ) +
-    (s.build === 'estimated'
-      ? range('blocks', 'Assumed height', s.blocks, 3, 60, 1, ' m')
-      : '') +
-    '<p>Gold roofs use height tags. Grey roofs use estimates. Footprints come from OpenStreetMap.</p>' +
-    '<details><summary>Landmarks and alignment</summary>' +
-    toggle('stone', 'Stonehenge model', s.stone) +
-    toggle('meadow', 'Meadow detail', s.meadow) +
-    range('roadsWidth', 'Road width', s.roadsWidth, 0.5, 3, 0.25, '×') +
-    range('east', 'Move vectors east', s.east, -60, 60, 1, ' m') +
-    range('south', 'Move vectors south', s.south, -60, 60, 1, ' m') +
-    row('brush', 'patch', 'Blend a local area') +
+      )
+      .join('') +
+    '</div>' +
+    '<p>' +
+    (s.view === 'City'
+      ? 'Mapped streets and building footprints. Zoom in for more detail.'
+      : 'Satellite imagery on elevation data. Zoom in for the local surface.') +
+    '</p>' +
+    '<details class="map-prefs"><summary>City detail</summary>' +
+    toggle('names', 'Street names', s.names) +
+    toggle('footprints', 'Building footprints', s.footprints) +
+    toggle('places', 'Places and symbols', s.places) +
     '</details>' +
-    '<h3>Map data</h3>' +
+    '<h3>Paint an area</h3>' +
+    range('radius', 'Radius', brush.radius, 5, 1200, 5, ' m') +
+    '<div class="pair swatches">' +
+    views.map((k) => act('paint:' + k, icon('brush') + k)).join('') +
+    '<button data-do="undo" title="Undo last stroke" aria-label="Undo last stroke">' +
+    icon('undo') +
+    '</button></div>' +
+    '<p class="subtle">Drag to paint. Esc finishes. Ctrl Z undoes.</p>' +
+    '<details><summary>Map access</summary>' +
     toggle('live', 'Stream visible tiles', stream) +
-    drop(
-      'detail',
-      'Detail ceiling',
-      {
-        0: 'Base globe',
-        6: 'Regional · 6',
-        9: 'Landscape · 9',
-        12: 'Local · 12 / 14',
-      },
-      s.detail,
-    ) +
-    (s.detail < 12
-      ? '<p class="note">Streets, water and buildings need Local detail.</p>'
-      : '') +
-    '<p id="dataStatus"></p><details><summary>Data under you</summary><div id="coverage"></div><p>Imagery adds colour. A separate elevation grid shapes the floor. Streets, water and buildings use vector geometry. The Stonehenge meadow is hand placed.</p></details><p>Streaming sends visible tile coordinates to VersaTiles. It switches off on reload. Missing tiles use coarser data where available.</p>' +
-    row('location', 'places', 'Go to sample areas')
+    '<p>Send visible tile coordinates to VersaTiles for coverage outside the local examples. Resets on reload.</p></details>' +
+    '<p class="subtle" id="dataStatus"></p>' +
+    row('location', 'porto', 'Porto Alegre', 'Open the city example · P')
   )
 }
 function locate() {
@@ -485,7 +463,7 @@ function drawPanel() {
             ['Salisbury', 'Fly · Salisbury Plain'],
             ['Earth', 'Orbit · Drag the globe, zoom to land'],
             ['Matterhorn', 'Fly · Satellite and alpine elevation'],
-            ['Porto Alegre', 'Fly · Street map and building heights'],
+            ['Porto Alegre', 'City · Streets and buildings · P'],
           ]
             .map(([n, d]) => row('location', 'go:' + n, n, d))
             .join('') +
@@ -529,8 +507,8 @@ function drawPanel() {
           ? row(
               'terrain',
               'patch',
-              'Shape or paint the surface',
-              'Dig, raise or mask local imagery',
+              'Shape the ground',
+              'Dig or raise the surface',
             )
           : '') +
         '<h3>On this workspace</h3>' +
@@ -594,38 +572,19 @@ function drawPanel() {
       break
     case 'patch':
       s =
-        '<p>Choose a brush, then click the ground. Each stroke stays local to this copy.</p>' +
         drop(
           'paint',
           'Operation',
-          {
-            Dig: 'Dig',
-            Raise: 'Raise',
-            Map: 'Show map',
-            Imagery: 'Show imagery',
-          },
+          { Dig: 'Dig', Raise: 'Raise' },
           brush.paint,
         ) +
-        range(
-          'size',
-          'Radius',
-          brush.size,
-          1,
-          brush.paint === 'Dig' || brush.paint === 'Raise' ? 35 : 650,
-          1,
-          ' m',
-        ) +
-        (['Raise', 'Dig'].includes(brush.paint)
-          ? range('power', 'Depth', brush.power, 0.25, 6, 0.25, ' m')
-          : '<p>Map strokes reveal nearby streets and water where available. Imagery hides streets and buildings. Painting at Stonehenge switches off Meadow detail.</p>') +
-        range('soft', 'Feather', brush.soft, 0.1, 1, 0.05) +
+        range('size', 'Radius', brush.size, 1, 35, 1, ' m') +
+        range('power', 'Depth', brush.power, 0.25, 6, 0.25, ' m') +
         pair(
-          act('armBrush', 'Start painting', 'primary'),
+          act('armBrush', 'Shape ground', 'primary'),
           act('undo', 'Undo last stroke'),
         ) +
-        '<p>' +
-        state.edits.length +
-        ' stored strokes. Dig and Raise reshape the floor. Tunnels are outside this demo.</p>'
+        row('layers', 'layers', 'Paint Terrain or City', 'Open Earth layers')
       break
     case 'help':
       s = guide()
@@ -652,7 +611,7 @@ function changeField(input) {
     v =
       input.type === 'checkbox'
         ? input.checked
-        : ['paint', 'build'].includes(key)
+        : key === 'paint'
           ? input.value
           : Number(input.value)
   if (input.type === 'range')
@@ -670,26 +629,9 @@ function changeField(input) {
   if (['speed', 'sensitivity', 'followLooks'].includes(key)) state[key] = v
   else if (key in brush) {
     brush[key] = v
-    if (key === 'paint') {
-      brush.size = ['Raise', 'Dig'].includes(v) ? 5 : 150
-      drawPanel()
-    }
   } else {
     state.style[key] = v
-    Tiles.invalidate()
-    if (['build', 'dem', 'detail'].includes(key)) {
-      const pos = $('drawer').scrollTop
-      drawPanel()
-      $('drawer').scrollTop = pos
-    } else if (panel === 'layers') {
-      for (const [k, v] of Object.entries(looks))
-        $('drawer')
-          .querySelector('[data-do="look:' + k + '"]')
-          ?.classList.toggle(
-            'on',
-            Object.keys(v).every((a) => state.style[a] === v[a]),
-          )
-    }
+    Tiles.invalidate(false)
   }
   save()
 }
@@ -748,28 +690,39 @@ function addAt(pt) {
       size: brush.size,
       soft: brush.soft,
       paint: brush.paint,
-      depth:
-        tool === 'sculpt' ? brush.power * (brush.paint === 'Dig' ? -1 : 1) : 0,
+      depth: brush.power * (brush.paint === 'Dig' ? -1 : 1),
     }
     state.edits.push(op)
-    if (tool === 'sculpt') Globe.edit()
-    else {
-      if (meters(site, pt) < 150 + brush.size && state.style.meadow) {
-        op.hidMeadow = true
-        state.style.meadow = false
-      }
-      Tiles.invalidate()
-    }
+    Globe.edit()
     toast(brush.paint + ' · ' + fmt(brush.size) + ' radius · Ctrl Z to undo')
   }
   save()
   updateMarks()
 }
+function paintPath(points) {
+  if (!points.length) return toast('Aim at the ground')
+  const stroke = uid() + performance.now()
+  for (const pt of points) {
+    state.edits.push({
+      ...pt,
+      paint: brush.source,
+      size: brush.radius,
+      depth: 0,
+      soft: 0.16,
+      stroke,
+    })
+    if (meters(site, pt) < 150 + brush.radius) state.style.meadow = false
+  }
+  Tiles.invalidate(false)
+  save()
+}
 function undoStroke() {
   const op = state.edits.pop()
   if (!op) return toast('No more strokes')
-  if (op.hidMeadow) state.style.meadow = true
-  Globe.edit()
+  if (op.stroke)
+    while (state.edits.at(-1)?.stroke === op.stroke) state.edits.pop()
+  if (op.depth) Globe.edit()
+  else preset(state.style.view)
   save()
   toast('Last stroke removed')
   if (panel === 'patch') drawPanel()
@@ -803,6 +756,10 @@ function press(s) {
         save()
       }
       break
+    case 'paint':
+      brush.source = a
+      arm('paint')
+      break
     case 'look':
       preset(a)
       drawPanel()
@@ -818,6 +775,9 @@ function press(s) {
       break
     case 'home':
       motion.home()
+      break
+    case 'porto':
+      motion.go('Porto Alegre', true)
       break
     case 'go':
       motion.go(a)
@@ -858,7 +818,7 @@ function press(s) {
       arm('note')
       break
     case 'armBrush':
-      arm(['Dig', 'Raise'].includes(brush.paint) ? 'sculpt' : 'paint')
+      arm('sculpt')
       break
     case 'undo':
       undoStroke()

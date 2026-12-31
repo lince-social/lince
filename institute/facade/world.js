@@ -64,44 +64,7 @@ const start = () => ({
   mode: 'Walk',
   clear: 0,
 })
-const looks = {
-  Natural: {
-    sat: 1,
-    dem: true,
-    gain: 1,
-    roads: false,
-    water: false,
-    build: 'off',
-    meadow: true,
-  },
-  Streets: {
-    sat: 0,
-    dem: false,
-    gain: 1,
-    roads: true,
-    water: true,
-    build: 'flat',
-    meadow: false,
-  },
-  Relief: {
-    sat: 0.17,
-    dem: true,
-    gain: 1.35,
-    roads: false,
-    water: true,
-    build: 'off',
-    meadow: false,
-  },
-  City: {
-    sat: 0.62,
-    dem: true,
-    gain: 1,
-    roads: true,
-    water: true,
-    build: 'estimated',
-    meadow: false,
-  },
-}
+const views = ['Terrain', 'City']
 const visits = {
   Stonehenge: start,
   Salisbury: () => ({
@@ -120,12 +83,12 @@ const visits = {
     mode: 'Fly',
   }),
   'Porto Alegre': () => ({
-    lat: -30.042 * rad,
-    lon: -51.211 * rad,
-    clear: 396,
-    pitch: -0.88,
-    yaw: 0.19,
-    mode: 'Fly',
+    lat: -30.0474 * rad,
+    lon: -51.17429 * rad,
+    clear: 2980,
+    pitch: -pi / 2,
+    yaw: 0,
+    mode: 'Orbit',
   }),
   Earth: () => ({
     lat: 34 * rad,
@@ -142,13 +105,15 @@ const defaults = () => ({
   scale: start(),
   square: { x: 0, z: 0, zoom: 1 },
   style: {
-    ...looks.Natural,
+    view: 'Terrain',
+    dem: true,
+    gain: 1,
     detail: 12,
-    roadsWidth: 1,
     stone: true,
-    blocks: 10,
-    east: 0,
-    south: 0,
+    meadow: true,
+    names: true,
+    footprints: true,
+    places: true,
   },
   speed: 1,
   sensitivity: 1,
@@ -178,7 +143,17 @@ const storeKey = 'park.facade.earth.1'
 const state = defaults()
 try {
   const data = JSON.parse(localStorage.getItem(storeKey))
-  if (data?.scale && data?.portals && data?.square) Object.assign(state, data)
+  if (data?.scale && data?.portals && data?.square) {
+    const { style, ...content } = data
+    Object.assign(state, content)
+    if (views.includes(style?.view)) Object.assign(state.style, style)
+    else if (style?.roads || style?.water)
+      Object.assign(state.style, { view: 'City', meadow: false })
+    for (const e of state.edits) {
+      if (e.paint === 'Map') e.paint = 'City'
+      if (e.paint === 'Imagery') e.paint = 'Terrain'
+    }
+  }
 } catch {}
 const earth = () => state.active === 'scale'
 const player = () => state[state.active]
@@ -203,7 +178,7 @@ const xyz = (p) =>
 let stream = false,
   mode = '',
   tool = null,
-  brush = { size: 150, power: 1, paint: 'Map', soft: 0.34 },
+  brush = { radius: 425, size: 5, power: 1, paint: 'Dig', soft: 0.34 },
   panel = '',
   selected = null,
   timer
@@ -271,4 +246,11 @@ function uid() {
       ...state.pins.map((p) => p.id),
     )
   )
+}
+function cityAt(p) {
+  for (let i = state.edits.length - 1; i >= 0; i--) {
+    const op = state.edits[i]
+    if (!op.depth && layerAt(op, p) > 0.5) return op.paint === 'City'
+  }
+  return state.style.view === 'City'
 }

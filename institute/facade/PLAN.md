@@ -10,7 +10,7 @@
 2. Look left. A luminous circle says **Enter Square** and shows the arrival coordinates in metres. Walk onto it, click its label or press E. Leave Scale suspended.
 3. Arrive clear of a second circle on Square's grid. Move the white point forward. Return to the meadow with the same notes, portals and terrain strokes.
 4. Use Edit to place another portal, set an arrival and choose whether to create a return. Change one end independently. Put a field note on the ground. Zoom out, rotate, descend and verify that both still mark the same place.
-5. Open Destinations and compare the Salisbury Plain overhead view, Matterhorn terrain and Porto Alegre buildings. Try Streets on a sphere, then combine imagery, roads, relief and buildings. Paint a small exception into one layer. Undo it.
+5. Press P for Porto Alegre. Switch between Terrain and City at the same location. Change names, building outlines and symbols independently. Zoom toward a street, drag a local exception across a tile edge and undo the stroke.
 
 ## Controls to review before native work
 
@@ -22,7 +22,7 @@ Keep one bottom-left workspace dock. Expose precise settings in drawers. The onl
 | Movement | Walk, Fly, Orbit, speed and mouse sensitivity | Drag to pan |
 | Minus, readout, plus | Height above the surface, click the value for Home | Zoom percentage and Home |
 | Focus | Destinations, coordinates, nearby notes and portals | Origin, notes and portals |
-| Layers | Surface sources, limits and alignment | Hidden |
+| Layers | Terrain, City, local painting and map access | Hidden |
 | Edit | Portal, note, surface brush | Portal and note |
 | Help | Input guide | Same |
 
@@ -56,10 +56,10 @@ Review three choices first. Should the zoom readout reset the camera on click? S
 | Satellite or aerial mosaic | Real colour, fields and urban texture | Blend by footprint and opacity |
 | Terrain height grid | Mountain relief, surface and collision | One height owner, feather compatible edges |
 | Roads, rivers, parks and outlines | A customizable map on sphere or terrain | Drape on the active floor, respect masks |
-| Building footprints and heights | Street-scale volumes | Mark supplied and assumed heights separately |
+| Mapped building outlines | Street-scale footprints | Leave unmapped lots empty. Draw no invented volumes. |
 | Registered local mesh or photogrammetry | Detailed city, landmark or surveyed patch | Future option. Replace terrain and duplicate buildings inside its footprint, provide one collision surface |
 
-A photograph supplies colour. Recovering facades, roof shape and geometry requires a separate 3D source. Start with outlines and heights. Evaluate a licensed, georeferenced 3D Tiles example separately. Require provider permission for caching, modification, combination and offline export.
+A photograph supplies colour. Recovering facades, roof shape and geometry requires a separate 3D source. Use mapped outlines in City. Show 3D geometry only where the source documents the actual shape. Never fill gaps with procedural buildings or default heights. Evaluate a licensed, georeferenced 3D Tiles example separately. Require provider permission for caching, modification, combination and offline export.
 
 Normalize horizontal coordinates, vertical datums, units, survey dates and resolution before blending. Allow a local translation or control points when two pictures disagree. Warn about a significant height mismatch. Let one dataset own the surface when a merge is unreliable. Keep ordered, reversible masks in the workspace. Flatten only the displayed result and retain attribution for every contributing source.
 

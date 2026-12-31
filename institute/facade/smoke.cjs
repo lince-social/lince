@@ -85,9 +85,13 @@ async function test() {
     await key('Home')
     console.log('Saved link and custom arrival')
     await click('layers')
-    await click('look:Streets')
-    assert.equal(await field('dem').isChecked(), false)
-    await click('look:Natural')
+    assert.deepEqual(await page.locator('.modes button').allTextContents(), [
+      'Terrain',
+      'City',
+    ])
+    await click('look:City')
+    assert.equal(await run('state.style.view'), 'City')
+    await click('look:Terrain')
     await key('Escape')
     await click('edit')
     await click('patch')
@@ -119,28 +123,59 @@ async function test() {
     await shot('alpine')
     await click('places')
     await click('go:Porto Alegre')
-    await wait('Tiles.status().count>1000 && Tiles.status().known>0')
+    await wait(
+      'Tiles.status().cityTiles>=6 && !Tiles.status().loading && Tiles.status().words.some(n=>n.startsWith("Rua "))',
+    )
+    assert.equal(await run('state.scale.lon/rad'), -51.17429)
+    assert.equal(await run('state.style.view'), 'City')
+    assert(await run('Tiles.status().count>40000'))
+    assert(
+      await run('Tiles.status().words.some(n=>n.includes("Protásio Alves"))'),
+    )
     await shot('city')
-    await click('edit')
-    await click('patch')
-    await field('paint').selectOption('Imagery')
-    await click('armBrush')
-    await page.mouse.click(494, 345)
-    await wait('state.edits.length===1 && Tiles.status().count>0')
-    await page.waitForTimeout(700)
+    await key('l')
+    await page.getByText('City detail', { exact: true }).click()
+    await field('names').uncheck()
+    await wait('!Tiles.status().words.some(n=>n.startsWith("Rua "))')
+    await field('places').uncheck()
+    await wait('Tiles.status().words.length===0')
+    await field('footprints').uncheck()
+    await shot('blocks')
+    await field('footprints').check()
+    await field('places').check()
+    await field('names').check()
+    await click('paint:Terrain')
+    await page.mouse.move(398, 315)
+    await page.mouse.down()
+    await page.mouse.move(567, 359, { steps: 5 })
+    await page.mouse.up()
+    await wait('state.edits.length>1 && !cityAt(state.scale)')
+    await page.waitForTimeout(800)
     await shot('cutout')
     await key('Control+z')
+    assert(await run('state.edits.length===0 && cityAt(state.scale)'))
     await key('Escape')
     await key('l')
-    await field('build').selectOption('reported')
+    await click('look:Terrain')
     await wait(
-      'Tiles.status().known>0 && Tiles.status().known===Tiles.status().count',
+      'Tiles.status().cityTiles===0 && Tiles.status().words.length===0',
     )
-    console.log('Height provenance and offline samples')
-    await field('detail').selectOption('0')
-    await wait('Tiles.status().count===0 && Tiles.status().hit===0')
-    await click('look:Natural')
-    await field('detail').selectOption('6')
+    await click('paint:City')
+    await page.mouse.click(480, 330)
+    await wait('cityAt(state.scale) && Tiles.status().cityTiles>0')
+    await key('Escape')
+    await key('Control+z')
+    await key('p')
+    await wait("state.style.view==='City' && Tiles.status().words.length>10")
+    await page.mouse.move(480, 330)
+    await page.mouse.wheel(0, -230)
+    await page.mouse.wheel(0, -210)
+    await wait('state.scale.clear<620 && Tiles.status().detail>14')
+    await page.waitForTimeout(1200)
+    await shot('zoom')
+    console.log('Street labels, detail, both brushes, drag and automatic zoom')
+    await key('l')
+    await click('look:Terrain')
     assert.equal(remote.length, 0)
     const file = require('node:fs').readFileSync(
       path.join(__dirname, 'samples', 'sat-6-21-37.js'),
@@ -149,7 +184,7 @@ async function test() {
     const body = Buffer.from(file.split("'")[3], 'base64')
     await page.route('https://tiles.versatiles.org/**', (route) => {
       const url = route.request().url()
-      if (url.includes('/satellite-raster/6/'))
+      if (url.includes('/satellite-raster/12/'))
         return route.fulfill({
           headers: { 'Access-Control-Allow-Origin': '*' },
           contentType: 'image/webp',
@@ -174,13 +209,14 @@ async function test() {
       'Math.abs(state.scale.lat/rad-35.68)<.0001 && Tiles.status().loading===0',
     )
     await key('l')
+    await page.getByText('Map access', { exact: true }).click()
     simulateNetwork = true
     await field('live').check()
     await wait('Tiles.status().paused && Tiles.status().hit>0')
     assert(remote.length > 0 && remote.length < 10)
     assert(
       remote.every((url) =>
-        /^https:\/\/tiles\.versatiles\.org\/tiles\/(satellite|elevation)-raster\/6\//.test(
+        /^https:\/\/tiles\.versatiles\.org\/tiles\/(satellite|elevation)-raster\/12\//.test(
           url,
         ),
       ),
@@ -195,9 +231,7 @@ async function test() {
     await page.waitForTimeout(450)
     await page.keyboard.up('d')
     assert.equal(await run('JSON.stringify(state.scale)'), paused)
-    console.log(
-      'Detail ceiling, simulated streaming, rate limit and inactive world',
-    )
+    console.log('Streaming, rate limit and inactive world')
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()

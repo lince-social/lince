@@ -13,7 +13,8 @@ const Tiles = (() => {
     dirty = true,
     last = null,
     refreshAt = 0,
-    total = 0
+    total = 0,
+    generation = 0
   const live = new Map(),
     base = () => state.style
   const urls = {
@@ -218,8 +219,11 @@ const Tiles = (() => {
     return cache.has(key)
   }
   function vectorAt(z, x, y) {
-    if (z !== 14) return null
-    return cache.get(id('osm', 14, x, y))
+    if (z < 14) return null
+    const tx = x >> (z - 14),
+      ty = y >> (z - 14)
+    const layers = cache.get(id('osm', 14, tx, ty))
+    return layers ? City.prepare(layers, tx, ty) : null
   }
   function sample(z, x, y) {
     let found = null
@@ -249,7 +253,7 @@ const Tiles = (() => {
     const s = base(),
       size = vector ? 1024 : z >= 9 ? 512 : 256,
       tile = canvas(size),
-      c = tile.getContext('2d'),
+      c = tile.getContext('2d', { willReadFrequently: true }),
       n = 2 ** z
     const lat0 = coord(0, y / n).lat,
       lat1 = coord(0, (y + 1) / n).lat
@@ -320,111 +324,49 @@ const Tiles = (() => {
         )
       }
     }
-    const simple = (ctx) => {
-      ctx.fillStyle = s.dem ? '#839889' : '#263949'
-      ctx.fillRect(0, 0, size, size)
-    }
-    simple(c)
-    c.globalAlpha = s.sat
-    photo(c)
-    c.globalAlpha = 1
     const patches = state.edits.filter(
       (e) => !e.depth && meters(center, e) < e.size + span * 1.2,
     )
-    const pixels = size / span
-    function blend(e) {
-      const a = canvas(size),
-        draw = a.getContext('2d'),
-        [u, v] = bounds(e, z, x, y)
-      if (e.paint === 'Imagery') photo(draw)
-      else {
-        simple(draw)
-        vectors(draw, true)
-      }
-      const r = e.size * pixels,
-        grad = draw.createRadialGradient(
-          u * size,
-          v * size,
-          0,
-          u * size,
-          v * size,
-          r,
-        )
-      grad.addColorStop(1 - e.soft, '#fff')
-      grad.addColorStop(1, '#fff0')
-      draw.globalCompositeOperation = 'destination-in'
-      draw.fillStyle = grad
-      draw.fillRect(0, 0, size, size)
-      c.drawImage(a, 0, 0)
-    }
-    function vectors(c, force) {
-      if (!vector) return
-      c.save()
-      c.translate(s.east * pixels, s.south * pixels)
-      const paths = (key, paint) => {
-        const data = vector[key]
-        if (!data) return
-        for (let i = 0; i < data.length; i++) {
-          const f = data.feature(i),
-            a = size / f.extent
-          c.beginPath()
-          for (const ring of f.loadGeometry())
-            for (let a1 = 0; a1 < ring.length; a1++) {
-              const p = ring[a1]
-              if (a1) c.lineTo(p.x * a, p.y * a)
-              else c.moveTo(p.x * a, p.y * a)
-            }
-          paint(f.properties)
-        }
-      }
-      c.lineJoin = 'round'
-      c.lineCap = 'round'
-      if (s.roads || force)
-        paths('land', (p) => {
-          if (
-            [
-              'grass',
-              'park',
-              'forest',
-              'garden',
-              'grassland',
-              'recreation_ground',
-            ].includes(p.kind)
-          ) {
-            c.fillStyle = '#528361aa'
-            c.fill('evenodd')
-          }
-        })
-      if (s.water || force) {
-        paths('water_polygons', () => {
-          c.fillStyle = '#358fba'
-          c.fill('evenodd')
-        })
-        paths('water_lines', () => {
-          c.strokeStyle = '#58b8d2'
-          c.lineWidth = 2
-          c.stroke()
-        })
-      }
-      if (s.build !== 'off')
-        paths('buildings', () => {
-          c.fillStyle = '#9bacb9'
-          c.fill('evenodd')
-        })
-      if (s.roads || force)
-        paths('streets', (p) => {
-          let major = ['primary', 'secondary', 'tertiary', 'busway'].includes(
-            p.kind,
+    const globalCity = s.view === 'City'
+    if (!vector || !globalCity || patches.length) photo(c)
+    if (vector) {
+      const city = patches.length ? canvas(size) : tile
+      City.draw(
+        city.getContext('2d', { willReadFrequently: true }),
+        vector,
+        z,
+        x,
+        y,
+        span,
+      )
+      if (patches.length) {
+        const mask = canvas(size),
+          ctx = mask.getContext('2d')
+        if (globalCity) ctx.fillRect(0, 0, size, size)
+        for (const e of patches) {
+          const [u, v] = bounds(e, z, x, y),
+            r = (e.size * size) / span
+          const grad = ctx.createRadialGradient(
+            u * size,
+            v * size,
+            0,
+            u * size,
+            v * size,
+            r,
           )
-          let path = ['footway', 'path', 'steps', 'cycleway'].includes(p.kind)
-          c.lineWidth = (major ? 4 : path ? 1 : 2) * s.roadsWidth
-          c.strokeStyle = major ? '#ffda9e' : path ? '#c5d9c9' : '#e9ebee'
-          c.stroke()
-        })
-      c.restore()
+          grad.addColorStop(1 - e.soft, '#fff')
+          grad.addColorStop(1, '#fff0')
+          ctx.globalCompositeOperation =
+            e.paint === 'Terrain' ? 'destination-out' : 'source-over'
+          ctx.fillStyle = grad
+          ctx.fillRect(u * size - r, v * size - r, r * 2, r * 2)
+        }
+        const cityCtx = city.getContext('2d')
+        cityCtx.globalCompositeOperation = 'destination-in'
+        cityCtx.drawImage(mask, 0, 0)
+        c.drawImage(city, 0, 0)
+      }
     }
-    vectors(c, false)
-    for (let e of patches) blend(e)
     const tex = new T.CanvasTexture(tile)
     tex.colorSpace = T.SRGBColorSpace
     tex.anisotropy = 4
@@ -435,88 +377,6 @@ const Tiles = (() => {
       .multiplyScalar(R + h)
       .sub(origin)
       .applyQuaternion(inverse)
-  function buildings(obj, vector, z, x, y, center, span, origin, inverse) {
-    const data = vector?.buildings,
-      s = base()
-    if (!data || !['estimated', 'reported'].includes(s.build)) return
-    const pos = [],
-      rgb = [],
-      n = 2 ** z
-    let count = 0,
-      known = 0
-    const push = (a, b, c, ink) => {
-      pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
-      for (let i = 0; i < 3; i++) rgb.push(...ink)
-    }
-    for (let i = 0; i < data.length; i++) {
-      const f = data.feature(i),
-        heightTag = Number(f.properties.height),
-        real = heightTag > 0
-      if (!real && s.build !== 'estimated') continue
-      for (let ring of f.loadGeometry()) {
-        if (ring.length < 4) continue
-        ring.pop()
-        const poly = ring.map(
-          (t) =>
-            new T.Vector2(
-              t.x / f.extent + s.east / span,
-              t.y / f.extent + s.south / span,
-            ),
-        )
-        const mid = poly
-          .reduce((a, b) => a.add(b), new T.Vector2())
-          .multiplyScalar(1 / poly.length)
-        if (
-          mid.x < 0 ||
-          mid.y < 0 ||
-          mid.x >= 1 ||
-          mid.y >= 1 ||
-          T.ShapeUtils.area(poly) <= 0
-        )
-          continue
-        const anchor = coord((x + mid.x) / n, (y + mid.y) / n)
-        if (
-          state.edits.findLast((e) => !e.depth && layerAt(e, anchor) > 0.5)
-            ?.paint === 'Imagery'
-        )
-          continue
-        const b = height(anchor),
-          h = b + (real ? heightTag : s.blocks)
-        const roof = poly.map((t) =>
-          p3(coord((x + t.x) / n, (y + t.y) / n), origin, inverse, h),
-        )
-        const ground = roof.map((v) => v.clone().add(new V(0, b - h - 4, 0)))
-        for (let j = 0; j < roof.length; j++) {
-          const k = (j + 1) % roof.length,
-            color = real ? [0.79, 0.51, 0.23] : [0.39, 0.46, 0.53]
-          push(ground[j], roof[j], roof[k], color)
-          push(ground[j], roof[k], ground[k], color)
-        }
-        for (const [a, b, c] of T.ShapeUtils.triangulateShape(poly, []))
-          push(
-            roof[c],
-            roof[b],
-            roof[a],
-            real ? [1, 0.68, 0.23] : [0.73, 0.76, 0.78],
-          )
-        count++
-        known += Number(real)
-      }
-    }
-    if (!count) return
-    const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-    g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
-    g.computeVertexNormals()
-    obj.add(
-      new T.Mesh(
-        g,
-        new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
-      ),
-    )
-    obj.userData.buildings = [known, count]
-  }
-
   function build(z, x, y, center, span, vector, sat) {
     const n = 2 ** z,
       s = base(),
@@ -586,7 +446,8 @@ const Tiles = (() => {
     for (let i = 0; i < edge.length; i++)
       normals.copyAt(col * v.length + i, normals, edge[i])
     g.setIndex(faces)
-    const mat = new T.MeshLambertMaterial({
+    const Surface = vector ? T.MeshBasicMaterial : T.MeshLambertMaterial
+    const mat = new Surface({
       map: paintTiles(z, x, y, vector, sat, center, span),
       side: T.DoubleSide,
     })
@@ -594,13 +455,13 @@ const Tiles = (() => {
     mesh.receiveShadow = false
     group.add(mesh)
     group.userData.surface = { u, v, positions: g.attributes.position }
-    buildings(group, vector, z, x, y, center, span, origin, inverse)
+    group.userData.city = vector
     return group
   }
   function floor(p) {
     if (Math.abs(p.lat) > 85.05 * rad) return height(p)
     const [a, b] = merc(p)
-    for (let z = 14; z >= 10; z--) {
+    for (let z = 18; z >= 10; z--) {
       const n = 2 ** z,
         x = Math.floor(a * n),
         y = Math.floor(b * n)
@@ -664,12 +525,15 @@ const Tiles = (() => {
     const observer = unit(p),
       inv = frame(p).invert(),
       heightNow = camera.position.y
+    const city = s.view === 'City',
+      painted = state.edits.filter((e) => !e.depth)
     const withVector =
-      s.roads ||
-      s.water ||
-      s.build !== 'off' ||
-      state.edits.some((e) => e.paint === 'Map')
-    const limit = p.clear < 3000 ? 14 : 12
+      (city || painted.some((e) => e.paint === 'City')) && p.clear < 7200
+    const limit = withVector
+      ? clamp(14 + Math.ceil(Math.log2(1170 / Math.max(1, p.clear))), 14, 18)
+      : p.clear < 3000
+        ? 14
+        : 12
     const visible = new Set(),
       pieces = []
     wanted = new Map()
@@ -738,9 +602,18 @@ const Tiles = (() => {
           return
       }
       const d = Math.hypot(ground, p.clear)
+      const renderCity =
+        withVector &&
+        (city ||
+          painted.some(
+            (e) => e.paint === 'City' && meters(e, center) < e.size + margin,
+          ))
+      const maxLevel = renderCity ? limit : Math.min(limit, 14)
       const split =
         z < 3 ||
-        (z < limit && d < span * 1.28 && Math.abs(center.lat) < 85.05 * rad)
+        (z < maxLevel &&
+          d < span * (renderCity && z < 14 ? 2.1 : 1.28) &&
+          Math.abs(center.lat) < 85.05 * rad)
       if (split) {
         for (let i = 0; i < 4; i++)
           visit(z + 1, x * 2 + (i % 2), y * 2 + (i >> 1))
@@ -750,10 +623,13 @@ const Tiles = (() => {
       if (z >= 6 && !intersectsView(n, x, y, span)) return
       const priority = d / Math.max(1000, p.clear + 1500) + 0.015 * z
       if (
-        s.sat > 0 ||
-        state.edits.some(
-          (e) => e.paint === 'Imagery' && meters(e, center) < e.size + margin,
-        )
+        !renderCity ||
+        !city ||
+        z < 14 ||
+        painted.some(
+          (e) => e.paint === 'Terrain' && meters(e, center) < e.size + margin,
+        ) ||
+        !stream
       ) {
         for (let l = Math.min(s.detail, z); l >= 4; l--) {
           const f = 2 ** (z - l),
@@ -774,18 +650,9 @@ const Tiles = (() => {
           }
         }
       }
-      if (
-        z === 14 &&
-        s.detail === 12 &&
-        (s.roads ||
-          s.water ||
-          s.build !== 'off' ||
-          state.edits.some(
-            (e) => e.paint === 'Map' && meters(e, center) < e.size + margin,
-          ))
-      )
-        request('osm', 14, x, y, priority - 0.37)
-      pieces.push({ z, x, y, center, span, d })
+      if (renderCity && z >= 14)
+        request('osm', 14, x >> (z - 14), y >> (z - 14), priority - 0.37)
+      pieces.push({ z, x, y, center, span, d, renderCity })
     }
     visit(0, 0, 0)
     cancel()
@@ -803,14 +670,26 @@ const Tiles = (() => {
       return v
     }
     let budget = 5
-    for (let { z, x, y, center, span } of pieces.sort((a, b) => a.d - b.d)) {
+    for (let { z, x, y, center, span, renderCity } of pieces.sort(
+      (a, b) => a.d - b.d,
+    )) {
       const key = [z, x, y].join('/'),
-        vector = s.detail === 12 && withVector && vectorAt(z, x, y),
+        vector = renderCity && vectorAt(z, x, y),
         sat = sample(z, x, y),
         record = live.get(key)
       if (!sat && !vector && z < 7) continue
       visible.add(key)
-      const ver = version(z, x, y) + '.' + !!vector
+      const strokes = vector
+        ? painted
+            .filter((e) => meters(e, center) < e.size + span * 1.2)
+            .map((e) => e.stroke ?? e.paint)
+        : []
+      const ver = [
+        version(z, x, y),
+        !!vector,
+        vector && s.footprints,
+        ...strokes,
+      ].join('.')
       if (record?.ver === ver) continue
       if (budget-- <= 0) {
         dirty = true
@@ -819,48 +698,47 @@ const Tiles = (() => {
       if (record) dispose(record.group)
       const group = build(z, x, y, center, span, vector, sat)
       root.add(group)
+      generation++
       live.set(key, { group, ver })
     }
     for (const [key, r] of live)
       if (!visible.has(key)) {
         dispose(r.group)
+        generation++
         live.delete(key)
       }
   }
-  function coverage(p) {
-    const [u, v] = merc(p),
-      s = base()
-    const source = (kind, top, min, missing) => {
-      if (Math.abs(p.lat) > 85.05 * rad) return 'Polar limit'
-      for (let z = top; z >= min; z--) {
-        const key = id(kind, z, Math.floor(u * 2 ** z), Math.floor(v * 2 ** z))
-        if (cache.has(key))
-          return (samples.has(key) ? 'Sample' : 'Streamed') + ' · z' + z
-      }
-      return missing
-    }
-    return [
-      ['Imagery', source('sat', s.detail, 4, 'NASA globe')],
-      ['Elevation', s.dem ? source('dem', s.detail, 6, 'Sphere') : 'Sphere'],
-      [
-        'OpenStreetMap',
-        s.detail < 12
-          ? 'Above detail limit'
-          : source('osm', 14, 14, 'No tile loaded'),
-      ],
-    ]
+  function visibleData() {
+    return new Set(
+      [...live.values()]
+        .map(({ group }) => group.userData.city)
+        .filter(Boolean),
+    )
+  }
+  let words = []
+  function drawNames(project) {
+    const stamp = [
+      generation,
+      revision,
+      base().view,
+      base().names,
+      base().places,
+      state.edits.length,
+    ].join(':')
+    words = City.labels(visibleData(), project, coord, stamp) ?? words
   }
   function status() {
-    let known = 0,
-      count = 0
-    for (const { group } of live.values()) {
-      const [k, n] = group.userData.buildings || [0, 0]
-      known += k
-      count += n
-    }
+    const tiles = visibleData()
+    let count = 0
+    for (const tile of tiles) count += tile.buildings
     return {
       count,
-      known,
+      words,
+      cityTiles: tiles.size,
+      detail: Math.max(
+        0,
+        ...[...live.keys()].map((key) => Number(key.split('/')[0])),
+      ),
       loading,
       bad: bad.size,
       paused: Date.now() < paused,
@@ -870,9 +748,9 @@ const Tiles = (() => {
       hit: [...wanted.keys()].filter((k) => cache.has(k)).length,
     }
   }
-  function invalidate() {
+  function invalidate(rebuild = true) {
     dirty = true
-    revision++
+    if (rebuild) revision++
     tick = -300
   }
   function pause() {
@@ -884,7 +762,7 @@ const Tiles = (() => {
     height,
     floor,
     update,
-    coverage,
+    drawNames,
     status,
     invalidate,
     pause,

@@ -101,11 +101,12 @@ const motion = (() => {
     save()
   }
   function home() {
+    if (earth()) preset('Terrain')
     setPose(earth() ? start() : defaults().square)
   }
-  function go(name) {
-    if (!earth()) return
-    if (state.followLooks) preset(name === 'Porto Alegre' ? 'City' : 'Natural')
+  function go(name, applyView = state.followLooks) {
+    if (!earth()) switchTo('scale')
+    if (applyView) preset(name === 'Porto Alegre' ? 'City' : 'Terrain')
     setPose(visits[name]())
   }
   function approach(v) {
@@ -252,7 +253,14 @@ const motion = (() => {
         fraction = clamp(1 - (p.clear + 1) / (a + 1), 0, 1)
       Object.assign(p, offset(p, delta.x * fraction, delta.z * fraction))
     }
-    const m = p.clear < 0.012 ? 'Walk' : p.clear >= 5000 ? 'Orbit' : 'Fly'
+    const m =
+      p.clear < 0.012
+        ? 'Walk'
+        : p.clear >= 5000 ||
+            (p.mode === 'Orbit' && p.clear > 90) ||
+            (state.style.view === 'City' && p.clear > 90)
+          ? 'Orbit'
+          : 'Fly'
     if (m !== p.mode) {
       p.mode = m
       dock()
@@ -382,6 +390,24 @@ const motion = (() => {
     p.pitch = clamp(p.pitch - dy * 0.0034 * state.sensitivity, -pi / 2, 1.53)
     activeUntil = performance.now() + 400
   }
+  function samplePaint(e) {
+    const at = Globe.pick(e.clientX, e.clientY)
+    if (!at || drag.points.length >= 320) return
+    const from = drag.points.at(-1)
+    if (!from) {
+      drag.points.push(at)
+      return
+    }
+    const distance = meters(from, at)
+    if (distance < brush.radius * 0.22) return
+    const delta = local(at, from)
+    const n = Math.min(
+      320 - drag.points.length,
+      Math.ceil(distance / (brush.radius * 0.38)),
+    )
+    for (let i = 1; i <= n; i++)
+      drag.points.push(offset(from, (delta.x * i) / n, (delta.z * i) / n))
+  }
   const stage = $('stage')
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.marker') || busy || document.pointerLockElement)
@@ -397,12 +423,18 @@ const motion = (() => {
       x0: e.clientX,
       y0: e.clientY,
       button: e.button,
+      points: [],
     }
+    if (tool === 'paint' && !e.button) samplePaint(e)
     route = goal = null
   })
   stage.onpointermove = (e) => {
     if (tool) Globe.pointer([e.clientX, e.clientY])
     if (!drag) return
+    if (tool === 'paint' && !drag.button) {
+      samplePaint(e)
+      return
+    }
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y,
       p = player()
@@ -425,7 +457,12 @@ const motion = (() => {
     } else look(dx, dy)
   }
   stage.onpointerup = (e) => {
-    if (
+    if (drag && tool === 'paint') {
+      if (!drag.button) {
+        samplePaint(e)
+        paintPath(drag.points)
+      }
+    } else if (
       drag &&
       tool &&
       Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 7
@@ -498,6 +535,7 @@ const motion = (() => {
       Tab: 'spaces',
       KeyB: 'edit',
       KeyG: 'places',
+      KeyP: 'porto',
       KeyL: earth() ? 'layers' : '',
       Slash: 'help',
       KeyM: earth() ? 'lock' : '',
@@ -569,6 +607,14 @@ ready
   .then(() => {
     Globe.init()
     motion.init()
+    function openLink() {
+      if (location.hash === '#porto-alegre') {
+        if (!earth()) motion.switchTo('scale')
+        motion.go('Porto Alegre', true)
+      }
+    }
+    openLink()
+    window.addEventListener('hashchange', openLink)
     $('load').hidden = true
   })
   .catch((e) => {

@@ -215,7 +215,7 @@ const Globe = (() => {
         planet.add(o)
       }
   }
-  function project(p, h) {
+  function project(p, h, limit = 1.1) {
     screen
       .copy(unit(p))
       .multiplyScalar(R + h)
@@ -224,8 +224,8 @@ const Globe = (() => {
     screen.project(camera)
     return screen.z > 1 ||
       screen.z < 0 ||
-      Math.abs(screen.x) > 1.1 ||
-      Math.abs(screen.y) > 1.1
+      Math.abs(screen.x) > limit ||
+      Math.abs(screen.y) > limit
       ? null
       : [((screen.x + 1) * innerWidth) / 2, ((1 - screen.y) * innerHeight) / 2]
   }
@@ -332,11 +332,14 @@ const Globe = (() => {
             ? brush.portalRadius || 1.5
             : tool === 'note'
               ? 0.22
-              : brush.size,
+              : tool === 'paint'
+                ? brush.radius
+                : brush.size,
         )
       } else ring.visible = false
     }
     renderer.render(scene, camera)
+    Tiles.drawNames(project)
   }
   return {
     init,

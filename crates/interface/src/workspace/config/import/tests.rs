@@ -328,7 +328,21 @@ async fn bundled_workspace_review_creates_a_private_scene_and_a_note() {
         panic!("Preview should prepare an interactive workspace")
     };
     let preview = crate::workspace::Feed::load_of(&ops).unwrap();
-    assert_eq!(preview.restored.len(), 1);
+    let mut authored = Vec::new();
+    let mut drawer = std::collections::BTreeSet::new();
+    for item in &preview.restored {
+        let lince_scene::Content::Native { kind } = &item.placement.content else {
+            panic!("Expected a native component")
+        };
+        if crate::records::is_default(kind) {
+            assert!(drawer.insert(kind.as_ref()));
+        }
+        if !crate::store::COMPONENTS.iter().any(|c| (c.is_default)(kind)) {
+            authored.push(kind.as_ref());
+        }
+    }
+    assert_eq!(authored, [crate::sands::EDITABLE]);
+    assert_eq!(drawer.len(), 2);
     assert_eq!(state.lock().await.snapshot.workspaces.len(), 1);
     assert!(matches!(
         open_preset(&engine, raw, 1, PresetAction::Add).await.unwrap(),

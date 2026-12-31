@@ -119,7 +119,7 @@ const W_VERTICES: Binding = b(
     3,
     BindingKind::StorageRead,
     true,
-    false,
+    true,
     "the vertex arena, [Vertex]",
 );
 const W_SHADOWS: Binding = b(

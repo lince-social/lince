@@ -131,6 +131,7 @@ impl Layer {
                     row[3] = off;
                 }
                 Some(ScaleInstance {
+                    texels: Default::default(),
                     unlit: false,
                     frame: d.element.frame.0,
                     index: d.element.index,

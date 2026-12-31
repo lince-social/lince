@@ -148,7 +148,7 @@ impl Settings {
             .collect::<Vec<_>>();
         Sha256::digest(
             serde_json::to_vec(&(
-                "shortbread-1.1-no-buildings",
+                "shortbread-1.1-footprints",
                 &self.server,
                 &self.dataset_version,
                 local,
@@ -361,6 +361,47 @@ impl TileStore {
         update(states.entry(tile).or_default());
     }
 
+    pub async fn surface(
+        &self,
+        tile: Tile,
+        elevation: bool,
+        allow_network: bool,
+    ) -> Result<Bytes, String> {
+        if !tile.valid() || tile.z > 12 || tile.z > self.settings.max_zoom {
+            return Err("Invalid relief or imagery tile".into());
+        }
+        let layer = if elevation {
+            "elevation-raster"
+        } else {
+            "satellite-raster"
+        };
+        let relative = PathBuf::from(format!("{layer}/{}/{}/{}.webp", tile.z, tile.x, tile.y));
+        let _slot = self
+            .slots
+            .acquire()
+            .await
+            .map_err(|_| "Map loading stopped")?;
+        let valid = |bytes: &[u8]| bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP");
+        if let Some(data) = read_bounded(&self.root.join(&relative)).await?
+            && valid(&data)
+        {
+            return Ok(data);
+        }
+        if !allow_network || !self.settings.online {
+            return Err("No local surface coverage".into());
+        }
+        let url = format!(
+            "https://tiles.versatiles.org/tiles/{layer}/{}/{}/{}",
+            tile.z, tile.x, tile.y
+        );
+        let bytes = self.fetch(url, tile, false).await?;
+        if !valid(&bytes) {
+            return Err("Expected WebP surface data".into());
+        }
+        self.persist(relative, &bytes).await?;
+        Ok(bytes.into())
+    }
+
     pub async fn load(self: &Arc<Self>, tile: Tile) -> Result<Bytes, String> {
         if !tile.valid() || tile.z > self.settings.max_zoom {
             return Err("Tile is outside the configured detail range".into());
@@ -441,6 +482,18 @@ impl TileStore {
             .replace("{z}", &tile.z.to_string())
             .replace("{x}", &tile.x.to_string())
             .replace("{y}", &tile.y.to_string());
+        let bytes = self.fetch(url, tile, true).await?;
+        let normalized = normalize(&bytes)?;
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+        encoder
+            .write_all(&normalized)
+            .map_err(|error| error.to_string())?;
+        let stored = encoder.finish().map_err(|error| error.to_string())?;
+        self.persist(relative, &stored).await?;
+        Ok(normalized)
+    }
+
+    async fn fetch(&self, url: String, tile: Tile, track: bool) -> Result<Vec<u8>, String> {
         let mut response = self
             .client
             .get(url)
@@ -462,9 +515,11 @@ impl TileStore {
         {
             return Err("Map tile exceeds the download limit".into());
         }
-        self.update(tile, |state| {
-            state.expected = response.content_length().unwrap_or_default()
-        });
+        if track {
+            self.update(tile, |state| {
+                state.expected = response.content_length().unwrap_or_default()
+            });
+        }
         let mut bytes = Vec::new();
         while let Some(chunk) = response
             .chunk()
@@ -475,14 +530,14 @@ impl TileStore {
                 return Err("Map tile exceeds the download limit".into());
             }
             bytes.extend_from_slice(&chunk);
-            self.update(tile, |state| state.bytes = bytes.len() as u64);
+            if track {
+                self.update(tile, |state| state.bytes = bytes.len() as u64);
+            }
         }
-        let normalized = normalize(&bytes)?;
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
-        encoder
-            .write_all(&normalized)
-            .map_err(|error| error.to_string())?;
-        let stored = encoder.finish().map_err(|error| error.to_string())?;
+        Ok(bytes)
+    }
+
+    async fn persist(&self, relative: PathBuf, stored: &[u8]) -> Result<(), String> {
         let _storage = self.storage.lock().await;
         let root = self.quota_root.clone();
         let used = tokio::task::spawn_blocking(move || directory_size(&root))
@@ -510,7 +565,7 @@ impl TileStore {
         tokio::fs::rename(&temporary.0, &destination)
             .await
             .map_err(|error| error.to_string())?;
-        Ok(normalized)
+        Ok(())
     }
 
     pub async fn download(
@@ -637,7 +692,7 @@ pub fn normalize(bytes: &[u8]) -> Result<Bytes, String> {
     } else {
         bytes.to_vec()
     };
-    let mut tile = VectorTile::decode(decoded.as_slice()).map_err(|_| "Invalid vector map tile")?;
+    let tile = VectorTile::decode(decoded.as_slice()).map_err(|_| "Invalid vector map tile")?;
     if tile.layers.len() > 128
         || tile
             .layers
@@ -648,8 +703,7 @@ pub fn normalize(bytes: &[u8]) -> Result<Bytes, String> {
     {
         return Err("Map tile contains too many features".into());
     }
-    tile.layers.retain(|layer| layer.name != "buildings");
-    Ok(Bytes::from(tile.encode_to_vec()))
+    Ok(Bytes::from(decoded))
 }
 
 struct LocalArchive {

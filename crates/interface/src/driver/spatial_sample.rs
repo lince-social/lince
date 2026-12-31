@@ -83,6 +83,7 @@ impl Scene {
     pub(super) fn place(&mut self, mesh: Arc<ScaleMesh>, pose: Pose, tint: u32) {
         let (model, cell) = pose.model();
         self.0.push(ScaleInstance {
+            texels: Default::default(),
             unlit: false,
             frame: 1,
             index: self.0.len() as u32,

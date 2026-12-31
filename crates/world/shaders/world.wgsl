@@ -334,6 +334,18 @@ fn fs_atom(in: AtomOut) -> Surface {
     return Surface(vec4<f32>(in.tint_depth.rgb * intensity, 1.0), min(1.0, in.clip.z + z * in.tint_depth.w));
 }
 
+fn map_colour(in: WorldOut, start: u32) -> vec4<f32> {
+    let p = clamp(in.uv * 256.0 - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(255.0));
+    let a = vec2<u32>(p);
+    let b = min(a + vec2<u32>(1u), vec2<u32>(255u));
+    let r = start + a.y * 256u;
+    let s = start + b.y * 256u;
+    let f = fract(p);
+    let lo = mix(unpack_srgb8(vertices[r+a.x]), unpack_srgb8(vertices[r+b.x]), f.x);
+    let hi = mix(unpack_srgb8(vertices[s+a.x]), unpack_srgb8(vertices[s+b.x]), f.x);
+    return vec4<f32>(mix(lo.rgb,hi.rgb,f.y)*in.colour.rgb,1.0);
+}
+
 @fragment
 fn fs_main(in: WorldOut) -> Surface {
     // Derivatives first, in uniform control flow.
@@ -341,6 +353,9 @@ fn fs_main(in: WorldOut) -> Surface {
     let duvdy = dpdy(in.uv);
     let upp = grid_units_per_pixel(in.rel.xy);
     let o = objects[in.object];
+    if (o.material_flags & 16777216u) != 0u {
+        return Surface(map_colour(in,o.lights),in.clip.z);
+    }
     let m = materials[o.material_flags & 0xFFFFu];
     let world_q = view.ground.yz + in.rel.xy;
     let base = base_colour(m, in.colour, in.uv, duvdx, duvdy, world_q, upp);
@@ -360,6 +375,9 @@ fn fs_main(in: WorldOut) -> Surface {
 // No atom impostors here, so keep raster depth and allow early depth rejection.
 @fragment
 fn fs_scale_opaque(in: WorldOut) -> @location(0) vec4<f32> {
+    let o = objects[in.object];
+    if (o.material_flags & 16777216u) != 0u { return map_colour(in,o.lights); }
+    if (o.material_flags & 65535u) == 1u { return in.colour; }
     let m = materials[0];
     let base = m.base * in.colour;
     return vec4<f32>(shade(in.rel, in.normal, base.rgb, m, 0xffffff00u, false), 1.0);

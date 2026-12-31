@@ -834,15 +834,33 @@ impl Batch {
                     vertex_offset,
                     first_instance: self.objects.len() as u32,
                 });
+                let mut flags = u32::from(instance.unlit);
+                let mut lights = 0xffffff00;
+                if !instance.texels.is_empty() {
+                    if instance.texels.len() != 256 * 256 || !instance.unlit || transparent {
+                        return false;
+                    }
+                    let start = self.vertices.len();
+                    let end = start + instance.texels.len().div_ceil(7);
+                    if end > CAP[0] as usize {
+                        return false;
+                    }
+                    self.vertices.resize(end, Vertex::default());
+                    let data: &mut [u32] = bytemuck::cast_slice_mut(&mut self.vertices[start..]);
+                    data[..instance.texels.len()].copy_from_slice(&instance.texels);
+                    flags |= lince_world::gpu::object_flags::SURFACE_MAP;
+                    lights = (start * 7) as u32;
+                }
                 self.objects.push(ObjectGpu {
                     model: instance.model,
                     cell: instance.cell,
-                    material_flags: u32::from(instance.unlit) | if transparent {
-                        lince_world::gpu::object_flags::TRANSLUCENT
-                    } else {
-                        0
-                    },
-                    lights: 0xffffff00,
+                    material_flags: flags
+                        | if transparent {
+                            lince_world::gpu::object_flags::TRANSLUCENT
+                        } else {
+                            0
+                        },
+                    lights,
                     tint: instance.tint,
                 });
             }
@@ -929,7 +947,14 @@ pub(crate) fn record(
         block.off = view.off;
         block.rel_to_clip = view.projection;
         let view_off = enc.staging().push_pod(&[block], 256)?;
-        let material = [Material::lit([1.; 3], 0.8).gpu(), Material { lit: false, ..Material::lit([1.; 3], 0.8) }.gpu()];
+        let material = [
+            Material::lit([1.; 3], 0.8).gpu(),
+            Material {
+                lit: false,
+                ..Material::lit([1.; 3], 0.8)
+            }
+            .gpu(),
+        ];
         for (dst, bytes) in [
             (&wb.vertices, geometry),
             (&wb.indices, indices),

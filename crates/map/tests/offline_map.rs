@@ -135,7 +135,7 @@ fn world_and_dateline_selections_are_bounded_before_allocating() {
 }
 
 #[test]
-fn compressed_tiles_are_validated_and_buildings_are_removed() {
+fn compressed_tiles_are_validated_and_footprints_survive() {
     let normalized = lince_map::source::normalize(&fixture()).unwrap();
     let tile = VectorTile::decode(normalized).unwrap();
     assert_eq!(
@@ -143,7 +143,7 @@ fn compressed_tiles_are_validated_and_buildings_are_removed() {
             .iter()
             .map(|layer| layer.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["streets", "water_polygons"]
+        vec!["streets", "buildings", "water_polygons"]
     );
     assert!(lince_map::source::normalize(b"not a vector tile").is_err());
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -370,7 +370,7 @@ async fn packaged_pmtiles_works_offline_and_rejects_malformed_sections() {
     let store = TileStore::new(settings.clone(), directory.path().join("cache")).unwrap();
     let tile = Tile { z: 5, x: 10, y: 10 };
     let data = VectorTile::decode(store.load(tile).await.unwrap()).unwrap();
-    assert!(data.layers.iter().all(|layer| layer.name != "buildings"));
+    assert!(data.layers.iter().any(|layer| layer.name == "buildings"));
     assert_eq!(store.progress(&[tile]).downloaded_bytes, 0);
     let mut bytes = std::fs::read(&path).unwrap();
     bytes[8..16].copy_from_slice(&u64::MAX.to_le_bytes());

@@ -456,6 +456,7 @@ pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView>
         indices: draw.indices.into(),
     };
     let instance = ScaleInstance {
+        texels: Default::default(),
         unlit: true,
         frame: v.node as u64,
         index: 0,

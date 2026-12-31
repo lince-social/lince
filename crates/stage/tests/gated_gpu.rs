@@ -1210,6 +1210,7 @@ fn a_timed_scale_layer_draws_the_full_ring_until_the_last_presentation() {
                 pose.scale *= 0.4;
                 let (model, cell) = pose.model();
                 ScaleInstance {
+                    texels: Default::default(),
                     unlit: false,
                     frame: 1,
                     index,

@@ -18,6 +18,7 @@ pub struct ScaleMesh {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScaleInstance {
+    pub texels: Arc<[u32]>,
     pub unlit: bool,
     pub frame: u64,
     pub index: u32,

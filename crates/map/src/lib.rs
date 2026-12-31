@@ -10,6 +10,7 @@ mod region_resume;
 #[cfg(feature = "renderer")]
 pub mod scene;
 pub mod source;
+pub mod samples;
 
 #[cfg(feature = "renderer")]
 pub use galileo;

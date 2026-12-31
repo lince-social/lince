@@ -120,6 +120,44 @@ impl Frame {
             stats: Counters::new(),
         })
     }
+    pub fn surface(
+        tile: Tile,
+        detail: u8,
+        quadrant: [u32; 2],
+        data: &[u8],
+        palette: Palette,
+    ) -> Result<(Arc<[u32]>, Vec<Label>), String> {
+        if !tile.valid() || detail > 4 || quadrant.iter().any(|i| *i >= 1 << detail) {
+            return Err("Invalid map patch".into());
+        }
+        let size = (1u32 << tile.z) as f64;
+        let at = |i: u32, q: u32| {
+            (f64::from(i) + (f64::from(q) + 0.5) / f64::from(1u32 << detail)) / size
+        };
+        let camera = Camera {
+            center: Coordinate::from_normalized(at(tile.x, quadrant[0]), at(tile.y, quadrant[1])),
+            zoom: f64::from(tile.z + detail),
+        };
+        let mut image = Pixmap::new(256, 256).ok_or("Map allocation failed")?;
+        image.fill(color(palette.land));
+        let mut frame = Self {
+            image,
+            camera,
+            palette,
+            route: None,
+            labels: Vec::new(),
+            stats: Counters::new(),
+        };
+        frame.tile(tile, crate::source::normalize(data)?)?;
+        let pixels = frame
+            .image
+            .data()
+            .chunks_exact(4)
+            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], 255]))
+            .collect();
+        Ok((pixels, std::mem::take(&mut frame.labels)))
+    }
+
     pub fn route(&mut self, points: &[Coordinate]) {
         let size = [
             f64::from(self.image.width()),
@@ -210,18 +248,24 @@ impl Frame {
                 ]
             };
             let palette = self.palette;
+            let building = std::array::from_fn(|i| {
+                ((u16::from(palette.land[i]) * 3 + u16::from(palette.ink[i])) / 4) as u8
+            });
             for (name, c, line) in [
                 ("land", palette.nature, 0.),
                 ("sites", palette.land, 0.),
                 ("ocean", palette.water, 0.),
                 ("water_polygons", palette.water, 0.),
                 ("water_lines", palette.water, 1.5),
+                ("buildings", building, 0.),
                 ("street_polygons", palette.roads, 0.),
                 ("streets", palette.roads, 2.),
                 ("bridges", palette.roads, 3.),
                 ("ferries", palette.roads, 1.),
                 ("boundaries", palette.ink, 0.5),
                 ("place_labels", palette.ink, 0.),
+                ("street_labels", palette.ink, 0.),
+                ("pois", palette.ink, 0.),
             ] {
                 let Some(layer) = tile_data.layers.iter().find(|l| l.name == name) else {
                     continue;
@@ -231,7 +275,8 @@ impl Frame {
                     let mut path = PathBuilder::new();
                     match &f.geometry {
                         MvtGeometry::Point(points)
-                            if name == "place_labels" && self.labels.len() < 128 =>
+                            if matches!(name, "place_labels" | "pois")
+                                && self.labels.len() < 128 =>
                         {
                             if let (Some(p), Some(value)) =
                                 (points.first(), f.properties.get("name"))
@@ -250,6 +295,34 @@ impl Frame {
                                         name: value.to_string().chars().take(100).collect(),
                                         at,
                                     });
+                                }
+                            }
+                        }
+                        MvtGeometry::LineString(lines)
+                            if name == "street_labels" && self.labels.len() < 128 =>
+                        {
+                            if let Some(value) = f.properties.get("name") {
+                                for line in lines.contours() {
+                                    let mut it = line.iter_points();
+                                    let Some(first) = it.next() else { continue };
+                                    let a = location(first);
+                                    let b = it.last().map(location).unwrap_or(a);
+                                    let at = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+                                    if at[0] >= 0.
+                                        && at[1] >= 0.
+                                        && at[0] < size[0] as f32
+                                        && at[1] < size[1] as f32
+                                        && self.labels.iter().all(|l| {
+                                            (l.at[0] - at[0]).abs() > 75.
+                                                || (l.at[1] - at[1]).abs() > 16.
+                                        })
+                                    {
+                                        self.labels.push(Label {
+                                            name: value.to_string().chars().take(80).collect(),
+                                            at,
+                                        });
+                                        break;
+                                    }
                                 }
                             }
                         }

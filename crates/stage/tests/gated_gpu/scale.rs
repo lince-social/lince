@@ -159,6 +159,7 @@ fn opaque_scale_pixels_match_the_general_world_pass() {
         pose.pos = DVec3::new(x, y, 0.);
         let (model, cell) = pose.model();
         ScaleInstance {
+            texels: Default::default(),
             unlit: false,
             frame: 1,
             index,
@@ -175,6 +176,8 @@ fn opaque_scale_pixels_match_the_general_world_pass() {
         block(1, 0.45, 0., 0xff00ff00),
         block(2, 4., 0., 0xffff0000),
     ];
+    instances[1].unlit = true;
+    instances[1].texels = vec![0xff34d877; 256 * 256].into();
     let mut view = ScaleView {
         root: 1,
         metres_per_unit: 1.,
@@ -231,6 +234,7 @@ fn ten_thousand_occurrences_share_one_geometry_allocation_across_eight_views() {
             );
             let (model, cell) = pose.model();
             ScaleInstance {
+                texels: Default::default(),
                 unlit: false,
                 frame: 1,
                 index,

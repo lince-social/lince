@@ -19,6 +19,7 @@ pub mod object_flags {
     pub const TRANSLUCENT: u32 = 1 << 21;
     pub const PACKED_TILE: u32 = 1 << 22;
     pub const ATOMS: u32 = 1 << 23;
+    pub const SURFACE_MAP: u32 = 1 << 24;
 }
 
 #[repr(C)]

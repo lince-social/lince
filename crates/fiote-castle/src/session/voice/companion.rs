@@ -57,6 +57,7 @@ pub fn toolbar(w: &mut World, row: NodeIdx) {
                 let b = look::named_button(w, row, &label, "Stop listening to Fiote", move |w| {
                     stop(w, item)
                 });
+                look::toolbar::style_label(w, b);
                 w.part_key(b, "geist-authority");
                 look::tip(
                     w,

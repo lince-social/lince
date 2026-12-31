@@ -5,15 +5,16 @@ use lince_content::style::{Align, LayoutStyle, Overflow, Sizing, Visual};
 pub use lince_content::vocab::ZOOM_STEP;
 use lince_content::vocab::{CameraOp, ItemId};
 use lince_content::world::{BodyHit, Builder, Stroke, World};
-use lince_controls::icon::{self, Icon};
+use lince_controls::icon::Icon;
+use lince_controls::look::toolbar::{BUTTON, SCALE, SIDE, icon_button};
 use lince_controls::look::{self, INK};
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const PAD: f32 = 4.0;
-pub const CONTROL_H: f32 = 40.0;
-pub const EDIT_W: f32 = 40.0;
-pub const ROW_H: f32 = CONTROL_H + 2.0 * PAD;
+pub const CONTROL_H: f32 = SIDE;
+pub const EDIT_W: f32 = SIDE;
+pub const ROW_H: f32 = 48.0;
+pub const PAD: f32 = (ROW_H - CONTROL_H) * 0.5;
 pub const CORNER: f32 = look::MIN_TARGET;
 pub const REVEAL_MS: u32 = 200;
 pub const SIZE: [f32; 2] = [strip_width(), ROW_H];
@@ -50,22 +51,20 @@ pub enum Control {
 }
 
 pub const CONTROLS: [(Control, f32); 9] = [
-    (Control::Focus, 80.0),
-    (Control::Tiling, 80.0),
-    (Control::View, 60.0),
-    (Control::Floor, 40.0),
-    (Control::Recenter, 40.0),
-    (Control::BringHere, 40.0),
-    (Control::ZoomOut, 40.0),
-    (Control::Percent, 64.0),
-    (Control::ZoomIn, 40.0),
+    (Control::Focus, 80.0 * SCALE),
+    (Control::Tiling, 80.0 * SCALE),
+    (Control::View, 60.0 * SCALE),
+    (Control::Floor, SIDE),
+    (Control::Recenter, SIDE),
+    (Control::BringHere, SIDE),
+    (Control::ZoomOut, SIDE),
+    (Control::Percent, 64.0 * SCALE),
+    (Control::ZoomIn, SIDE),
 ];
 pub const GAP: f32 = 6.0;
-pub const CAPTION: f32 = look::BODY;
-pub const VIEW_CAPTION: f32 = look::SMALL;
+pub const CAPTION: f32 = look::BODY * SCALE;
+pub const VIEW_CAPTION: f32 = look::SMALL * SCALE;
 pub const WHEEL_STEP: f32 = 24.0;
-
-pub use look::control_visual;
 
 const fn strip_width() -> f32 {
     let mut width = PAD * 2.0 + EDIT_W + GAP + CONTROL_H;
@@ -84,7 +83,7 @@ fn control(w: &mut World, parent: NodeIdx, width: f32) -> NodeIdx {
         LayoutStyle::row()
             .fixed(width, CONTROL_H)
             .align(Align::Centre, Align::Centre),
-        control_visual(),
+        BUTTON,
     )
 }
 
@@ -136,7 +135,7 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option
                 ..Default::default()
             },
         );
-        let toggle = icon::icon_button(
+        let toggle = icon_button(
             w,
             row,
             Icon::Paintbrush,
@@ -270,9 +269,9 @@ fn make_control(
                 LayoutStyle::row()
                     .h(Sizing::Fixed(CONTROL_H))
                     .min_w(CONTROL_H)
-                    .pad_xy(10.0, 0.0)
+                    .pad_xy(10.0 * SCALE, 0.0)
                     .align(Align::Centre, Align::Centre),
-                control_visual(),
+                BUTTON,
             );
             let m1 = m.clone();
             look::tip_label(
@@ -359,7 +358,7 @@ fn make_control(
             b
         }
         Control::Floor => {
-            let b = icon::icon_button(w, parent, Icon::Floor, FLOOR, move |w| {
+            let b = icon_button(w, parent, Icon::Floor, FLOOR, move |w| {
                 if let Some(open) = w.ext::<lince_component_hosts::FloorEditor>() {
                     (open.0)(w, workspace);
                 }
@@ -390,7 +389,7 @@ fn make_control(
                     CameraOp::Zoom(ZOOM_STEP),
                 ),
             };
-            let b = icon::icon_button(w, parent, glyph, name, move |w| {
+            let b = icon_button(w, parent, glyph, name, move |w| {
                 w.camera(item, op);
                 match c {
                     Control::Recenter => w.report_operation(item, "frame the canvas"),

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod rows;
+pub mod toolbar;
 pub use rows::{data_row, progress, table_cells, table_header};
 
 pub use crate::theme::{faded, length, mixed, token};
@@ -22,6 +23,7 @@ pub const SURFACE: u32 = token(Token::Surface);
 pub const SELECTED: u32 = mixed(Token::Surface, Token::Ink, 3);
 pub const CONTROL_FILL: u32 = mixed(Token::SandBackground, Token::Ink, 1);
 pub const CONTROL_EDGE: u32 = mixed(Token::SandBackground, Token::Ink, 2);
+pub const PRIMARY_FILL: u32 = mixed(Token::Surface, Token::Accent, 14);
 pub const BORDER: u32 = CONTROL_EDGE;
 pub const DIVIDER: u32 = mixed(Token::Surface, Token::Ink, 3);
 pub const TRACK: u32 = token(Token::CanvasGrid);
@@ -791,14 +793,7 @@ pub fn bind_action_style(
         let (fill, border_colour, colour) = match (off, style) {
             (true, _) => (0, DIVIDER, MUTED),
             (false, ActionStyle::Normal) => (CONTROL_FILL, CONTROL_EDGE, INK),
-            (false, ActionStyle::Primary) => {
-                w.track_theme();
-                (
-                    ACCENT,
-                    ACCENT,
-                    w.theme_of(item).readable_text_on(INK, ACCENT),
-                )
-            }
+            (false, ActionStyle::Primary) => (PRIMARY_FILL, ACCENT, INK),
             (false, ActionStyle::Destructive) => (CONTROL_FILL, DANGER, DANGER),
         };
         let scope = w.styles.scope_of(item);

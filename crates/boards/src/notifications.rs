@@ -7,6 +7,7 @@ use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::world::{BodyHit, World};
 use lince_controls::icon::{self, Icon};
+use lince_controls::look::toolbar;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -408,7 +409,7 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
             ..Default::default()
         },
     );
-    bell_at(w, root, log, BELL_BUTTON_TOP);
+    bell_at(w, root, log, false);
 }
 
 pub fn toolbar_bell(w: &mut World, parent: NodeIdx, log: &Rc<Log>) -> NodeIdx {
@@ -417,33 +418,38 @@ pub fn toolbar_bell(w: &mut World, parent: NodeIdx, log: &Rc<Log>) -> NodeIdx {
         NodeKind::Box,
         LayoutStyle {
             dir: Dir::Free,
-            ..LayoutStyle::default().fixed(40.0, 40.0)
+            ..LayoutStyle::default().fixed(toolbar::SIDE, toolbar::SIDE)
         },
         Visual::NONE,
     );
-    bell_at(w, slot, log, 0.0)
+    bell_at(w, slot, log, true)
 }
 
-fn bell_at(w: &mut World, root: NodeIdx, log: &Rc<Log>, top: f32) -> NodeIdx {
+fn bell_at(w: &mut World, root: NodeIdx, log: &Rc<Log>, in_toolbar: bool) -> NodeIdx {
+    let (top, scale) = if in_toolbar {
+        (0.0, toolbar::SCALE)
+    } else {
+        (BELL_BUTTON_TOP, 1.0)
+    };
     let mut hl = LayoutStyle::row();
     hl.free_pos = [0.0, top];
     let holder = w.node(root, NodeKind::Box, hl, Visual::NONE);
     let l = log.clone();
     let item = Some(w.rows.item[root as usize]);
-    let b = icon::icon_button(
-        w,
-        holder,
-        Icon::Bell,
-        kit::tr(kit::Tr::Notifications),
-        move |w| {
-            let op = if w.peek(l.panel_open).unwrap_or(false) {
-                OP_CLOSE
-            } else {
-                OP_OPEN
-            };
-            operation(w, item, op, |w| l.toggle(w));
-        },
-    );
+    let toggle = move |w: &mut World| {
+        let op = if w.peek(l.panel_open).unwrap_or(false) {
+            OP_CLOSE
+        } else {
+            OP_OPEN
+        };
+        operation(w, item, op, |w| l.toggle(w));
+    };
+    let name = kit::tr(kit::Tr::Notifications);
+    let b = if in_toolbar {
+        toolbar::icon_button(w, holder, Icon::Bell, name, toggle)
+    } else {
+        icon::icon_button(w, holder, Icon::Bell, name, toggle)
+    };
     let l = log.clone();
     w.effect(move |w| {
         let n = w.read(l.rows).1.len();
@@ -462,16 +468,17 @@ fn bell_at(w: &mut World, root: NodeIdx, log: &Rc<Log>, top: f32) -> NodeIdx {
         );
     });
     log.bell.set(Some(b));
+    let side = 20.0 * scale;
     let mut gl = LayoutStyle::column()
-        .fixed(20.0, 20.0)
+        .fixed(side, side)
         .align(Align::Centre, Align::Centre);
-    gl.free_pos = [20.0, top];
+    gl.free_pos = [side, top];
     let badge = w.node(root, NodeKind::Box, gl, Visual::NONE);
     let l = log.clone();
     w.bound_label(
         badge,
         LayoutStyle::default(),
-        kit::text(11.0, kit::BACKGROUND),
+        kit::text(11.0 * scale, kit::BACKGROUND),
         move |w| {
             let n = w.read(l.rows).1.len();
             if n == 0 {
@@ -491,7 +498,7 @@ fn bell_at(w: &mut World, root: NodeIdx, log: &Rc<Log>, top: f32) -> NodeIdx {
             } else {
                 Visual {
                     fill: kit::INK,
-                    radius: 10.0,
+                    radius: side * 0.5,
                     ..Visual::NONE
                 }
             },

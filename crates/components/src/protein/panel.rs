@@ -369,6 +369,42 @@ fn on_off(on: bool) -> &'static str {
 fn relation_display(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) {
     use lince_controls::look as ui;
     if def.orbit {
+        use super::NodeColour;
+        ui::section_heading(w, col, "Node color by quantity");
+        for (index, sign) in ["Negative", "Zero or missing", "Positive"]
+            .into_iter()
+            .enumerate()
+        {
+            let line = row(w, col);
+            let title = caption(w, line, sign);
+            w.set_layout(title, LayoutStyle::default().w(Sizing::Fixed(118.)));
+            for (name, colour) in [
+                ("Warm", NodeColour::Warm),
+                ("Gray", NodeColour::Gray),
+                ("Green", NodeColour::Green),
+                ("Gold", NodeColour::Gold),
+                ("Accent", NodeColour::Accent),
+            ] {
+                let label = format!("{sign} · {name}");
+                let b = set_button(w, line, cx, "", &label, move |d| {
+                    d.quantity_colours[index] = colour
+                });
+                let selected = def.quantity_colours[index] == colour;
+                w.set_layout(b, LayoutStyle::default().fixed(24., 22.));
+                w.set_visual(
+                    b,
+                    Visual {
+                        fill: colour.fill(),
+                        radius: ui::RADIUS,
+                        border: if selected { 2. } else { 0. },
+                        border_colour: ui::INK,
+                        ..Visual::NONE
+                    },
+                );
+                ui::tip(w, b, &label, false);
+            }
+        }
+        note(w, col, "Saved color rules override these defaults.");
         ui::section_heading(w, col, "Record titles");
         let choices = ui::wrap_row(w, col);
         for (label, limit) in [("Off", 0), ("Short", 16), ("Medium", 28), ("Long", 48)] {

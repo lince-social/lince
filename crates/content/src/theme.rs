@@ -17,6 +17,7 @@ pub mod slot {
     pub const SAND_BACKGROUND: u8 = 9;
     pub const SAND_BORDER: u8 = 10;
     pub const SAND_INK: u8 = 11;
+    pub const CLOCK_EVENT: u8 = 13;
     pub const CONNECTIONS: u8 = 19;
     pub const CONNECTION_FILL: u8 = 20;
     pub const ROUNDNESS: u8 = 23;

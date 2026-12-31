@@ -21,6 +21,74 @@ pub enum View {
     MatchOnly,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeColour {
+    Warm,
+    Gray,
+    Green,
+    Gold,
+    Accent,
+}
+
+impl NodeColour {
+    const DEFAULTS: [Self; 3] = [Self::Warm, Self::Gray, Self::Green];
+
+    fn fill(self) -> u32 {
+        use lince_content::theme::{colour, slot};
+        match self {
+            Self::Warm => colour(slot::ERROR),
+            Self::Gray => card::ORBIT_DOT,
+            Self::Green => colour(slot::CLOCK_EVENT),
+            Self::Gold => colour(slot::WARNING),
+            Self::Accent => colour(slot::ACCENT),
+        }
+    }
+}
+
+fn sign_index(value: &Value) -> usize {
+    let number = match value {
+        Value::Int(n) => *n as f64,
+        Value::Float(n) => *n,
+        Value::Text(s) => s.trim().parse::<f64>().unwrap_or_default(),
+        _ => 0.,
+    };
+    if !number.is_finite() || number == 0. {
+        1
+    } else if number < 0. {
+        0
+    } else {
+        2
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct OrbitInk {
+    area: ItemId,
+    active: Signal<Option<RecordId>>,
+    quantity: Option<FieldId>,
+    live: Option<Signal<ProteinDef>>,
+    tints: Signal<Rc<lince_content::tint::AreaTints>>,
+}
+
+impl OrbitInk {
+    pub(crate) fn fill(self, w: &mut World, r: RecordId) -> u32 {
+        w.track_theme();
+        let fill = if w.get(self.active) == Some(r) {
+            lince_controls::look::ACCENT
+        } else if let Some(fill) = w.get(self.tints).cards.get(&r).and_then(|t| t.background) {
+            fill
+        } else {
+            let quantity = self.quantity.map(|f| w.cell(r, f)).unwrap_or_default();
+            let palette = self
+                .live
+                .map_or(NodeColour::DEFAULTS, |s| w.with(s, |d| d.quantity_colours));
+            palette[sign_index(&quantity)].fill()
+        };
+        w.theme_of(self.area).colour(fill)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProteinDef {
     pub title: Arc<str>,
@@ -35,6 +103,7 @@ pub struct ProteinDef {
     pub view: View,
     pub orbit: bool,
     pub title_limit: usize,
+    pub quantity_colours: [NodeColour; 3],
     pub link_names: bool,
     pub arrows: bool,
     pub listen_record_selection: bool,
@@ -66,6 +135,7 @@ impl ProteinDef {
             view: View::Cards,
             orbit: false,
             title_limit: 28,
+            quantity_colours: NodeColour::DEFAULTS,
             link_names: true,
             arrows: false,
             listen_record_selection: false,
@@ -218,6 +288,7 @@ pub fn to_json(def: &ProteinDef) -> String {
         "record": def.record_cards,
         "nearest": def.closest_date,
         "title_limit": def.title_limit,
+        "quantity_colours": def.quantity_colours,
         "link_names": def.link_names,
         "effects": def.effects,
         "enabled": def.enabled,
@@ -283,6 +354,9 @@ pub fn apply_json(def: &mut ProteinDef, saved: &str) -> bool {
         if let Some(b) = v[key].as_bool() {
             *slot = b;
         }
+    }
+    if let Ok(colours) = serde_json::from_value(v["quantity_colours"].clone()) {
+        def.quantity_colours = colours;
     }
     if let Some(n @ (0 | 16 | 28 | 48)) = v["title_limit"].as_u64() {
         def.title_limit = n as usize;
@@ -528,6 +602,7 @@ pub const COLUMN_H: f32 = 180.0;
 #[derive(Default)]
 struct Placed {
     rows: FxHashMap<RowKey, (u32, [u32; 2])>,
+    colours: FxHashMap<RowKey, u32>,
     groups: (Vec<Arc<str>>, Vec<Arc<str>>),
     arranged: bool,
 }
@@ -714,7 +789,9 @@ fn area_controls(w: &mut World, item: ItemId, col: NodeIdx, def: &ProteinDef, ed
     let controls = w.node(
         inner,
         NodeKind::Box,
-        LayoutStyle::column().gap(4.),
+        LayoutStyle::column()
+            .gap(4.)
+            .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
     let arrows = w.memo(move |w| w.with(live, |d| d.arrows || d.view == View::Relation));
@@ -773,6 +850,7 @@ fn bind(
     let layout = w.memo(move |w| {
         let mut def = w.get(live);
         def.title_limit = 28;
+        def.quantity_colours = NodeColour::DEFAULTS;
         def.link_names = true;
         def
     });
@@ -782,6 +860,7 @@ fn bind(
             let gone: Vec<RowKey> = {
                 let mut p = p.borrow_mut();
                 p.arranged = false;
+                p.colours.clear();
                 p.groups = Default::default();
                 p.rows.drain().map(|(k, _)| k).collect()
             };
@@ -997,6 +1076,8 @@ fn run(
     }
     fields.extend(w.schema.id("head"));
     fields.extend(w.schema.id("links"));
+    let quantity = w.schema.id("quantity").filter(|_| orbit);
+    fields.extend(quantity);
     let due = w.schema.id("due_date").filter(|_| def.closest_date);
     fields.extend(due);
     fields.sort_unstable();
@@ -1080,6 +1161,13 @@ fn run(
     };
     let card_views = views.clone();
     let active = w.signal(None::<RecordId>);
+    let ink = orbit.then(|| OrbitInk {
+        area: item,
+        active,
+        quantity,
+        live: Areas::def(w, item),
+        tints: lince_content::tint::Tints::of(w, item),
+    });
     let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
         if fit_height {
             w.set_layout(
@@ -1088,8 +1176,8 @@ fn run(
             );
         }
         if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
-            if orbit {
-                card::orbit_dot(w, root, r, item, active);
+            if let Some(ink) = ink {
+                card::orbit_dot(w, root, r, item, ink);
                 return;
             }
             let (frame, inst) = match (&card_views, tpl) {
@@ -1309,8 +1397,10 @@ fn run(
                                 card_size
                             },
                             title,
-                            colour: if orbit {
-                                card::ORBIT_DOT
+                            colour: if let Some(ink) = ink {
+                                let colour = ink.fill(w, r);
+                                p.colours.insert(k, colour);
+                                colour
                             } else {
                                 w.theme().colour(crate::look::CARD)
                             },
@@ -1331,6 +1421,7 @@ fn run(
                 .collect();
             for k in &gone {
                 p.rows.remove(k);
+                p.colours.remove(k);
             }
             drop(p);
             w.despawn(item, gone);
@@ -1342,6 +1433,27 @@ fn run(
             w.spawn(item, spawn, mode, card_builder.clone());
         });
     });
+    if let Some(ink) = ink {
+        let state = placed.clone();
+        w.effect(move |w| {
+            let keys = w.sub_keys(sub);
+            let _ = w.placed_signal();
+            let mut placed = state.borrow_mut();
+            for &key in &keys {
+                let Some(node) = w.item_of_row(item, key) else {
+                    continue;
+                };
+                let r = w.sub_record(sub, key).unwrap_or(key);
+                let colour = ink.fill(w, r);
+                if placed.colours.get(&key) != Some(&colour) {
+                    placed.colours.insert(key, colour);
+                    let title =
+                        head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());
+                    w.set_card_summary(node, title, colour);
+                }
+            }
+        });
+    }
     if def.arrows || def.view == View::Relation {
         let p3 = placed.clone();
         let live = Areas::def(w, item);
@@ -1430,6 +1542,26 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quantity_colours_follow_the_sign_and_round_trip_in_the_presentation() {
+        let mut def = ProteinDef::new("Relation Sand", "", 1);
+        def.orbit = true;
+        for (value, expected) in [
+            (Value::None, NodeColour::Gray),
+            (Value::Float(-0.0), NodeColour::Gray),
+            (Value::Int(-3), NodeColour::Warm),
+            (Value::Float(0.001), NodeColour::Green),
+            (Value::Text("-0.5".into()), NodeColour::Warm),
+            (Value::Text("missing".into()), NodeColour::Gray),
+        ] {
+            assert_eq!(def.quantity_colours[sign_index(&value)], expected);
+        }
+        def.quantity_colours = [NodeColour::Gold, NodeColour::Gray, NodeColour::Accent];
+        let mut restored = ProteinDef::new("Relation Sand", "", 1);
+        assert!(apply_json(&mut restored, &to_json(&def)));
+        assert_eq!(restored.quantity_colours, def.quantity_colours);
+    }
 
     #[test]
     fn orbit_titles_fit_one_line_and_end_on_a_character_boundary() {

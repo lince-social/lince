@@ -25,6 +25,14 @@ pub struct Owned {
 }
 
 impl World {
+    pub fn set_card_summary(&mut self, item: ItemId, title: std::sync::Arc<str>, colour: u32) {
+        self.shell.push(ShellRequest::SetSummary {
+            item,
+            title,
+            colour,
+        });
+    }
+
     pub fn spawn(&mut self, owner: ItemId, rows: Vec<SpawnRow>, mode: SpawnMode, builder: Builder) {
         if rows.is_empty() {
             return;

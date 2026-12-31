@@ -736,20 +736,21 @@ pub(crate) fn orbit_dot(
     root: NodeIdx,
     record: RecordId,
     area: ItemId,
-    active: Signal<Option<RecordId>>,
+    ink: crate::protein::OrbitInk,
 ) {
     let visual = |fill| Visual {
         fill,
         radius: 20.,
         ..Visual::NONE
     };
+    let mut shown = w.untrack(|w| ink.fill(w, record));
     let dot = w.node(
         root,
         NodeKind::Box,
         LayoutStyle::column()
             .w(Sizing::Fill(1.))
             .h(Sizing::Fill(1.)),
-        visual(ORBIT_DOT),
+        visual(shown),
     );
     let name = w
         .schema
@@ -759,15 +760,8 @@ pub(crate) fn orbit_dot(
         crate::protein::pick_record(w, area, record)
     });
     w.rows.handlers.entry(dot).or_default().drag = true;
-    let tints = lince_content::tint::Tints::of(w, area);
-    let mut shown = ORBIT_DOT;
     w.effect(move |w| {
-        let tint = w.get(tints).cards.get(&record).copied().unwrap_or_default();
-        let fill = if w.get(active) == Some(record) {
-            lince_controls::look::ACCENT
-        } else {
-            tint.background.unwrap_or(ORBIT_DOT)
-        };
+        let fill = ink.fill(w, record);
         if fill != shown {
             shown = fill;
             w.set_visual(dot, visual(fill));

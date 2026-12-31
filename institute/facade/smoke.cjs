@@ -7,6 +7,9 @@ async function testDetail(browser, url) {
   const errors = [],
     requests = []
   page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.text().includes('Shader Error')) errors.push(m.text())
+  })
   const sample = (name) =>
     Buffer.from(
       require('node:fs')
@@ -89,6 +92,49 @@ async function testDetail(browser, url) {
   await wait('Globe.ready && !Tiles.status().refining')
   assert.equal(await run('stream'), false)
   assert.equal(requests.length, count)
+  await run(
+    "motion.go('Porto Alegre'); motion.setPose({mode:'Fly',pitch:-.085,clear:16,yaw:.95})",
+  )
+  const ready = '!Tiles.status().loading && !Tiles.status().refining'
+  await wait('Globe.viewDistance===5000 && ' + ready)
+  assert.equal(await run('state.style.fog'), false)
+  const auto = await run('Tiles.status().visible')
+  await page.keyboard.press('l')
+  const range = page.locator('[data-field="viewDistance"]')
+  const fog = page.locator('[data-field="fog"]')
+  await range.selectOption('500')
+  await wait('Globe.viewDistance===500 && ' + ready)
+  const nearby = await run('Tiles.status().visible')
+  assert(nearby > 0 && nearby < auto)
+  await fog.check()
+  await wait('state.style.fog && ' + ready)
+  assert.equal(await run('Tiles.status().visible'), nearby)
+  await range.selectOption('25000')
+  await wait('Globe.viewDistance===25000 && ' + ready)
+  assert(await run('Tiles.status().visible>=' + auto))
+  await page.reload()
+  await wait('Globe.ready && Globe.viewDistance===25000 && state.style.fog')
+  await page.keyboard.press('l')
+  await fog.uncheck()
+  await range.selectOption('500')
+  await run("motion.go('Porto Alegre')")
+  await wait(
+    "state.scale.mode==='Orbit' && Globe.viewDistance>3000 && Globe.viewDistance<10000",
+  )
+  assert(await run('state.style.viewDistance===500 && !state.style.fog'))
+  await page.keyboard.press('l')
+  await range.selectOption('0')
+  await run(
+    "motion.go('Matterhorn'); motion.setPose({mode:'Walk',clear:0,pitch:-.12})",
+  )
+  await wait(
+    'Globe.floor(state.scale)>2000 && Globe.viewDistance>20000 && ' + ready,
+  )
+  assert.equal(await run('state.scale.clear'), 0)
+  assert.equal(requests.length, count)
+  console.log(
+    'View distance, independent fog, reload, orbit and mountain coverage',
+  )
   assert.deepEqual(errors, [])
   await page.close()
   console.log(

@@ -230,6 +230,17 @@ function statusLine() {
                 ? '   ·   Offline · L for maps'
                 : '')
   if ($('dataStatus')) {
+    const selected = state.style.viewDistance
+    const auto = $('drawer').querySelector('[data-field="viewDistance"] option')
+    const label = selected ? 'Auto' : 'Auto · ' + fmt(Globe.viewDistance)
+    if (auto.textContent !== label) auto.textContent = label
+    const hint = $('rangeHint')
+    hint.hidden = !selected || selected >= Globe.viewDistance
+    if (!hint.hidden)
+      hint.textContent =
+        'Expanded to ' +
+        fmt(Globe.viewDistance) +
+        ' to fill the view at this height.'
     const availability = s.paused
       ? 'Cooling down'
       : stream
@@ -325,6 +336,17 @@ function guide() {
     '<p>In Square, drag to pan. The white point is your location. Move it onto a platform or click its label. Right-click a portal to edit it.</p>'
   )
 }
+const distanceLabels = {
+  0: 'Auto',
+  500: '500 m',
+  1000: '1 km',
+  2000: '2 km',
+  5000: '5 km',
+  10000: '10 km',
+  25000: '25 km',
+  50000: '50 km',
+  100000: '100 km',
+}
 function sources() {
   const s = state.style
   return (
@@ -344,6 +366,9 @@ function sources() {
       ? 'Mapped streets and building footprints. Zoom in for finer streets and outlines.'
       : 'Satellite imagery on elevation data. Zoom in for the local surface.') +
     '</p>' +
+    drop('viewDistance', 'View distance', distanceLabels, s.viewDistance) +
+    '<p class="subtle" id="rangeHint" hidden></p>' +
+    toggle('fog', 'Distance fog', s.fog) +
     '<details class="map-prefs"><summary>City detail</summary>' +
     toggle('names', 'Street names', s.names) +
     toggle('footprints', 'Building footprints', s.footprints) +
@@ -687,7 +712,7 @@ function changeField(input) {
     brush[key] = v
   } else {
     state.style[key] = v
-    Tiles.invalidate(false)
+    if (key !== 'fog') Tiles.invalidate(false)
   }
   save()
 }

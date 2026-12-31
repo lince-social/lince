@@ -327,9 +327,10 @@ function landmark(root) {
     wild.add(blades)
   }
   tufts()
-  function update() {
+  function update(distance) {
     const d = meters(state.scale, site)
-    field.visible = d < 4500 && state.scale.clear < 4000
+    field.visible =
+      d < Math.min(4500, distance + 210) && state.scale.clear < 4000
     if (!field.visible) return
     place(field, site, Tiles.height(site, undefined, undefined, true) + 0.27)
     const s = state.style

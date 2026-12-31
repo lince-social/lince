@@ -2,6 +2,7 @@
 const Globe = (() => {
   const scene = new T.Scene(),
     planet = new T.Group(),
+    haze = new T.Fog(0xcad5e1),
     camera = new T.PerspectiveCamera(61, 1, 0.055, 1e9)
   const sun = new T.DirectionalLight(0xffe8c5, 2.15),
     skyLight = new T.HemisphereLight(0xe1edff, 0xd4bea3, 1.36)
@@ -9,6 +10,7 @@ const Globe = (() => {
     sightRay = new T.Raycaster(),
     pickRay = new T.Raycaster()
   let renderer,
+    distance = 5000,
     land,
     sky,
     stars,
@@ -84,7 +86,6 @@ const Globe = (() => {
       }),
     )
     scene.add(stars)
-    scene.fog = new T.FogExp2(0xcad5e1, 0.0027)
     land = landmark(planet)
     ring = new T.Mesh(
       new T.TorusGeometry(1, 0.018, 6, 72).rotateX(pi / 2),
@@ -233,7 +234,7 @@ const Globe = (() => {
     const view = state.scale
     return (
       view.mode === 'Orbit' ||
-      meters(view, p) < Math.min(15000, 110 + view.clear * 1.85)
+      meters(view, p) < Math.min(distance, 15000, 110 + view.clear * 1.85)
     )
   }
   function inSight(p, h) {
@@ -328,7 +329,15 @@ const Globe = (() => {
     stars.visible = light < 1
     stars.material.opacity = 1 - light
     stars.position.copy(camera.position)
-    scene.fog.density = (0.0049 * light) / (1 + eye * 0.039)
+    const automatic = Math.max(5000, Math.min(80000, 2000 + 14 * h), 12 * eye)
+    const footprint =
+      eye * Math.tan((camera.fov * rad) / 2) * Math.hypot(1, camera.aspect)
+    distance = Math.max(state.style.viewDistance || automatic, footprint * 1.1)
+    scene.fog = state.style.fog && light > 0 ? haze : null
+    if (scene.fog) {
+      haze.near = Math.hypot(eye, distance * 0.35)
+      haze.far = Math.hypot(eye, distance / light)
+    }
     const near = meters(site, p) < 120 && eye < 85 && state.style.stone
     if (near) {
       const center = unit(site)
@@ -341,8 +350,8 @@ const Globe = (() => {
     sun.castShadow = near
     sun.intensity = near ? 2.45 : 1.65
     skyLight.intensity = near ? 1.35 : 1.96
-    land.update()
-    Tiles.update(planet, camera, time)
+    land.update(distance)
+    Tiles.update(planet, camera, time, distance)
     camera.position.y = eye + floor(p)
     camera.updateMatrixWorld()
     for (const [item, o] of objects) {
@@ -404,6 +413,9 @@ const Globe = (() => {
     draw,
     floor,
     inSight,
+    get viewDistance() {
+      return distance
+    },
     project,
     pick,
     sync,

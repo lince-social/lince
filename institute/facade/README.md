@@ -10,6 +10,8 @@ Press **P** from either workspace or [open Porto Alegre directly](index.html#por
 
 Press **L** to choose **Terrain** or **City**. Terrain combines imagery and elevation. City draws mapped streets, water, land use and building outlines on that same floor. Under **City detail**, independently switch street names, building footprints, and places and symbols on or off. Hiding footprints leaves the street blocks visible.
 
+Under **View distance**, choose **Auto** or a ground radius from **500 m** to **100 km**. Auto extends the range on high terrain and as you climb. The panel shows when a short range has to expand to cover an overhead view. Longer ranges can load more tiles. Beyond the range you see the coarse globe. **Distance fog** starts off and only affects the fade toward the horizon. Both settings persist across Walk, Fly and Orbit. Try the Matterhorn with fog off and switch between 5 km and 25 km.
+
 Use **Paint an area** to choose the radius and the local source. Click or drag on the map. Release to apply the stroke. Escape finishes. Ctrl Z or Cmd Z undoes one stroke. Local strokes take priority over the global view, with the last stroke on top. A City stroke needs vector coverage.
 
 ## Try a world pin

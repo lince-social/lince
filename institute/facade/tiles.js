@@ -7,6 +7,7 @@ const Tiles = (() => {
     generation = 0
   const live = new Map(),
     staging = new Map(),
+    radiusSquared = { value: 0 },
     base = () => state.style,
     sources = mapSources(() => {
       dirty = true
@@ -259,6 +260,21 @@ const Tiles = (() => {
       .multiplyScalar(R + h)
       .sub(origin)
       .applyQuaternion(inverse)
+  function clipDistance(shader) {
+    shader.uniforms.uMapRadiusSquared = radiusSquared
+    shader.vertexShader =
+      'varying vec2 vGroundOffset;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\n vGroundOffset = (mvPosition.xyz * mat3(viewMatrix)).xz;',
+      )
+    shader.fragmentShader =
+      'varying vec2 vGroundOffset;\nuniform float uMapRadiusSquared;\n' +
+      shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',
+        '#include <clipping_planes_fragment>\n if (dot(vGroundOffset,vGroundOffset) > uMapRadiusSquared) discard;',
+      )
+  }
   function build(z, x, y, center, span, vector, sat, size) {
     const n = 2 ** z,
       s = base(),
@@ -345,6 +361,7 @@ const Tiles = (() => {
       map: paintTiles(z, x, y, vector, sat, center, span, size),
       side: T.DoubleSide,
     })
+    mat.onBeforeCompile = clipDistance
     const mesh = new T.Mesh(g, mat)
     mesh.receiveShadow = false
     group.add(mesh)
@@ -403,7 +420,8 @@ const Tiles = (() => {
     const level = b.z - a.z
     return a.x === b.x >> level && a.y === b.y >> level
   }
-  function update(root, camera, time) {
+  function update(root, camera, time, distance) {
+    radiusSquared.value = distance * distance
     const p = state.scale,
       s = base(),
       eye = p.clear + 1.68,
@@ -415,6 +433,7 @@ const Tiles = (() => {
       p.yaw,
       p.pitch,
       p.mode,
+      distance,
       reference,
       camera.fov,
       innerWidth,
@@ -430,8 +449,7 @@ const Tiles = (() => {
       heightNow = camera.position.y,
       toView = camera.quaternion.clone().invert(),
       ty = Math.tan(camera.fov * rad * 0.5),
-      tx = ty * camera.aspect,
-      throughFog = 2.38 / (root.parent.fog.density || 1e-16)
+      tx = ty * camera.aspect
     const pixelScale =
       Math.min(
         Math.max(576, innerHeight * Math.min(1.65, devicePixelRatio)),
@@ -448,7 +466,7 @@ const Tiles = (() => {
       pieces = []
     const centerRay = new V(0, 0, -1).applyQuaternion(camera.quaternion)
     const focus = centerRay.multiplyScalar(
-      Math.min(eye / Math.max(0.05, -centerRay.y), throughFog * 0.6),
+      Math.min(eye / Math.max(0.05, -centerRay.y), distance * 0.6),
     )
     function request(k, z, x, y, priority) {
       const key = id(k, z, x, y)
@@ -505,7 +523,7 @@ const Tiles = (() => {
           .multiplyScalar(R + reference),
         ground = rel.length()
       const margin = span * (z < 4 ? 1.9 : z < 6 ? 1.1 : 0.82)
-      if (z >= 4 && ground > margin + throughFog) return
+      if (z >= 4 && ground > margin + distance) return
       if (
         z >= 3 &&
         ground > margin + Math.sqrt(2 * R * Math.max(heightNow + 8000, 9000))
@@ -527,7 +545,11 @@ const Tiles = (() => {
       const inTile = (e) => meters(e, center) < e.size + margin
       const renderCity = cityScale && (city || cityStrokes.some(inTile))
       const depth = Math.max(eye, -rel.z - margin * Math.abs(Math.cos(p.pitch)))
-      const pixels = (span * pixelScale) / depth
+      const grazing =
+        Math.abs(Math.cos(p.pitch)) *
+        smooth(1.8, 6, ground / Math.max(500, eye))
+      const targetPixels = span * pixelScale * (1 - 0.62 * grazing)
+      const pixels = targetPixels / depth
       const budget = renderCity ? (z < 14 ? 510 : 1050) : 560
       const maxLevel = renderCity ? 18 : 14
       const split =
@@ -552,7 +574,7 @@ const Tiles = (() => {
       )
         source('sat', z, x, y, s.detail, priority)
       if (s.dem && z >= 6) source('dem', z, x, y, s.detail, priority + 0.2)
-      const projected = (span * pixelScale) / Math.max(eye, -rel.z)
+      const projected = targetPixels / Math.max(eye, -rel.z)
       const size =
         mapped && projected > 330 ? 1024 : projected > 145 ? 512 : 256
       pieces.push({ z, x, y, center, span, priority, mapped, size })
@@ -655,6 +677,7 @@ const Tiles = (() => {
       generation,
       revision,
       base().view,
+      base().viewDistance,
       base().names,
       base().places,
       state.edits.length,

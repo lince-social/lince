@@ -110,6 +110,8 @@ const defaults = () => ({
     dem: true,
     gain: 1,
     detail: 12,
+    viewDistance: 0,
+    fog: false,
     stone: true,
     meadow: true,
     names: true,

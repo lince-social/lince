@@ -650,10 +650,13 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         let factor = (2048. / x.max(y)).min(1.);
         let size = [x, y].map(|a| (factor * a).round().clamp(1., 2048.) as u32);
         let first = initial.replace(false);
-        let plan = earth::Plan::new(
+        let floor = ground::Ground::at(&c.data.borrow(), &c.camera.borrow())
+            .map_or(0., |g| c.height(g.at[0], g.at[1]));
+        let plan = earth::Plan::above(
             &c.data.borrow(),
             &c.camera.borrow(),
             f64::from(size[0]) / f64::from(size[1]),
+            floor,
         );
         c.stream(w, plan.as_ref());
         c.inspect(w, plan.as_ref());

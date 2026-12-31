@@ -604,7 +604,7 @@ fn earth_mesh(
     let point = |p: lince_map::Coordinate| {
         let y = map.height(&s, &field, p.latitude, p.longitude);
         plan.frame
-            .apply(plan.body.site([p.latitude, p.longitude, y]))
+            .apply(plan.body.site([p.latitude, p.longitude, y]).trans)
     };
     for (i, &patch) in plan.patches.iter().enumerate() {
         let city = painted(&s.globe, patch.at(0.5, 0.5));
@@ -635,35 +635,45 @@ fn earth_mesh(
             && s.globe.strokes.iter().any(|b| b.city.is_some())
             && let (Some(a), Some(b)) = (map.image(patch, true), map.image(patch, false))
         {
-            let corner = patch.at(0., 0.);
-            let end = patch.at(1., 1.);
             if s.globe
                 .strokes
                 .iter()
-                .filter(|b| b.city.is_some())
-                .any(|b| {
-                    let x = (b.longitude - corner.longitude).rem_euclid(360.);
-                    let extent = b.radius / (111320. * b.latitude.to_radians().cos().max(0.01));
-                    (x <= (end.longitude - corner.longitude).rem_euclid(360.) + extent
-                        || x >= 360. - extent)
-                        && b.latitude <= corner.latitude + extent
-                        && b.latitude >= end.latitude - extent
-                })
+                .any(|stroke| stroke.city.is_some() && patch.intersects(stroke))
             {
                 mixed = true;
-                texels = (0..65536)
-                    .map(|k| {
-                        let u = ((k % 256) as f64 + 0.5) / 256.;
-                        let v = ((k / 256) as f64 + 0.5) / 256.;
-                        let (parent, tile) = if painted(&s.globe, patch.at(u, v)) {
-                            a
-                        } else {
-                            b
-                        };
-                        let [x, y] = patch.sub(parent, u, v);
-                        tile.pixels[(y * 256.) as usize * 256 + (x * 256.) as usize]
-                    })
-                    .collect();
+                let mut cache = map.composites.borrow_mut();
+                let sources = [a, b].map(|(p, d)| (p, d.pixels.clone()));
+                if let Some(c) = cache.get(&patch).filter(|c| {
+                    c.strokes == s.globe.strokes
+                        && c.sources
+                            .iter()
+                            .zip(&sources)
+                            .all(|((p, a), (q, b))| p == q && Arc::ptr_eq(a, b))
+                }) {
+                    texels = c.pixels.clone();
+                } else {
+                    texels = (0..65536)
+                        .map(|k| {
+                            let u = ((k % 256) as f64 + 0.5) / 256.;
+                            let v = ((k / 256) as f64 + 0.5) / 256.;
+                            let (parent, tile) = if painted(&s.globe, patch.at(u, v)) {
+                                a
+                            } else {
+                                b
+                            };
+                            let [x, y] = patch.sub(parent, u, v);
+                            tile.pixels[(y * 256.) as usize * 256 + (x * 256.) as usize]
+                        })
+                        .collect();
+                    cache.insert(
+                        patch,
+                        super::earth::Composite {
+                            strokes: s.globe.strokes.clone(),
+                            sources,
+                            pixels: texels.clone(),
+                        },
+                    );
+                }
             }
         }
         for y in 0..=side {

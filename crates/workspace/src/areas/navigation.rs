@@ -57,7 +57,10 @@ fn destination(text: &str) -> Option<AreaDestination> {
             {
                 return None;
             }
-            Some(AreaDestination::Workspace(uid.into(), vector(point)?))
+            Some(AreaDestination::Workspace(
+                uid.to_ascii_uppercase().into(),
+                vector(point)?,
+            ))
         }
         "position" => vector(rest).map(AreaDestination::Position),
         "offset" => vector(rest).map(AreaDestination::Offset),

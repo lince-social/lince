@@ -47,6 +47,15 @@ impl Patch {
         let n = (1u32 << self.z) as f64;
         Coordinate::from_normalized((self.x as f64 + u) / n, (self.y as f64 + v) / n)
     }
+    pub fn intersects(self, b: &Brush) -> bool {
+        let corner = self.at(0., 0.);
+        let end = self.at(1., 1.);
+        let x = (b.longitude - corner.longitude).rem_euclid(360.);
+        let extent = b.radius / (111320. * b.latitude.to_radians().cos().max(0.01));
+        (x <= (end.longitude - corner.longitude).rem_euclid(360.) + extent || x >= 360. - extent)
+            && b.latitude <= corner.latitude + extent
+            && b.latitude >= end.latitude - extent
+    }
     pub fn parent(self, z: u8) -> Self {
         let k = self.z - z;
         Self {
@@ -86,10 +95,18 @@ enum Kind {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct Key(Kind, Patch);
 
+pub(super) struct Composite {
+    pub strokes: Vec<Brush>,
+    pub sources: [(Patch, Arc<[u32]>); 2],
+    pub pixels: Arc<[u32]>,
+}
+
 #[derive(Default)]
 pub(super) struct Map {
     cache: HashMap<Key, (Data, u64)>,
-    waiting: HashMap<Key, tokio::task::JoinHandle<()>>,
+    waiting: HashMap<Key, (u64, tokio::task::JoinHandle<()>)>,
+    pub composites: RefCell<HashMap<Patch, Composite>>,
+    retry: bool,
     misses: HashMap<Key, Instant>,
     pub theme: [u32; 3],
     clock: u64,
@@ -200,6 +217,9 @@ pub(super) struct Plan {
 
 impl Plan {
     pub fn new(s: &Space, v: &View, aspect: f64) -> Option<Self> {
+        Self::above(s, v, aspect, 0.)
+    }
+    pub fn above(s: &Space, v: &View, aspect: f64, ground: f64) -> Option<Self> {
         let g = Ground::at(s, v)?;
         let [lat, lon, h] = g.at;
         if lat.abs() > MAX_LATITUDE
@@ -218,18 +238,19 @@ impl Plan {
             rot: frame.rot * g.frame.rot,
             scale: 1.,
         };
+        let clearance = (h - ground).max(0.);
         let range = if s.globe.range == 0 {
             ((h.max(0.) * 12756274.).sqrt() + 2500.).clamp(3500., 220000.)
         } else {
             f64::from(s.globe.range)
         }
-        .max(h * 1.5);
+        .max(clearance * 1.5);
         let origin = Coordinate {
             latitude: lat,
             longitude: lon,
         };
         let m = WORLD_METERS * lat.to_radians().cos();
-        let z = (m / (h.abs().max(10.) * 0.65))
+        let z = (m / (clearance.max(10.) * 0.65))
             .log2()
             .round()
             .clamp(5., s.globe.detail as f64) as u8;
@@ -259,10 +280,10 @@ impl Plan {
                         y: y as u32,
                     };
                     let c = patch.at(0.5, 0.5);
-                    let p = frame.apply(g.body.site([c.latitude, c.longitude, 0.]));
+                    let p = frame.apply(g.body.site([c.latitude, c.longitude, ground]).trans);
                     let r = side * 0.85
                         + if s.globe.relief {
-                            h.abs().min(9000.)
+                            (side * 0.4).min(3000.)
                         } else {
                             0.
                         };
@@ -313,7 +334,8 @@ pub(super) fn painted(globe: &Globe, c: Coordinate) -> bool {
 
 impl Map {
     pub fn pause(&mut self) {
-        for (_, handle) in self.waiting.drain() {
+        self.composites.borrow_mut().clear();
+        for (_, (_, handle)) in self.waiting.drain() {
             handle.abort()
         }
     }
@@ -361,7 +383,7 @@ impl Map {
     fn demand(&mut self, plan: &Plan, globe: &Globe) -> Vec<Key> {
         let mut out = vec![];
         let mut seen = HashSet::new();
-        for &p in &plan.patches {
+        for (i, &p) in plan.patches.iter().enumerate() {
             let mut want = |kind, level: u8| {
                 let k = Key(kind, p.parent(p.z.min(level)));
                 if seen.insert(k) {
@@ -371,10 +393,18 @@ impl Map {
             if globe.relief {
                 want(Kind::Elevation, 12)
             }
-            if globe.city || globe.strokes.iter().any(|b| b.city == Some(true)) {
+            let city = painted(globe, p.at(0.5, 0.5));
+            let both = globe
+                .strokes
+                .iter()
+                .any(|b| b.city.is_some() && p.intersects(b));
+            if city || both {
+                if i < 16 && p.z > 14 {
+                    want(Kind::City(self.theme), 14);
+                }
                 want(Kind::City(self.theme), globe.detail);
             }
-            if !globe.city || globe.strokes.iter().any(|b| b.city == Some(false)) {
+            if !city || both {
                 want(Kind::Photo, 12)
             }
         }
@@ -400,7 +430,10 @@ impl Surface {
         let online = map.online;
         map.clock += 1;
         let generation = map.clock;
-        map.waiting.retain(|key, handle| {
+        map.composites
+            .borrow_mut()
+            .retain(|p, _| plan.patches.contains(p));
+        map.waiting.retain(|key, (_, handle)| {
             if !wanted.contains(key) {
                 handle.abort();
                 false
@@ -410,6 +443,16 @@ impl Surface {
         });
         map.misses
             .retain(|key, t| wanted.contains(key) && t.elapsed() < Duration::from_secs(30));
+        if online && !map.misses.is_empty() && !map.retry {
+            map.retry = true;
+            let h = Rc::downgrade(self);
+            w.after(30_100_000_000, move |w| {
+                if let Some(h) = h.upgrade() {
+                    h.earth.borrow_mut().retry = false;
+                    h.refresh(w);
+                }
+            });
+        }
         let mut pending = vec![];
         for key in wanted {
             if let Some((_, stamp)) = map.cache.get_mut(&key) {
@@ -444,9 +487,14 @@ impl Surface {
                         return;
                     };
                     let mut m = h.earth.borrow_mut();
-                    if m.waiting.remove(&key).is_none() || m.online != online {
+                    if m.waiting
+                        .get(&key)
+                        .is_none_or(|(ticket, _)| *ticket != generation)
+                        || m.online != online
+                    {
                         return;
                     }
+                    m.waiting.remove(&key);
                     match result {
                         Ok(data) => {
                             let clock = m.clock;
@@ -464,7 +512,7 @@ impl Surface {
                     h.refresh(w);
                 });
             });
-            map.waiting.insert(key, task);
+            map.waiting.insert(key, (generation, task));
         }
     }
 

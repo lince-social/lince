@@ -212,6 +212,7 @@ pub enum UiEvent {
         batch: u32,
         items: Vec<(u64, ItemId)>,
     },
+    PickRecord { item: ItemId },
     ImageFailed { slot: u32 },
     TextureFailed { id: Box<str>, why: Box<str> },
     AreaOf {

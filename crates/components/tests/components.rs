@@ -282,6 +282,61 @@ fn a_relation_title_is_a_clipped_draggable_button_that_picks_its_record() {
 }
 
 #[test]
+fn orbit_starts_without_a_subscription_and_keeps_the_same_nodes_across_edit_mode() {
+    use lince_components::protein::{Areas, PICK_RECORD, relation_area};
+    use lince_content::reactive::RtExt;
+    use lince_content::world::BodyHit;
+    use std::rc::Rc;
+    let (mut d, _) = setup();
+    let edit = d.w().signal(false);
+    let mut def = ProteinDef::new("Orbit", "", 7);
+    def.view = View::Relation;
+    def.orbit = true;
+    d.w().add_item(1, "Orbit", relation_area(def, edit));
+    d.place(1, [0., 0.], [900., 900.], Lod::Live);
+    d.pump();
+    d.attach();
+    assert_eq!(d.c.w.items[&1].body, BodyHit::None);
+    assert!(d.find(Role::Label, "status").is_none());
+    d.w().set(edit, true);
+    d.pump();
+    assert_eq!(d.c.w.items[&1].body, BodyHit::Whole);
+    assert!(d.find(Role::Label, "status").is_some());
+    assert_eq!(&*Areas::status(d.w(), 1), "No Protein selected");
+    assert!(!d.c.w.store.subs.contains_key(&7));
+    assert!(Areas::edit(d.w(), 1, |def| def.query = "chosen".into()));
+    d.pump();
+    snapshot(&mut d, 7, vec![row(9, "Example", 1, "plain", &[])]);
+    d.pump();
+    let node = d.c.w.item_of_row(1, 9).unwrap();
+    assert_eq!(d.items[&node].size, [22., 22.]);
+    for editing in [false, true, false] {
+        d.w().set(edit, editing);
+        d.pump();
+        assert_eq!(d.find(Role::Label, "status").is_some(), editing);
+        assert_eq!(d.c.w.item_of_row(1, 9), Some(node));
+    }
+    assert_eq!(
+        d.c.w
+            .store
+            .out
+            .iter()
+            .filter(|req| matches!(req, Request::Subscribe { sub: 7, .. }))
+            .count(),
+        1
+    );
+    let picked = Rc::new(std::cell::Cell::new(None));
+    let read = picked.clone();
+    let name = d.w().rt.event_name(PICK_RECORD);
+    d.w().listen(name, move |_, msg| {
+        read.set(msg.payload.downcast_ref::<(u32, u64)>().copied())
+    });
+    d.c.handle(lince_wire::UiEvent::PickRecord { item: node });
+    d.pump();
+    assert_eq!(picked.get(), Some((1, 9)));
+}
+
+#[test]
 fn a_relation_view_arranges_by_the_graph_and_links_its_members() {
     let (mut d, components) = setup();
     let mut def = ProteinDef::new("Tasks", "tasks", 7);

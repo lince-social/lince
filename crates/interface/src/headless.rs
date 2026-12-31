@@ -7,7 +7,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use lince_journal::{Journal, Options};
-use lince_scene::{Content, Value as SceneValue};
 
 use crate::adapter::{self, Acks, AdapterLink, RingOut};
 use crate::backend::Backend;
@@ -144,15 +143,8 @@ fn summary(mut ms: Vec<f64>) -> serde_json::Value {
 }
 
 fn relation_query(scene: &lince_scene::Scene) -> String {
-    scene
-        .placements
-        .values()
-        .filter(|p| p.content == Content::Area)
-        .find(|p| matches!(scene.settings.get(&(p.pid, "area.layout".into())), Some(SceneValue::Text(t)) if &**t == "relation"))
-        .and_then(|p| match scene.settings.get(&(p.pid, "area.protein".into())) {
-            Some(SceneValue::Text(q)) => Some(q.to_string()),
-            _ => None,
-        })
+    crate::relation::configured(scene)
+        .map(|(_, query)| query.to_owned())
         .unwrap_or_else(fixtures::graph_query)
 }
 

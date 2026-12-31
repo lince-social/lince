@@ -45,12 +45,7 @@ pub struct ProteinDef {
     pub colour: Option<u32>,
 }
 
-pub const PICK_RECORD: &str = "pick-record";
-
-pub fn pick_record(w: &mut World, area: ItemId, record: RecordId) {
-    let name = w.rt.event_name(PICK_RECORD);
-    w.emit(w.rt.root(), name, Rc::new((area, record)));
-}
+pub use lince_content::place::{PICK_RECORD, pick_record};
 
 pub const RECORD_SELECTED: &str = "Record selected";
 pub const UNSAVED_EDITS: &str =
@@ -505,7 +500,16 @@ impl Areas {
         if !said.is_empty() {
             return said;
         }
-        let (enabled, matching) = w.with(b.def, |d| (d.enabled, d.view == View::MatchOnly));
+        let (enabled, matching, empty) = w.with(b.def, |d| {
+            (
+                d.enabled,
+                d.view == View::MatchOnly,
+                d.query.trim().is_empty(),
+            )
+        });
+        if empty {
+            return "No Protein selected".into();
+        }
         if !enabled {
             return "Stopped".into();
         }
@@ -612,11 +616,15 @@ fn area_parts(
             } else {
                 layout
             },
-            if def.orbit { Visual::NONE } else { surface },
+            if editing.is_some() {
+                Visual::NONE
+            } else {
+                surface
+            },
         );
-        if def.orbit
-            && let Some(editing) = editing
-        {
+        Areas::bind(w, item, &def);
+        if let Some(editing) = editing {
+            let orbit = def.orbit;
             w.effect(move |w| {
                 use lince_content::world::BodyHit;
                 let edit = w.get(editing);
@@ -627,106 +635,117 @@ fn area_parts(
                     it.body = body;
                     w.hit_dirty.insert(item);
                 }
-                let visual = if edit {
+                let visual = if !edit {
+                    Visual::NONE
+                } else if orbit {
                     let [x, y] = w.item_size(item);
                     Visual {
                         radius: x.min(y) * 0.5,
                         ..surface
                     }
                 } else {
-                    Visual::NONE
+                    surface
                 };
                 w.set_visual(col, visual);
             });
-        }
-        let t = w.label(
-            col,
-            LayoutStyle::default().pad_xy(2.0, 1.0),
-            card::text(CAPTION, card::ACCENT),
-            &if def.orbit {
-                def.title.to_string()
-            } else {
-                format!("{} · No force", def.title)
-            },
-        );
-        w.set_visual(
-            t,
-            Visual {
-                fill: crate::look::PANEL,
-                ..Visual::NONE
-            },
-        );
-        w.semantics(
-            t,
-            Semantics {
-                role: Role::Label,
-                ..Default::default()
-            },
-        );
-        if let Some(it) = w.items.get_mut(&item) {
-            it.body = if def.orbit {
-                lince_content::world::BodyHit::None
-            } else {
-                lince_content::world::BodyHit::Band(12.0)
-            };
-        }
-        w.rows.handlers.entry(t).or_default().drag = true;
-        Areas::bind(w, item, &def);
-        let Some(live) = Areas::def(w, item) else {
-            return;
-        };
-        let inner = w.node(
-            col,
-            NodeKind::Box,
-            if def.orbit {
-                LayoutStyle::column()
-                    .gap(4.)
-                    .align(Align::Centre, Align::Start)
-            } else {
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.0))
-                    .pad(card::CARD_PAD)
-                    .gap(4.)
-            },
-            Visual::NONE,
-        );
-        let controls = w.node(
-            inner,
-            NodeKind::Box,
-            LayoutStyle::column().gap(4.),
-            Visual::NONE,
-        );
-        let arrows = w.memo(move |w| w.with(live, |d| d.arrows || d.view == View::Relation));
-        w.effect(move |w| {
-            let arrows = w.read(arrows);
-            w.untrack(|w| {
-                if let Some(c) = w.ext::<lince_component_hosts::AreaControls>() {
-                    (c.0)(w, controls, item, arrows);
+            let def = def.clone();
+            w.effect(move |w| {
+                if w.get(editing) {
+                    w.untrack(|w| area_controls(w, item, col, &def, true));
                 }
             });
-        });
-        let status = w.bound_label(
-            inner,
-            LayoutStyle::default(),
-            card::text(12.0, MUTED),
-            move |w| Areas::status(w, item),
-        );
-        w.semantics(
-            status,
-            Semantics {
-                role: Role::Label,
-                name: Some("status".into()),
-                live: Some(lince_content::rows::Live::Polite),
-                ..Default::default()
-            },
-        );
-        if def.listen_record_selection
-            && let Some(preview) = w.ext::<lince_component_hosts::ProjectionPreview>()
-        {
-            (preview.0)(w, status, item);
+        } else {
+            if let Some(it) = w.items.get_mut(&item) {
+                it.body = lince_content::world::BodyHit::Band(12.);
+            }
+            area_controls(w, item, col, &def, false);
         }
     });
     (builder, binder)
+}
+
+fn area_controls(w: &mut World, item: ItemId, col: NodeIdx, def: &ProteinDef, editing: bool) {
+    let t = w.label(
+        col,
+        LayoutStyle::default().pad_xy(2.0, 1.0),
+        card::text(CAPTION, card::ACCENT),
+        &if def.orbit {
+            def.title.to_string()
+        } else {
+            format!("{} · No force", def.title)
+        },
+    );
+    w.set_visual(
+        t,
+        Visual {
+            fill: crate::look::PANEL,
+            ..Visual::NONE
+        },
+    );
+    w.semantics(
+        t,
+        Semantics {
+            role: Role::Label,
+            ..Default::default()
+        },
+    );
+    w.rows.handlers.entry(t).or_default().drag = true;
+    let Some(live) = Areas::def(w, item) else {
+        return;
+    };
+    let inner = w.node(
+        col,
+        NodeKind::Box,
+        if def.orbit {
+            LayoutStyle::column()
+                .gap(4.)
+                .align(Align::Centre, Align::Start)
+        } else {
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .pad(card::CARD_PAD)
+                .gap(4.)
+        },
+        Visual::NONE,
+    );
+    if editing {
+        lince_controls::look::edit_body(w, inner);
+    }
+    let controls = w.node(
+        inner,
+        NodeKind::Box,
+        LayoutStyle::column().gap(4.),
+        Visual::NONE,
+    );
+    let arrows = w.memo(move |w| w.with(live, |d| d.arrows || d.view == View::Relation));
+    w.effect(move |w| {
+        let arrows = w.read(arrows);
+        w.untrack(|w| {
+            if let Some(c) = w.ext::<lince_component_hosts::AreaControls>() {
+                (c.0)(w, controls, item, arrows);
+            }
+        });
+    });
+    let status = w.bound_label(
+        inner,
+        LayoutStyle::default(),
+        card::text(12.0, MUTED),
+        move |w| Areas::status(w, item),
+    );
+    w.semantics(
+        status,
+        Semantics {
+            role: Role::Label,
+            name: Some("status".into()),
+            live: Some(lince_content::rows::Live::Polite),
+            ..Default::default()
+        },
+    );
+    if def.listen_record_selection
+        && let Some(preview) = w.ext::<lince_component_hosts::ProjectionPreview>()
+    {
+        (preview.0)(w, status, item);
+    }
 }
 
 struct Bound {
@@ -771,7 +790,7 @@ fn bind(
                 w.set_edges_coloured(item, &[]);
                 w.set_overlay(item, None, Vec::new());
             }
-            if !def.enabled {
+            if !def.enabled || def.query.trim().is_empty() {
                 if w.store
                     .subs
                     .get(&sub)
@@ -1285,7 +1304,7 @@ fn run(
                             group,
                             size: if orbit {
                                 let degree = degrees.get(&r).copied().unwrap_or_default();
-                                [lince_content::vocab::OrbitForces::radius(degree) as f32 * 1.6; 2]
+                                [lince_content::vocab::OrbitForces::radius(degree) as f32 * 2.; 2]
                             } else {
                                 card_size
                             },

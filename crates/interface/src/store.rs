@@ -161,14 +161,14 @@ pub const KINDS: &[Entry] = &[
     Entry {
         kind: crate::records::RELATION,
         name: "Relation Castle",
-        description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.",
+        description: "Choose a Protein in edit mode to see connected Records pull toward each other and settle around the center.",
         size: crate::records::RELATION_SIZE,
         group: StoreGroup::Castles,
     },
     Entry {
         kind: crate::records::ORBIT,
         name: "Relation Orbit",
-        description: "Drag a Record to set the graph in motion. Tune charge, link distance and wake reach in the Area controls.",
+        description: "Choose a Protein and tune the forces in edit mode. Drag a Record to set the graph in motion.",
         size: crate::records::RELATION_SIZE,
         group: StoreGroup::Castles,
     },

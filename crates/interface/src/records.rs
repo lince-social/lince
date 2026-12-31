@@ -338,28 +338,26 @@ fn relation_named(name: &str) -> NewItem {
     let placement = crate::adding::new_placement(Content::Area, [0.0, 0.0], RELATION_SIZE, name);
     let mut area = lince_scene::Area::new(placement.pid);
     area.shape = lince_scene::Shape::Ellipse;
-    let query = serde_json::json!({
+    NewItem {
+        placement,
+        area: Some(area),
+        settings: vec![
+            (Text::from(AREA_PROTEIN), Value::Text(Text::from(""))),
+            (Text::from(AREA_LAYOUT), Value::Text(Text::from("relation"))),
+        ],
+    }
+}
+
+fn relation_draft() -> Text {
+    serde_json::json!({
         "source": "record",
         "where": [{ "all": [] }],
         "fields": ["head", "quantity", "kind", "links"],
         "include": { "links": { "kinds": ["*"], "direction": "both", "depth": 1 } },
         "limit": 100
-    });
-    let settings = vec![
-        (
-            Text::from(AREA_PROTEIN),
-            Value::Text(Text::from(query.to_string().as_str())),
-        ),
-        (
-            Text::from("area.layout"),
-            Value::Text(Text::from("relation")),
-        ),
-    ];
-    NewItem {
-        placement,
-        area: Some(area),
-        settings,
-    }
+    })
+    .to_string()
+    .into()
 }
 
 #[derive(Default)]
@@ -468,10 +466,12 @@ fn edit_query(w: &mut World, owner: ItemId) {
         .and_then(|sig| w.peek(sig))
         .filter(|def| def.view == lince_components::protein::View::Relation)
     {
-        settings.push((
-            Text::from(PROTEIN_QUERY),
-            Value::Text(Text::from(&*def.query)),
-        ));
+        let query = if def.query.trim().is_empty() {
+            relation_draft()
+        } else {
+            Text::from(&*def.query)
+        };
+        settings.push((Text::from(PROTEIN_QUERY), Value::Text(query)));
     } else if let Some((_, query, _)) = protein::owner_query(w, owner) {
         settings.push((
             Text::from(PROTEIN_QUERY),
@@ -1011,21 +1011,24 @@ fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     if crate::canvas_host::kanban::set_query(w, run.owner, &run.query) {
         return;
     }
+    use lince_components::protein::{Areas, View};
+    let relation = Areas::def(w, run.owner)
+        .and_then(|def| w.peek(def))
+        .is_some_and(|d| d.view == View::Relation);
     let ran = protein::owner_query(w, run.owner).map(|(sub, _, _)| sub);
-    let area_sub = lince_components::protein::Areas::sub(w, run.owner);
-    if let Some(areas) = w
-        .ext::<lince_workspace::areas::Areas>()
-        .filter(|a| a.entry(run.owner).is_some())
-        && (area_sub.is_none() || ran != area_sub)
-    {
-        areas.edit(w, run.owner, |s| s.filter = run.query.clone());
-        return;
-    }
-    if ran.is_some() && ran == area_sub {
-        lince_components::protein::Areas::edit(w, run.owner, |d| d.query = run.query.clone());
+    if relation || (ran.is_some() && ran == Areas::sub(w, run.owner)) {
+        Areas::edit(w, run.owner, |d| d.query = run.query.clone());
         if let Some(i) = w.ext::<Installed>() {
             i.records.relations().refresh(w, run.owner);
         }
+        return;
+    }
+    if let Some(areas) = w
+        .ext::<lince_workspace::areas::Areas>()
+        .filter(|a| a.entry(run.owner).is_some())
+    {
+        areas.edit(w, run.owner, |s| s.filter = run.query.clone());
+        return;
     }
     let Some(placing) = w.ext::<crate::store::Placing>() else {
         return;
@@ -1033,9 +1036,7 @@ fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     let Some(adder) = placing.adder.clone() else {
         return;
     };
-    if placing.components.settings(w, run.owner).is_some()
-        || protein::owner_query(w, run.owner).is_none()
-    {
+    if placing.components.settings(w, run.owner).is_some() || ran.is_none() {
         return;
     }
     let (saver, query) = (adder.clone(), Text::from(&*run.query));
@@ -1629,7 +1630,8 @@ mod tests {
         )
         .expect("a Protein Area");
         assert_eq!(def.view, lince_components::protein::View::Relation);
-        assert!(def.arrows && def.query.contains(r#""kinds":["*"]"#));
+        assert!(def.arrows && def.query.is_empty());
+        assert!(relation_draft().contains(r#""kinds":["*"]"#));
         let dropdown = Kind::Extensions(ExtensionsDef {
             record: Some(9),
             sub: 1,

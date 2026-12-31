@@ -305,6 +305,7 @@ fn place_relation<H: lince_stage::host::Host>(
         Authority::Authored,
     )?;
     stage.set_item_pid(area, area_pid);
+    stage.keep_item_detail(area);
     stage.set_item_flags(area, area_flags);
     placed.insert(area_pid, area);
     for (key, pid, p, n, colour, flags) in members {

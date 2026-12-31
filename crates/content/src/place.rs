@@ -6,6 +6,14 @@ pub use lince_wire::{
     AnchoredLayout, AreaDef, Arrangement, CardPoint, NO_GROUP, SpawnMode, SpawnRow,
 };
 
+pub const PICK_RECORD: &str = "pick-record";
+
+pub fn pick_record(w: &mut World, area: ItemId, record: crate::bus::RecordId) {
+    use crate::reactive::RtExt;
+    let name = w.rt.event_name(PICK_RECORD);
+    w.emit(w.rt.root(), name, std::rc::Rc::new((area, record)));
+}
+
 #[derive(Default)]
 pub struct Owned {
     pub items: rustc_hash::FxHashMap<u64, ItemId>,

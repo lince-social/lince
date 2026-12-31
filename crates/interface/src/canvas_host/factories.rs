@@ -352,8 +352,10 @@ fn capture_base(s: &Scene, p: &Placement) -> Result<api::Component, String> {
             } else {
                 crate::records::RELATION
             };
-            let Some(raw) = setting(s, p.pid, crate::records::AREA_PROTEIN) else {
-                return Ok(native("surface", Default::default(), Vec::new()));
+            let Some(raw) = setting(s, p.pid, crate::records::AREA_PROTEIN)
+                .filter(|raw| !raw.trim().is_empty())
+            else {
+                return Ok(native(&slug(kind), Default::default(), Vec::new()));
             };
             let mut bindings = BTreeSet::new();
             let Ok(query) = serde_json::from_str::<Json>(raw) else {

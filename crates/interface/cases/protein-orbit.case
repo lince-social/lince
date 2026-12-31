@@ -6,9 +6,18 @@ record rule "Rule"
 record decision "Decision"
 record plain "Another record"
 place "Relation Orbit"
+settle 5
+expect button "Configure Protein" absent
+expect button "Physics" absent
+expect button "Area settings…" absent
+expect button "Another record" absent
+snapshot "empty"
+edit on
 wait for button "Physics"
-settle 8
-snapshot "orbit"
+wait for label "status" in "Relation Orbit" value "No Protein selected"
+expect button "Configure Protein" shown
+expect button "Area settings…" shown
+snapshot "editing"
 click button "Physics"
 wait for field "Charge value"
 settle 3
@@ -22,6 +31,11 @@ key Escape
 settle 3
 click button "Configure Protein"
 wait for button "Add a condition" in "Protein Castle"
+edit off
+wait gone button "Physics"
+expect button "Configure Protein" absent
+expect button "Area settings…" absent
+expect button "Another record" absent
 snapshot "query"
 camera -1000 -500 zoom 0.5
 settle 3
@@ -41,3 +55,19 @@ type "orbit-work"
 click button "Save this query as a named Protein*" in "Protein Castle"
 wait for label "status" in "Protein Castle" value "Saved*"
 snapshot "saved"
+click button "Remove this Castle from the workspace" in "Protein Castle"
+wait gone group "Protein Castle"
+camera 0 0 zoom 1
+wait for button "Another record"
+expect button "Physics" absent
+expect button "Configure Protein" absent
+settle 5
+snapshot "orbit"
+edit on
+wait for label "status" in "Relation Orbit" value "Live · 3 results"
+click button "Physics"
+wait for field "Charge value" value "-483.5"
+edit off
+wait gone field "Charge value"
+wait gone button "Physics"
+expect button "Another record" shown

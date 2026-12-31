@@ -13,7 +13,7 @@ use crate::input::programs::confine;
 pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
 pub use crate::input::route::Target;
 use crate::input::route::{Delivery, Ordered, Router};
-use crate::shell::placements::{ContentRef, Row};
+use crate::shell::placements::{ContentRef, Row, pl_flags};
 use crate::shell::view::Lod;
 use crate::time::{Ns, now_ns};
 use lince_wire::{
@@ -3455,9 +3455,11 @@ impl<H: Host> Stage<H> {
         self.seat.press_output = o;
         let move_card = btn == button::LEFT
             && g == Gesture::Content
-            && matches!(hit, Hit::Item {row, region: Some((_, _, flags, ..)), ..}
-                if flags & hit_flags::MOVE_ON_DRAG != 0 && !self.tiled_member(row)
-                    && !self.workspace_control_locked(row));
+            && matches!(hit, Hit::Item { row, region, .. }
+                if region.map_or_else(
+                    || self.shell.placements.flags[row as usize] & pl_flags::ORBIT != 0,
+                    |r| r.2 & hit_flags::MOVE_ON_DRAG != 0,
+                ) && !self.tiled_member(row) && !self.workspace_control_locked(row));
         if menu || move_card {
             self.input_seq += 1;
             self.seat.grab = Grab::PendingClick {
@@ -3714,6 +3716,28 @@ impl<H: Host> Stage<H> {
                 button: pressed,
                 ..
             } if btn == pressed || btn == 0 => {
+                if btn == button::LEFT
+                    && self.released_as_click(pos)
+                    && let Hit::Item {
+                        item,
+                        row,
+                        region: None,
+                        ..
+                    } = hit
+                    && let Some(
+                        current @ Hit::Item {
+                            item: target,
+                            row: current_row,
+                            ..
+                        },
+                    ) = self.press_hit(o, pos)
+                    && (item, row) == (target, current_row)
+                    && self.shell.placements.flags[row as usize] & pl_flags::ORBIT != 0
+                    && self.gate_allows(&current, Gesture::Content)
+                {
+                    self.links.ui_tx.send(UiEvent::PickRecord { item });
+                    return;
+                }
                 let required = if pressed == button::LEFT {
                     hit_flags::MOVE_ON_DRAG
                 } else {
@@ -6962,6 +6986,60 @@ mod tests {
         })
         .unwrap();
         stage.stop().unwrap();
+    }
+
+    #[test]
+    fn orbit_proxies_pick_on_click_and_move_on_drag_without_panning() {
+        use super::{PointerCtl, pl_flags};
+        use crate::harness::{NullStageConfig, spawn_null};
+        use crate::shell::placements::{Authority, Pose};
+        use crate::shell::view::{Lod, VisRow};
+        use lince_wire::{UiEvent, button};
+        for zoom in [0.25, 0.1] {
+            let (ends, mut content, _dynamics) = lince_wire::channels().unwrap();
+            let (stage, _grants, node) = spawn_null(NullStageConfig::default(), ends, move |s| {
+                let ws = s.add_workspace();
+                let view = s.add_view(0, ws);
+                s.set_camera(view, [0., 0.], zoom);
+                let start = [300., 200.];
+                let [x, y] = s.view_point(view, start);
+                let item = s
+                    .add_item(ws, Pose::flat(x, y), [11., 11., 0.], 0, Authority::Authored)
+                    .unwrap();
+                let row = s.item_row(item).unwrap();
+                s.shell.placements.flags[row as usize] |= pl_flags::ORBIT;
+                s.shell.views[view as usize].visible.push(VisRow {
+                    row,
+                    lod: Lod::Proxy,
+                    occluded: false,
+                });
+                let camera = s.view_camera(view).unwrap();
+                let end = [330., 220.];
+                let expected = s.view_point(view, end);
+                let button = button::LEFT;
+                s.pointer(0, start, PointerCtl::Press { button }, 1);
+                s.pointer(0, start, PointerCtl::Release { button }, 2);
+                s.pointer(0, start, PointerCtl::Press { button }, 3);
+                s.pointer(0, end, PointerCtl::Motion, 4);
+                s.pointer(0, end, PointerCtl::Release { button }, 5);
+                assert_eq!(s.view_camera(view).unwrap(), camera);
+                assert_eq!(s.shell.placements.resolved[row as usize].pos[..2], expected);
+                s.pointer(0, start, PointerCtl::Press { button }, 6);
+                s.pointer(0, end, PointerCtl::Motion, 7);
+                s.pointer(0, end, PointerCtl::Release { button }, 8);
+                assert_ne!(s.view_camera(view).unwrap(), camera);
+                item
+            })
+            .unwrap();
+            stage.stop().unwrap();
+            let picks = std::iter::from_fn(|| content.ui_rx.recv())
+                .filter_map(|ev| match ev {
+                    UiEvent::PickRecord { item } => Some(item),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(picks, [node]);
+        }
     }
 
     #[test]

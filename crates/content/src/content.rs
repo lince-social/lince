@@ -193,6 +193,7 @@ impl Content {
             UiEvent::Key { .. }
                 | UiEvent::Ime { .. }
                 | UiEvent::Pointer { .. }
+                | UiEvent::PickRecord { .. }
                 | UiEvent::Paste { .. }
                 | UiEvent::Access { .. }
         );
@@ -201,7 +202,9 @@ impl Content {
             UiEvent::Key { item, .. } | UiEvent::Ime { item, .. } | UiEvent::Paste { item, .. } => {
                 self.w.focus.map(|(focused, _)| focused).or(Some(*item))
             }
-            UiEvent::Pointer { item, .. } | UiEvent::Access { item, .. } => Some(*item),
+            UiEvent::Pointer { item, .. }
+            | UiEvent::PickRecord { item }
+            | UiEvent::Access { item, .. } => Some(*item),
             _ => None,
         };
         self.handle_event(ev);
@@ -601,6 +604,16 @@ impl Content {
             UiEvent::AreaMembership { item, change } => self
                 .w
                 .shell_event(&crate::world::ShellEvent::AreaMembership { item, change }),
+            UiEvent::PickRecord { item } => {
+                if let Some((owner, record)) = self
+                    .w
+                    .items
+                    .get(&item)
+                    .and_then(|i| Some((i.owner?, i.record?)))
+                {
+                    crate::place::pick_record(&mut self.w, owner, record);
+                }
+            }
             UiEvent::CardPlaneGone { item, area } => self.w.card_plane_gone(item, area),
             UiEvent::AreaOf {
                 item,

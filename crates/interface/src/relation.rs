@@ -18,17 +18,23 @@ impl Relation {
     }
 }
 
+pub fn configured(scene: &lince_scene::Scene) -> Option<(&lince_scene::Placement, &str)> {
+    scene.placements.values().find_map(|p| {
+        if p.content != Shown::Area
+            || !matches!(scene.settings.get(&(p.pid, "area.layout".into())), Some(SceneValue::Text(t)) if &**t == "relation")
+        {
+            return None;
+        }
+        match scene.settings.get(&(p.pid, crate::records::AREA_PROTEIN.into())) {
+            Some(SceneValue::Text(q)) if !q.trim().is_empty() => Some((p, q.as_ref())),
+            _ => None,
+        }
+    })
+}
+
 pub fn relation(scene: &lince_scene::Scene) -> io::Result<Relation> {
-    let area = scene
-        .placements
-        .values()
-        .filter(|p| p.content == Shown::Area)
-        .find(|p| matches!(scene.settings.get(&(p.pid, "area.layout".into())), Some(SceneValue::Text(t)) if &**t == "relation"))
-        .ok_or_else(|| io::Error::other("the saved scene has no relation view: run `lince-interface fixtures` first"))?;
-    let query = match scene.settings.get(&(area.pid, "area.protein".into())) {
-        Some(SceneValue::Text(q)) => q.to_string(),
-        _ => return Err(io::Error::other("the relation view has no query")),
-    };
+    let (area, query) = configured(scene)
+        .ok_or_else(|| io::Error::other("the saved scene has no configured relation view"))?;
     #[cfg(not(target_os = "linux"))]
     let _ = query;
     let ws = scene
@@ -44,7 +50,7 @@ pub fn relation(scene: &lince_scene::Scene) -> io::Result<Relation> {
         size: area.natural,
         colour: area.summary.colour,
         #[cfg(target_os = "linux")]
-        query,
+        query: query.to_string(),
         camera: [centre[0], centre[1]],
     })
 }

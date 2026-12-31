@@ -740,7 +740,7 @@ pub(crate) fn orbit_dot(
 ) {
     let visual = |fill| Visual {
         fill,
-        radius: 16.,
+        radius: 20.,
         ..Visual::NONE
     };
     let dot = w.node(

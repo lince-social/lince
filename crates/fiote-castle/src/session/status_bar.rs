@@ -401,7 +401,7 @@ fn open(
     w: &mut World,
     anchor: NodeIdx,
     field: Field,
-    name: &str,
+    name: &'static str,
     pick: &details::FolderPick,
     clock: Signal<u64>,
 ) {

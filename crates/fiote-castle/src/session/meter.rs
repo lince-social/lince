@@ -809,7 +809,7 @@ mod tests {
         ]});
         assert_eq!(reported(&status, "one"), (Some(273), None));
         assert_eq!(reported(&status, "two"), (None, None));
-        assert_eq!(tokens("café".len()), 2);
+        assert_eq!(tokens("café".len() as u64), 2);
     }
 
     #[test]

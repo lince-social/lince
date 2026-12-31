@@ -1891,7 +1891,12 @@ mod tests {
         let primary = w.styles.v(w.rows.vstyle[connect as usize]);
         let secondary = w.styles.v(w.rows.vstyle[browser as usize]);
         assert!(primary.border > 0. && secondary.border > 0.);
-        assert_eq!(primary.border_colour, theme.colour(look::ACCENT));
+        use lince_controls::theme::Token;
+        let tint = |strength| theme.colour(look::mixed(Token::SandBackground, Token::Accent, strength));
+        assert_eq!(primary.fill, tint(4));
+        assert_eq!(primary.border_colour, tint(7));
+        assert_eq!(secondary.fill, theme.colour(crate::session::CONTROL));
+        assert_eq!(secondary.border_colour, theme.colour(crate::session::QUIET_EDGE));
         assert_ne!(secondary.border_colour, primary.border_colour);
         stage.press(lince_content::text::keys::keysym::RETURN);
         stage.pump();

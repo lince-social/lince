@@ -1314,13 +1314,72 @@ fn orbit(
                 if let Some(next) = OrbitForces::checked(slots) {
                     a.edit(w, item, |s| {
                         if let Some(g) = &mut s.graph {
-                            g.orbit = Some(next);
+                            g.orbit = Some(OrbitForces {
+                                page_ms: cfg.page_ms,
+                                center_selected: cfg.center_selected,
+                                ..next
+                            });
                         }
                     });
                 }
             });
         });
     }
+    look::section_heading(w, col, "Page transition");
+    let row = look::column(w, col, 2.);
+    look::label(w, row, BODY, INK, "Duration");
+    let duration = w.signal(f64::from(initial.page_ms));
+    let range = SliderDef::new(0., f64::from(OrbitForces::MAX_PAGE_MS), 1., 0, " ms");
+    if let Some(track) = slider::editable_slider(w, row, "Duration", range, duration) {
+        look::tip(
+            w,
+            track,
+            "Fade and settle changed results. Set to 0 for instant changes.",
+            false,
+        );
+    }
+    w.effect(move |w| {
+        if let Some(cfg) = w.with(spec, |s| s.graph.and_then(|g| g.orbit)) {
+            w.set(duration, f64::from(cfg.page_ms));
+        }
+    });
+    let a = areas.clone();
+    w.effect(move |w| {
+        let ms = w.get(duration).round() as u16;
+        if w.peek(spec)
+            .and_then(|s| s.graph?.orbit)
+            .is_some_and(|cfg| cfg.page_ms != ms)
+        {
+            w.untrack(|w| {
+                a.edit(w, item, |s| {
+                    if let Some(cfg) = s.graph.as_mut().and_then(|g| g.orbit.as_mut()) {
+                        cfg.page_ms = ms;
+                    }
+                })
+            });
+        }
+    });
+    flag(
+        w,
+        col,
+        areas,
+        e,
+        |s| {
+            if s.graph
+                .and_then(|g| g.orbit)
+                .is_some_and(|cfg| cfg.center_selected)
+            {
+                "Center selected record · On".into()
+            } else {
+                "Center selected record · Off".into()
+            }
+        },
+        |s| {
+            if let Some(cfg) = s.graph.as_mut().and_then(|g| g.orbit.as_mut()) {
+                cfg.center_selected = !cfg.center_selected;
+            }
+        },
+    );
     let a = areas.clone();
     look::button(w, col, GRAPH_RESTORE, move |w| {
         a.edit(w, item, |s| {

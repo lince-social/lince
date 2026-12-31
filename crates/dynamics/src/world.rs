@@ -159,6 +159,11 @@ pub enum WorldCmd {
     SetLinks {
         links: Arc<[(Row, Row)]>,
     },
+    OrbitPage {
+        area: AreaId,
+        added: usize,
+        duration_ms: u16,
+    },
     SettleBatch {
         batch: BatchId,
         bodies: Vec<(Row, BodySpec)>,
@@ -217,6 +222,7 @@ impl WorldCmd {
             WorldCmd::SetRules { .. } => "set-rules",
             WorldCmd::PlanarDrop(_) => "planar-drop",
             WorldCmd::SetLinks { .. } => "set-links",
+            WorldCmd::OrbitPage { .. } => "orbit-page",
             WorldCmd::SettleBatch { .. } => "settle-batch",
             WorldCmd::CancelBatch { .. } => "cancel-batch",
             WorldCmd::ApplyBatch { .. } => "apply-batch",
@@ -1108,6 +1114,11 @@ impl World {
             WorldCmd::RemoveArea { area } => self.remove_area(area, out),
             WorldCmd::SetRules { area, rules } => self.set_rules(area, rules),
             WorldCmd::SetLinks { links } => self.set_links(&links),
+            WorldCmd::OrbitPage {
+                area,
+                added,
+                duration_ms,
+            } => self.begin_orbit_page(area, added, duration_ms),
             WorldCmd::SettleBatch {
                 batch,
                 bodies,
@@ -1779,6 +1790,12 @@ impl World {
             a.spec.graph = Some(layout);
             let settings = crate::graph::sanitize(layout);
             if self.graphs[g].settings != settings {
+                if self.graphs[g].settings.orbit.map(|cfg| cfg.values())
+                    == settings.orbit.map(|cfg| cfg.values())
+                {
+                    self.graphs[g].settings = settings;
+                    return;
+                }
                 self.refresh_if_stale();
                 self.graphs[g].settings = settings;
                 self.restart_graph(g, Restart::Settings);
@@ -2946,7 +2963,7 @@ impl World {
             if self.graph_running(&self.graphs[gi]) {
                 if self.graphs[gi].settings.orbit.is_some() {
                     let g = &mut self.graphs[gi];
-                    if g.is_warm() {
+                    if g.is_warm() && g.orbit.page.is_none() {
                         g.orbit.half_step = !g.orbit.half_step;
                         if !g.orbit.half_step && g.orbit.drag.is_none() && g.max_heat() < 0.001 {
                             g.heat.fill(0.);
@@ -3164,11 +3181,81 @@ impl World {
         }
     }
 
+    fn begin_orbit_page(&mut self, area: AreaId, added: usize, duration_ms: u16) {
+        let Some(gi) = self.graph_index(area) else {
+            return;
+        };
+        let Some(cfg) = self.graphs[gi].settings.orbit else {
+            return;
+        };
+        if !self.settings.physics || !self.graph_running(&self.graphs[gi]) {
+            return;
+        }
+        let mut carry = FxHashMap::default();
+        if let Some(page) = self.graphs[gi].orbit.page.take() {
+            carry.extend(self.graphs[gi].members.iter().copied().zip(page.velocity));
+        }
+        self.refresh_if_stale();
+        let target = self.areas.get(area).expect("orbit area").target();
+        let es = self.engine_settings();
+        let (scale, _) = crate::orbit::integration(cfg.velocity_decay, es.iterations, DT);
+        let g = &mut self.graphs[gi];
+        let n = g.members.len();
+        if n == 0 {
+            return;
+        }
+        let heat = (0.1 + 0.5 * added as f64 / n as f64).min(0.4);
+        let mut pos = Vec::with_capacity(n);
+        let mut velocity = Vec::with_capacity(n);
+        let mut movable = Vec::with_capacity(n);
+        for &row in &g.members {
+            let b = self.slots[self.rows[&row] as usize]
+                .as_ref()
+                .expect("orbit member");
+            let p = self.eng.translation(b.handle);
+            pos.push([p[0] - target[0], p[1] - target[1]]);
+            movable.push(b.receives_layout());
+            let [x, y, z] = self.eng.layout_velocity(b.handle);
+            velocity.push(carry.get(&row).copied().unwrap_or([x / scale, y / scale]));
+            if b.receives_layout() {
+                self.eng.set_linvel(b.handle, [0., 0., z], true);
+            }
+        }
+        g.restart_at(heat);
+        g.orbit.page = Some(Box::new(crate::orbit::Page::new(
+            pos,
+            velocity,
+            movable,
+            heat,
+            duration_ms,
+        )));
+    }
+
     fn apply_orbit(&mut self, gi: usize, target: V2, cfg: lince_wire::dynamics::OrbitForces) {
         let es = self.engine_settings();
         let (scale, damping) = crate::orbit::integration(cfg.velocity_decay, es.iterations, DT);
         let extra = (damping - es.damping).max(0.);
         let g = &mut self.graphs[gi];
+        if let Some(page) = g.orbit.page.as_mut() {
+            let (fraction, finished) = page.advance(&mut g.orbit.forces, cfg, &g.links);
+            for (i, &row) in g.members.iter().enumerate() {
+                let b = self.slots[self.rows[&row] as usize]
+                    .as_ref()
+                    .expect("orbit member");
+                if b.receives_layout() {
+                    let delta = page.displacement(i, fraction);
+                    let mut pose = self.eng.pose(b.handle, 1.);
+                    pose.pos[0] += delta[0];
+                    pose.pos[1] += delta[1];
+                    self.eng.set_pose(b.handle, &pose, true);
+                }
+            }
+            if finished {
+                g.orbit.page = None;
+                g.heat.fill(0.);
+            }
+            return;
+        }
         if g.orbit.half_step {
             return;
         }

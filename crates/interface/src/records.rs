@@ -814,7 +814,7 @@ fn relation_controls(
             controls,
             Icon::Attract,
             "Physics",
-            [344., 596.],
+            [344., 740.],
             Rc::new(move |w, _, parent| {
                 if let Some(a) = w.ext::<lince_workspace::areas::Areas>() {
                     lince_workspace::areas::page::graph_controls(w, parent, &a, area);
@@ -824,7 +824,7 @@ fn relation_controls(
         look::tip(
             w,
             physics,
-            "Physics · Forces, cooling and wake reach",
+            "Physics · Forces, cooling and page transitions",
             false,
         );
         look::flat_button(w, physics, look::TINT);

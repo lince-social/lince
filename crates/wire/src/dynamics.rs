@@ -201,6 +201,8 @@ pub struct OrbitForces {
     pub cooling_rate: f64,
     pub wake_reach: f64,
     pub velocity_decay: f64,
+    pub page_ms: u16,
+    pub center_selected: bool,
 }
 
 impl Default for OrbitForces {
@@ -213,11 +215,14 @@ impl Default for OrbitForces {
             cooling_rate: 0.08,
             wake_reach: 100.0,
             velocity_decay: 0.30,
+            page_ms: 625,
+            center_selected: true,
         }
     }
 }
 
 impl OrbitForces {
+    pub const MAX_PAGE_MS: u16 = 2000;
     pub const RANGES: [[f64; 3]; 7] = [
         [-600., -20., 10.],
         [30., 240., 5.],
@@ -262,6 +267,7 @@ impl OrbitForces {
                 cooling_rate,
                 wake_reach,
                 velocity_decay,
+                ..Self::default()
             })
     }
 
@@ -838,6 +844,14 @@ pub enum DynCmd {
     SetLinks {
         world: WorldId,
         links: Arc<[(Row, Row)]>,
+    },
+    OrbitPage {
+        world: WorldId,
+        area: AreaId,
+        remove: Vec<Row>,
+        add: Vec<(Row, BodySpec)>,
+        links: Arc<[(Row, Row)]>,
+        duration_ms: u16,
     },
     SettleBatch {
         world: WorldId,

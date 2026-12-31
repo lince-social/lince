@@ -11,12 +11,14 @@ pub(crate) struct Motion {
     pub drag: Option<u32>,
     pub velocity: Vec<V2>,
     pub forces: Forces,
+    pub page: Option<Box<Page>>,
 }
 
 impl Motion {
     pub fn reset(&mut self) {
         self.half_step = false;
         self.drag = None;
+        self.page = None;
         self.forces.invalidate();
     }
 
@@ -58,6 +60,84 @@ impl Motion {
             }
         }
         self.reset();
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Page {
+    pub velocity: Vec<V2>,
+    movable: Vec<bool>,
+    position: Vec<V2>,
+    previous: Vec<V2>,
+    pub displayed: Vec<V2>,
+    elapsed: u32,
+    duration: u32,
+    solved: u32,
+    heat: Vec<f64>,
+}
+
+impl Page {
+    pub fn new(
+        position: Vec<V2>,
+        velocity: Vec<V2>,
+        movable: Vec<bool>,
+        heat: f64,
+        ms: u16,
+    ) -> Self {
+        Self {
+            velocity,
+            movable,
+            heat: vec![heat; position.len()],
+            previous: position.clone(),
+            displayed: position.clone(),
+            position,
+            elapsed: 0,
+            duration: (u32::from(ms) * lince_wire::TICK_HZ).div_ceil(1000).max(1),
+            solved: 0,
+        }
+    }
+
+    pub fn advance(
+        &mut self,
+        forces: &mut Forces,
+        cfg: OrbitForces,
+        links: &[(u32, u32)],
+    ) -> (f64, bool) {
+        self.elapsed += 1;
+        let t = (f64::from(self.elapsed) / f64::from(self.duration)).min(1.);
+        let ease = t * t * (3. - 2. * t);
+        let clock = 60. * ease / (4. - 3. * ease);
+        while self.solved < clock.ceil() as u32 {
+            self.previous.copy_from_slice(&self.position);
+            if self.heat[0] >= 0.001 {
+                for h in &mut self.heat {
+                    *h *= 1. - cfg.cooling_rate;
+                }
+                forces.apply(cfg, links, &self.position, &mut self.velocity, &self.heat);
+                for (i, v) in self.velocity.iter_mut().enumerate() {
+                    if self.movable[i] {
+                        for (x, dx) in self.position[i].iter_mut().zip(v) {
+                            *dx *= 1. - cfg.velocity_decay;
+                            *x += *dx;
+                        }
+                    } else {
+                        *v = [0.; 2];
+                    }
+                }
+            }
+            self.solved += 1;
+        }
+        (
+            clock - f64::from(self.solved) + 1.,
+            self.elapsed >= self.duration,
+        )
+    }
+
+    pub fn displacement(&mut self, i: usize, fraction: f64) -> V2 {
+        let at = [0, 1]
+            .map(|k| self.previous[i][k] + (self.position[i][k] - self.previous[i][k]) * fraction);
+        let last = std::mem::replace(&mut self.displayed[i], at);
+        [at[0] - last[0], at[1] - last[1]]
     }
 }
 

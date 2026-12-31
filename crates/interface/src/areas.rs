@@ -41,6 +41,10 @@ pub(crate) fn orbit_setting(cfg: OrbitForces) -> (Text, Value) {
             cfg.values()
                 .into_iter()
                 .map(Value::Float)
+                .chain([
+                    Value::Float(f64::from(cfg.page_ms)),
+                    Value::Bool(cfg.center_selected),
+                ])
                 .collect::<Vec<_>>()
                 .into(),
         ),
@@ -52,14 +56,19 @@ fn read_orbit(value: &Value) -> Option<OrbitForces> {
         return None;
     };
     let mut slots = [0.; 7];
-    if values.len() != slots.len() {
+    if values.len() != slots.len() && values.len() != slots.len() + 2 {
         return None;
     }
     for (slot, value) in slots.iter_mut().zip(values.iter()) {
         let Value::Float(n) = value else { return None };
         *slot = *n;
     }
-    OrbitForces::checked(slots)
+    let mut cfg = OrbitForces::checked(slots)?;
+    if let [Value::Float(ms), Value::Bool(center)] = &values[slots.len()..] {
+        cfg.page_ms = (*ms as u16).min(OrbitForces::MAX_PAGE_MS);
+        cfg.center_selected = *center;
+    }
+    Some(cfg)
 }
 pub const MEMBERS: &str = "area.members";
 pub const IMMUNE: &str = "area.immune";
@@ -934,7 +943,7 @@ pub fn install(w: &mut World) -> Rc<Areas> {
 }
 
 pub fn forget(w: &mut World, items: &[ItemId]) {
-    crate::geist::area::forget(w,items);
+    crate::geist::area::forget(w, items);
     if let Some(a) = w.ext::<Areas>() {
         a.forget(w, items);
     }
@@ -1266,6 +1275,10 @@ mod tests {
         let mut spec = read(&item.settings);
         let cfg = spec.graph.as_mut().unwrap().orbit.as_mut().unwrap();
         assert_eq!(cfg.values(), [-500., 195., 20., 0.04, 0.08, 100., 0.30]);
+        assert_eq!(cfg.page_ms, 625);
+        assert!(cfg.center_selected);
+        cfg.page_ms = 412;
+        cfg.center_selected = false;
         cfg.charge = -400.;
         cfg.cooling_rate = 0.12;
         cfg.wake_reach = 37.;

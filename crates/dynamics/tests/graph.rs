@@ -57,6 +57,71 @@ fn orbit_world(reach: f64) -> World {
 }
 
 #[test]
+fn orbit_reordering_the_same_directed_links_does_not_wake_the_graph() {
+    let mut w = orbit_world(100.);
+    let before = w.restarts();
+    let p = pos(&w, 89);
+    links(&mut w, &[(89, 0), (0, 89)]);
+    steps(&mut w, 2);
+    assert_eq!(w.restarts(), before);
+    assert_eq!(w.heat(1), Some(0.));
+    assert_eq!(pos(&w, 89), p);
+}
+
+#[test]
+fn orbit_page_settles_over_625_ms_and_does_not_accelerate_other_bodies() {
+    let mut w = orbit_world(100.);
+    let before = pos(&w, 89);
+    apply(&mut w, WorldCmd::RemoveBody { row: 3 });
+    apply(
+        &mut w,
+        WorldCmd::OrbitPage {
+            area: 1,
+            added: 0,
+            duration_ms: 625,
+        },
+    );
+    assert_eq!(pos(&w, 89), before);
+    steps(&mut w, 1);
+    let first = pos(&w, 89);
+    steps(&mut w, 73);
+    assert!(w.heat(1).unwrap() > 0.);
+    steps(&mut w, 1);
+    assert_eq!(w.heat(1), Some(0.));
+    assert!(dist2(before, pos(&w, 89)) > dist2(before, first) + 1.);
+    assert_eq!(pos(&w, 100), [800., 800., 0.]);
+
+    apply(
+        &mut w,
+        WorldCmd::OrbitPage {
+            area: 1,
+            added: 1,
+            duration_ms: 0,
+        },
+    );
+    steps(&mut w, 1);
+    assert_eq!(w.heat(1), Some(0.));
+}
+
+#[test]
+fn orbit_drag_can_interrupt_a_page_without_moving_the_grabbed_record_away() {
+    let mut w = orbit_world(100.);
+    apply(
+        &mut w,
+        WorldCmd::OrbitPage {
+            area: 1,
+            added: 1,
+            duration_ms: 625,
+        },
+    );
+    steps(&mut w, 17);
+    let p = pos(&w, 89);
+    hold(&mut w, 89, p[0], p[1]);
+    steps(&mut w, 5);
+    assert!(dist2(pos(&w, 89), p) < 0.01);
+}
+
+#[test]
 fn orbit_drag_wakes_every_record_and_cools_at_the_web_rate() {
     let mut w = orbit_world(100.);
     let far = pos(&w, 99);

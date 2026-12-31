@@ -164,8 +164,8 @@ impl Graph {
                 }
             }
         }
+        links.sort_unstable();
         if self.settings.orbit.is_none() {
-            links.sort_unstable();
             links.dedup();
         }
         if links == self.links {
@@ -180,9 +180,11 @@ pub fn sanitize(s: GraphLayout) -> GraphLayout {
     let c = |v: f64, lo: f64, hi: f64, d: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
     let d = GraphLayout::default();
     GraphLayout {
-        orbit: s
-            .orbit
-            .map(|f| lince_wire::dynamics::OrbitForces::checked(f.values()).unwrap_or_default()),
+        orbit: s.orbit.map(|mut f| {
+            use lince_wire::dynamics::OrbitForces;
+            f.page_ms = f.page_ms.min(OrbitForces::MAX_PAGE_MS);
+            OrbitForces::checked(f.values()).map_or_else(OrbitForces::default, |_| f)
+        }),
         centre_pull: c(s.centre_pull, 0.0, 100.0, d.centre_pull),
         repulsion: c(s.repulsion, 0.0, 100_000.0, d.repulsion),
         link_spacing: c(s.link_spacing, 0.0, 10_000.0, d.link_spacing),

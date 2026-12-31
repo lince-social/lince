@@ -356,6 +356,37 @@ impl Router {
             DynCmd::SetLinks { world, links } => {
                 self.push(Some(world), WorldCmd::SetLinks { links })
             }
+            DynCmd::OrbitPage {
+                world,
+                area,
+                remove,
+                add,
+                links,
+                duration_ms,
+            } => {
+                if self.worlds.contains_key(&world) {
+                    let added = add.len();
+                    for row in remove {
+                        if self.row_world.get(&row) == Some(&world) {
+                            self.row_world.remove(&row);
+                            self.push(Some(world), WorldCmd::RemoveBody { row });
+                        }
+                    }
+                    for (row, spec) in add {
+                        self.row_world.insert(row, world);
+                        self.push(Some(world), WorldCmd::AddBody { row, spec });
+                    }
+                    self.push(Some(world), WorldCmd::SetLinks { links });
+                    self.push(
+                        Some(world),
+                        WorldCmd::OrbitPage {
+                            area,
+                            added,
+                            duration_ms,
+                        },
+                    );
+                }
+            }
             DynCmd::SettleBatch {
                 world,
                 batch,

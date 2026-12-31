@@ -248,6 +248,22 @@ pub fn colour_query(query: &Value, rules: &[Rule]) -> Option<Value> {
         return None;
     }
     o.remove("arrange");
+    let include = o.entry("include").or_insert_with(|| json!({}));
+    if !include.is_object() {
+        *include = json!({});
+    }
+    if include.get("links").is_none_or(Value::is_null) {
+        include["links"] = json!({ "kinds": ["*"], "direction": "both", "depth": 1 });
+    }
+    if !rules.iter().any(|r| r.enabled) {
+        if let Some(options) = include.as_object_mut() {
+            options
+                .retain(|key, _| matches!(key.as_str(), "links" | "trail_root" | "record_after"));
+        }
+        o.insert("fields".into(), json!(["uid", "links"]));
+        return Some(q);
+    }
+    include["relation_context"] = json!({ "families": relation::families(rules) });
     let mut fields: Vec<Value> = o
         .get("fields")
         .and_then(Value::as_array)
@@ -259,14 +275,6 @@ pub fn colour_query(query: &Value, rules: &[Rule]) -> Option<Value> {
         }
     }
     o.insert("fields".into(), Value::Array(fields));
-    let include = o.entry("include").or_insert_with(|| json!({}));
-    if !include.is_object() {
-        *include = json!({});
-    }
-    if include.get("links").is_none_or(Value::is_null) {
-        include["links"] = json!({ "kinds": ["*"], "direction": "both", "depth": 1 });
-    }
-    include["relation_context"] = json!({ "families": relation::families(rules) });
     Some(q)
 }
 
@@ -327,26 +335,23 @@ fn follow(w: &mut World, area: ItemId, st: Rc<RuleState>) {
 pub fn tints(rules: &[Rule], rows: &RelationRows) -> AreaTints {
     let mut out = AreaTints::default();
     let ids: FxHashMap<&str, RecordId> = rows.ids.iter().map(|(uid, id)| (&**uid, *id)).collect();
-    let by_uid: FxHashMap<&str, &Value> = rows
-        .rows
-        .iter()
-        .filter_map(|row| Some((row["uid"].as_str()?, row)))
-        .collect();
     let null = Value::Null;
-    for row in rows.rows.iter() {
-        let Some(id) = row["uid"].as_str().and_then(|uid| ids.get(uid)) else {
-            continue;
-        };
-        let c = relation::evaluate(rules, Target::Card, row, &null, &null, &null);
-        if c.background.is_some() || c.text.is_some() || c.border.is_some() {
-            out.cards.insert(
-                *id,
-                InstanceTint {
-                    background: c.background.map(literal),
-                    text: c.text.map(literal),
-                    border: c.border.map(literal),
-                },
-            );
+    if rules.iter().any(|r| r.enabled && r.target == Target::Card) {
+        for row in rows.rows.iter() {
+            let Some(id) = row["uid"].as_str().and_then(|uid| ids.get(uid)) else {
+                continue;
+            };
+            let c = relation::evaluate(rules, Target::Card, row, &null, &null, &null);
+            if c.background.is_some() || c.text.is_some() || c.border.is_some() {
+                out.cards.insert(
+                    *id,
+                    InstanceTint {
+                        background: c.background.map(literal),
+                        text: c.text.map(literal),
+                        border: c.border.map(literal),
+                    },
+                );
+            }
         }
     }
     let mut named: rustc_hash::FxHashSet<&str> = Default::default();
@@ -381,6 +386,11 @@ pub fn tints(rules: &[Rule], rows: &RelationRows) -> AreaTints {
     if !rules.iter().any(|r| r.enabled && r.target == Target::Link) {
         return out;
     }
+    let by_uid: FxHashMap<&str, &Value> = rows
+        .rows
+        .iter()
+        .filter_map(|row| Some((row["uid"].as_str()?, row)))
+        .collect();
     let assertions: FxHashMap<&str, &Value> = rows
         .rows
         .iter()
@@ -1416,6 +1426,40 @@ mod tests {
             rows: Arc::new(rows),
             ids: Arc::new(ids),
         }
+    }
+
+    #[test]
+    fn names_alone_keep_the_trail_without_fetching_colour_rule_inputs() {
+        let query = json!({
+            "source": "record",
+            "fields": ["head", "quantity", "body"],
+            "where": [{"kind_eq": "rule"}],
+            "limit": 100,
+            "include": {
+                "trail_root": "alpha", "record_after": "beta", "facts": {"limit": 50},
+                "links": {"kinds": ["supplies"], "direction": "in", "depth": 1}
+            }
+        });
+        let mut disabled = Rule::card();
+        disabled.enabled = false;
+        for rules in [&[][..], &[disabled][..]] {
+            let light = colour_query(&query, rules).unwrap();
+            assert_eq!(light["fields"], json!(["uid", "links"]));
+            for k in ["where", "limit"] {
+                assert_eq!(light[k], query[k]);
+            }
+            for k in ["trail_root", "record_after", "links"] {
+                assert_eq!(light["include"][k], query["include"][k]);
+            }
+            assert_eq!(light["include"].as_object().unwrap().len(), 3);
+        }
+        let data = rows(json!([
+            { "uid": "a" },
+            { "uid": "b", "links": [{ "uid": "l1", "from": "a", "to": "b", "kind": "supplies" }] }
+        ]));
+        let names = tints(&[], &data);
+        assert_eq!(&*names.names[&(1, 2)], "supplies");
+        assert!(names.cards.is_empty() && names.links.is_empty());
     }
 
     #[test]

@@ -2848,6 +2848,15 @@ pub(super) fn record_world(
             let rec = enc.world_recorder()?;
             crate::gpu::world::shadow_maps_init(&rec, wb);
         }
+        layer.sky = if scene.records.is_some() && params.ground {
+            scene
+                .world
+                .materials
+                .get(u32::from(scene.world.ground_material))
+                .map_or(crate::gpu::world::SKY, |m| m.base)
+        } else {
+            crate::gpu::world::SKY
+        };
         enc.world_pass(
             wb,
             layer,

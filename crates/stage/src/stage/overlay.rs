@@ -232,10 +232,20 @@ impl<H: Host> Stage<H> {
         }
         let mut zoom: Option<f64> = None;
         let mut window: Option<DRect> = None;
+        let mut cameras = Vec::new();
         for &v in &self.shell.workspaces[wsi].shown_by {
             let Some(view) = self.shell.views.get(v as usize) else {
                 continue;
             };
+            if let Some(room) = self.spatial.view(v) {
+                let scale = view.px_per_logical.max(0.25);
+                cameras.push(overlay::LabelCamera::new(
+                    &room.camera,
+                    view.target.width() as f32 / scale,
+                    view.target.height() as f32 / scale,
+                ));
+                continue;
+            }
             let z = view.camera.zoom.max(0.001);
             zoom = Some(zoom.unwrap_or_default().max(z));
             let mut bounds = view.world_rect();
@@ -252,10 +262,12 @@ impl<H: Host> Stage<H> {
             window = Some(bounds);
         }
         let overlay = &mut self.shell.workspaces[wsi].overlay;
-        overlay
-            .orbit
-            .filter(&mut points, zoom.unwrap_or(1.), overlay.dirty);
-        overlay::visible_labels(&mut points, window);
+        if cameras.is_empty() {
+            overlay
+                .orbit
+                .filter(&mut points, zoom.unwrap_or(1.), overlay.dirty);
+        }
+        overlay::visible_labels(&mut points, window, &cameras);
         self.area_watch_lines(wsi, &mut segments);
         segments.extend_from_slice(&self.shell.workspaces[wsi].overlay.gesture);
         let print =
@@ -307,6 +319,7 @@ impl<H: Host> Stage<H> {
             LabelRec {
                 root: 0,
                 at: [0.0; 2],
+                z: 0.,
                 px: [0.0; 4],
                 opacity: 1.,
             },
@@ -417,16 +430,15 @@ impl<H: Host> Stage<H> {
                     }
                 }
                 rec.at = p.at;
+                rec.z = p.z;
                 rec.px = [
                     x0 - 2.0,
                     y0 - 2.0,
                     x0 + width + 2.0,
                     y0 + LABEL_LINE_PX + 2.0,
                 ];
-                let mut root = overlay::overlay_root(p.at[0], p.at[1]);
-                root.opacity = self.orbit_label_opacity(p);
-                rec.opacity = root.opacity;
-                self.tables.roots.write(rec.root, root);
+                rec.opacity = self.orbit_label_opacity(p);
+                self.tables.roots.write(rec.root, p.root(rec.opacity));
                 text_row.get_or_insert(p.row);
             }
             let old = if under {
@@ -480,16 +492,16 @@ impl<H: Host> Stage<H> {
                 return;
             };
             let opacity = self.orbit_label_opacity(p);
-            if rec.root == 0 || (rec.at == p.at && rec.opacity == opacity) {
+            if rec.root == 0 || (rec.at == p.at && rec.z == p.z && rec.opacity == opacity) {
                 continue;
             }
             self.overlay_damage_label(wsi, rec.at, rec.px);
             self.overlay_damage_label(wsi, p.at, rec.px);
-            let mut root = overlay::overlay_root(p.at[0], p.at[1]);
-            root.opacity = opacity;
-            self.tables.roots.write(rec.root, root);
-            self.shell.workspaces[wsi].overlay.labels[k].opacity = opacity;
-            self.shell.workspaces[wsi].overlay.labels[k].at = p.at;
+            self.tables.roots.write(rec.root, p.root(opacity));
+            let label = &mut self.shell.workspaces[wsi].overlay.labels[k];
+            label.opacity = opacity;
+            label.at = p.at;
+            label.z = p.z;
         }
     }
 
@@ -527,6 +539,10 @@ impl<H: Host> Stage<H> {
             };
             out.dirty = true;
             if out.damage.current.is_full() {
+                continue;
+            }
+            if self.spatial.view(v as u32).is_some() {
+                out.damage.add_full();
                 continue;
             }
             let p = view.device_rect(

@@ -15,7 +15,7 @@ use lince_world::records::{
 };
 use lince_world::splat::format::SplatCloud;
 use lince_world::terrain::{Field, Terrain, Tile};
-use lince_world::world::{ObjectKind, World};
+use lince_world::world::{Material, ObjectKind, Pattern, World};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
@@ -447,10 +447,38 @@ fn slab_face(pose: &Pose, half: [f32; 3], colour: u32) -> SlabFace {
     }
 }
 
+fn canvas_ground(bg: crate::shell::Background) -> Material {
+    Material {
+        colour: bg.bg,
+        pattern_colour: bg.line,
+        pattern: Pattern::Ground {
+            spacing: bg.spacing as f32,
+            thickness_px: bg.thickness,
+            reach: bg.strength,
+        },
+        ..Material::ground()
+    }
+}
+
 impl<H: Host> Stage<H> {
+    pub(crate) fn update_world_background(&mut self, workspace: u8) {
+        let Some(k) = self.records_world(workspace) else {
+            return;
+        };
+        let ground = canvas_ground(self.shell.workspaces[workspace as usize].background);
+        let world = &mut self.spatial.worlds[k].world;
+        if world.material(world.ground_material) != Some(&ground) {
+            world.set_material(world.ground_material, ground);
+            self.damage_world(k);
+        }
+    }
+
     pub fn world_install(&mut self, workspace: u8, records: WorkspaceRecords) -> usize {
         let t0 = now_ns();
         let mut world = World::new();
+        if let Some(ws) = self.shell.workspaces.get(workspace as usize) {
+            world.set_material(world.ground_material, canvas_ground(ws.background));
+        }
         let mut meshes = Meshes::default();
         let rows = self.rows_of_pids(workspace, records.records.iter().map(|r| r.0));
         let pl = &self.shell.placements;

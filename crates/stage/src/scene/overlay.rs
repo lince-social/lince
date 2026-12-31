@@ -46,6 +46,7 @@ pub fn force_style(width: f32) -> Style {
 #[derive(Clone, Debug, PartialEq)]
 pub struct LabelAt {
     pub at: [f64; 2],
+    pub z: f64,
     pub text: Arc<str>,
     pub colour: u32,
     pub offset: Option<[f32; 2]>,
@@ -58,8 +59,45 @@ pub struct LabelAt {
 pub struct LabelRec {
     pub root: u32,
     pub at: [f64; 2],
+    pub z: f64,
     pub px: [f32; 4],
     pub opacity: f32,
+}
+
+impl LabelAt {
+    pub fn root(&self, opacity: f32) -> RootGpu {
+        let mut root = overlay_root(self.at[0], self.at[1]);
+        (root.cell[2], root.off[2]) = crate::geom::split_cell(self.z);
+        root.opacity = opacity;
+        root
+    }
+}
+
+pub struct LabelCamera {
+    eye: lince_world::math::DVec3,
+    projection: lince_world::math::Mat4,
+    bounds: [f32; 2],
+}
+
+impl LabelCamera {
+    pub fn new(camera: &lince_world::camera::Camera, width: f32, height: f32) -> Self {
+        Self {
+            eye: camera.pos,
+            projection: camera.rel_to_clip(),
+            bounds: [1. + 640. / width.max(1.), 1. + 128. / height.max(1.)],
+        }
+    }
+
+    fn sees(&self, p: &LabelAt) -> bool {
+        let rel = [
+            (p.at[0] - self.eye.x) as f32,
+            (p.at[1] - self.eye.y) as f32,
+            (p.z - self.eye.z) as f32,
+            1.,
+        ];
+        let [x, y, z, w] = lince_world::math::mat4_mul_vec4(&self.projection, rel);
+        w >= z && x.abs() <= w * self.bounds[0] && y.abs() <= w * self.bounds[1]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -349,6 +387,7 @@ pub fn resolve(
                     if finite(at) {
                         labels.push(LabelAt {
                             at,
+                            z: pl.resolved[i].pos[2],
                             text: text.clone(),
                             colour: *colour,
                             offset: None,
@@ -367,6 +406,8 @@ pub fn resolve(
                     if finite(at) && !text.is_empty() {
                         labels.push(LabelAt {
                             at,
+                            z: (pl.resolved[ra as usize].pos[2] + pl.resolved[rb as usize].pos[2])
+                                * 0.5,
                             text: text.clone(),
                             colour: *colour,
                             offset: None,
@@ -447,6 +488,7 @@ pub fn resolve(
                     if finite(p) && !text.is_empty() && offset.iter().all(|o| o.is_finite()) {
                         labels.push(LabelAt {
                             at: p,
+                            z: 0.,
                             text: text.clone(),
                             colour: *colour,
                             offset: Some(*offset),
@@ -462,14 +504,21 @@ pub fn resolve(
     }
 }
 
-pub fn visible_labels(labels: &mut Vec<LabelAt>, window: Option<crate::geom::DRect>) {
-    if let Some(bounds) = window {
+pub fn visible_labels(
+    labels: &mut Vec<LabelAt>,
+    window: Option<crate::geom::DRect>,
+    cameras: &[LabelCamera],
+) {
+    if window.is_some() || !cameras.is_empty() {
         labels.retain(|p| {
             (!p.orbit && !p.under)
-                || (p.at[0] >= bounds.x0
-                    && p.at[0] <= bounds.x1
-                    && p.at[1] >= bounds.y0
-                    && p.at[1] <= bounds.y1)
+                || window.is_some_and(|bounds| {
+                    p.at[0] >= bounds.x0
+                        && p.at[0] <= bounds.x1
+                        && p.at[1] >= bounds.y0
+                        && p.at[1] <= bounds.y1
+                })
+                || cameras.iter().any(|cam| cam.sees(p))
         });
     }
     let limit = OVERLAY_ROOTS as usize / 2;
@@ -696,6 +745,7 @@ mod tests {
     fn orbit_titles_fade_with_zoom_and_stay_visible_when_another_record_passes() {
         let point = |row, x| LabelAt {
             at: [x, 0.],
+            z: 0.,
             text: "Lince".into(),
             colour: u32::MAX,
             offset: None,
@@ -730,6 +780,7 @@ mod tests {
                 y0: -10.,
                 y1: 10.,
             }),
+            &[],
         );
         assert_eq!(offscreen.len(), 1000);
         assert_eq!(offscreen.last().unwrap().row, 999);

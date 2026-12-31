@@ -117,6 +117,7 @@ pub struct ProteinDef {
 pub use lince_content::place::{PICK_RECORD, pick_record};
 
 pub const RECORD_SELECTED: &str = "Record selected";
+const ORBIT_LINK: u32 = lince_content::theme::faded(crate::look::INK, 72);
 pub const UNSAVED_EDITS: &str =
     "Save the current Record edits before selecting another occurrence.";
 
@@ -659,6 +660,21 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
 
 pub fn relation_area(def: ProteinDef, editing: Signal<bool>) -> Builder {
     area_parts(def, Some(editing)).0
+}
+
+fn orbit_link_name(
+    names: &FxHashMap<(RecordId, RecordId), Arc<str>>,
+    a: RecordId,
+    b: RecordId,
+) -> Option<Arc<str>> {
+    let pair = (a.min(b), a.max(b));
+    match (names.get(&pair), names.get(&(pair.1, pair.0))) {
+        (Some(first), Some(second)) if first != second => {
+            Some(format!("{first} · {second}").into())
+        }
+        (Some(name), _) | (_, Some(name)) => Some(name.clone()),
+        _ => None,
+    }
 }
 
 fn orbit_title(text: Arc<str>, limit: usize) -> Arc<str> {
@@ -1390,6 +1406,7 @@ fn run(
             let mut degrees = FxHashMap::<RecordId, usize>::default();
             if orbit && let Some(field) = links {
                 let tints = ink.filter(|_| changed).and_then(|ink| w.peek(ink.tints));
+                let link_colour = w.theme_of(item).colour(ORBIT_LINK);
                 degrees.extend(keys.iter().map(|&k| (rec(k), 0)));
                 for &key in &keys {
                     let r = rec(key);
@@ -1405,9 +1422,7 @@ fn run(
                                         .as_ref()
                                         .and_then(|t| t.links.get(&(r, *to)))
                                         .copied()
-                                        .unwrap_or_else(|| {
-                                            lince_content::style::rgba(166, 166, 179, 96)
-                                        });
+                                        .unwrap_or(link_colour);
                                     page_links.push((r, *to, colour));
                                 }
                             }
@@ -1560,6 +1575,16 @@ fn run(
                     .collect();
                 let mut out = Vec::new();
                 let mut labels = Vec::new();
+                let mut named = rustc_hash::FxHashSet::default();
+                let canvas =
+                    lince_content::theme::colour(lince_content::theme::slot::CANVAS_BACKGROUND);
+                let theme = w.theme_of(item);
+                let title_ink = theme.readable_text_on(crate::look::INK, canvas);
+                let label_ink = if orbit {
+                    theme.readable_text_on(crate::look::MUTED, canvas)
+                } else {
+                    crate::look::MUTED
+                };
                 for &k in &keys {
                     let r = w.sub_record(sub, k).unwrap_or(k);
                     let k = if orbit { r } else { k };
@@ -1574,7 +1599,7 @@ fn run(
                                 .cards
                                 .get(&r)
                                 .and_then(|t| t.text)
-                                .unwrap_or(0xffff_ffff),
+                                .unwrap_or(title_ink),
                         });
                     }
                     if let Value::Ids(ids) = w.store.peek(r, lf) {
@@ -1585,17 +1610,26 @@ fn run(
                             ) {
                                 let colour = tints.links.get(&(r, *to)).copied();
                                 let fallback = if orbit {
-                                    lince_content::style::rgba(166, 166, 179, 96)
+                                    ORBIT_LINK
                                 } else {
                                     crate::look::BORDER
                                 };
                                 out.push((a, b, colour.unwrap_or(fallback)));
-                                if let Some(name) = tints.names.get(&(r, *to)) {
+                                let name = if !orbit {
+                                    tints.names.get(&(r, *to)).cloned()
+                                } else if !tints.names.is_empty()
+                                    && named.insert((a.min(b), a.max(b)))
+                                {
+                                    orbit_link_name(&tints.names, r, *to)
+                                } else {
+                                    None
+                                };
+                                if let Some(text) = name {
                                     labels.push(lince_content::vocab::OverlayShape::EdgeLabel {
-                                        a,
-                                        b,
-                                        text: name.clone(),
-                                        colour: colour.unwrap_or(crate::look::MUTED),
+                                        a: if orbit { a.min(b) } else { a },
+                                        b: if orbit { a.max(b) } else { b },
+                                        text,
+                                        colour: colour.unwrap_or(label_ink),
                                     });
                                 }
                             }
@@ -1613,6 +1647,22 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orbit_link_names_cover_incoming_and_two_way_links_without_duplicates() {
+        let mut names = FxHashMap::default();
+        names.insert((1, 2), Arc::from("uses"));
+        assert_eq!(orbit_link_name(&names, 2, 1).as_deref(), Some("uses"));
+        names.insert((2, 1), Arc::from("uses"));
+        assert_eq!(orbit_link_name(&names, 1, 2).as_deref(), Some("uses"));
+        names.insert((2, 1), Arc::from("feeds"));
+        for (a, b) in [(1, 2), (2, 1)] {
+            assert_eq!(
+                orbit_link_name(&names, a, b).as_deref(),
+                Some("uses · feeds")
+            );
+        }
+    }
 
     #[test]
     fn quantity_colours_follow_the_sign_and_round_trip_in_the_presentation() {

@@ -644,6 +644,94 @@ mod tests {
     }
 
     #[test]
+    fn spatial_graph_labels_use_the_room_camera_instead_of_the_previous_flat_view() {
+        let (mut s, _dynamics, owner) = scene();
+        let a = placement(&s, owner, 1).0;
+        let b = placement(&s, owner, 2).0;
+        s.set_overlay_of(
+            owner,
+            None,
+            vec![
+                OverlayShape::OrbitTitle {
+                    item: a,
+                    text: "One".into(),
+                    colour: FILL,
+                },
+                OverlayShape::EdgeLabel {
+                    a,
+                    b,
+                    text: "next".into(),
+                    colour: LINK,
+                },
+            ],
+        );
+        s.set_camera(0, [20000., 0.], 0.1);
+        s.overlay_tick(0);
+        assert!(s.shell.workspaces[0].overlay.points.is_empty());
+        let world = s.world_install(0, Default::default());
+        let mut cam = lince_world::camera::Camera::from_yaw_pitch(
+            lince_world::math::DVec3::new(0., 0., 1000.),
+            0.,
+            -std::f32::consts::FRAC_PI_2,
+            1.,
+            0.5,
+            1.5,
+        );
+        s.set_spatial(0, world, cam);
+        s.overlay_tick(0);
+        let labels = &s.shell.workspaces[0].overlay.points;
+        assert_eq!(labels.len(), 2);
+        assert!(labels[0].orbit && labels[1].under);
+        cam.pos.x = 20000.;
+        s.set_spatial_camera(0, cam);
+        s.overlay_tick(0);
+        assert!(s.shell.workspaces[0].overlay.points.is_empty());
+        s.set_flat(0);
+        s.set_camera(0, [0., 0.], 1.);
+        s.overlay_tick(0);
+        assert_eq!(s.shell.workspaces[0].overlay.points.len(), 2);
+    }
+
+    #[test]
+    fn spatial_canvas_inherits_and_updates_the_workspace_theme() {
+        use crate::shell::Background;
+        use lince_world::world::Pattern;
+
+        let (mut s, _dynamics, _) = scene();
+        let pink = Background {
+            bg: [0.95, 0.78, 0.85, 1.],
+            line: [0.86, 0.62, 0.71, 1.],
+            strength: 0.25,
+            spacing: 40.,
+            thickness: 1.5,
+        };
+        assert!(s.set_background(0, pink));
+        let k = s.world_install(0, Default::default());
+        let w = &s.spatial.worlds[k].world;
+        let material = w.material(w.ground_material).unwrap();
+        assert_eq!(material.colour, pink.bg);
+        assert_eq!(material.pattern_colour, pink.line);
+        assert_eq!(
+            material.pattern,
+            Pattern::Ground {
+                spacing: 40.,
+                thickness_px: 1.5,
+                reach: 0.25,
+            }
+        );
+        let old = w.serials.world;
+        assert!(s.set_background(0, pink));
+        assert_eq!(s.spatial.worlds[k].world.serials.world, old);
+        let next = Background::default();
+        assert!(s.set_background(0, next));
+        let w = &s.spatial.worlds[k].world;
+        assert_ne!(w.serials.world, old);
+        let material = w.material(w.ground_material).unwrap();
+        assert_eq!(material.colour, next.bg);
+        assert_eq!(material.pattern_colour, next.line);
+    }
+
+    #[test]
     fn orbit_reranking_keeps_title_priority_and_still_accepts_edits() {
         let (mut s, _dynamics, owner) = scene();
         s.set_camera(0, [0., 0.], 0.45);

@@ -1255,6 +1255,7 @@ impl<H: Host> Stage<H> {
         }
         if new != ws.background {
             ws.background = new;
+            self.update_world_background(workspace);
             self.damage_workspace(workspace);
         }
         true

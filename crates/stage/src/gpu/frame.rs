@@ -2163,7 +2163,7 @@ impl<'a> FrameEncoder<'a> {
                 A::DEPTH_STENCIL_ATTACHMENT_WRITE | A::DEPTH_STENCIL_ATTACHMENT_READ,
             ),
         );
-        let sky = super::world::SKY;
+        let sky = layer.sky;
         let colour = [vk::RenderingAttachmentInfo::default()
             .image_view(layer.colour_attach())
             .image_layout(L::COLOR_ATTACHMENT_OPTIMAL)

@@ -58,7 +58,6 @@ pub fn protein_def_of<'a>(
     def.arrows = def.view == View::Relation;
     def.listen_record_selection = def.arrows;
     def.orbit = def.arrows && !matches!(setting(crate::areas::DRAWN), Some(SceneValue::Bool(true)));
-    def.link_names = !def.orbit;
     if let Some(SceneValue::List(l)) = setting(crate::areas::BACKGROUND)
         && let [r, g, b, a] = &l[..]
         && let (SceneValue::Int(r), SceneValue::Int(g), SceneValue::Int(b), SceneValue::Int(a)) =

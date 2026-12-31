@@ -1269,6 +1269,19 @@ mod tests {
         )
         .unwrap();
         assert!(cards.orbit && cards.arrows);
+        assert!(cards.link_names);
+        let hidden = Value::Text(r#"{"link_names":false}"#.into());
+        let reopened = crate::components::protein_def_of(
+            &p.summary.title,
+            |name| match name {
+                "area.presentation" => Some(&hidden),
+                _ => setting(&item.settings, name),
+            },
+            1,
+            crate::fixtures::CARD,
+        )
+        .unwrap();
+        assert!(!reopened.link_names);
         let read = |settings: &[(Text, Value)]| {
             from_saved(&p.summary.title, p.natural, item.area.as_ref(), settings)
         };

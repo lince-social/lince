@@ -464,6 +464,9 @@ fn edge_vertex(prim: Prim, style: Style, pflags: u32, vi: u32) -> VsOut {
     if (view.flags & VF_CAPTURE) != 0u && ((ra.flags & rb.flags) & RF_CAPTURE_OK) == 0u {
         return culled();
     }
+    if SPATIAL {
+        return spatial_edge(prim, style, pflags, ra, rb, corner, part);
+    }
     var oa = root_origin(ra);
     var ob = root_origin(rb);
     if snaps_root(ra.flags) {
@@ -767,10 +770,57 @@ fn texture_sampling(out: ptr<function, VsOut>, kind: u32, flags: u32, surf: Surf
     }
 }
 
-fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32>) -> VsOut {
-    if kind == KIND_EDGE {
-        return culled(); // relation arrows in a spatial view: a later step
+fn plane_depth(ndc: vec2<f32>, z: f32) -> f32 {
+    let rows = transpose(view.rel_to_clip);
+    let right = rows[0].xyz;
+    let down = rows[1].xyz;
+    let ray_z = rows[3].z + right.z * ndc.x / dot(right, right) + down.z * ndc.y / dot(down, down);
+    return view.rel_to_clip[3].z * ray_z / z;
+}
+
+fn exit_fraction(d: vec3<f32>, x: vec3<f32>, y: vec3<f32>) -> f32 {
+    let dx = abs(dot(d, x)) / max(dot(x, x), 1e-8);
+    let dy = abs(dot(d, y)) / max(dot(y, y), 1e-8);
+    return 1.0 / max(max(dx, dy), 1.0);
+}
+
+fn spatial_edge(prim: Prim, style: Style, flags: u32, a: RootGpu, b: RootGpu, corner: vec2<f32>, part: u32) -> VsOut {
+    let ax = a.m0.xyz * prim.a.x;
+    let ay = a.m1.xyz * prim.a.y;
+    let bx = b.m0.xyz * prim.a.z;
+    let by = b.m1.xyz * prim.a.w;
+    let ca = rel_of(a) + ax + ay;
+    let cb = rel_of(b) + bx + by;
+    let d = cb - ca;
+    let ta = exit_fraction(d, ax, ay);
+    let tb = exit_fraction(d, bx, by);
+    if ta + tb >= 1.0 {
+        return culled();
     }
+    let qa = project(ca + ta * d);
+    let qb = project(cb - tb * d);
+    if !finite4(qa) || !finite4(qb) || qa.w < qa.z || qb.w < qb.z {
+        return culled();
+    }
+    let pa = device_of(qa);
+    let pb = device_of(qb);
+    let len = distance(pa, pb);
+    if len < 4.0 {
+        return culled();
+    }
+    let focal = 0.5 * length(transpose(view.rel_to_clip)[1].xyz) * view.viewport.w;
+    let width = style.params.x * focal / (0.5 * (qa.w + qb.w));
+    let colour = unpack_colour(prim.colour) * min(a.opacity, b.opacity);
+    var out = segment_vertex(pa, pb, width, (flags & PF_ARROW_A) != 0u, (flags & PF_ARROW_B) != 0u, colour, corner, KIND_EDGE, part);
+    if ca.z == cb.z && abs(ca.z) > 1e-5 {
+        out.pos.z = plane_depth(out.pos.xy, ca.z);
+    } else {
+        out.pos.z = mix(qa.z / qa.w, qb.z / qb.w, out.local.x / len);
+    }
+    return out;
+}
+
+fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32>) -> VsOut {
     if kind == KIND_SHADOW && (view.flags & VF_NO_SHADOW) != 0u {
         return culled();
     }
@@ -841,6 +891,9 @@ fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32
         out.info = vec4<u32>(kind, g.mode, g.page, g.curve);
         let ndc = dev / view.viewport.zw * 2.0 - vec2<f32>(1.0, 1.0);
         out.pos = vec4<f32>(ndc * co.w, co.z, co.w);
+        if (pflags & PF_ROOT_SCREEN) == PF_ROOT_SCREEN && abs(o_root.z) > 1e-5 {
+            out.pos.z = plane_depth(ndc, o_root.z) * co.w;
+        }
         out.clip_pos = vec4<f32>(0.0);
         return out;
     } else if kind == KIND_GLYPH {
@@ -972,14 +1025,14 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     // `CLASS_FIRST_*`), so any of the classes' commands draws right in the general pipeline.
     let corner = vec2<f32>(f32(vi & 1u), f32((vi >> 1u) & 1u));
 
+    if kind == KIND_EDGE {
+        return edge_vertex(prim, style, pflags, vi);
+    }
     if SPATIAL {
         if vi >= RING_STRIP_FIRST {
             return culled(); // selection outlines in a spatial view: not drawn yet (DR-56)
         }
         return vs_spatial(prim, kind, pflags, style, corner);
-    }
-    if kind == KIND_EDGE {
-        return edge_vertex(prim, style, pflags, vi);
     }
     if kind == KIND_SHADOW && (view.flags & VF_NO_SHADOW) != 0u {
         return culled();

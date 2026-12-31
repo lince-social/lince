@@ -715,6 +715,7 @@ pub struct WorldLayerGpu {
     pub tex_colour: u32,
     pub tex_depth: u32,
     pub tex_over: u32,
+    pub(crate) sky: [f32; 4],
     pub(crate) ready: bool,
     pub(crate) over_ready: bool,
 }
@@ -835,6 +836,7 @@ impl WorldLayerGpu {
             tex_colour,
             tex_depth,
             tex_over,
+            sky: SKY,
             ready: false,
             over_ready: false,
         })

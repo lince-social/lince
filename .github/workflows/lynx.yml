@@ -12,6 +12,7 @@ on:
           - facets
           - desktop
           - companion
+          - desk
           - runtime
           - portraits
           - shapes
@@ -31,6 +32,10 @@ on:
           - "1"
           - "2"
           - "3"
+      desktop_from:
+        description: Optional Lynx studio debug run for a Desk replay with only case or preview changes
+        type: string
+        default: ""
       runtime_from:
         description: Optional Lynx runtime run ID to reuse the Blender bake for renderer tests
         type: string
@@ -76,7 +81,7 @@ jobs:
           cargo test --locked --no-fail-fast -p nucleus -p transport --test practice_workspaces --test workspace_live
           cargo test --locked --no-fail-fast --lib -p lince-sync -p lince-fiote-castle -p lince-media-components -p lince-components -p lince-cell-services -p lince-interface -- lynx:: workspace:: companion:: manifest_uses_fiotes calls::fiotes speech::listening
   desktop:
-    if: inputs.review == 'desktop' || inputs.review == 'companion'
+    if: inputs.review == 'desktop' || inputs.review == 'companion' || inputs.review == 'desk'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -90,11 +95,36 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.desktop_from != '' && 8 || 1 }}
       - id: reuse
         name: Look for a matching desktop
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/reuse-desktop.sh debug
+          DESKTOP_RUN: ${{ inputs.desktop_from }}
+        run: |
+          if [[ -z "$DESKTOP_RUN" ]]; then
+            bash .github/scripts/reuse-desktop.sh debug
+            exit
+          fi
+          [[ "$DESKTOP_RUN" =~ ^[0-9]+$ ]]
+          revision=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DESKTOP_RUN" |
+            jq -er --arg repo "$GITHUB_REPOSITORY" '
+              select(.head_repository.full_name == $repo and .head_branch == "main"
+                and .path == ".github/workflows/lynx.yml" and .event == "workflow_dispatch") | .head_sha')
+          git merge-base --is-ancestor "$revision" "$GITHUB_SHA"
+          git diff --exit-code "$revision" "$GITHUB_SHA" -- . \
+            ':(exclude).github/workflows/lynx.yml' \
+            ':(exclude)crates/interface/cases/desk-lynx.case' \
+            ':(exclude)crates/interface/cases/desk-lynx-reopen.case' \
+            ':(exclude)crates/interface/cases/desk-sharing.case' \
+            ':(exclude)crates/interface/cases/desk-talk.case' \
+            ':(exclude)institute/workspaces/Desk.sandbox/*.png' \
+            ':(exclude)institute/workspaces/Desk.sandbox/README.md'
+          gh run download "$DESKTOP_RUN" -n lince-desktop-debug -D target/debug
+          GITHUB_SHA="$revision" bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
+          chmod +x target/debug/lince
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "Replaying $revision from Lynx studio run $DESKTOP_RUN" >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/dev-desktop
         if: steps.reuse.outputs.found != 'true'
       - name: Exercise a resident in the desktop
@@ -116,9 +146,8 @@ jobs:
                 ./lince drive --host headless --pictures results/shots --report "results/$report.json" "$@"
               )
               run_cases desktop cases/lynx-habit.case || result=1
-              if [[ $REVIEW == companion ]]; then
-                run_cases connection cases/desk-lynx{,-reopen}.case || result=1
-                run_cases conversation cases/desk-talk.case || result=1
+              if [[ $REVIEW == companion || $REVIEW == desk ]]; then
+                run_cases connection cases/desk-lynx{,-reopen}.case cases/desk-talk.case || result=1
                 run_cases sharing cases/desk-sharing.case || result=1
                 run_cases practice cases/desk-workspace{,-reopen}.case || result=1
               fi
@@ -138,7 +167,7 @@ jobs:
           if-no-files-found: error
 
   review:
-    if: inputs.review != 'desktop' && inputs.review != 'companion'
+    if: inputs.review != 'desktop' && inputs.review != 'companion' && inputs.review != 'desk'
     strategy:
       fail-fast: false
       matrix:

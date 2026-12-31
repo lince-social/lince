@@ -73,6 +73,7 @@ impl LabelAt {
     }
 }
 
+#[derive(Debug)]
 pub struct LabelCamera {
     eye: lince_world::math::DVec3,
     projection: lince_world::math::Mat4,

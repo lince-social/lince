@@ -111,7 +111,15 @@ impl<H: Host> Stage<H> {
         if !enabled() {
             return;
         }
-        self.cards.add_page_labels(owner, &mut shapes);
+        let orbit = self.cards.orbit(owner);
+        if orbit {
+            shapes.sort_by_key(|s| match s {
+                OverlayShape::OrbitTitle { item, .. } => (0, *item, 0),
+                OverlayShape::EdgeLabel { a, b, .. } => (1, *a, *b),
+                _ => (2, 0, 0),
+            });
+            self.cards.add_page_labels(owner, &mut shapes);
+        }
         let workspace_of = |s: &Self, item: ItemId| {
             s.item_row(item)
                 .and_then(|r| s.shell.placements.workspace.get(r as usize).copied())
@@ -133,7 +141,16 @@ impl<H: Host> Stage<H> {
             }
         }
         if let Some(wsi) = target {
-            self.shell.workspaces[wsi].overlay.set(owner, shapes);
+            let overlay = &mut self.shell.workspaces[wsi].overlay;
+            if orbit
+                && overlay
+                    .sets
+                    .iter()
+                    .any(|(id, old)| *id == owner && *old == shapes)
+            {
+                return;
+            }
+            overlay.set(owner, shapes);
             self.overlay_wake(wsi);
         }
     }

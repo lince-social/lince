@@ -118,7 +118,7 @@ impl Cards {
 }
 
 impl Cards {
-    fn orbit(&self, owner: ItemId) -> bool {
+    pub(super) fn orbit(&self, owner: ItemId) -> bool {
         self.owners
             .get(&owner)
             .is_some_and(|o| matches!(o.arrangement, Arrangement::Graph(g) if g.orbit.is_some()))

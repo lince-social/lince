@@ -644,6 +644,43 @@ mod tests {
     }
 
     #[test]
+    fn orbit_reranking_keeps_title_priority_and_still_accepts_edits() {
+        let (mut s, _dynamics, owner) = scene();
+        s.set_camera(0, [0., 0.], 0.45);
+        let a = placement(&s, owner, 1).0;
+        let b = placement(&s, owner, 2).0;
+        let title = |item, text: &str| OverlayShape::OrbitTitle {
+            item,
+            text: text.into(),
+            colour: FILL,
+        };
+        let edge = OverlayShape::EdgeLabel {
+            a,
+            b,
+            text: "next".into(),
+            colour: LINK,
+        };
+        s.set_overlay_of(
+            owner,
+            None,
+            vec![title(a, "One"), edge.clone(), title(b, "Two")],
+        );
+        let before = s.shell.workspaces[0].overlay.sets.clone();
+        assert!(!before.is_empty());
+        s.shell.workspaces[0].overlay.dirty = false;
+        s.set_overlay_of(
+            owner,
+            None,
+            vec![title(b, "Two"), title(a, "One"), edge.clone()],
+        );
+        assert_eq!(s.shell.workspaces[0].overlay.sets, before);
+        assert!(!s.shell.workspaces[0].overlay.dirty);
+        s.set_overlay_of(owner, None, vec![title(b, "Two"), title(a, "Edited"), edge]);
+        assert!(s.shell.workspaces[0].overlay.dirty);
+        assert_ne!(s.shell.workspaces[0].overlay.sets, before);
+    }
+
+    #[test]
     fn orbit_reordering_has_no_physics_or_camera_work_and_paging_only_fades_the_difference() {
         let (mut s, mut dynamics, owner) = scene();
         let (first, a) = placement(&s, owner, 1);

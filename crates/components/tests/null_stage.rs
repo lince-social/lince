@@ -70,6 +70,7 @@ struct Rig {
     bus: lince_wire::Sender<Envelope>,
     requests: Arc<Mutex<Vec<Request>>>,
     done_buttons: mpsc::Receiver<[f64; 2]>,
+    trail: Arc<Mutex<std::collections::HashMap<u64, ItemId>>>,
     item: ItemId,
     _dynamics: Option<lince_wire::DynamicsEnds>,
 }
@@ -121,6 +122,8 @@ fn start_with(
     let requests: Arc<Mutex<Vec<Request>>> = Arc::default();
     let r2 = requests.clone();
     let (buttons, done_buttons) = mpsc::channel();
+    let trail = Arc::new(Mutex::new(std::collections::HashMap::new()));
+    let records = trail.clone();
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
         c.w.schema = catalogue();
@@ -133,7 +136,20 @@ fn start_with(
         }
         let components = Components::install(&mut c.w);
         let todo = matches!(kind, Kind::Todo(_));
-        c.w.add_item(item, "Component", components.builder(kind));
+        if orbit {
+            use lince_content::reactive::RtExt;
+            components.declare(&mut c.w, item, "Component", kind);
+            c.w.effect(move |w| {
+                let _ = w.placed_signal();
+                let mut records = records.lock().unwrap();
+                records.clear();
+                if let Some(placed) = w.placed.get(&item) {
+                    records.extend(placed.items.iter().map(|(&key, &id)| (key, id)));
+                }
+            });
+        } else {
+            c.w.add_item(item, "Component", components.builder(kind));
+        }
         let ends = BusEnds {
             rx: bus_rx,
             req: Box::new(move |r| r2.lock().unwrap().push(r)),
@@ -187,6 +203,7 @@ fn start_with(
         bus,
         requests,
         done_buttons,
+        trail,
         item,
         _dynamics,
     }
@@ -733,27 +750,29 @@ fn a_trail_advances_through_content_stage_and_dynamics_and_then_goes_idle() {
         rows.sort_by_key(|r| r.record.abs_diff(selected));
         rows
     };
-    let owner = rig.item;
-    let selected = owner + 61;
     rig.snapshot(9, page(1, 1));
+    assert!(wait(|| rig.trail.lock().unwrap().len() == 100));
     assert!(cards_shown(&mut rig));
     rig.settle();
+    let original_ids = rig.trail.lock().unwrap().clone();
+    let selected = original_ids[&61];
     let original = rig.item_box(selected).unwrap();
     let initial = rig.stage.probe(0).unwrap();
     rig.snapshot(9, page(1, 50));
     rig.settle();
     assert_eq!(rig.item_box(selected), Some(original));
     assert_eq!(rig.stage.probe(0).unwrap().centre, initial.centre);
-    assert!(rig.item_box(owner + 101).is_none());
+    assert_eq!(*rig.trail.lock().unwrap(), original_ids);
     rig.snapshot(9, page(11, 61));
-    assert!(wait(|| rig.item_box(owner + 110).is_some()));
+    assert!(wait(|| rig.trail.lock().unwrap().contains_key(&110)));
     rig.settle();
     let end = rig.stage.probe(0).unwrap();
     assert_eq!(end.zoom, initial.zoom);
     let (pos, _) = rig.item_box(selected).unwrap();
     let delta = (pos[0] - end.centre[0]).hypot(pos[1] - end.centre[1]);
     assert!(delta * end.zoom < 2., "record {pos:?}, view {:?}", end.centre);
-    assert!(rig.item_box(owner + 1).is_none());
+    assert!(rig.item_box(original_ids[&1]).is_none());
+    assert_eq!(rig.trail.lock().unwrap()[&61], selected);
     assert_eq!(rig.stop().placed, 100);
 }
 

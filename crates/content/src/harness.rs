@@ -763,6 +763,18 @@ impl StageDouble {
         }
         for r in txn.shell.drain(..) {
             match r {
+                ShellRequest::OrbitPage { owner, batch, page } => {
+                    self.placements.push(ShellRequest::Despawn {
+                        owner,
+                        keys: page.leave,
+                    });
+                    self.placements.push(ShellRequest::Spawn {
+                        owner,
+                        batch,
+                        rows: page.enter,
+                        mode: lince_wire::SpawnMode::AtSource,
+                    });
+                }
                 ShellRequest::Spawn { .. }
                 | ShellRequest::Despawn { .. }
                 | ShellRequest::Reorder { .. }

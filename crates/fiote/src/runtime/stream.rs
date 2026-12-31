@@ -63,6 +63,7 @@ impl TextOutput for Stream<'_> {
         }) {
             return Ok(());
         }
+        self.output.preview("", text, delta);
         let first = {
             let mut reports = self.reports.lock().expect("stream reports");
             let now = elapsed(self.start);

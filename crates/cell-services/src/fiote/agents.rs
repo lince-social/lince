@@ -286,6 +286,7 @@ impl Agents {
 
 struct Output<'a> {
     changes: Changes,
+    live: stream::Writer,
     timeline: timeline::Timeline<'a>,
     record: String,
     thread: String,
@@ -295,8 +296,15 @@ struct Output<'a> {
 
 #[async_trait::async_trait]
 impl TextOutput for Output<'_> {
+    fn preview(&self, prefix: &str, text: &str, delta: &str) {
+        self.live.preview(prefix, text, delta);
+    }
+
     async fn update(&self, text: &str) -> Result<(), String> {
-        self.timeline.update(text).await
+        self.timeline.update(text).await?;
+        let state = self.timeline.state.lock().await;
+        self.live.segment(&state.message, state.offset);
+        Ok(())
     }
 }
 
@@ -757,6 +765,7 @@ impl Host {
                 context_path: None,
                 source_message: None,
                 usage_path: None,
+                live: None,
                 writer: &native,
                 message: &reply,
                 text: Default::default(),
@@ -798,6 +807,7 @@ impl Host {
             let _forecast = forecast;
             let output = Output {
                 changes: host.changes.clone(),
+                live: host.streams.writer(&thread, &reply),
                 timeline: timeline::Timeline {
                     root: reply.clone(),
                     engine: engine.clone(),

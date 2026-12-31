@@ -46,6 +46,7 @@ mod profiles;
 mod accounts;
 mod runs;
 mod skills;
+mod stream;
 mod talk;
 mod threads_view;
 #[cfg(test)]
@@ -144,6 +145,7 @@ pub struct Host {
     assignment_wake: Arc<tokio::sync::Notify>,
     revision: Arc<AtomicU64>,
     changes: Changes,
+    streams: Arc<stream::Streams>,
 }
 
 #[derive(Clone, Default)]
@@ -311,6 +313,7 @@ impl Host {
             assignment_wake: Default::default(),
             revision: Default::default(),
             changes: Default::default(),
+            streams: Default::default(),
             engine,
             directory,
             running: Default::default(),
@@ -2339,6 +2342,7 @@ impl Host {
                 context_path: Some(context_path),
                 source_message,
                 usage_path: Some(usage_path),
+                live: Some(host.streams.writer(&thread, &reply)),
                 writer: &native,
                 message: &reply,
                 text: Default::default(),

@@ -876,7 +876,15 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
             if let Some(j) = job.take() {
                 w.cancel_job(j);
             }
-            if t.len() <= markdown::INLINE_PARSE_BYTES {
+            if *c.borrow().as_ref() == *t {
+                return;
+            }
+            let small_append = {
+                let previous = c.borrow();
+                t.len().saturating_sub(previous.len()) <= markdown::INLINE_PARSE_BYTES
+                    && t.starts_with(previous.as_ref())
+            };
+            if t.len() <= markdown::INLINE_PARSE_BYTES || small_append {
                 let old = w.peek(blocks).unwrap_or_else(|| Arc::from([]));
                 let was = c.replace(t.clone());
                 let parsed = Arc::<[Block]>::from(if old.is_empty() || was.is_empty() {

@@ -9,6 +9,7 @@ pub(super) struct Output<'a> {
     pub original_messages: Vec<Message>,
     pub source_message: Option<String>,
     pub usage_path: Option<PathBuf>,
+    pub live: Option<stream::Writer>,
     pub writer: &'a transport::native::NativeTools,
     pub message: &'a str,
     pub text: Mutex<String>,
@@ -152,6 +153,12 @@ fn step_title<'a>(name: &'a str, arguments: &Value) -> &'a str {
 
 #[async_trait::async_trait]
 impl TextOutput for Output<'_> {
+    fn preview(&self, prefix: &str, text: &str, delta: &str) {
+        if let Some(live) = &self.live {
+            live.preview(prefix, text, delta);
+        }
+    }
+
     async fn tool_pending(&self, call: &fiote::provider::ToolCall) -> Result<(), String> {
         if let Some(path) = &self.journal_path {
             let mut journal = history::load(path)?.unwrap_or_default();
@@ -411,6 +418,7 @@ mod tests {
             original_messages: vec![user.clone()],
             source_message: Some("fixture-user".into()),
             usage_path: None,
+            live: None,
             writer: &writer,
             message: "fixture",
             text: Default::default(),
@@ -510,6 +518,7 @@ mod tests {
             original_messages: original.clone(),
             source_message: Some("fixture-user".into()),
             usage_path: None,
+            live: None,
             writer: &writer,
             message: "fixture",
             text: Default::default(),

@@ -149,7 +149,15 @@ pub(super) fn group(w: &mut World, st: &St, rows: Vec<Row>) -> Vec<Row> {
 }
 
 pub(super) fn visible_body(w: &mut World, st: &St, id: RecordId) -> Arc<str> {
-    let text = st.text(w, id, st.f.body);
+    let saved = st.text(w, id, st.f.body);
+    let text = if &*st.text(w, id, st.f.state) == "writing"
+        && let Some(live) = w.get(st.agent).and_then(|a| a.preview(w, id))
+        && live.starts_with(saved.as_ref())
+    {
+        live
+    } else {
+        saved
+    };
     if st.single
         && let Ok(info) = serde_json::from_str::<Value>(&st.text(w, id, st.f.tool))
     {

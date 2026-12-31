@@ -67,6 +67,9 @@ pub struct McpReply {
     pub clients: Value,
     pub clipboard: Option<Arc<str>>,
 }
+pub const STREAM: &str = "fiote.stream ";
+type Replies = Vec<(String, Arc<str>, Option<u64>)>;
+pub type ReadReplies = Arc<dyn Fn() -> Replies + Send + Sync>;
 pub const WATCH: &str = "fiote.watch ";
 pub struct MissingTarget {
     pub record_missing: bool,
@@ -364,6 +367,7 @@ pub struct Panel {
     status: Signal<Arc<str>>,
     data: RefCell<Option<Arc<Status>>>,
     data_thread: RefCell<String>,
+    replies: Signal<Rc<Replies>>,
     drafts: RefCell<BTreeMap<String, Edit>>,
     directory_pick: RefCell<Option<(String, String, String)>>,
     directory_grants: RefCell<BTreeMap<(String, String), String>>,
@@ -1421,6 +1425,7 @@ impl Panel {
             status: w.signal("".into()),
             data: Default::default(),
             data_thread: RefCell::new(thread.into()),
+            replies: w.signal(Rc::default()),
             drafts: Default::default(),
             directory_pick: Default::default(),
             directory_grants: Default::default(),
@@ -2089,6 +2094,38 @@ impl Panel {
         w.set(self.status, note.into());
     }
 
+    pub fn preview(&self, w: &mut World, uid: &str) -> Option<Arc<str>> {
+        w.get(self.replies).iter().find(|(id, _, _)| id == uid).map(|(_, text, _)| text.clone())
+    }
+
+    fn watch_text(self: &Rc<Self>, w: &mut World, shown: lince_content::reactive::Memo<bool>) {
+        let p = self.clone();
+        w.effect(move |w| {
+            w.get(p.target_changed);
+            let thread = p.thread.borrow().clone();
+            let replies = p.replies;
+            if !w.read(shown) || thread.is_empty() || w.get(p.page) != Page::Conversation
+                || w.cell_source(p.item).is_some()
+            {
+                return;
+            }
+            let id = w.run(Some(p.item), None, &format!("{STREAM}{thread}"));
+            w.effect(move |w| {
+                if let Some(RunState::Running(progress)) = w.run_state(id)
+                    && let Some(read) = progress.partial.as_ref().and_then(|r| r.get::<ReadReplies>())
+                {
+                    w.set(replies, Rc::new(read()));
+                }
+            });
+            w.on_cleanup(move |w| {
+                w.forget_run(id);
+                if w.rt.signal_alive(replies.id) {
+                    w.set(replies, Rc::default());
+                }
+            });
+        });
+    }
+
     pub fn watch(self: &Rc<Self>, w: &mut World) {
         directories::listen(self, w);
         settings::poll(self, w);
@@ -2100,6 +2137,7 @@ impl Panel {
             )
         });
         let shown = self.shown(w);
+        self.watch_text(w, shown);
         let panel = self.clone();
         w.effect(move |w| {
             let full = w.read(full);

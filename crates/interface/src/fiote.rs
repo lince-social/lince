@@ -314,6 +314,10 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
         self.panel.is_local_person(w, participant)
     }
+    fn preview(&self, w: &mut World, message: lince_content::bus::RecordId) -> Option<Arc<str>> {
+        let uid = self.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(message).cloned()?;
+        self.panel.preview(w, &uid)
+    }
     fn waits(&self, w: &mut World, message: lince_content::bus::RecordId) -> String {
         waits(&self.panel, &self.uids, w, message)
     }
@@ -359,6 +363,10 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
     }
     fn writing(&self, w: &mut World, writing: bool) {
         self.panel.writing(w, writing);
+    }
+    fn preview(&self, w: &mut World, message: lince_content::bus::RecordId) -> Option<Arc<str>> {
+        let uid = self.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(message).cloned()?;
+        self.panel.preview(w, &uid)
     }
     fn waits(&self, w: &mut World, message: lince_content::bus::RecordId) -> String {
         waits(&self.panel, &self.uids, w, message)

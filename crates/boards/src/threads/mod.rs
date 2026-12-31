@@ -28,6 +28,9 @@ pub struct AgentHost(
     pub Rc<dyn Fn(&mut World, ItemId, RecordId, RecordId) -> Option<Rc<dyn ThreadAgent>>>,
 );
 pub trait ThreadAgent {
+    fn preview(&self, _w: &mut World, _message: RecordId) -> Option<Arc<str>> {
+        None
+    }
     fn workspace_access(&self, _w: &mut World, _parent: NodeIdx) {}
     fn workspace_turn(&self, _w: &mut World, _stop: bool) {}
     fn watch(&self, w: &mut World);
@@ -1177,6 +1180,7 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                     || [f.body, f.parts, f.plan, f.tool, f.delivery]
                         .into_iter()
                         .any(|field| !s.text(w, r, field).is_empty())
+                    || w.get(s.agent).is_some_and(|a| a.preview(w, r).is_some())
             })
             .map(|(_, r)| r);
         let mut v = if s.single {

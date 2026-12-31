@@ -170,6 +170,10 @@ impl<H: Host> Stage<H> {
 
     fn navigation_destination(&self, source: &Area<'_>, current: DVec3) -> Option<(u8, DVec3)> {
         let (workspace, to) = match source.navigation.destination.as_ref()? {
+            AreaDestination::Workspace(uid, to) => (
+                self.workspace_of_pid(lince_scene::Pid::from_ulid(uid)?)?,
+                DVec3::from_array(*to),
+            ),
             AreaDestination::Position(to) => (source.workspace, DVec3::from_array(*to)),
             AreaDestination::Offset(offset) => {
                 (source.workspace, current + DVec3::from_array(*offset))

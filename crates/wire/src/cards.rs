@@ -146,6 +146,7 @@ impl Default for AreaDef {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum AreaDestination {
+    Workspace(Arc<str>, [f64; 3]),
     Position([f64; 3]),
     Offset([f64; 3]),
     Area(Arc<str>),

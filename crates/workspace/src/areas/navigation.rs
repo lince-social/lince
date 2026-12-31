@@ -47,6 +47,18 @@ fn velocity(text: &str) -> Option<AreaVelocity> {
 fn destination(text: &str) -> Option<AreaDestination> {
     let (op, rest) = operation(text);
     match op {
+        "workspace" => {
+            let (uid, point) = operation(rest);
+            if uid.len() != 26
+                || uid.as_bytes()[0] > b'7'
+                || !uid
+                    .bytes()
+                    .all(|c| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&c.to_ascii_uppercase()))
+            {
+                return None;
+            }
+            Some(AreaDestination::Workspace(uid.into(), vector(point)?))
+        }
         "position" => vector(rest).map(AreaDestination::Position),
         "offset" => vector(rest).map(AreaDestination::Offset),
         "area" if !rest.is_empty() && rest.chars().count() <= super::MAX_NAME => {
@@ -83,7 +95,7 @@ impl Field {
     pub fn help(self) -> &'static str {
         match self {
             Self::Destination => {
-                "Enter position X Y Z, offset X Y Z, or area followed by its unique name."
+                "Enter position X Y Z, offset X Y Z, workspace ULID X Y Z, or area followed by its unique name."
             }
             Self::Linear => {
                 "Enter add, subtract, multiply, or divide followed by X Y Z values, in units per second for addition and subtraction."
@@ -98,6 +110,9 @@ impl Field {
     pub fn read(self, nav: &AreaNavigation) -> String {
         match self {
             Self::Destination => match &nav.destination {
+                Some(AreaDestination::Workspace(uid, v)) => {
+                    format!("workspace {uid} {}", show_vector(*v))
+                }
                 Some(AreaDestination::Position(v)) => format!("position {}", show_vector(*v)),
                 Some(AreaDestination::Offset(v)) => format!("offset {}", show_vector(*v)),
                 Some(AreaDestination::Area(name)) => format!("area {name}"),
@@ -127,4 +142,14 @@ fn assign<T>(field: &mut Option<T>, value: &str, parse: fn(&str) -> Option<T>) -
     }
     *field = parsed;
     true
+}
+
+#[test]
+fn workspace_position_requires_a_stable_id_and_finite_point() {
+    let mut nav = AreaNavigation::default();
+    let value = "workspace 01ARZ3NDEKTSV4RRFFQ69G5FAV 12 -5 0";
+    assert!(Field::Destination.write(&mut nav, value));
+    assert!(!Field::Destination.write(&mut nav, "workspace 5 0 0 0"));
+    assert!(!Field::Destination.write(&mut nav, "workspace 01ARZ3NDEKTSV4RRFFQ69G5FAV 0 NaN 0"));
+    assert_eq!(Field::Destination.read(&nav), value);
 }

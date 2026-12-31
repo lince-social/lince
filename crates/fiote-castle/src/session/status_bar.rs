@@ -521,6 +521,13 @@ fn open(
                                 c(w);
                                 q.open_page(w, Page::Details);
                             });
+                            if !active(s).is_empty() {
+                                let (q, c, id) = (p.clone(), close.clone(), active(s).to_owned());
+                                plain(w, col, "Canvas and tool settings", move |w| {
+                                    c(w);
+                                    settings::open_fiote(&q, w, &id);
+                                });
+                            }
                         }
                         Field::Speed => {
                             caption(

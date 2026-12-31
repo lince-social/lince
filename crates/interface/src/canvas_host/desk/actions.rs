@@ -402,10 +402,22 @@ impl Session {
         let mut result = self.inspect(scene)?;
         let req = &work.call.request;
         let alias = req["request_id"].as_str().unwrap_or_default();
+        let protein_change = req["op"] == "edit" && req["protein"].is_string();
+        let verified = verified
+            && (!protein_change
+                || self.grant.subject.is_some_and(|pid| {
+                    super::super::setting(scene, pid, crate::records::AREA_PROTEIN)
+                        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                        .is_some_and(|stored| stored == req["resolved_query"])
+                }));
+        if verified && protein_change {
+            result["protein"] = req["protein"].clone();
+        }
         result["status"] = json!(match req["op"].as_str() {
             _ if !verified => "Edit applied · inspect again before continuing",
             Some("undo") => "Edit undone",
             Some("add") => "Copy added",
+            Some("edit") if protein_change => "Relation Protein updated",
             Some("edit") if req["pieces"][0]["parts"].is_array() => "Component updated",
             _ => "Sketch updated",
         });

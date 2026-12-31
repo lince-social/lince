@@ -21,12 +21,24 @@ mod native_connection;
 
 #[derive(Default)]
 struct Sink {
+    previews: AtomicUsize,
     values: Mutex<Vec<String>>,
     usage: Mutex<Vec<Usage>>,
 }
 
 #[async_trait::async_trait]
 impl TextOutput for Sink {
+    fn preview(&self, prefix: &str, text: &str, delta: &str) {
+        let index = self.previews.fetch_add(1, Ordering::Relaxed);
+        if delta == "ç" {
+            assert!(prefix.is_empty());
+            assert_eq!(text.len(), (index + 1) * 2);
+            if index < 10 {
+                assert!(self.values.lock().unwrap().is_empty());
+            }
+        }
+    }
+
     async fn update(&self, text: &str) -> Result<(), String> {
         if self.values.lock().unwrap().last().is_none_or(|s| s != text) {
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -101,6 +113,7 @@ async fn a_slow_writer_does_not_hold_up_generation_and_stop_flushes_latest_text(
         assert_eq!(saved.last().unwrap(), &"ç".repeat(1000));
         assert!(saved.windows(2).all(|w| w[1].starts_with(&w[0])));
         assert!(saved.len() < 14);
+        assert_eq!(sink.previews.load(Ordering::Relaxed), 1000);
         if !cancel {
             let reports = sink.usage.lock().unwrap();
             let timing = reports[0].timing.as_ref().unwrap();

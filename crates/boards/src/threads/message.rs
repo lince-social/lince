@@ -232,18 +232,7 @@ fn disclosure(
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    w.bound_label(
-        button,
-        LayoutStyle::default(),
-        kit::text(kit::BODY, kit::MUTED),
-        move |w| {
-            if w.get(open) {
-                "▾".into()
-            } else {
-                "▸".into()
-            }
-        },
-    );
+    lince_controls::icon::disclosure(w, button, open, kit::MUTED);
     w.label(
         button,
         LayoutStyle::default(),
@@ -876,7 +865,16 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
             if let Some(j) = job.take() {
                 w.cancel_job(j);
             }
-            if t.len() <= markdown::INLINE_PARSE_BYTES {
+            let small_append = {
+                let previous = c.borrow();
+                if *previous == t {
+                    return;
+                }
+                t.len() <= markdown::INLINE_PARSE_BYTES * 16
+                    && t.len().saturating_sub(previous.len()) <= markdown::INLINE_PARSE_BYTES
+                    && t.starts_with(previous.as_ref())
+            };
+            if t.len() <= markdown::INLINE_PARSE_BYTES || small_append {
                 let old = w.peek(blocks).unwrap_or_else(|| Arc::from([]));
                 let was = c.replace(t.clone());
                 let parsed = Arc::<[Block]>::from(if old.is_empty() || was.is_empty() {
@@ -1628,14 +1626,14 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
             "Show / hide tool transcript"
         };
         let s2 = s.clone();
-        let toggle = w.label(
+        let toggle = w.node(
             controls,
-            LayoutStyle::default()
+            NodeKind::Box,
+            LayoutStyle::row()
                 .min_w(look::MIN_TARGET)
                 .min_h(look::MIN_TARGET)
-                .pad_xy(6., 3.),
-            look::text(look::BODY, look::MUTED),
-            "▸",
+                .align(Align::Centre, Align::Centre),
+            Visual::NONE,
         );
         look::make_button(w, toggle, Some(caption.into()), move |w| {
             toggle_transcript(w, &s2, r, thread)
@@ -1657,7 +1655,7 @@ fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
         let preview = preview.to_owned();
         w.effect(move |w| {
             let open = w.get(s3.transcripts).into_iter().find(|x| x.0 == r);
-            w.set_text(toggle, Arc::from(if open.is_some() { "▾" } else { "▸" }));
+            lince_controls::icon::chevron(w, toggle, open.is_some(), look::MUTED);
             w.semantics(
                 toggle,
                 Semantics {

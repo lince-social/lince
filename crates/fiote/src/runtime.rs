@@ -262,8 +262,23 @@ struct Prefix<'a> {
 
 #[async_trait::async_trait]
 impl TextOutput for Prefix<'_> {
+    fn plan_window(&self, window: crate::provider::PlanWindow) {
+        self.output.plan_window(window);
+    }
+
     fn first_byte(&self) {
         self.output.first_byte();
+    }
+
+    fn preview(&self, _: &str, text: &str, delta: &str) {
+        let separator = if self.text.is_empty() || text.is_empty() {
+            0
+        } else {
+            2
+        };
+        if !self.defer && self.text.len() + separator + text.len() <= MAX_CONTEXT_BYTES {
+            self.output.preview(self.text, text, delta);
+        }
     }
 
     async fn usage(&self, usage: nucleus::operation::Usage) -> Result<(), String> {

@@ -669,7 +669,7 @@ fn select_choices(option: &Value) -> impl Iterator<Item = (Option<&str>, &str, &
         })
 }
 
-fn choices(option: &Value) -> Vec<(String, Value)> {
+pub(super) fn choices(option: &Value) -> Vec<(String, Value)> {
     if option["type"] == "boolean" {
         return vec![("Off".into(), false.into()), ("On".into(), true.into())];
     }

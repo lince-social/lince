@@ -740,6 +740,7 @@ impl Connection {
                                 );
                             }
                             buffer.text.push_str(&chunk.text);
+                            output.preview("", &buffer.text, &chunk.text);
                             buffer.dirty = true;
                         } else {
                             buffer.flush(output).await?;
@@ -846,11 +847,16 @@ mod delivery_tests {
         started: Notify,
         release: Notify,
         delivered: Mutex<Vec<String>>,
+        previews: std::sync::Mutex<Vec<String>>,
         fail: bool,
     }
 
     #[async_trait::async_trait]
     impl crate::provider::TextOutput for SlowOutput {
+        fn preview(&self, _: &str, text: &str, _: &str) {
+            self.previews.lock().unwrap().push(text.into());
+        }
+
         async fn update(&self, text: &str) -> Result<(), String> {
             if text == "A" {
                 self.started.notify_one();
@@ -921,6 +927,8 @@ mod delivery_tests {
                     tx.send(chunk(text)).await.unwrap();
                 }
                 drop(tx.reserve().await.unwrap());
+                assert_eq!(*output.previews.lock().unwrap(), ["A", "AB", "ABC", "ABC…"]);
+                assert!(output.delivered.lock().await.is_empty());
                 match ending {
                     "complete" => done.take().unwrap().send(Ok(StopReason::EndTurn)).unwrap(),
                     "provider failure" => done.take().unwrap().send(Err(ending.into())).unwrap(),

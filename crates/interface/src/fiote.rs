@@ -314,6 +314,15 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
         self.panel.is_local_person(w, participant)
     }
+    fn preview(&self, w: &mut World, message: lince_content::bus::RecordId) -> Option<Arc<str>> {
+        let uid = self
+            .uids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .uid(message)
+            .cloned()?;
+        self.panel.preview(w, &uid)
+    }
     fn waits(&self, w: &mut World, message: lince_content::bus::RecordId) -> String {
         waits(&self.panel, &self.uids, w, message)
     }
@@ -359,6 +368,15 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
     }
     fn writing(&self, w: &mut World, writing: bool) {
         self.panel.writing(w, writing);
+    }
+    fn preview(&self, w: &mut World, message: lince_content::bus::RecordId) -> Option<Arc<str>> {
+        let uid = self
+            .uids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .uid(message)
+            .cloned()?;
+        self.panel.preview(w, &uid)
     }
     fn waits(&self, w: &mut World, message: lince_content::bus::RecordId) -> String {
         waits(&self.panel, &self.uids, w, message)
@@ -778,7 +796,6 @@ fn fiote_new_thread_tracks_the_preset_without_reopening() {
             &Default::default(),
         );
         let gap = 8. * theme.spacing();
-        let size = 12. * theme.font();
         stage.w().set_theme(theme);
         stage.pump();
         let within = stage.find(Role::ComboBox, "In").unwrap();
@@ -787,16 +804,14 @@ fn fiote_new_thread_tracks_the_preset_without_reopening() {
         let message = stage.find(Role::TextInput, "Message").unwrap();
         let w = stage.w();
         let marker = w.rows.children(within).last().unwrap();
-        let text = &w.rows.text[&marker];
-        assert_eq!(&*text.text, "▼");
-        let actual = w.styles.text[text.style.0 as usize].size;
-        assert!(
-            (actual - size).abs() < 0.01,
-            "{scheme:?} marker {actual} vs {size}"
-        );
+        let down = lince_controls::icon::key(w, lince_controls::icon::Icon::ChevronDown);
+        assert_eq!(w.images.nodes[&marker].key, down);
+        assert!(w.images.nodes[&marker].tint.is_some());
+        let bounds = w.rows.lbox[marker as usize];
+        assert_eq!([bounds.w, bounds.h], [18., 18.], "{scheme:?}");
         assert_eq!(w.layout_of(within).gap[0], gap, "{scheme:?}");
         let heights = [within, to, search, message].map(|n| w.rows.lbox[n as usize].h);
-        println!("{scheme:?} gap {gap}, marker {actual}, control heights {heights:?}");
+        println!("{scheme:?} gap {gap}, control heights {heights:?}");
         assert!(heights[0] >= 34.);
         assert_eq!(heights, [heights[0]; 4], "{scheme:?}");
     }

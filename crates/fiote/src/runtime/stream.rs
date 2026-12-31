@@ -29,6 +29,10 @@ struct Stream<'a> {
 
 #[async_trait::async_trait]
 impl TextOutput for Stream<'_> {
+    fn plan_window(&self, window: crate::provider::PlanWindow) {
+        self.output.plan_window(window);
+    }
+
     fn first_byte(&self) {
         self.output.first_byte();
     }
@@ -63,6 +67,7 @@ impl TextOutput for Stream<'_> {
         }) {
             return Ok(());
         }
+        self.output.preview("", text, delta);
         let first = {
             let mut reports = self.reports.lock().expect("stream reports");
             let now = elapsed(self.start);

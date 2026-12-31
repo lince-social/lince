@@ -6,7 +6,7 @@ mod mcp;
 pub(super) mod parts;
 mod permissions;
 mod providers;
-mod threads;
+pub(super) mod threads;
 
 use super::{Page, Panel, Section, Status};
 use lince_content::{

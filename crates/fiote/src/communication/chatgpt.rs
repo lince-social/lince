@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use super::{
     auth::{self, Session},
     provider::{
-        DiscardText, Message, Model, Provider, Reply, TextOutput, ToolCall, ToolDefinition,
+        DiscardText, Message, Model, PlanWindow, Provider, Reply, TextOutput, ToolCall,
+        ToolDefinition,
     },
 };
 use crate::config::Settings;
@@ -40,7 +41,7 @@ impl ChatGpt {
         })
     }
     pub async fn models(&self) -> Result<Vec<Model>, String> {
-        let response = self.send("models", None).await?;
+        let response = self.send("models", None, &DiscardText).await?;
         let value = auth::json(response).await?;
         let models = value["models"]
             .as_array()
@@ -173,22 +174,11 @@ impl ChatGpt {
         }
         Ok(request)
     }
-    async fn response(&self, request: &Value) -> Result<reqwest::Response, String> {
-        self.response_at("responses", "text/event-stream", request)
-            .await
-    }
-    async fn response_at(
-        &self,
-        path: &str,
-        accept: &str,
-        request: &Value,
-    ) -> Result<reqwest::Response, String> {
-        self.send(path, Some((accept, request))).await
-    }
     async fn send(
         &self,
         path: &str,
         post: Option<(&str, &Value)>,
+        output: &dyn TextOutput,
     ) -> Result<reqwest::Response, String> {
         let url = format!("{}{path}", self.endpoint);
         let mut access = self.session.access(None, false).await?;
@@ -213,6 +203,9 @@ impl ChatGpt {
                 .send()
                 .await
                 .map_err(|_| failure)?;
+            for window in window_headers(response.headers()) {
+                output.plan_window(window);
+            }
             let status = response.status();
             if status.is_success()
                 || (path == "responses/compact" && matches!(status.as_u16(), 404 | 405 | 501))
@@ -400,12 +393,12 @@ impl Provider for ChatGpt {
             return Ok(None);
         }
         let response = match self
-            .response_at(
+            .send(
                 "responses/compact",
-                "application/json",
-                &json!({
+                Some(("application/json", &json!({
                     "model": self.settings.model, "instructions": system, "input": request["input"],
-                }),
+                }))),
+                output,
             )
             .await
         {
@@ -495,7 +488,11 @@ impl Provider for ChatGpt {
         output: &dyn TextOutput,
     ) -> Result<Reply, String> {
         let response = self
-            .response(&self.request(system, messages, tools)?)
+            .send(
+                "responses",
+                Some(("text/event-stream", &self.request(system, messages, tools)?)),
+                output,
+            )
             .await?;
         let content_type = response
             .headers()
@@ -545,6 +542,11 @@ impl Provider for ChatGpt {
             let mut event: Value =
                 serde_json::from_str(&event.data).map_err(|_| "Invalid ChatGPT stream event.")?;
             match event["type"].as_str().unwrap_or_default() {
+                "codex.rate_limits" => {
+                    for window in event_windows(&event) {
+                        output.plan_window(window);
+                    }
+                }
                 "response.output_item.done" => {
                     let index = event["output_index"].as_u64().filter(|index| *index < 4096).ok_or("Invalid finalized output index.")?;
                     let item = event.get_mut("item").ok_or("Missing finalized output item.")?.take();
@@ -598,4 +600,51 @@ fn usage(model: &str, value: &Value) -> nucleus::operation::Usage {
         value["output_tokens"].as_u64(),
         value["total_tokens"].as_u64(),
     )
+}
+
+fn window_headers(headers: &reqwest::header::HeaderMap) -> impl Iterator<Item = PlanWindow> + '_ {
+    ["primary", "secondary"]
+        .into_iter()
+        .filter_map(move |slot| {
+            let field = |key| headers.get(format!("x-codex-{slot}-{key}"))?.to_str().ok();
+            let window = PlanWindow {
+                window_minutes: field("window-minutes")?.parse().ok()?,
+                reset_at: field("reset-at")?.parse().ok()?,
+                used_percent: field("used-percent")?.parse().ok()?,
+                remaining_tokens: field("remaining-tokens").and_then(|n| n.parse().ok()),
+            };
+            window.valid().then_some(window)
+        })
+}
+
+fn event_windows(event: &Value) -> impl Iterator<Item = PlanWindow> + '_ {
+    ["primary", "secondary"]
+        .into_iter()
+        .filter_map(move |slot| {
+            let window: PlanWindow =
+                serde_json::from_value(event["rate_limits"][slot].clone()).ok()?;
+            window.valid().then_some(window)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plan_windows_follow_the_service_period_and_reject_incomplete_reports() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("x-codex-secondary-reset-at", "2000000000".parse().unwrap());
+        headers.insert("x-codex-secondary-used-percent", "22.5".parse().unwrap());
+        assert_eq!(window_headers(&headers).count(), 0);
+        headers.insert("x-codex-secondary-window-minutes", "10080".parse().unwrap());
+        let weekly = window_headers(&headers).next().unwrap();
+        assert_eq!(weekly.used_percent, 22.5);
+        assert_eq!(weekly.remaining_tokens, None);
+        let event = json!({"rate_limits":{
+            "primary":{"used_percent":101,"window_minutes":300,"reset_at":2000000000u64},
+            "secondary":{"used_percent":22.5,"window_minutes":10080,"reset_at":2000000000u64}
+        }});
+        assert_eq!(event_windows(&event).collect::<Vec<_>>(), [weekly]);
+    }
 }

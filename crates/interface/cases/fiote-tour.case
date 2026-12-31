@@ -263,8 +263,7 @@ wait for label "Scripted Careful answers*Where does adding*" in "Fiote"
 expect label "Where does adding a contact get confusing?" in "Fiote" shown
 expect button "To" in "Fiote" value "Design"
 expect image "Design" in "Fiote" shown
-# No model badge or identifier in chat (F2, Conversation): models wait in Thread details.
-expect any "*careful-2*" in "Fiote" absent
+wait for button "Thread model" in "Fiote" value "careful-2"
 expect combo "Model for Design" in "Fiote" absent
 expect field "Message" in "Fiote" focused
 
@@ -543,7 +542,13 @@ expect button "Check Where does adding a contact get confusing?" in "Fiote" unch
 expect button "Check Who should review the contact page?" in "Fiote" unchecked
 expect button "Check Review this, please." in "Fiote" unchecked
 expect button "Check Thread 1" in "Fiote" unchecked
-expect button "*" in "Fiote" showing 19
+expect button "Working directory" in "Fiote" shown
+expect button "Thread model" in "Fiote" shown
+expect button "Reasoning effort" in "Fiote" shown
+expect button "Thread activity" in "Fiote" shown
+expect button "Tokens per second" in "Fiote" shown
+expect button "Customize status bar" in "Fiote" shown
+expect button "*" in "Fiote" showing 25
 expect field "*" in "Fiote" showing 3
 expect combo "*" in "Fiote" absent
 expect check "*" in "Fiote" absent

@@ -51,8 +51,42 @@ fn external(status: &Value, thread: &str) -> bool {
     status["agent"].is_object() || agent_state(status, thread).is_object()
 }
 
+fn reported(status: &Value, thread: &str) -> (Option<u64>, Option<u64>) {
+    if thread.is_empty() {
+        return (None, None);
+    }
+    let agent = &agent_state(status, thread)["usage"];
+    if agent.is_object() {
+        return (
+            agent["used"].as_u64(),
+            agent["size"].as_u64().filter(|n| *n > 0),
+        );
+    }
+    if text(&status["session"], "thread") != thread {
+        return (None, None);
+    }
+    let Some(last) = array(&status["usage"])
+        .iter()
+        .rev()
+        .find(|r| r["scope"] == "request" || r["scope"] == "cumulative session")
+    else {
+        return (None, None);
+    };
+    let used = last["context_used"]
+        .as_u64()
+        .or_else(|| last["total_tokens"].as_u64())
+        .or_else(|| {
+            last["input_tokens"]
+                .as_u64()
+                .map(|n| n.saturating_add(last["output_tokens"].as_u64().unwrap_or(0)))
+        });
+    (used, last["context_capacity"].as_u64().filter(|n| *n > 0))
+}
+
 fn measured(status: &Value, thread: &str, counts: &[u64; 11]) -> bool {
-    context(status, thread)["bytes"].is_object() || counts[0] > 0
+    context(status, thread)["bytes"].is_object()
+        || counts[0] > 0
+        || reported(status, thread).0.is_some()
 }
 
 fn percentage(used: u64, limit: u64) -> String {
@@ -69,17 +103,13 @@ fn sizes(status: &Value, thread: &str, draft: usize) -> ([u64; 11], u64) {
     let bytes = ctx["limit"]
         .as_u64()
         .or_else(|| status["settings"]["context_budget_bytes"].as_u64());
-    let reported = agent_state(status, thread)["usage"]["size"]
-        .as_u64()
-        .filter(|n| *n > 0)
-        .map(|n| n.saturating_mul(3));
-    let limit = match (bytes, reported) {
+    let configured = bytes.map(|bytes| (bytes / 3).max(1));
+    let limit = match (configured, reported(status, thread).1) {
         (Some(configured), Some(capacity)) => configured.min(capacity),
         (Some(configured), None) => configured,
         (None, Some(capacity)) => capacity,
-        (None, None) => 512 * 1024,
-    }
-    .max(1);
+        (None, None) => 512 * 1024 / 3,
+    };
     let mut counts = PARTS.map(|(key, _, _)| ctx["bytes"][key].as_u64().unwrap_or_default());
     if ctx["bytes"].is_null() {
         let mut present = false;
@@ -96,11 +126,19 @@ fn sizes(status: &Value, thread: &str, draft: usize) -> ([u64; 11], u64) {
     (counts, limit)
 }
 
-fn amount(bytes: u64) -> String {
-    if bytes < 1024 {
-        format!("{bytes} B")
+fn tokens(bytes: u64) -> u64 {
+    bytes.div_ceil(3)
+}
+
+fn amount(count: u64) -> String {
+    format!("{count} {}", if count == 1 { "token" } else { "tokens" })
+}
+
+fn compact(count: u64) -> String {
+    if count < 1000 {
+        count.to_string()
     } else {
-        format!("{:.1} KiB", bytes as f64 / 1024.)
+        format!("{:.1}k", count as f64 / 1000.)
     }
 }
 
@@ -250,7 +288,7 @@ pub(super) fn mount(
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .h(Sizing::Fixed(22.))
+            .min_h(26.)
             .align(Align::Start, Align::Centre)
             .gap(8.),
         Visual::NONE,
@@ -263,12 +301,13 @@ pub(super) fn mount(
             .h(Sizing::Fixed(6.))
             .clip(),
         Visual {
-            fill: look::BORDER,
+            fill: QUIET_EDGE,
             radius: 3.,
             ..Visual::NONE
         },
     );
-    let number = look::label(w, row, look::SMALL, look::MUTED, "");
+    let number = look::label(w, row, look::SMALL, SECONDARY, "");
+    lince_controls::icon::disclosure(w, row, open, SECONDARY);
     look::make_button(w, row, Some("Inspect context".into()), move |w| {
         let next = !w.peek(open).unwrap_or(false);
         w.set(open, next);
@@ -288,27 +327,41 @@ pub(super) fn mount(
         let data = source(w, &panel, fresh);
         let status = data.as_ref().map_or(&Value::Null, |s| &s.visible);
         let (counts, limit) = sizes(status, &shown, draft);
-        let used = counts.iter().sum::<u64>();
+        let (actual, capacity) = reported(status, &shown);
+        let draft = tokens(draft as u64);
+        let before = actual.unwrap_or_else(|| tokens(counts[..10].iter().sum()));
+        let used = before.saturating_add(draft);
         let known = measured(status, &shown, &counts);
-        let percent = if known {
-            percentage(used, limit)
+        let percent = percentage(used, limit);
+        let estimate = if actual.is_none() || draft > 0 {
+            "≈"
         } else {
-            "—".into()
+            ""
         };
-        let suffix = if draft == 0 {
-            String::new()
-        } else {
-            format!(" +{draft} B")
-        };
-        let value = format!("{} {percent}{suffix}", if expanded { "▾" } else { "▸" });
-        let tooltip = if known {
+        let budget = if capacity == Some(limit) { "" } else { "≈" };
+        let value = if known {
             format!(
-                "Estimated context · {} of {} · {percent} · draft {draft} B · inspect",
-                amount(used),
-                amount(limit),
+                "{estimate}{} / {budget}{} tokens · {percent}",
+                compact(used),
+                compact(limit)
             )
         } else {
-            format!("Context unavailable · draft {draft} B · inspect")
+            "Context —".into()
+        };
+        let tooltip = if known {
+            let label = if actual.is_some() && draft == 0 {
+                "Reported context"
+            } else {
+                "Estimated context"
+            };
+            format!(
+                "{label} · {} of {budget}{} · {percent} · draft ≈{} · inspect",
+                amount(used),
+                amount(limit),
+                amount(draft)
+            )
+        } else {
+            format!("Context unavailable · draft ≈{} · inspect", amount(draft))
         };
         w.untrack(|w| {
             w.set_text(number, value.into());
@@ -326,13 +379,19 @@ pub(super) fn mount(
             if !known {
                 return;
             }
-            for (i, bytes) in counts.into_iter().enumerate() {
-                if bytes > 0 {
+            let mut weights = counts.map(|n| n as f32 / 3.);
+            if actual.is_some() {
+                weights = [0.; 11];
+                weights[8] = before as f32;
+            }
+            weights[10] = draft as f32;
+            for (i, weight) in weights.into_iter().enumerate() {
+                if weight > 0. {
                     w.node(
                         bar,
                         NodeKind::Box,
                         LayoutStyle::default()
-                            .w(Sizing::Fill(bytes as f32))
+                            .w(Sizing::Fill(weight))
                             .min_w(2.)
                             .h(Sizing::Fill(1.)),
                         Visual {
@@ -375,6 +434,7 @@ pub(super) fn mount(
                 .is_null()
                 .then(|| status["instructions"].clone()),
             sizes(status, &scope, 0),
+            reported(status, &scope),
             agent["usage"].clone(),
             agent["commands"].clone(),
         ))
@@ -409,7 +469,7 @@ fn inspector(
         NodeKind::Scroll,
         layout,
         Visual {
-            fill: look::SELECTED,
+            fill: CONTROL,
             radius: 6.,
             ..Visual::NONE
         },
@@ -432,12 +492,20 @@ fn inspector(
             .map(|f| text(f, "title"))
             .filter(|title| !title.is_empty())
             .unwrap_or("Estimated input");
+        let (actual, capacity) = reported(status, thread);
+        let basis = if actual.is_some() {
+            "Provider report"
+        } else {
+            "Estimate"
+        };
+        let used = actual.unwrap_or_else(|| tokens(counts.iter().sum()));
+        let budget = if capacity == Some(limit) { "" } else { "≈" };
         caption(
             w,
             body,
             &format!(
-                "{name} · {} of {} before draft",
-                amount(counts.iter().sum()),
+                "{name} · {basis} · {} of {budget}{} before draft",
+                amount(used),
                 amount(limit)
             ),
         );
@@ -448,17 +516,17 @@ fn inspector(
             "No context estimate yet. Choose a single Fiote or wait for its first request.",
         );
     }
-    if known && ctx["bytes"].is_null() {
+    if known && ctx["bytes"].is_null() && counts[0] > 0 {
         caption(
             w,
             body,
             "Preview of system instructions and draft only. The first request includes startup data and available tools.",
         );
-    } else if known {
+    } else if ctx["bytes"].is_object() {
         caption(
             w,
             body,
-            "Last request plus your draft. Replies and attachments can change the next request. Binary data and private provider memory are hidden.",
+            "The breakdown estimates the last request plus your draft. Replies and attachments can change the next request. Binary data and private provider memory are hidden.",
         );
         if array(&ctx["messages"]).is_empty() && text(ctx, "scope").contains("omitted") {
             caption(w, body, text(ctx, "scope"));
@@ -470,7 +538,7 @@ fn inspector(
         caption(
             w,
             body,
-            "The bar estimates what Lince sends. External agents manage their own memory.",
+            "External agents manage their own memory. The breakdown estimates what Lince supplies.",
         );
         if let (Some(used), Some(capacity)) = (
             usage["used"].as_u64(),
@@ -507,7 +575,7 @@ fn inspector(
             w,
             body,
             &format!(
-                "Automatic compaction starts at {}. The turn budget counts all requests.",
+                "Automatic compaction starts at about {}. The turn budget counts all requests.",
                 amount(limit - limit / 5)
             ),
         );
@@ -533,7 +601,7 @@ fn inspector(
             let current = draft.clone();
             w.effect(move |w| {
                 let size = current(w);
-                w.untrack(|w| caption(w, line, &format!("{size} B")));
+                w.untrack(|w| caption(w, line, &format!("≈{}", amount(tokens(size as u64)))));
             });
         } else {
             let data = data.clone();
@@ -541,7 +609,7 @@ fn inspector(
             settings::parts::closed_named(
                 w,
                 line,
-                &amount(counts[i]),
+                &format!("≈{}", amount(tokens(counts[i]))),
                 &format!("Inspect {title}"),
                 move |w, parent| {
                     let status = data.as_ref().map_or(&Value::Null, |s| &s.visible);
@@ -584,7 +652,7 @@ mod tests {
         let (panel, changed) = host.get().unwrap();
         let meter = stage.find(Role::Button, "Inspect context").unwrap();
         let hint = |w: &World| w.rows.handlers[&meter].tooltip.clone().unwrap();
-        assert!(hint(stage.w()).starts_with("Context unavailable · draft 3 B"));
+        assert!(hint(stage.w()).starts_with("Context unavailable · draft ≈1 token"));
         stage.w().set(
             panel.dashboards,
             Some(status(json!({
@@ -593,13 +661,13 @@ mod tests {
         );
         stage.pump();
         let automatic = hint(stage.w());
-        assert!(automatic.starts_with("Estimated context · 7 B of "));
+        assert!(automatic.starts_with("Estimated context · 3 tokens of "));
         assert!(automatic.contains("<1%"));
         panel.fresh.borrow_mut().automatic = false;
         panel.fresh.borrow_mut().to = vec!["design".into()];
         stage.w().notify(changed.id);
         stage.pump();
-        assert!(hint(stage.w()).starts_with("Estimated context · 14 B of "));
+        assert!(hint(stage.w()).starts_with("Estimated context · 5 tokens of "));
         panel.fresh.borrow_mut().to.push("root".into());
         stage.w().notify(changed.id);
         stage.pump();
@@ -631,7 +699,7 @@ mod tests {
         );
         let meter = stage.find(Role::Button, "Inspect context").unwrap();
         let hint = stage.w().rows.handlers[&meter].tooltip.clone().unwrap();
-        assert!(hint.starts_with("Estimated context · 75 B of 8.0 KiB · <1%"));
+        assert!(hint.starts_with("Estimated context · 25 tokens of ≈2730 tokens · <1%"));
         stage.click(Role::Button, "Inspect context").unwrap();
         assert!(stage.find(Role::Button, "Inspect Tool calls").is_some());
         let results = stage.find(Role::Button, "Inspect Tool results").unwrap();
@@ -689,7 +757,7 @@ mod tests {
                 .tooltip
                 .as_deref()
                 .unwrap()
-                .contains("draft 2 B")
+                .contains("draft ≈1 token")
         );
         stage.click(Role::Button, "Inspect context").unwrap();
         assert!(
@@ -704,7 +772,7 @@ mod tests {
                 .tooltip
                 .as_deref()
                 .unwrap()
-                .contains("draft 6 B")
+                .contains("draft ≈2 tokens")
         );
         stage.click(Role::Button, "Inspect context").unwrap();
         assert!(
@@ -734,11 +802,22 @@ mod tests {
     }
 
     #[test]
+    fn token_counts_follow_the_current_thread_and_skip_summary_requests() {
+        let status = json!({"session":{"thread":"one"},"usage":[
+            {"scope":"request","input_tokens":256,"output_tokens":17},
+            {"scope":"summary","total_tokens":6800}
+        ]});
+        assert_eq!(reported(&status, "one"), (Some(273), None));
+        assert_eq!(reported(&status, "two"), (None, None));
+        assert_eq!(tokens("café".len() as u64), 2);
+    }
+
+    #[test]
     fn agent_capacity_applies_only_to_the_matching_session() {
         let status =
             json!({"agent_session":{"thread":"one","state":{"usage":{"size":65536,"used":4533}}}});
-        assert_eq!(sizes(&status, "one", 0).1, 65536 * 3);
-        assert_eq!(sizes(&status, "other", 0).1, 512 * 1024);
+        assert_eq!(sizes(&status, "one", 0).1, 65536);
+        assert_eq!(sizes(&status, "other", 0).1, 512 * 1024 / 3);
     }
 
     #[test]
@@ -746,9 +825,9 @@ mod tests {
         let s = json!({"settings":{"context_budget_bytes":8192},"session":{"thread":"a","context":{"bytes":{"system":20,"user":55,"results":100},"limit":16384}}});
         let (parts, limit) = sizes(&s, "a", "á".len());
         assert_eq!(parts.iter().sum::<u64>(), 177);
-        assert_eq!(limit, 16384);
+        assert_eq!(limit, 16384 / 3);
         let (parts, limit) = sizes(&s, "b", 5);
         assert_eq!(parts.iter().sum::<u64>(), 5);
-        assert_eq!(limit, 8192);
+        assert_eq!(limit, 8192 / 3);
     }
 }

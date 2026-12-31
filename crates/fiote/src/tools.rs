@@ -17,7 +17,7 @@ pub(crate) mod receipts;
 pub(crate) mod sandbox;
 mod workspace;
 
-pub use changes::file_diff;
+pub use changes::{branch, file_diff};
 pub use command::RunCommand;
 pub use workspace::project_guidance;
 

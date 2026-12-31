@@ -1,4 +1,4 @@
-pub(crate) const COUNT: usize = 47;
+pub(crate) const COUNT: usize = 49;
 
 pub(crate) fn source(index: usize) -> &'static str {
     match index {
@@ -49,6 +49,12 @@ pub(crate) fn source(index: usize) -> &'static str {
         44 => keyboard(),
         45 => floor(),
         46 => sidebar(),
+        47 => {
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>"##
+        }
+        48 => {
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>"##
+        }
         _ => panic!("unknown icon index {index}"),
     }
 }

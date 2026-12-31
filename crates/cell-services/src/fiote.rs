@@ -42,10 +42,12 @@ mod output;
 mod pairings;
 pub mod physical_workspace;
 mod pictures;
+mod plan;
 mod profiles;
 mod accounts;
 mod runs;
 mod skills;
+mod stream;
 mod talk;
 mod threads_view;
 #[cfg(test)]
@@ -144,6 +146,8 @@ pub struct Host {
     assignment_wake: Arc<tokio::sync::Notify>,
     revision: Arc<AtomicU64>,
     changes: Changes,
+    streams: Arc<stream::Streams>,
+    plans: Arc<plan::Plans>,
 }
 
 #[derive(Clone, Default)]
@@ -311,6 +315,8 @@ impl Host {
             assignment_wake: Default::default(),
             revision: Default::default(),
             changes: Default::default(),
+            streams: Default::default(),
+            plans: Arc::new(plan::Plans::open(&directory)),
             engine,
             directory,
             running: Default::default(),
@@ -930,6 +936,8 @@ impl Service for Host {
         let mut status = self.dispatch_request(request).await?;
         if delegated {
             status.hide_operator_details();
+        } else if status.plan_usage.is_null() {
+            status.plan_usage = self.plans.usage("");
         }
         Ok(status)
     }
@@ -1788,11 +1796,11 @@ impl Host {
                         .scope(&record, Some(&thread), &project.directory);
             }
             self.thread_requests(&thread, &mut status).await;
-            self.inspect_session(&thread, &record, &mut status).await?;
             let (recipients, choices, participants) = self.thread_people(&thread).await?;
             status.recipients = recipients;
             status.thread_choices = choices;
             status.participants = participants;
+            self.inspect_session(&thread, &record, &mut status).await?;
             status.waiting = self.thread_waiting(&thread).await;
         }
         Ok(status)
@@ -2339,6 +2347,8 @@ impl Host {
                 context_path: Some(context_path),
                 source_message,
                 usage_path: Some(usage_path),
+                live: Some(host.streams.writer(&thread, &reply)),
+                meter: Some(host.meter(&slot)),
                 writer: &native,
                 message: &reply,
                 text: Default::default(),

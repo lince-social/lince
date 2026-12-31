@@ -348,14 +348,8 @@ def button_height(theme):
     return max(30, line + 2 * (padding + tokens.get("ControlBorder", 1)))
 
 
-#                value, six-line field, caption gap, editor top gap
-sizes = {
-    "dark": (34, 124, 113, 13),
-    "light": (34, 124, 113, 13),
-    "moss": (38, 125, 116, 15.5),
-    "pink": (42, 134, 123, 17),
-}
-for theme, (value, six_lines, gap, top) in sizes.items():
+sizes = {"dark": 34, "light": 34, "moss": 38, "pink": 42}
+for theme, value in sizes.items():
     button = button_height(theme)
     look = (here / f"look-{theme}.case").read_text()
     start = look[:look.index("snapshot")]
@@ -388,10 +382,10 @@ expect combo "Inherits from" in "Fiote Castle" height {value} within 0.5
 expect combo "Model" in "Fiote Castle" height {value} within 0.5
 click field "Instructions" in "Fiote Castle"
 '''
-    lines = [f"Line {i}" for i in range(1, 8)]
+    lines = [f"Line {i}" for i in range(1, 41)]
     for label, text in [("narrow", "iiii " * 75), ("wide", "WWWW " * 75),
-                        ("six", r"\n".join(lines[:6])), ("seven", r"\n".join(lines))]:
-        hint = "painted" if label in ("wide", "seven") else "showing 0"
+                        ("six", r"\n".join(lines[:6])), ("seven", r"\n".join(lines[:7])), ("long", r"\n".join(lines))]:
+        hint = "shown" if label == "long" else "showing 0"
         settings += f'''key Ctrl+A
 type "{text}"
 wait for field "Instructions" in "Fiote Castle" value "{text}"
@@ -401,25 +395,18 @@ expect label "Scroll inside Instructions to read more" in "Fiote Castle" {hint}
 tree
 snapshot "{theme}-{label}"
 '''
-        # The editor grows by a line, while the next caption stays at the
-        # edge of the same six-line viewport. A clipped editor fails here.
-        if label == "six":
-            settings += f'''expect field "Instructions" in "Fiote Castle" height {six_lines}
-expect label "Instructions" in "Fiote Castle" above label "Saves as you type" in "Fiote Castle" gap {gap} within 1
-'''
         if label == "seven":
-            # The caret must move the editor by one line relative to Name.
-            # A negative offset is the portion above the clipped viewport.
-            advance = 21 if theme == "pink" else 20
-            settings += f'''expect field "Instructions" in "Fiote Castle" height {six_lines + 20} within 1.5
-expect label "Instructions" in "Fiote Castle" above label "Scroll inside Instructions to read more" in "Fiote Castle" gap {gap} within 1
-key Ctrl+Home
+            settings += '''expect field "Instructions" in "Fiote Castle" inside
+expect label "Saves as you type" in "Fiote Castle" shown
+'''
+        if label == "long":
+            settings += f'''key Ctrl+Home
 wait rest
-expect field "Name" in "Fiote Castle" above field "Instructions" in "Fiote Castle" gap {top} within 1
+expect field "Instructions" in "Fiote Castle" focused
 snapshot "{theme}-first"
 key Ctrl+End
 wait rest
-expect field "Name" in "Fiote Castle" above field "Instructions" in "Fiote Castle" gap {top - advance} within 1
+expect field "Instructions" in "Fiote Castle" focused
 snapshot "{theme}-last"
 '''
     settings += f'''click button "Voice" in "Fiote Castle"

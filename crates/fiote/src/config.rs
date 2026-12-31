@@ -354,6 +354,10 @@ pub struct Status {
     pub questions: Vec<PrivateQuestion>,
     #[serde(default)]
     pub usage: Vec<Usage>,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub plan_usage: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     pub agent_session: Option<AgentSession>,
     pub session: Option<PromptSession>,
     pub behavior: Behavior,
@@ -403,6 +407,8 @@ pub struct Status {
 
 impl Status {
     pub fn hide_operator_details(&mut self) {
+        self.plan_usage = Value::Null;
+        self.branch = None;
         self.tool_connections.clear();
         self.agent = None;
         self.agent_info = None;

@@ -422,6 +422,71 @@ impl Adapter {
             });
             return true;
         }
+        if let Some(body) = spec.strip_prefix(lince_fiote_castle::session::HISTORY) {
+            let enabled = serde_json::from_str::<bool>(body).map_err(|e| e.to_string());
+            let cell = self.runtime.clone();
+            self.runs.start(id, false, move |_| {
+                Box::pin(async move {
+                    let host = cell
+                        .fiote
+                        .as_ref()
+                        .ok_or("Fiote is unavailable in this Cell")?;
+                    let enabled = enabled?;
+                    host.set_plan_history(enabled)?;
+                    Ok(Some(Reply::new(enabled)))
+                })
+            });
+            return true;
+        }
+        if let Some(body) = spec.strip_prefix(lince_fiote_castle::session::BRANCHES) {
+            let request = serde_json::from_str::<lince_fiote_castle::session::Branches>(body)
+                .map_err(|e| e.to_string());
+            let cell = self.runtime.clone();
+            self.runs.start(id, false, move |_| {
+                Box::pin(async move {
+                    let host = cell
+                        .fiote
+                        .as_ref()
+                        .ok_or("Fiote is unavailable in this Cell")?;
+                    let request = request?;
+                    let choices = host
+                        .local_branches(
+                            &request.thread,
+                            std::path::Path::new(&request.directory),
+                            &request.current,
+                            request.switch.as_deref(),
+                        )
+                        .await?;
+                    Ok(Some(Reply::new(choices)))
+                })
+            });
+            return true;
+        }
+        if let Some(thread) = spec.strip_prefix(lince_fiote_castle::session::STREAM) {
+            let cell = self.runtime.clone();
+            let thread = thread.to_owned();
+            self.runs.start(id, false, move |ctx| {
+                Box::pin(async move {
+                    let host = cell
+                        .fiote
+                        .as_ref()
+                        .ok_or("Fiote is unavailable in this Cell")?;
+                    let mut feed = host.live_replies(&thread);
+                    let reader = feed.clone();
+                    let read: lince_fiote_castle::session::ReadReplies =
+                        Arc::new(move || reader.snapshot());
+                    while !ctx.stopped() {
+                        ctx.progress(crate::bus::Progress {
+                            partial: Some(Reply::new(read.clone())),
+                            ..Default::default()
+                        });
+                        feed.changed().await;
+                    }
+                    Ok(None)
+                })
+            });
+            return true;
+        }
         if let Some(body) = spec.strip_prefix(THREADS) {
             let query = serde_json::from_str::<serde_json::Value>(body).map_err(|e| e.to_string());
             let cell = self.runtime.clone();

@@ -8,7 +8,8 @@ fn row(p: &Panel, w: &World) -> Option<Row> {
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
     let back_to_menu = p.refocus.get() == Refocus::Menu;
-    if back_to_menu {
+    let open_menu = p.refocus.get() == Refocus::OpenMenu;
+    if back_to_menu || open_menu {
         p.refocus.set(Refocus::Nothing);
     }
     let col = w.node(
@@ -88,7 +89,13 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         caption(w, view, "This thread is not available in this Cell.");
         return;
     };
-    meter::mount(p, w, col, handle.draft_bytes.clone(), None);
+    status_bar::mount(p, w, col);
+    let context = look::stack(w, col);
+    let defaults = p.defaults;
+    settings::parts::only_when(w, context, move |w| {
+        w.get(defaults)["show_context"] != false
+    });
+    meter::mount(p, w, context, handle.draft_bytes.clone(), None);
     p.handle.replace(Some(handle.clone()));
     let panel = p.clone();
     w.on_cleanup(move |_| {
@@ -246,7 +253,16 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             ..Default::default()
         },
     );
-    if back_to_menu {
+    if open_menu {
+        p.focus.set(false);
+        let panel = p.clone();
+        let id = w.after(0, move |w| {
+            if w.rows.is_live(more) {
+                menu(&panel, w, more, under, field);
+            }
+        });
+        w.on_cleanup(move |w| w.cancel_timer(id));
+    } else if back_to_menu {
         w.set_focus(Some(more));
     }
     let first = p.first.borrow().clone();
@@ -444,11 +460,20 @@ fn menu(
 ) {
     let shown = row(p, w);
     let companions = if w.ext::<Manifest>().is_some() && !p.thread.borrow().is_empty() {
-        p.data
-            .borrow()
-            .as_ref()
-            .map(|s| companions(&s.visible))
-            .unwrap_or_default()
+        if *p.data_thread.borrow() == *p.thread.borrow() {
+            p.data
+                .borrow()
+                .as_ref()
+                .map(|s| companions(&s.visible))
+                .unwrap_or_default()
+        } else {
+            shown
+                .iter()
+                .flat_map(|r| r.participants.iter())
+                .filter(|who| who.fiote())
+                .map(|who| (who.id.clone(), who.name.clone()))
+                .collect()
+        }
     } else {
         Vec::new()
     };

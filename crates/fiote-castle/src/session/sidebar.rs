@@ -538,12 +538,7 @@ fn section(p: &Panel, w: &mut World, row: NodeIdx, sign: i8, count: usize, expan
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    w.label(
-        button,
-        LayoutStyle::default(),
-        look::text(look::BODY, SECONDARY),
-        if expanded { "▾" } else { "▸" },
-    );
+    lince_controls::icon::chevron(w, button, expanded, SECONDARY);
     w.label(
         button,
         LayoutStyle::default().w(Sizing::Fill(1.)),
@@ -860,6 +855,15 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     look::make_button(w, line, Some(title.into()), move |w| {
         panel.open_thread(w, &source, &id);
     });
+    let (panel, source, id) = (
+        p.clone(),
+        r.source.clone().unwrap_or_default(),
+        r.thread.clone(),
+    );
+    w.rows.handlers.entry(card).or_default().context = Some(Rc::new(move |w, _, _| {
+        panel.refocus.set(Refocus::OpenMenu);
+        panel.open_thread(w, &source, &id);
+    }));
     dragging(p, w, line, r, nav);
     let check = check_button(p, w, card, r, title, nav);
     let can_check = !r.running;

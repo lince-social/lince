@@ -69,6 +69,10 @@ impl Checkpoint {
 struct SummaryOutput<'a>(&'a dyn TextOutput, &'a crate::runtime::TurnBudget);
 #[async_trait::async_trait]
 impl TextOutput for SummaryOutput<'_> {
+    fn plan_window(&self, window: crate::provider::PlanWindow) {
+        self.0.plan_window(window);
+    }
+
     fn first_byte(&self) {
         self.0.first_byte();
     }

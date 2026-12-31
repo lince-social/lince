@@ -63,7 +63,7 @@ impl Settings {
             .context_budget_bytes
             .is_some_and(|budget| !(MIN_CONTEXT_BYTES..=MAX_CONTEXT_BYTES).contains(&budget))
         {
-            return Err("Choose a context budget between 8 KiB and 512 KiB.".into());
+            return Err("Choose a context budget between 2,731 and 174,762 tokens.".into());
         }
         if self.account.len() > MAX_ACCOUNT_BYTES || self.account.chars().any(char::is_control) {
             return Err("Invalid native account identifier.".into());

@@ -22,12 +22,13 @@ fn pump(d: &mut StageDouble) {
 }
 
 fn opened() -> (StageDouble, Records) {
+    opened_with(ProteinDef::new(SAVED))
+}
+
+fn opened_with(def: ProteinDef) -> (StageDouble, Records) {
     let (mut d, r) = setup();
-    d.w().add_item(
-        CASTLE,
-        "Protein Castle",
-        r.builder(Kind::Protein(ProteinDef::new(SAVED))),
-    );
+    d.w()
+        .add_item(CASTLE, "Protein Castle", r.builder(Kind::Protein(def)));
     d.place(CASTLE, [0.0, 0.0], protein::SIZE, Lod::Live);
     d.focus = Some(CASTLE);
     pump(&mut d);
@@ -338,6 +339,33 @@ fn saving_needs_a_name_and_a_slug_and_takes_the_backends_answer() {
 }
 
 #[test]
+fn restored_proteins_look_up_the_saved_record_before_enabling_delete() {
+    let mut def = ProteinDef::new(SAVED);
+    def.slug = "restart-check".into();
+    let (mut d, _) = opened_with(def);
+    let (sub, query) = subscriptions(&d).pop().unwrap();
+    assert!(d.c.w.store.subs[&sub].demand.live);
+    assert_eq!(
+        serde_json::from_str::<Value>(&query).unwrap()["where"],
+        json!([{"kind_eq": "protein"}, {"quantity_gt": "0"}, {"slug_eq": "restart-check"}])
+    );
+    assert!(d.find(Role::Button, protein::DELETE).is_none());
+    snapshot(
+        &mut d,
+        sub,
+        1,
+        vec![saved_row(32, "Restart", "restart-check")],
+    );
+    pump(&mut d);
+    assert!(!d.c.w.store.subs.contains_key(&sub));
+    d.click(Role::Button, protein::DELETE).unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Delete Protein").unwrap();
+    pump(&mut d);
+    assert_eq!(deletions(&d)[0].1, 32);
+}
+
+#[test]
 fn deleting_from_the_library_keeps_another_draft_and_uses_the_record_id() {
     let (mut d, r) = opened();
     let rows = || {
@@ -537,6 +565,7 @@ fn assertion_choices_are_lazy_and_keep_identities() {
     d.click(Role::TextInput, "Assertion").unwrap();
     pump(&mut d);
     let (sub, _) = subscriptions(&d).pop().unwrap();
+    assert!(d.c.w.store.subs[&sub].demand.live);
     snapshot(
         &mut d,
         sub,
@@ -553,6 +582,7 @@ fn assertion_choices_are_lazy_and_keep_identities() {
     pump(&mut d);
     d.click(Role::Button, protein::RUN).unwrap();
     pump(&mut d);
+    assert!(!d.c.w.store.subs.contains_key(&sub));
     assert_eq!(
         runs_sent(&d).pop().unwrap().1["where"][0]["all"],
         json!([{"any":[{"concept_in":"c_43"},{"concept_in":"c_81"}]}])

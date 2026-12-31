@@ -189,7 +189,7 @@ impl Picker {
                     sub,
                     q,
                     SubDemand {
-                        live: false,
+                        live: true,
                         window: 0..PICKS,
                         fields: Arc::from([name]),
                         keys_only: false,
@@ -217,6 +217,7 @@ impl Picker {
 
     fn menu(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         self.search(w);
+        let row = dropdown::row_height(w, w.rows.item[self.field as usize]);
         let list = w.node(
             parent,
             NodeKind::Scroll,
@@ -248,7 +249,13 @@ impl Picker {
                     let title = choice.1.clone();
                     let b = look::button(w, list, &title, move |w| p.pick(w, choice.clone()));
                     w.rows.handlers.entry(b).or_default().keep_focus = true;
-                    w.set_layout(b, LayoutStyle::default().w(Sizing::Fill(1.)).pad_xy(8., 6.));
+                    w.set_layout(
+                        b,
+                        LayoutStyle::default()
+                            .w(Sizing::Fill(1.))
+                            .min_h(row)
+                            .pad_xy(8., 6.),
+                    );
                     let selected = picker.selected;
                     look::flat_choice(w, b, move |w| {
                         w.with(selected, |v| v.iter().any(|c| c.0 == key))

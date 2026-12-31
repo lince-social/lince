@@ -134,7 +134,7 @@ pub(super) fn restore(w: &mut World, item: ItemId, st: &ProteinState) {
         sub,
         query.to_string().into(),
         SubDemand {
-            live: false,
+            live: true,
             window: 0..1,
             fields: [w.schema.id("head"), w.schema.id("slug")]
                 .into_iter()

@@ -222,6 +222,12 @@ impl DrawList {
                 },
                 |it| it.drawn_level(v.lod),
             );
+            let orbit = pl.flags[row] & crate::shell::placements::pl_flags::ORBIT != 0;
+            let drawn = if orbit && v.lod != Lod::Hidden && drawn != Lod::Live {
+                Lod::Proxy
+            } else {
+                drawn
+            };
             match (drawn, item) {
                 (Lod::Summary, Some(item)) => {
                     close(self, &mut run);
@@ -269,7 +275,8 @@ impl DrawList {
                     if let Some(item) = item {
                         item.clear_span(view_id);
                     }
-                    if v.lod >= Lod::Summary
+                    if !orbit
+                        && v.lod >= Lod::Summary
                         && let Some((range, bounds)) = standin(v.row)
                         && !range.is_empty()
                     {
@@ -544,10 +551,10 @@ impl DrawList {
                         cmd,
                         base,
                         |k| {
-                            let Some(e) = ws.edges.get(k as usize) else {
+                            let Some((a, b)) = ws.edge_endpoints(k as usize) else {
                                 return true;
                             };
-                            match (row_box(pl, e.a), row_box(pl, e.b)) {
+                            match (row_box(pl, a), row_box(pl, b)) {
                                 (Some(a), Some(b)) => damage.intersects(&view.device_rect(
                                     &DRect {
                                         x0: a.x0.min(b.x0),
@@ -821,6 +828,32 @@ mod tests {
     }
 
     #[test]
+    fn orbit_keeps_its_circle_while_live_content_is_pending() {
+        let (mut shell, mut items, visible) = fixture(&[Lod::Live, Lod::Summary]);
+        for v in &visible {
+            shell.placements.flags[v.row as usize] |= crate::shell::placements::pl_flags::ORBIT;
+        }
+        items[0].chunks.clear();
+        let mut list = DrawList::default();
+        list.build(
+            0,
+            &visible,
+            &shell.placements,
+            &shell.workspaces[0],
+            &mut items,
+            &|_| None,
+            &|_| None,
+            &mut |_| panic!("Orbit already draws its own title"),
+        );
+        assert!(
+            list.cmds
+                .iter()
+                .any(|c| c.first_instance == 1000 && c.instance_count == 2)
+        );
+        assert!(items.iter().all(|it| it.spans.is_empty()));
+    }
+
+    #[test]
     fn chunk_band_follows_the_scroll_and_never_changes_cached_commands() {
         use super::super::types::{ClipGpu, InnerGpu, RootGpu, ViewGpu, root_flags, view_flags};
         use lince_wire::txn::ChunkBand;
@@ -1080,15 +1113,25 @@ mod tests {
             colour: 0,
             flags: 0,
         };
-        shell.workspaces[0].edges = vec![
+        for &row in &rows {
+            shell.placements.flags[row as usize] |= crate::shell::placements::pl_flags::ORBIT;
+        }
+        let ws = &mut shell.workspaces[0];
+        ws.edges = vec![
             e(0, 1),
+            e(1, 0),
             e(1, 2),
             e(2, 3),
             e(3, 4),
             e(4, 5),
             e(5, 0),
-            e(0, 1),
+            e(0, 2),
         ];
+        let mut encoded = Vec::new();
+        crate::scene::streams::encode_edges(&shell.placements, &ws.edges, &mut encoded);
+        assert_eq!(encoded.len(), 7);
+        ws.published_edges(&encoded);
+        assert_eq!(ws.edge_endpoints(2), Some((rows[2], rows[3])));
         let mut list = DrawList::default();
         list.build(
             0,

@@ -189,6 +189,9 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let row = v.row as usize;
+        if self.shell.placements.flags[row] & crate::shell::placements::pl_flags::ORBIT != 0 {
+            return false;
+        }
         let proxy = match self.shell.placements.content[row] {
             ContentRef::Native(i) => {
                 self.items

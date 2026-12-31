@@ -2327,7 +2327,9 @@ impl<H: Host> Stage<H> {
             let ws = &self.shell.workspaces[wsi];
             encode_edges(&self.shell.placements, &ws.edges, &mut self.scratch_prims);
             if let Some(stream) = self.publish_stream(ws.edge_stream) {
-                self.shell.workspaces[wsi].edge_stream = stream;
+                let ws = &mut self.shell.workspaces[wsi];
+                ws.edge_stream = stream;
+                ws.published_edges(&self.scratch_prims);
             }
         }
         if marks_dirty {

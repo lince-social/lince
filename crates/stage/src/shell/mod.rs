@@ -100,6 +100,7 @@ pub struct Workspace {
     incident_offsets: Vec<usize>,
     pub proxies: Stream,
     pub edge_stream: Stream,
+    pub(crate) merged_endpoints: Vec<(Row, Row)>,
     pub marks: Stream,
     pub(crate) marks_src: MarksSrc,
     pub overlay: crate::scene::overlay::Overlay,
@@ -111,6 +112,25 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    pub(crate) fn published_edges(&mut self, prims: &[crate::scene::types::Prim]) {
+        self.merged_endpoints.clear();
+        if prims.len() != self.edges.len() {
+            self.merged_endpoints
+                .extend(prims.iter().map(|p| (p.node, p.clip)));
+        }
+    }
+
+    pub(crate) fn edge_endpoints(&self, index: usize) -> Option<(Row, Row)> {
+        if self.edge_stream.dirty {
+            return None;
+        }
+        if self.merged_endpoints.is_empty() {
+            self.edges.get(index).map(|e| (e.a, e.b))
+        } else {
+            self.merged_endpoints.get(index).copied()
+        }
+    }
+
     fn rebuild_edges(&mut self) {
         self.edges.clear();
         for (_, set) in &self.edge_sets {

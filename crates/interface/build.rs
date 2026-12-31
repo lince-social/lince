@@ -20,7 +20,7 @@ fn camera_decoder() {
 }
 
 fn workspaces() {
-    let root = std::path::Path::new("../../institute/workspaces");
+    let root = std::path::Path::new("workspaces");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut presets = Vec::new();
     if root.is_dir() {

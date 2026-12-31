@@ -4,8 +4,7 @@ use nucleus::canvas::declaration::{Definition, fields};
 use std::{fmt::Write, fs};
 use tempfile::TempDir;
 
-const PRESET: &str =
-    include_str!("../../../../../../institute/workspaces/Ailuros.sandbox/Workspace.lingua");
+const PRESET: &str = include_str!("../../../../workspaces/Ailuros.sandbox/Workspace.lingua");
 
 fn workspace(s: Setup, issue: bool) -> Result<String, String> {
     let mut def = Definition::parse(PRESET)?;

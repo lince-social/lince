@@ -30,7 +30,7 @@ At any specialist stop, choose the **copy with a plus** icon to create a separat
 
 At Village, choose **Take over**. At Commons, confirm the spare and choose the **copy with a plus** icon beside **Commons**. Delay the ship by eight days. The factory can now deliver only 40 of 120 lights by day 12.
 
-Use **Workspaces → Showoff** and choose **Resume tour**. You should be back at Village with the receipt intact. Choose **Next stop → Replay receipt**. There should still be one receipt. Restart Lince and reset the tour. The separate Commons forecast should still show 40 lights. The [handoff](../../../crates/interface/verification/workspaces/handoff.case) and [restart](../../../crates/interface/verification/workspaces/handoff-reopen.case) checks repeat this exercise.
+Use **Workspaces → Showoff** and choose **Resume tour**. You should be back at Village with the receipt intact. Choose **Next stop → Replay receipt**. There should still be one receipt. Restart Lince and reset the tour. The separate Commons forecast should still show 40 lights. The [handoff](../../verification/workspaces/handoff.case) and [restart](../../verification/workspaces/handoff-reopen.case) checks repeat this exercise.
 
 This tour uses compact local experiments. The map and rule are teaching views, and the receipt is simulated. The beam, circuit, lot trace, switch test, lynx and Record check use the corresponding Lince models.
 
@@ -38,4 +38,4 @@ This tour uses compact local experiments. The map and rule are teaching views, a
 
 **Undo** and **Redo** apply to bench edits in this session. **Reset** restores this example’s starting inputs. The notebook and any Castles you added stay separate. The current page and settings travel with your saved workspace.
 
-Open [Workspace.lingua](Workspace.lingua) to change the initial inputs or the notebook. The [desktop case](../../../crates/interface/cases/showoff-workspace.case) exercises this preset from the Store.
+Open [Workspace.lingua](Workspace.lingua) to change the initial inputs or the notebook. The [desktop case](../../cases/showoff-workspace.case) exercises this preset from the Store.

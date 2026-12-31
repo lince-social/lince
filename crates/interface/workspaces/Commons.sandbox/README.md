@@ -34,4 +34,4 @@ Open **Receipts → Dispatch 20 → Disconnect city → Accept 18 · hold 2**. R
 
 **Undo** and **Redo** apply to bench edits in this session. **Reset** restores this example’s starting inputs. The notebook and any Castles you added stay separate. The current page and settings travel with your saved workspace.
 
-Open [Workspace.lingua](Workspace.lingua) to change the initial inputs or the notebook. The [desktop case](../../../crates/interface/cases/commons-workspace.case) exercises this preset from the Store.
+Open [Workspace.lingua](Workspace.lingua) to change the initial inputs or the notebook. The [desktop case](../../cases/commons-workspace.case) exercises this preset from the Store.

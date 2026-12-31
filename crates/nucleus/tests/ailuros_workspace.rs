@@ -4,7 +4,7 @@ use nucleus::canvas::{
 };
 use std::collections::BTreeMap;
 
-const SOURCE: &str = include_str!("../../../institute/workspaces/Ailuros.sandbox/Workspace.lingua");
+const SOURCE: &str = include_str!("../../interface/workspaces/Ailuros.sandbox/Workspace.lingua");
 
 #[test]
 fn ailuros_copies_have_independent_placements_and_no_external_inputs() {

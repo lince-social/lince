@@ -1031,7 +1031,7 @@
                 ]
                 || lib.hasPrefix (rel + "/") linguaExamples
                 || builtins.any (root: rel == root || lib.hasPrefix (root + "/") rel)
-                  [ ".cargo" "crates" "institute/assets" "institute/packaging" "institute/workspaces" linguaExamples ]
+                  [ ".cargo" "crates" "institute/assets" "institute/packaging" linguaExamples ]
               );
           };
           interfaceLinuxNativeBuildInputs =

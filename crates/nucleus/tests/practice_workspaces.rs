@@ -7,31 +7,31 @@ use std::collections::BTreeMap;
 const EXAMPLES: &[(&str, &str)] = &[
     (
         "Commons",
-        include_str!("../../../institute/workspaces/Commons.sandbox/Workspace.lingua"),
+        include_str!("../../interface/workspaces/Commons.sandbox/Workspace.lingua"),
     ),
     (
         "Village",
-        include_str!("../../../institute/workspaces/Village.sandbox/Workspace.lingua"),
+        include_str!("../../interface/workspaces/Village.sandbox/Workspace.lingua"),
     ),
     (
         "Matter",
-        include_str!("../../../institute/workspaces/Matter.sandbox/Workspace.lingua"),
+        include_str!("../../interface/workspaces/Matter.sandbox/Workspace.lingua"),
     ),
     (
         "Motion",
-        include_str!("../../../institute/workspaces/Motion.sandbox/Workspace.lingua"),
+        include_str!("../../interface/workspaces/Motion.sandbox/Workspace.lingua"),
     ),
     (
         "Studio",
-        include_str!("../../../institute/workspaces/Studio.sandbox/Workspace.lingua"),
+        include_str!("../../interface/workspaces/Studio.sandbox/Workspace.lingua"),
     ),
     (
         "Desk",
-        include_str!("../../../institute/workspaces/Desk.sandbox/Workspace.lingua"),
+        include_str!("../../interface/workspaces/Desk.sandbox/Workspace.lingua"),
     ),
     (
         "Showoff",
-        include_str!("../../../institute/workspaces/Showoff.sandbox/Workspace.lingua"),
+        include_str!("../../interface/workspaces/Showoff.sandbox/Workspace.lingua"),
     ),
 ];
 

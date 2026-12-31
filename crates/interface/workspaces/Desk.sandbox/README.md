@@ -26,7 +26,7 @@ The contact connects to your host from Sync Castle, signs in and opens the share
 
 To change access, use **Load current permissions**, edit the audience, then choose **Prepare permission change → Preview proposed change → Submit reviewed change**. **Host only** clears guest access in the draft.
 
-[Connect and set up voice](../../../crates/interface/cases/desk-lynx.case) · [Reopen](../../../crates/interface/cases/desk-lynx-reopen.case) · [Talk to a scripted Fiote](../../../crates/interface/cases/desk-talk.case) · [Prepare a private draft](../../../crates/interface/cases/desk-sharing.case) · [Test a visitor and revoke their Organ login](../../../crates/transport/tests/workspace_live.rs)
+[Connect and set up voice](../../cases/desk-lynx.case) · [Reopen](../../cases/desk-lynx-reopen.case) · [Talk to a scripted Fiote](../../cases/desk-talk.case) · [Prepare a private draft](../../cases/desk-sharing.case) · [Test a visitor and revoke their Organ login](../../../transport/tests/workspace_live.rs)
 
 ## Edit the Record
 
@@ -48,4 +48,4 @@ Choose [**Week**](previews/week.png), enable the weekly reminder and finish the 
 
 **Undo** and **Redo** apply to bench edits in this session. **Reset** restores this example’s starting inputs. The notebook and any Castles you added stay separate. The current page and settings travel with your saved workspace.
 
-Open [Workspace.lingua](Workspace.lingua) to change the initial inputs or the notebook. The [desktop case](../../../crates/interface/cases/desk-workspace.case) exercises this preset from the Store.
+Open [Workspace.lingua](Workspace.lingua) to change the initial inputs or the notebook. The [desktop case](../../cases/desk-workspace.case) exercises this preset from the Store.

@@ -306,7 +306,7 @@ fn bounds(items: &[NewItem]) -> [f64; 4] {
 fn tour() -> Result<Vec<NewItem>, String> {
     use nucleus::canvas::declaration::Definition;
     let def = Definition::parse(include_str!(
-        "../../../../institute/workspaces/Showoff.sandbox/Workspace.lingua"
+        "../../workspaces/Showoff.sandbox/Workspace.lingua"
     ))?;
     let mut out = Vec::new();
     for item in def.layout.items {

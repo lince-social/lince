@@ -48,11 +48,11 @@ For a new exercise, replace the `inputs` line under `config` in your copy of the
 
 The examples use local data. The industrial order, devices, camera traces, recorded assistant suggestions and repair receipts are exercises. They require no paid service, trading partner or attached hardware. Castles opened separately may have their own setup.
 
-See the [workspace plan](../../trash/workspaces.md) for the source workflows, original sketches and work still open. Lince collects the bundled definitions from this directory at [build time](../../crates/interface/build.rs).
+See the [workspace plan](../../../institute/trails/workspace.md) for the source workflows, original sketches and work still open. Lince collects the bundled definitions from this directory at [build time](../build.rs).
 
 ## Check a desktop build
 
-From the repository root, run the [desktop checks](../../crates/interface/verification/workspaces/verify.py) with a binary built from the revision you want to test.
+From the repository root, run the [desktop checks](../verification/workspaces/verify.py) with a binary built from the revision you want to test.
 
 ```sh
 nix develop .#interface -c python3 crates/interface/verification/workspaces/verify.py target/debug/lince

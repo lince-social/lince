@@ -6,9 +6,9 @@ The lighter and darker of `SandBackground` and `SandInk` supply the two coat col
 
 ### Meet a Fiote
 
-Follow [Desk’s walkthrough](../../../../institute/workspaces/Desk.sandbox/README.md#talk-to-the-lynx) or open **Thread menu → Manifest Lynx** from a conversation in Fiote Castle. The linked Lynx shows the Fiote’s name with a shortcut back to the thread. **Disconnect** drops the link and stops its microphone. **Read replies** uses local speech for new, finished messages from the chosen Fiote. **Listen here** and **Listen across Lince** use the addressed voice assistant. A new session always starts with the microphone off.
+Follow [Desk’s walkthrough](../../../interface/workspaces/Desk.sandbox/README.md#talk-to-the-lynx) or open **Thread menu → Manifest Lynx** from a conversation in Fiote Castle. The linked Lynx shows the Fiote’s name with a shortcut back to the thread. **Disconnect** drops the link and stops its microphone. **Read replies** uses local speech for new, finished messages from the chosen Fiote. **Listen here** and **Listen across Lince** use the addressed voice assistant. A new session always starts with the microphone off.
 
-The compact `lynx.window` layout shows the animal against the mountains and hides the movement controls. [Desk.sandbox](../../../../institute/workspaces/Desk.sandbox/Workspace.lingua) starts with this layout, Quiet behavior and a seated pose. Private Fiote and thread identifiers stay in the user’s own copy. A shared publication carries only the style.
+The compact `lynx.window` layout shows the animal against the mountains and hides the movement controls. [Desk.sandbox](../../../interface/workspaces/Desk.sandbox/Workspace.lingua) starts with this layout, Quiet behavior and a seated pose. Private Fiote and thread identifiers stay in the user’s own copy. A shared publication carries only the style.
 
 ## Behavior
 

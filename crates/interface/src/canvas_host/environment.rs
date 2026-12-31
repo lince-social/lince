@@ -119,7 +119,7 @@ mod tests {
             })))
             .unwrap();
         let def = Definition::parse(include_str!(
-            "../../../../institute/workspaces/Scale.sandbox/Workspace.lingua"
+            "../../workspaces/Scale.sandbox/Workspace.lingua"
         ))
         .unwrap();
         let mut ops = vec![];

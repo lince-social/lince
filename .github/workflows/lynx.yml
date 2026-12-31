@@ -120,8 +120,8 @@ jobs:
             ':(exclude)crates/interface/cases/desk-lynx-reopen.case' \
             ':(exclude)crates/interface/cases/desk-sharing.case' \
             ':(exclude)crates/interface/cases/desk-talk.case' \
-            ':(exclude)institute/workspaces/Desk.sandbox/*.png' \
-            ':(exclude)institute/workspaces/Desk.sandbox/README.md'
+            ':(exclude)crates/interface/workspaces/Desk.sandbox/*.png' \
+            ':(exclude)crates/interface/workspaces/Desk.sandbox/README.md'
           gh run download "$DESKTOP_RUN" -n lince-desktop-debug -D target/debug
           GITHUB_SHA="$revision" bash .github/scripts/build-identity.sh debug target/debug/debug-build-info.json
           chmod +x target/debug/lince

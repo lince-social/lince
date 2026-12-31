@@ -6,7 +6,7 @@ Press **Alt + E**, open **Sand store** and search for **Scale.sandbox**. Next to
 
 This preview shows the geometry without the navigation controls or interactive panels.
 
-For two desktop views, compare the [opening scene](previews/universe.png) with the [millimetre inlay after restarting Lince](previews/reopened.png). The [round trip](../../../crates/interface/cases/scale-workspace.case) saves **Ball return**, visits the Sun and returns to a camera distance of 2.600 mm. The [relaunch check](../../../crates/interface/cases/scale-workspace-reopen.case) finds that destination on the last page.
+For two desktop views, compare the [opening scene](previews/universe.png) with the [millimetre inlay after restarting Lince](previews/reopened.png). The [round trip](../../cases/scale-workspace.case) saves **Ball return**, visits the Sun and returns to a camera distance of 2.600 mm. The [relaunch check](../../cases/scale-workspace-reopen.case) finds that destination on the last page.
 
 ## Try a round trip
 

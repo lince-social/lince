@@ -4,7 +4,7 @@ use nucleus::canvas::{
 };
 use std::collections::BTreeMap;
 
-const SOURCE: &str = include_str!("../../../institute/workspaces/Scale.sandbox/Workspace.lingua");
+const SOURCE: &str = include_str!("../../interface/workspaces/Scale.sandbox/Workspace.lingua");
 
 fn copy(def: &Definition, id: &str) -> Space {
     def.copy(id)

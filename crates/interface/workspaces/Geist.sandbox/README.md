@@ -37,4 +37,4 @@ The five tabs share the latest trial in this studio. **Show evidence** pages thr
 
 The complete preset is in [Workspace.lingua](Workspace.lingua). Change `study` to `pendulum`, `chair`, `clock`, `tank`, `bell` or `room`. Set `angle` to an integer from −170 through 170 degrees. Import the edited folder again to test a new copy. You can also place **Geist studio** by itself from the Sand store.
 
-The [workspace trail](../../trails/workspaces/Geist.lingua) covers proposals 24–28. The desktop checks cover [import and training](../../../crates/interface/cases/geist-workspace.case) and [reopening and undo](../../../crates/interface/cases/geist-workspace-reopen.case).
+The [workspace trail](../../../../institute/trails/workspace.md#workflow-24) covers proposals 24–28. The desktop checks cover [import and training](../../cases/geist-workspace.case) and [reopening and undo](../../cases/geist-workspace-reopen.case).

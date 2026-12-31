@@ -12,7 +12,7 @@ In **Sand store**, search for **Matter.sandbox** and choose the **copy with a pl
 2. Switch to **Load 20 N**. The comparison warns about the unmatched load. Undo the load change. **Original axis** recovers the first result.
 3. Try **Isotropic control**. Pin another result and rotate again. The orientation effect disappears.
 
-The exercise uses Lince’s [elastic tensor](../../../crates/specimen/src/properties/elastic/mod.rs) and the reference constants in [Oriented elastic properties](../../../crates/interface/src/driver/crystal_tensor.rs). The illustration magnifies the displacement. A 200 × 20 × 4 mm cantilever uses linear small-deflection bending with a point load at its tip.
+The exercise uses Lince’s [elastic tensor](../../../specimen/src/properties/elastic/mod.rs) and the reference constants in [Oriented elastic properties](../../src/driver/crystal_tensor.rs). The illustration magnifies the displacement. A 200 × 20 × 4 mm cantilever uses linear small-deflection bending with a point load at its tip.
 
 ## Other lengths and times
 
@@ -24,4 +24,4 @@ The exercise uses Lince’s [elastic tensor](../../../crates/specimen/src/proper
 
 **Undo** and **Redo** apply to bench edits in this session. **Reset** restores this example’s starting inputs. The notebook and any Castles you added stay separate. The current page and settings travel with your saved workspace.
 
-Open [Workspace.lingua](Workspace.lingua) to change the initial inputs or the notebook. The [desktop case](../../../crates/interface/cases/matter-workspace.case) exercises this preset from the Store.
+Open [Workspace.lingua](Workspace.lingua) to change the initial inputs or the notebook. The [desktop case](../../cases/matter-workspace.case) exercises this preset from the Store.

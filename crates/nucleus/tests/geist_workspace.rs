@@ -4,7 +4,7 @@ use nucleus::canvas::{
 };
 use std::collections::BTreeMap;
 
-const SOURCE: &str = include_str!("../../../institute/workspaces/Geist.sandbox/Workspace.lingua");
+const SOURCE: &str = include_str!("../../interface/workspaces/Geist.sandbox/Workspace.lingua");
 
 #[test]
 fn geist_workspace_copies_an_editable_private_studio_without_inputs() {

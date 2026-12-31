@@ -1013,7 +1013,7 @@ fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     if relation || (ran.is_some() && ran == Areas::sub(w, run.owner)) {
         Areas::edit(w, run.owner, |d| d.query = run.query.clone());
         if let Some(i) = w.ext::<Installed>() {
-            i.records.relations().refresh(w, run.owner);
+            i.records.relations().refresh(w, run.owner, &run.query);
         }
         return;
     }
@@ -1468,6 +1468,49 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fresh_relation_sand_requests_link_names_on_its_first_protein_run() {
+        use lince_content::bus::{FieldCatalogue, Request};
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::vocab::Lod;
+        use lince_records::runs::RecordsRun;
+
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut d = StageDouble::new(c, block, [1600., 900.]);
+        let fields = crate::fields::FIELDS
+            .iter()
+            .map(|(id, name)| (*name, *id))
+            .collect::<Vec<_>>();
+        d.w().schema = FieldCatalogue::new(&fields);
+        let _records = install(d.w(), Arc::new(Mutex::new(Interner::default())));
+        let _components = lince_components::Components::install(d.w());
+        let sub = d.w().own_sub();
+        assert!(declare_drawn_protein(d.w(), 1, &relation_area(), 0, sub));
+        d.place(1, [0., 0.], [1000., 800.], Lod::Live);
+        d.pump();
+        assert!(protein::owner_query(&d.c.w, 1).is_none());
+        let run = protein::QueryRun {
+            owner: 1,
+            query: Arc::from(&*relation_draft()),
+        };
+        save_owner_query(d.w(), &run);
+        d.pump();
+        let labels = d.c.w.store.out.iter().filter_map(|request| {
+            let Request::Run { spec, .. } = request else {
+                return None;
+            };
+            let RecordsRun::Relation { query } = RecordsRun::parse(spec)? else {
+                return None;
+            };
+            Some(serde_json::from_str::<serde_json::Value>(&query).unwrap())
+        });
+        let source: serde_json::Value = serde_json::from_str(&run.query).unwrap();
+        assert_eq!(
+            labels.collect::<Vec<_>>(),
+            [rules::colour_query(&source, &[]).unwrap()]
+        );
+    }
 
     #[test]
     fn a_selector_castle_stands_80_by_40_from_the_castle_that_asked() {

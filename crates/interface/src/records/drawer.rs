@@ -216,16 +216,16 @@ pub(super) fn travel(w: &mut World, area: ItemId, record: u64) {
     };
     query["include"]["trail_root"] = serde_json::Value::String(uid.to_string());
     let root_first = def.orbit && query["include"]["record_after"].is_null();
-    let query = query.to_string();
-    if sub.query.as_ref() == query.as_str() {
+    let query: std::sync::Arc<str> = query.to_string().into();
+    if sub.query == query {
         return;
     }
     w.keep_rows_on_reissue(def.sub);
-    w.hold_query(area, def.sub, query.into(), demand);
+    w.hold_query(area, def.sub, query.clone(), demand);
     if root_first {
         w.expect_trail_root(def.sub, record);
     }
-    i.records.relations().refresh(w, area);
+    i.records.relations().refresh(w, area, &query);
 }
 
 pub(super) fn pick(w: &mut World, area: ItemId, record: u64) {

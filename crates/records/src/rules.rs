@@ -160,7 +160,7 @@ impl RelationStore {
     pub fn link_names(&self, w: &mut World, area: ItemId, show: bool) {
         let st = self.state(w, area);
         if st.show_link_names.replace(show) != show {
-            colour(w, &st, area);
+            colour(w, &st, area, None);
         }
     }
 
@@ -168,12 +168,12 @@ impl RelationStore {
         let st = self.state(w, area);
         *st.saved.borrow_mut() = relation::from_json(rules).unwrap_or_default();
         bump(w, st.list);
-        colour(w, &st, area);
+        colour(w, &st, area, None);
     }
 
-    pub fn refresh(&self, w: &mut World, area: ItemId) {
+    pub fn refresh(&self, w: &mut World, area: ItemId, query: &str) {
         if let Some(st) = self.areas.borrow().get(&area).cloned() {
-            colour(w, &st, area);
+            colour(w, &st, area, Some(query));
         }
     }
 
@@ -278,7 +278,7 @@ pub fn colour_query(query: &Value, rules: &[Rule]) -> Option<Value> {
     Some(q)
 }
 
-fn colour(w: &mut World, st: &RuleState, area: ItemId) {
+fn colour(w: &mut World, st: &RuleState, area: ItemId, bound: Option<&str>) {
     end_run(w, st);
     let rules = st.saved.borrow().clone();
     let any = rules.iter().any(|r| r.enabled);
@@ -286,8 +286,11 @@ fn colour(w: &mut World, st: &RuleState, area: ItemId) {
         w.set(st.notice, Arc::from(""));
         return Tints::set(w, area, AreaTints::default());
     }
-    let Some(query) = protein::owner_query(w, area).and_then(|(_, q, _)| colour_query(&q, &rules))
-    else {
+    let source = match bound {
+        Some(query) => serde_json::from_str(query).ok(),
+        None => protein::owner_query(w, area).map(|(_, q, _)| q),
+    };
+    let Some(query) = source.and_then(|q| colour_query(&q, &rules)) else {
         w.set(st.notice, Arc::from(if any { NO_QUERY } else { "" }));
         return Tints::set(w, area, AreaTints::default());
     };
@@ -492,7 +495,7 @@ fn apply(w: &mut World, st: &RuleState, owner: ItemId) {
     *st.saved.borrow_mut() = rules;
     w.set(st.open, false);
     bump(w, st.list);
-    colour(w, st, owner);
+    colour(w, st, owner, None);
     let (name, root) = (w.rt.event_name(RULES_APPLIED), w.rt.root());
     w.emit(
         root,

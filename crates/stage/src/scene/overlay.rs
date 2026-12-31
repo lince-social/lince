@@ -6,9 +6,9 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 pub const OVERLAY_ROOT_BASE: u32 = super::streams::RECT_ROOT_BASE + 256;
-pub const OVERLAY_ROOTS: u32 = 1024;
+pub const OVERLAY_ROOTS: u32 = 4096;
 pub const MAX_SHAPES: usize = 2048;
-pub const MAX_STREAM_PRIMS: usize = 4096;
+pub const MAX_STREAM_PRIMS: usize = lince_wire::gpu::BLOCK_PRIMS as usize;
 pub const MAX_SEGMENTS: usize = 2048;
 pub const MAX_LABEL_GLYPHS: usize = 96;
 pub const MAX_VOLUMES: usize = 64;
@@ -114,6 +114,11 @@ impl OrbitTitles {
             return;
         }
         let alpha = ((zoom - 0.14) / 0.65).clamp(0., 1.).powf(0.65);
+        if alpha >= 1. {
+            self.zoom = zoom;
+            self.visible.clear();
+            return;
+        }
         if alpha <= 0.01 {
             points.retain(|p| !p.orbit);
             self.visible.clear();
@@ -165,7 +170,19 @@ impl Overlay {
     }
 
     pub fn set(&mut self, owner: ItemId, mut shapes: Vec<OverlayShape>) {
-        shapes.truncate(MAX_SHAPES);
+        if shapes.len() > MAX_SHAPES {
+            let mut titles = 0;
+            let mut others = 0;
+            shapes.retain(|shape| {
+                if matches!(shape, OverlayShape::OrbitTitle { .. }) {
+                    titles += 1;
+                    titles <= crate::shell::placements::ROW_CAPACITY
+                } else {
+                    others += 1;
+                    others <= MAX_SHAPES
+                }
+            });
+        }
         match self.sets.iter().position(|(o, _)| *o == owner) {
             Some(i) if shapes.is_empty() => {
                 self.sets.remove(i);
@@ -436,7 +453,23 @@ pub fn resolve(
             }
         }
     }
-    labels.truncate(OVERLAY_ROOTS as usize / 2);
+}
+
+pub fn visible_labels(labels: &mut Vec<LabelAt>, window: Option<crate::geom::DRect>) {
+    if let Some(bounds) = window {
+        labels.retain(|p| {
+            (!p.orbit && !p.under)
+                || (p.at[0] >= bounds.x0
+                    && p.at[0] <= bounds.x1
+                    && p.at[1] >= bounds.y0
+                    && p.at[1] <= bounds.y1)
+        });
+    }
+    let limit = OVERLAY_ROOTS as usize / 2;
+    if labels.len() > limit {
+        labels.sort_by_key(|p| !p.orbit);
+        labels.truncate(limit);
+    }
 }
 
 pub fn resolve_volumes(
@@ -675,6 +708,24 @@ mod tests {
         assert!((1..u32::MAX).contains(&pts[0].colour));
         filter.filter(&mut pts, 0.1, false);
         assert!(pts.is_empty());
+        let mut crowded = (0..1000).map(|i| point(i, 2.)).collect::<Vec<_>>();
+        filter.filter(&mut crowded, 1.2, true);
+        assert_eq!(crowded.len(), 1000);
+        assert!(crowded.iter().all(|p| p.colour == u32::MAX));
+        assert!(MAX_STREAM_PRIMS >= crowded.len() * MAX_LABEL_GLYPHS);
+        let mut offscreen = (0..3000).map(|i| point(i, 5000.)).collect::<Vec<_>>();
+        offscreen.extend(crowded);
+        visible_labels(
+            &mut offscreen,
+            Some(crate::geom::DRect {
+                x0: 0.,
+                x1: 100.,
+                y0: -10.,
+                y1: 10.,
+            }),
+        );
+        assert_eq!(offscreen.len(), 1000);
+        assert_eq!(offscreen.last().unwrap().row, 999);
     }
 
     fn table() -> (Placements, Row, Row) {

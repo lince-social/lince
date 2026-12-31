@@ -212,15 +212,32 @@ impl<H: Host> Stage<H> {
                 boxes.clear();
             }
         }
-        let zoom = self.shell.workspaces[wsi]
-            .shown_by
-            .iter()
-            .filter_map(|&v| self.shell.views.get(v as usize))
-            .map(|v| v.camera.zoom)
-            .reduce(f64::max)
-            .unwrap_or(1.);
+        let mut zoom: Option<f64> = None;
+        let mut window: Option<DRect> = None;
+        for &v in &self.shell.workspaces[wsi].shown_by {
+            let Some(view) = self.shell.views.get(v as usize) else {
+                continue;
+            };
+            let z = view.camera.zoom.max(0.001);
+            zoom = Some(zoom.unwrap_or_default().max(z));
+            let mut bounds = view.world_rect();
+            bounds.x0 -= 320. / z;
+            bounds.x1 += 320. / z;
+            bounds.y0 -= 64. / z;
+            bounds.y1 += 64. / z;
+            if let Some(prev) = window {
+                bounds.x0 = bounds.x0.min(prev.x0);
+                bounds.x1 = bounds.x1.max(prev.x1);
+                bounds.y0 = bounds.y0.min(prev.y0);
+                bounds.y1 = bounds.y1.max(prev.y1);
+            }
+            window = Some(bounds);
+        }
         let overlay = &mut self.shell.workspaces[wsi].overlay;
-        overlay.orbit.filter(&mut points, zoom, overlay.dirty);
+        overlay
+            .orbit
+            .filter(&mut points, zoom.unwrap_or(1.), overlay.dirty);
+        overlay::visible_labels(&mut points, window);
         self.area_watch_lines(wsi, &mut segments);
         let print =
             overlay::fingerprint(&segments, &points) ^ (overlay::volumes_fingerprint(&boxes) << 1);

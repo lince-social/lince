@@ -268,9 +268,10 @@ impl Library {
     fn allowed(&self, name: &str) -> bool {
         self.options.skills
             && !self.options.excluded.iter().any(|s| s == name)
-            && (self.options.lince_tools
-                || !name.starts_with("lince-")
-                || (self.options.workspace && name == "lince-workspace"))
+            && match name {
+                "lince-workspace" => self.options.workspace,
+                _ => self.options.lince_tools || !name.starts_with("lince-"),
+            }
     }
 
     fn path_in(root: &Path, name: &str) -> Option<PathBuf> {

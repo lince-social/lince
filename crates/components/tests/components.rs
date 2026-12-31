@@ -337,6 +337,71 @@ fn orbit_starts_without_a_subscription_and_keeps_the_same_nodes_across_edit_mode
 }
 
 #[test]
+fn orbit_paging_keeps_the_records_in_common_when_every_result_key_changes() {
+    use lince_components::protein::relation_area;
+    use lince_content::reactive::RtExt;
+    let (mut d, _) = setup();
+    let edit = d.w().signal(false);
+    let mut def = ProteinDef::new("Trail", r#"{"include":{"trail_root":"first"}}"#, 7);
+    def.view = View::Relation;
+    def.orbit = true;
+    d.w().add_item(1, "Trail", relation_area(def, edit));
+    d.place(1, [0., 0.], [900., 900.], Lod::Live);
+    d.pump();
+    d.attach();
+    let page = |first: u64, offset: u64| {
+        (first..first + 500)
+            .enumerate()
+            .map(|(i, r)| {
+                let mut data = row(r, &r.to_string(), 0, "task", &[r + 1]);
+                data.key = offset + i as u64;
+                data
+            })
+            .collect::<Vec<_>>()
+    };
+    snapshot(&mut d, 7, page(1, 10_000));
+    d.pump();
+    let nodes = |d: &StageDouble| {
+        (1..=500).map(|r| d.c.w.item_of_row(1, r)).collect::<Vec<_>>()
+    };
+    let initial = nodes(&d);
+    assert!(initial.iter().all(Option::is_some));
+    assert_eq!(d.edges_of(1), Some(499));
+    for (name, offset, shift) in [("same", 20_000, 0), ("next", 30_000, 12)] {
+        let demand = d.w().store.subs[&7].demand.clone();
+        let query = format!(r#"{{"include":{{"trail_root":"{name}"}}}}"#);
+        d.w().keep_rows_on_reissue(7);
+        d.w().hold_query(1, 7, query.into(), demand);
+        d.w().expect_trail_root(7, 126 + shift);
+        snapshot(&mut d, 7, vec![row(900, "Superseded", 0, "task", &[])]);
+        d.pump();
+        assert!(d.c.w.store.subs[&7].reissued);
+        assert_eq!(nodes(&d), initial);
+        assert_eq!(d.edges_of(1), Some(499));
+        let mut rows = page(1 + shift, offset);
+        rows.rotate_left(125);
+        snapshot(&mut d, 7, rows);
+        d.pump();
+        let next = nodes(&d);
+        let start = shift as usize;
+        assert!(next[..start].iter().all(Option::is_none));
+        assert_eq!(&next[start..], &initial[start..]);
+        assert_eq!(d.owned[&1].len(), 500);
+        assert_eq!(d.edges_of(1), Some(499));
+    }
+    assert!(d.c.w.item_of_row(1, 512).is_some());
+    snapshot(&mut d, 7, page(14_501, 40_000));
+    d.pump();
+    assert!(nodes(&d).iter().all(Option::is_none));
+    assert!(d.c.w.item_of_row(1, 15_000).is_some());
+    assert_eq!(d.edges_of(1), Some(499));
+    snapshot(&mut d, 7, Vec::new());
+    d.pump();
+    assert!(d.owned.get(&1).is_none_or(|m| m.is_empty()));
+    assert_eq!(d.edges_of(1).unwrap_or_default(), 0);
+}
+
+#[test]
 fn a_relation_view_arranges_by_the_graph_and_links_its_members() {
     let (mut d, components) = setup();
     let mut def = ProteinDef::new("Tasks", "tasks", 7);

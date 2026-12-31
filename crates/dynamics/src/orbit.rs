@@ -69,7 +69,7 @@ pub(crate) struct Page {
     movable: Vec<bool>,
     position: Vec<V2>,
     previous: Vec<V2>,
-    pub displayed: Vec<V2>,
+    displayed: Vec<V2>,
     elapsed: u32,
     duration: u32,
     solved: u32,

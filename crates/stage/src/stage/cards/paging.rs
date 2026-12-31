@@ -457,9 +457,42 @@ impl<H: Host> Stage<H> {
         if now < due {
             return false;
         }
+        let mut expired = Vec::new();
+        for (&owner, page) in &self.cards.pages {
+            let ws = &self.shell.workspaces[page.workspace as usize];
+            if now.saturating_sub(page.start) >= page.duration + 100_000_000
+                || ws.shown_by.is_empty()
+            {
+                expired.push(owner);
+                continue;
+            }
+            for &view in &ws.shown_by {
+                let output = self.shell.views[view as usize].output;
+                self.outputs[output as usize].dirty = true;
+            }
+        }
+        for owner in expired {
+            self.end_orbit_page(owner);
+        }
+        self.cards.page_next = (!self.cards.pages.is_empty())
+            .then_some(now.saturating_add(super::super::appearance::STEP_NS));
+        true
+    }
+
+    pub(crate) fn present_orbit_pages(&mut self, output: usize, now: Ns) {
+        if self.cards.pages.is_empty() {
+            return;
+        }
         let mut pages = std::mem::take(&mut self.cards.pages);
         let mut finished = Vec::new();
         for (&owner, page) in &mut pages {
+            let views = &self.shell.workspaces[page.workspace as usize].shown_by;
+            if !views
+                .iter()
+                .any(|&v| self.shell.views[v as usize].output as usize == output)
+            {
+                continue;
+            }
             let elapsed = now.saturating_sub(page.start);
             let t = if page.duration == 0 {
                 1.
@@ -480,30 +513,252 @@ impl<H: Host> Stage<H> {
                 }
                 self.write_row_opacity(g.row, g.from * (1. - rate as f32));
             }
+            let final_pose = self.snaps[1].as_ref().is_some_and(|s| {
+                s.t_ns >= page.start && (s.settled || s.t_ns - page.start >= page.duration)
+            });
             if let Some(f) = &mut page.follow {
                 if self.view_camera(f.view) != Some(f.camera)
                     || self.shell.views[f.view as usize].workspace != page.workspace
+                    || self.is_spatial(f.view)
                 {
                     page.follow = None;
-                } else {
+                } else if page.duration != 0 || final_pose {
                     let p = xy(self.shell.placements.resolved[f.row as usize]);
                     let center = [0, 1].map(|i| p[i] - f.offset[i] * (1. - rate));
                     if center != f.camera.0 {
                         self.set_camera(f.view, center, f.camera.1);
-                        f.camera.0 = center;
+                        f.camera = self.view_camera(f.view).unwrap();
                     }
                 }
             }
-            if t >= 1. {
+            if t >= 1. && (page.follow.is_none() || final_pose) {
                 finished.push(owner);
             }
         }
         for owner in finished {
             self.finish_orbit_page(owner, pages.remove(&owner).unwrap());
         }
-        self.cards.page_next =
-            (!pages.is_empty()).then_some(now.saturating_add(super::super::appearance::STEP_NS));
+        if pages.is_empty() {
+            self.cards.page_next = None;
+        }
         self.cards.pages = pages;
-        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::{headless::HeadlessOutput, null::NullHost};
+    use crate::stage::{StageConfig, StageLinks, StageStatus};
+    use crate::sync::{ThreadStats, mailbox};
+    use lince_wire::{DynamicsEnds, EdgeSpec, GraphLayout, NO_GROUP, SpawnRow};
+    use std::sync::Arc;
+
+    const FILL: u32 = 0xff86aa98;
+    const LINK: u32 = 0x60a6a6b3;
+
+    fn row(record: u64) -> SpawnRow {
+        SpawnRow {
+            key: record,
+            record,
+            order: record as u32,
+            group: [NO_GROUP; 2],
+            size: [22.; 2],
+            title: record.to_string().into(),
+            colour: FILL,
+        }
+    }
+
+    fn scene() -> (Stage<NullHost>, DynamicsEnds, ItemId) {
+        let (ends, _content, dynamics) = lince_wire::channels().unwrap();
+        let (tx, _requests) = mailbox(16, None);
+        let (_done, rx) = mailbox(16, None);
+        let (_ctl, ctl) = mailbox(16, None);
+        let (mut stage, _grants) = Stage::new_null(
+            NullHost::new(&[HeadlessOutput::reference_e()]).unwrap(),
+            StageLinks::new(ends, tx, rx, ctl),
+            StageConfig::default(),
+            ThreadStats::new(),
+            Arc::new(StageStatus::default()),
+        )
+        .unwrap();
+        let ws = stage.add_workspace();
+        let view = stage.add_view(0, ws);
+        stage.set_camera(view, [0., 0.], 1.);
+        let owner = stage
+            .add_item(
+                ws,
+                Pose::flat(0., 0.),
+                [600., 600., 0.],
+                0,
+                Authority::Authored,
+            )
+            .unwrap();
+        stage.arrange_cards(
+            owner,
+            Arrangement::Graph(GraphLayout {
+                orbit: Some(Default::default()),
+                ..Default::default()
+            }),
+        );
+        stage.spawn_cards(owner, 1, &[row(1), row(2), row(3)], &SpawnMode::AtSource);
+        let items: Vec<_> = stage.cards.owners[&owner]
+            .cards
+            .iter()
+            .map(|c| c.item)
+            .collect();
+        for (&item, x) in items.iter().zip([-100., 0., 100.]) {
+            stage.move_item(item, x, 0.);
+        }
+        let edges: Vec<_> = items
+            .windows(2)
+            .map(|pair| EdgeSpec {
+                a: pair[0],
+                b: pair[1],
+                style: lince_wire::StyleId(0),
+                flags: lince_wire::prim_flags::ARROW_B,
+                colour: LINK,
+            })
+            .collect();
+        stage.set_edges_of(owner, &edges);
+        (stage, dynamics, owner)
+    }
+
+    fn shifted() -> OrbitPage {
+        OrbitPage {
+            root: Some(3),
+            enter: vec![row(4)],
+            leave: vec![1],
+            links: vec![(2, 3, LINK), (3, 4, LINK)],
+        }
+    }
+
+    fn placement(s: &Stage<NullHost>, owner: ItemId, record: u64) -> (ItemId, Row) {
+        let item = s.cards.owners[&owner]
+            .cards
+            .iter()
+            .find(|c| c.record == record)
+            .unwrap()
+            .item;
+        (item, s.item_row(item).unwrap())
+    }
+
+    #[test]
+    fn orbit_reordering_has_no_physics_or_camera_work_and_paging_only_fades_the_difference() {
+        let (mut s, mut dynamics, owner) = scene();
+        let (first, a) = placement(&s, owner, 1);
+        let second = placement(&s, owner, 2);
+        let (root, c) = placement(&s, owner, 3);
+        s.links.dyn_cmd.flush();
+        while dynamics.cmd_rx.recv().is_some() {}
+        s.reorder_cards(
+            owner,
+            &[
+                (3, 0, [NO_GROUP; 2]),
+                (1, 1, [NO_GROUP; 2]),
+                (2, 2, [NO_GROUP; 2]),
+            ],
+        );
+        let edge = |a, b| EdgeSpec {
+            a,
+            b,
+            style: lince_wire::StyleId(0),
+            flags: lince_wire::prim_flags::ARROW_B,
+            colour: LINK,
+        };
+        s.set_edges_of(owner, &[edge(second.0, root), edge(first, second.0)]);
+        s.links.dyn_cmd.flush();
+        assert!(dynamics.cmd_rx.recv().is_none());
+        assert_eq!(s.view_camera(0), Some(([0., 0.], 1.)));
+        assert!(s.cards.page_next.is_none());
+        s.orbit_page(owner, 2, shifted());
+        let (_, d) = placement(&s, owner, 4);
+        assert_eq!(placement(&s, owner, 2), second);
+        assert_eq!(placement(&s, owner, 3), (root, c));
+        s.links.dyn_cmd.flush();
+        let Some(DynCmd::OrbitPage {
+            remove,
+            add,
+            links,
+            duration_ms,
+            ..
+        }) = dynamics.cmd_rx.recv()
+        else {
+            panic!()
+        };
+        assert_eq!(duration_ms, 625);
+        assert_eq!(remove, vec![a]);
+        assert_eq!(add.len(), 1);
+        assert_eq!(add[0].0, d);
+        assert_eq!(links.len(), 2);
+        assert!(links.iter().all(|&(x, y)| x != a && y != a));
+        assert!(dynamics.cmd_rx.recv().is_none());
+        assert_eq!(s.shell.workspaces[0].edges.len(), 3);
+        assert_eq!(s.shell.placements.opacity[d as usize], 0.);
+        assert_ne!(
+            s.shell.placements.flags[a as usize] & pl_flags::DEPARTING,
+            0
+        );
+        assert!(!s.cards.is_card(first));
+        let start = s.cards.pages[&owner].start;
+        s.bodies_removed(&[a]);
+        assert!(!s.shell.placements.hidden(a));
+        s.present_orbit_pages(0, start + 151_000_000);
+        s.present_orbit_pages(0, start + 312_500_000);
+        for r in [a, d] {
+            assert_eq!(s.shell.placements.opacity[r as usize], 0.5);
+            assert_eq!(s.shell.placements.summary_colour[r as usize], FILL);
+        }
+        assert_eq!(s.shell.placements.opacity[c as usize], 1.);
+        assert_eq!(s.view_camera(0), Some(([50., 0.], 1.)));
+        s.move_item(root, 84., 22.);
+        let mut snap = dynamics.snapshots.buffer();
+        snap.t_ns = start + 625_000_000;
+        snap.settled = true;
+        s.snaps[1] = Some(snap);
+        s.present_orbit_pages(0, start + 625_000_000);
+        assert_eq!(s.view_camera(0), Some(([84., 22.], 1.)));
+        assert!(s.cards.pages.is_empty());
+        assert!(s.cards.page_next.is_none());
+        assert!(s.shell.placements.hidden(a));
+        assert_eq!(s.shell.placements.opacity[d as usize], 1.);
+        assert_eq!(s.shell.workspaces[0].edges.len(), 2);
+        assert!(s.shell.recycle.contains(&(a, first)));
+    }
+
+    #[test]
+    fn orbit_reversing_mid_page_keeps_both_opacities_and_manual_pan_wins() {
+        let (mut s, _dynamics, owner) = scene();
+        let (_, a) = placement(&s, owner, 1);
+        s.orbit_page(owner, 2, shifted());
+        let start = s.cards.pages[&owner].start;
+        let (_, d) = placement(&s, owner, 4);
+        s.present_orbit_pages(0, start + 156_250_000);
+        let before = s.shell.placements.opacity[a as usize];
+        let pos = s.shell.placements.resolved[a as usize].pos;
+        assert!(before > 0.5 && before < 1.);
+        s.orbit_page(
+            owner,
+            3,
+            OrbitPage {
+                root: Some(2),
+                enter: vec![row(1)],
+                leave: vec![4],
+                links: vec![(1, 2, LINK), (2, 3, LINK)],
+            },
+        );
+        let (_, returned) = placement(&s, owner, 1);
+        assert_eq!(s.shell.placements.resolved[returned as usize].pos, pos);
+        assert!(s.shell.placements.hidden(a));
+        assert_eq!(s.shell.placements.opacity[returned as usize], before);
+        assert_eq!(s.shell.placements.opacity[d as usize], 1. - before);
+        s.set_camera(0, [500., 300.], 0.6);
+        let start = s.cards.pages[&owner].start;
+        s.present_orbit_pages(0, start + 625_000_000);
+        assert_eq!(s.view_camera(0), Some(([500., 300.], 0.6)));
+        assert!(s.cards.pages.is_empty());
+        assert_eq!(s.shell.workspaces[0].edges.len(), 2);
+        assert_eq!(s.shell.placements.opacity[returned as usize], 1.);
+        assert!(s.shell.placements.hidden(d));
     }
 }

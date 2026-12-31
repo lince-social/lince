@@ -1635,6 +1635,10 @@ fn orbit_physics_edits_the_same_area_without_entering_edit_mode() {
     assert!(cfg.center_selected);
     assert_eq!(cfg.link_distance, 240.);
     assert_eq!(cfg.charge, -483.5);
+    rig.click(Role::Button, "Center selected record · On");
+    let cfg = rig.w().peek(entry.spec).unwrap().graph.unwrap().orbit.unwrap();
+    assert!(!cfg.center_selected);
+    assert_eq!(cfg.page_ms, 0);
     rig.click(Role::Button, page::GRAPH_RESTORE);
     assert_eq!(
         rig.w().peek(entry.spec).unwrap().graph.unwrap().orbit,

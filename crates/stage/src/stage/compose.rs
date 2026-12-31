@@ -21,7 +21,7 @@ use crate::scene::table::Table;
 use crate::scene::types::{
     BLOCK_PRIMS, DrawCmd, RootGpu, StyleId, ViewGpu, root_flags, view_flags,
 };
-use crate::shell::placements::{Authority, ContentRef, Placements, Pose, Row};
+use crate::shell::placements::{Authority, ContentRef, Placements, Pose, Row, pl_flags};
 use crate::shell::view::{FlatCamera, Lod, View, thresholds};
 use crate::shell::{DynState, Shell, Stream};
 use crate::stage::proto::UiEvent;
@@ -240,7 +240,7 @@ fn resolve_full_run(
         {
             return Break(());
         }
-        if authority == Authority::Held {
+        if authority == Authority::Held || pl.flags[i] & pl_flags::DEPARTING != 0 {
             return Continue(false);
         }
         let pose = sampled_pose(previous, next, k, sampler);
@@ -673,6 +673,7 @@ impl<H: Host> Stage<H> {
         }
 
         let _poses_sampled = self.sample_dynamics(o, t_present, t_latch);
+        self.present_orbit_pages(o, t_latch);
         #[cfg(feature = "measure")]
         {
             n.poses_sampled = _poses_sampled;
@@ -2203,7 +2204,9 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let i = row as usize;
-            if self.shell.placements.authority[i] == Authority::Held {
+            if self.shell.placements.authority[i] == Authority::Held
+                || self.shell.placements.flags[i] & pl_flags::DEPARTING != 0
+            {
                 continue;
             }
             let wsi = self.shell.placements.workspace[i];

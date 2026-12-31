@@ -133,6 +133,7 @@ pub struct SubState {
     pub pause_with_rows: bool,
     pub paused: bool,
     pub reissued: bool,
+    pending_trail_root: Option<RecordId>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -909,6 +910,7 @@ impl World {
             pause_with_rows: false,
             paused: false,
             reissued: false,
+            pending_trail_root: None,
         };
         match self.store.subs.get_mut(&sub) {
             Some(s) if keep => {
@@ -918,6 +920,7 @@ impl World {
                 s.catching_up = false;
                 s.paused = false;
                 s.reissued = true;
+                s.pending_trail_root = None;
                 self.notify(signal);
             }
             Some(s) => {
@@ -940,6 +943,14 @@ impl World {
 
     pub fn keep_rows_on_reissue(&mut self, sub: SubId) {
         self.store.keep_rows.insert(sub);
+    }
+
+    pub fn expect_trail_root(&mut self, sub: SubId, record: RecordId) {
+        if let Some(s) = self.store.subs.get_mut(&sub)
+            && s.reissued
+        {
+            s.pending_trail_root = Some(record);
+        }
     }
 
     pub fn own_sub(&mut self) -> SubId {
@@ -1051,6 +1062,16 @@ impl World {
         let Some(s) = self.store.subs.get_mut(&sn.sub) else {
             return;
         };
+        if let Some(root) = s.pending_trail_root
+            && sn.total != 0
+            && sn.keys.first().is_none_or(|&key| {
+                sn.rows.iter().find(|r| r.key == key).is_none_or(|r| r.record != root)
+            })
+        {
+            self.store.stats.stale += 1;
+            return;
+        }
+        s.pending_trail_root = None;
         let old = std::mem::take(&mut s.keys);
         s.ops.push(ListOp::Splice {
             at: 0,
@@ -1080,6 +1101,10 @@ impl World {
         let Some(s) = self.store.subs.get_mut(&d.sub) else {
             return;
         };
+        if s.pending_trail_root.is_some() {
+            self.store.stats.stale += 1;
+            return;
+        }
         if d.base != s.rev {
             if !s.catching_up {
                 s.catching_up = true;

@@ -268,6 +268,7 @@ impl<H: Host> Stage<H> {
                 .filter(&mut points, zoom.unwrap_or(1.), overlay.dirty);
         }
         overlay::visible_labels(&mut points, window, &cameras);
+        overlay::place_link_names(&mut points, zoom.unwrap_or(1.), cameras.first());
         self.area_watch_lines(wsi, &mut segments);
         segments.extend_from_slice(&self.shell.workspaces[wsi].overlay.gesture);
         let print =

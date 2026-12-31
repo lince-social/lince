@@ -2976,6 +2976,23 @@ async fn canvas_requests_can_be_enabled_without_record_and_action_tools() {
             .collect::<Vec<_>>()
     };
     assert!(enabled(Some("Test")).is_empty());
+    skills::Library::configure(
+        &host.directory,
+        &record,
+        json!({"workspace":true,"lince_tools":true}),
+    )
+    .unwrap();
+    let all = enabled(Some("Test"));
+    for tool in ["lince_workspace", "lince_query", "lince_action"] {
+        assert!(all.iter().any(|name| name == tool));
+    }
+    skills::Library::configure(
+        &host.directory,
+        &record,
+        json!({"workspace":false,"lince_tools":false}),
+    )
+    .unwrap();
+    assert!(enabled(Some("Test")).is_empty());
     skills::Library::configure(&host.directory, &record, json!({"workspace":true})).unwrap();
     assert_eq!(enabled(Some("Test")), vec!["lince_workspace"]);
     assert!(enabled(None).is_empty());

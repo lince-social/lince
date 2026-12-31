@@ -690,6 +690,31 @@ mod tests {
     }
 
     #[test]
+    fn lince_guides_follow_the_selected_fiotes_tools_and_load_on_demand() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        install(root).unwrap();
+        let chosen = nucleus::new_uid("r");
+        let other = nucleus::new_uid("r");
+        let defaults = Library::load(root, &other).unwrap().startup().unwrap();
+        for (tools, canvas) in [(true, true), (true, false), (false, true), (false, false)] {
+            Library::configure(
+                root,
+                &chosen,
+                json!({"lince_tools":tools,"workspace":canvas}),
+            )
+            .unwrap();
+            let library = Library::load(root, &chosen).unwrap();
+            let list = library.operate(json!({"op":"list"})).unwrap();
+            assert_eq!(list["skills"]["lince-records"].is_object(), tools);
+            assert_eq!(list["skills"]["lince-workspace"].is_object(), canvas);
+            assert_eq!(library.startup().unwrap(), defaults);
+            let other = Library::load(root, &other).unwrap();
+            assert!(!other.options.workspace && !other.options.lince_tools);
+        }
+    }
+
+    #[test]
     fn on_demand_and_disabled_skills_stay_out_of_startup() {
         let root = tempfile::tempdir().unwrap();
         let extra = tempfile::tempdir().unwrap();

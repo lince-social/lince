@@ -91,11 +91,12 @@ fn start_with(
         fonts: Some(fonts.clone()),
         ..NullStageConfig::default()
     };
+    let orbit = matches!(&kind, Kind::ProteinArea(def) if def.orbit);
     let (stage, grants, item) = spawn_null(cfg, stage_ends, move |stage| {
         let ws = stage.add_workspace();
         let view = stage.add_view(0, ws);
         stage.set_camera(view, camera.0, camera.1);
-        stage
+        let owner = stage
             .add_item(
                 ws,
                 Pose::flat(centre[0], centre[1]),
@@ -103,7 +104,17 @@ fn start_with(
                 0xFF20_2020,
                 Authority::Authored,
             )
-            .unwrap()
+            .unwrap();
+        if orbit {
+            stage.arrange_cards(
+                owner,
+                lince_wire::Arrangement::Graph(lince_wire::GraphLayout {
+                    orbit: Some(Default::default()),
+                    ..Default::default()
+                }),
+            );
+        }
+        owner
     })
     .expect("the null host starts");
     let (bus, bus_rx) = lince_content::bus::bus_ring(&content_ends.wake, 64);
@@ -696,6 +707,54 @@ fn a_relation_view_of_a_thousand_cards_is_placed_by_dynamics() {
         "only readable cards were built: {}",
         facts.built
     );
+}
+
+#[test]
+fn a_trail_advances_through_content_stage_and_dynamics_and_then_goes_idle() {
+    let mut def = ProteinDef::new("Trail", r#"{"include":{"trail_root":"a"}}"#, 9);
+    def.view = lince_components::protein::View::Relation;
+    def.orbit = true;
+    let mut rig = start_with(
+        [0., 0.],
+        [1200., 1200.],
+        ([0., 0.], 0.5),
+        Kind::ProteinArea(def),
+        true,
+    );
+    rig.subscribed(9);
+    let page = |start: u64, selected: u64| {
+        let mut rows = (start..start + 100)
+            .map(|record| {
+                let mut data = row(record, &format!("Node {record}"), "plain");
+                data.values.push((16, Value::Ids(Arc::from([record + 1]))));
+                data
+            })
+            .collect::<Vec<_>>();
+        rows.sort_by_key(|r| r.record.abs_diff(selected));
+        rows
+    };
+    let owner = rig.item;
+    let selected = owner + 61;
+    rig.snapshot(9, page(1, 1));
+    assert!(cards_shown(&mut rig));
+    rig.settle();
+    let original = rig.item_box(selected).unwrap();
+    let initial = rig.stage.probe(0).unwrap();
+    rig.snapshot(9, page(1, 50));
+    rig.settle();
+    assert_eq!(rig.item_box(selected), Some(original));
+    assert_eq!(rig.stage.probe(0).unwrap().centre, initial.centre);
+    assert!(rig.item_box(owner + 101).is_none());
+    rig.snapshot(9, page(11, 61));
+    assert!(wait(|| rig.item_box(owner + 110).is_some()));
+    rig.settle();
+    let end = rig.stage.probe(0).unwrap();
+    assert_eq!(end.zoom, initial.zoom);
+    let (pos, _) = rig.item_box(selected).unwrap();
+    let delta = (pos[0] - end.centre[0]).hypot(pos[1] - end.centre[1]);
+    assert!(delta * end.zoom < 2., "record {pos:?}, view {:?}", end.centre);
+    assert!(rig.item_box(owner + 1).is_none());
+    assert_eq!(rig.stop().placed, 100);
 }
 
 #[test]

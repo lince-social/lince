@@ -1626,7 +1626,7 @@ fn orbit_physics_edits_the_same_area_without_entering_edit_mode() {
     assert_eq!(graph.link_distance, 240.);
     assert_eq!(graph.charge, -483.5);
     assert_eq!(rig.value(Role::TextInput, "Link distance value"), "240");
-    assert_eq!(rig.value(Role::TextInput, "Duration value"), "625");
+    assert_eq!(rig.value(Role::TextInput, "Duration value"), "625 ms");
     let duration = rig.find(Role::Slider, "Duration");
     rig.focus(duration);
     rig.press(keysym::HOME);

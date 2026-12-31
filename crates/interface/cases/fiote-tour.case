@@ -552,7 +552,8 @@ expect button "Reasoning effort" in "Fiote" shown
 expect button "Thread activity" in "Fiote" shown
 expect button "Tokens per second" in "Fiote" shown
 expect button "Customize status bar" in "Fiote" shown
-expect button "*" in "Fiote" showing 25
+expect button "Go to your message 1" in "Fiote" value "Who should review the contact page?"
+expect button "*" in "Fiote" showing 26
 expect field "*" in "Fiote" showing 3
 expect combo "*" in "Fiote" absent
 expect check "*" in "Fiote" absent

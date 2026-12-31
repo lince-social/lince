@@ -854,6 +854,47 @@ async fn the_list_orders_pins_first_searches_titles_and_sources_and_marks_unread
 }
 
 #[tokio::test]
+async fn a_new_empty_thread_waits_for_its_source_before_appearing_in_history() {
+    let (host, _script, _root, design, _thread) = fixture(false).await;
+    let pool = &host.engine.store.pool;
+    let pending = store::records::create(
+        pool,
+        store::records::NewRecord {
+            slug: None,
+            kind: RecordKind::Thread,
+            head: "Tool transcript",
+            body: "",
+            quantity: store::exact::zero(),
+        },
+    )
+    .await
+    .unwrap();
+    let before = list(&host, ThreadQuery::default()).await;
+    assert!(!before.iter().any(|r| r.thread == pending.uid));
+    let predicate = store::vocabulary::feature_write(pool, "thread")
+        .await
+        .unwrap();
+    store::assertions::assert(
+        pool,
+        store::assertions::NewAssertion {
+            subject_uid: &pending.uid,
+            predicate_uid: &predicate,
+            object_uid: Some(&design),
+            role: store::assertions::AssertionRole::Ordinary,
+            quantity: None,
+            unit_uid: None,
+            asserted_by: None,
+        },
+    )
+    .await
+    .unwrap();
+    let after = list(&host, ThreadQuery::default()).await;
+    let visible = row(&after, &pending.uid);
+    assert_eq!(visible.source.as_deref(), Some(design.as_str()));
+    assert_eq!(visible.quantity, "0");
+}
+
+#[tokio::test]
 async fn checked_threads_reopen_accept_messages_and_are_selected_by_quantity() {
     let (host, script, _root, design, thread) = fixture(false).await;
     let protein = host

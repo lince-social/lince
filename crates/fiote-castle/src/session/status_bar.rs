@@ -264,7 +264,7 @@ fn concise(value: &str, max: usize) -> String {
     format!("{}…{end}", value.chars().take(max - 6).collect::<String>())
 }
 
-pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
     let pick = details::FolderPick::default();
     details::folder_granted(p, w, &pick);
     let row = w.node(
@@ -398,6 +398,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         },
     );
     anchor.set(gear);
+    row
 }
 
 fn open(
@@ -457,11 +458,11 @@ fn open(
         name,
         size,
         move |w, root, close| {
-            let col = scroll_page(w, root);
+            let (viewport, col) = scroll_page(w, root);
             title(w, col, name);
             if field == Field::Customize {
                 customize(&panel, w, col);
-                return col;
+                return viewport;
             }
             let (p, pick, thread, close) =
                 (panel.clone(), pick.clone(), thread.clone(), close.clone());
@@ -521,6 +522,13 @@ fn open(
                                 c(w);
                                 q.open_page(w, Page::Details);
                             });
+                            if !active(s).is_empty() {
+                                let (q, c, id) = (p.clone(), close.clone(), active(s).to_owned());
+                                plain(w, col, "Canvas and tool settings", move |w| {
+                                    c(w);
+                                    settings::open_fiote(&q, w, &id);
+                                });
+                            }
                         }
                         Field::Speed => {
                             caption(
@@ -530,7 +538,7 @@ fn open(
                             When available, completed speed uses reported output minus reasoning \
                             tokens, from first to last text.",
                             );
-                            usage::report(w, col, s);
+                            usage::reports(w, col, s);
                         }
                         Field::Plan => {
                             quota::show(w, col, &s["plan_usage"], now);
@@ -540,7 +548,7 @@ fn open(
                     }
                 });
             });
-            col
+            viewport
         },
         None,
     );
@@ -774,6 +782,27 @@ mod tests {
                 .unwrap()
                 .ends_with("≈13 t/s")
         );
+    }
+
+    #[test]
+    fn status_popover_frames_the_viewport_with_padding_around_the_content() {
+        let mut stage = test_stage(
+            [540., 740.],
+            Rc::new(|w, item, root| {
+                let panel = Panel::new(w, item, "design", "a", "");
+                mount(&panel, w, root);
+            }),
+        );
+        stage.click(Role::Button, "Customize status bar").unwrap();
+        let heading = stage.find(Role::Label, "Status bar").unwrap();
+        let w = stage.w();
+        let body = w.rows.parent[heading as usize] as usize;
+        let frame = w.rows.parent[body] as usize;
+        assert_eq!(w.rows.kind[frame], NodeKind::Scroll);
+        let padding = w.styles.l(w.rows.lstyle[frame]).padding;
+        assert!(padding.iter().all(|&side| side > 0.));
+        assert!(w.styles.v(w.rows.vstyle[frame]).border > 0.);
+        assert_eq!(w.styles.v(w.rows.vstyle[body]).border, 0.);
     }
 
     #[test]

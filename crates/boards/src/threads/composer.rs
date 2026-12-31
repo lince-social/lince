@@ -996,7 +996,6 @@ pub(super) mod single {
     pub const FIELD_PAD: [f32; 4] = [10.0, 6.0, 10.0, 6.0];
     const SECONDARY: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
     const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
-    const QUIET_EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 4);
     const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
     const IDLE_SEND: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 
@@ -1016,14 +1015,8 @@ pub(super) mod single {
         }
     }
 
-    pub fn field_visual() -> Visual {
-        Visual {
-            fill: look::mixed(Token::SandBackground, Token::Ink, 2),
-            border: look::EDGE,
-            border_colour: QUIET_EDGE,
-            radius: look::RADIUS,
-            shadow: None,
-        }
+    pub const fn field_visual() -> Visual {
+        look::CONTROL
     }
 
     pub fn placeholder(

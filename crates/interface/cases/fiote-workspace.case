@@ -42,17 +42,22 @@ click button "Lince Fiote" in "Fiote Castle"
 wait for combo "Model" in "Fiote Castle" value "Scripted Brisk*"
 wait for check "On" in "Fiote Castle" checked
 wait rest
+wait for check "Lince savvy" in "Fiote Castle" unchecked
+expect button "Context for this Fiote" in "Fiote Castle" collapsed
+click check "Lince savvy" in "Fiote Castle"
+wait for check "Lince savvy" in "Fiote Castle" checked
 wait for button "Context for this Fiote" in "Fiote Castle" collapsed
 click button "Context for this Fiote" in "Fiote Castle"
 wait for button "Context for this Fiote" in "Fiote Castle" expanded
 wait for check "Use skills" in "Fiote Castle" checked
 expect check "At startup using-skills" in "Fiote Castle" checked
+wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" checked
+expect check "Offer the canvas when available" in "Fiote Castle" checked
+click check "Lince savvy" in "Fiote Castle"
 wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" unchecked
 expect check "Offer the canvas when available" in "Fiote Castle" unchecked
-click check "Offer Lince tools, including through MCP" in "Fiote Castle"
-wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" checked
-click check "Offer the canvas when available" in "Fiote Castle"
-wait for check "Offer the canvas when available" in "Fiote Castle" checked
+click check "Lince savvy" in "Fiote Castle"
+wait for check "Lince savvy" in "Fiote Castle" checked
 wait for button "Save changes" in "Fiote Castle"
 click button "Save changes" in "Fiote Castle"
 wait for label "Save state" in "Fiote Castle" value "Saved*"
@@ -70,6 +75,7 @@ click row "Scripted Careful*" in "Model choices"
 wait for combo "Model" in "Fiote Castle" value "Scripted Careful*"
 click button "Turn on" in "Fiote Castle"
 wait for check "On" in "Fiote Castle" checked
+wait for check "Lince savvy" in "Fiote Castle" unchecked
 wait for button "Save changes" in "Fiote Castle"
 wait rest
 wait for button "Context for this Fiote" in "Fiote Castle" collapsed

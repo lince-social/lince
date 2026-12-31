@@ -279,6 +279,7 @@ pub(super) fn mount(
     p: &Rc<Panel>,
     w: &mut World,
     parent: NodeIdx,
+    below: NodeIdx,
     draft: Rc<dyn Fn(&mut World) -> usize>,
     fresh: Option<Signal<()>>,
 ) {
@@ -298,11 +299,11 @@ pub(super) fn mount(
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .h(Sizing::Fixed(6.))
+            .h(Sizing::Fixed(10.))
             .clip(),
         Visual {
             fill: QUIET_EDGE,
-            radius: 3.,
+            radius: 5.,
             ..Visual::NONE
         },
     );
@@ -339,7 +340,9 @@ pub(super) fn mount(
             ""
         };
         let budget = if capacity == Some(limit) { "" } else { "≈" };
-        let value = if known {
+        let value = if known && fresh.is_none() {
+            format!("{estimate}{} tokens · {percent}", compact(used))
+        } else if known {
             format!(
                 "{estimate}{} / {budget}{} tokens · {percent}",
                 compact(used),
@@ -411,7 +414,7 @@ pub(super) fn mount(
             }
         });
     });
-    let slot = look::stack(w, parent);
+    let slot = look::stack(w, below);
     let panel = p.clone();
     let captured = panel.clone();
     let scope = thread.clone();
@@ -645,7 +648,7 @@ mod tests {
                 }))));
                 panel.fresh.borrow_mut().automatic = true;
                 let changed = w.signal(());
-                mount(&panel, w, root, Rc::new(|_| 3), Some(changed));
+                mount(&panel, w, root, root, Rc::new(|_| 3), Some(changed));
                 assert!(mounted.set((panel, changed)).is_ok());
             }),
         );
@@ -694,7 +697,7 @@ mod tests {
                         "messages":[{"Tool":{"text":"Project card created"}}]
                     }}
                 }))));
-                mount(&panel, w, root, Rc::new(|_| 0), None);
+                mount(&panel, w, root, root, Rc::new(|_| 0), None);
             }),
         );
         let meter = stage.find(Role::Button, "Inspect context").unwrap();
@@ -737,6 +740,7 @@ mod tests {
                 mount(
                     &panel,
                     w,
+                    col,
                     col,
                     Rc::new(move |w| {
                         w.field_value(field)

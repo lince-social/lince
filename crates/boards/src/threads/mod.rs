@@ -63,7 +63,8 @@ pub trait ThreadAgent {
 pub const PAGE: u32 = 50;
 pub const MESSAGE_MAX: usize = 65_536;
 pub const PRIVATE_MAX: usize = 8_000;
-pub const FIELDS: [&str; 11] = [
+pub const FIELDS: [&str; 12] = [
+    "author",
     "body",
     "created_at",
     "author_name",
@@ -933,6 +934,7 @@ fn follow_messages(w: &mut World, st: &Rc<St>) {
             let ids: Vec<FieldId> = [
                 s.f.body,
                 s.f.author,
+                w.schema.id("author").filter(|_| s.single),
                 s.f.created,
                 s.f.state,
                 s.f.parts,
@@ -1167,6 +1169,118 @@ fn group_steps(messages: &[(RecordId, Option<String>, bool)]) -> Vec<Row> {
         .collect()
 }
 
+fn message_index(w: &mut World, parent: NodeIdx, list: NodeIdx, rows: Memo<Vec<Row>>, st: &Rc<St>) {
+    use lince_controls::look;
+    let Some(author) = w.schema.id("author") else {
+        return;
+    };
+    let s = st.clone();
+    let targets = w.memo(move |w| {
+        let Some(agent) = w.get(s.agent) else {
+            return Vec::new();
+        };
+        w.read(rows)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, row)| {
+                let Row::Message(id) = row else { return None };
+                let sender = w.cell(id, author).display();
+                agent
+                    .is_local_person(w, &sender)
+                    .then_some((index as u32, id))
+            })
+            .collect::<Vec<_>>()
+    });
+    let rail = w.node(
+        parent,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .h(Sizing::Fill(1.))
+            .align(Align::End, Align::Centre)
+            .scroll_y(),
+        Visual::NONE,
+    );
+    let pinned = w.signal(None::<RecordId>);
+    let s = st.clone();
+    w.effect(move |w| {
+        let points = w.read(targets);
+        w.untrack(|w| {
+            for (i, (index, id)) in points.into_iter().enumerate() {
+                let target = w.node(
+                    rail,
+                    NodeKind::Box,
+                    LayoutStyle::row()
+                        .fixed(28., 18.)
+                        .pad_xy(3., 0.)
+                        .align(Align::End, Align::Centre),
+                    Visual::NONE,
+                );
+                let mark = w.node(target, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+                let hover = w.signal(false);
+                w.on_hover(target, move |w, _, over| w.set(hover, over));
+                w.effect(move |w| {
+                    let over = w.get(hover);
+                    let active = w.get(pinned) == Some(id);
+                    w.set_layout(
+                        mark,
+                        LayoutStyle::default().fixed(if over { 22. } else { 11. }, 2.),
+                    );
+                    w.set_visual(
+                        mark,
+                        Visual {
+                            fill: if over {
+                                look::INK
+                            } else if active {
+                                look::ACCENT
+                            } else {
+                                look::mixed(
+                                    lince_controls::theme::Token::Surface,
+                                    lince_controls::theme::Token::Ink,
+                                    6,
+                                )
+                            },
+                            radius: 1.,
+                            ..Visual::NONE
+                        },
+                    );
+                });
+                let name = format!("Go to your message {}", i + 1);
+                look::make_button(w, target, Some(name.clone().into()), move |w| {
+                    w.list_stick_end(list, false);
+                    w.list_scroll_to(list, index);
+                    w.set(pinned, Some(id));
+                });
+                let source = s.clone();
+                w.effect(move |w| {
+                    let text = source.text(w, id, source.f.body);
+                    let mut chars = text.trim().chars();
+                    let mut excerpt = chars
+                        .by_ref()
+                        .take(100)
+                        .collect::<String>()
+                        .replace(['\n', '\r'], " ");
+                    if chars.next().is_some() {
+                        excerpt.push('…');
+                    }
+                    if excerpt.is_empty() {
+                        excerpt.push_str("Attachment");
+                    }
+                    look::tip(w, target, &excerpt, true);
+                    w.semantics(
+                        target,
+                        Semantics {
+                            role: Role::Button,
+                            name: Some(name.clone().into()),
+                            value: Some(excerpt.into()),
+                            ..Default::default()
+                        },
+                    );
+                });
+            }
+        });
+    });
+}
+
 fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     let rows = w.memo(move |w| {
@@ -1220,8 +1334,18 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         message::row(w, list, index, rows, &s)
     });
     let estimate = |_: u32| 64.0;
+    let area = if st.single {
+        w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),
+            Visual::NONE,
+        )
+    } else {
+        col
+    };
     let list = w.list(
-        col,
+        area,
         LayoutStyle::column()
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0)),
@@ -1249,6 +1373,7 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         });
         return;
     }
+    message_index(w, area, list, rows, st);
     let line = w.node(
         col,
         NodeKind::Box,

@@ -510,10 +510,11 @@ fn dd_placeholders_empty_menus_and_new_choices() {
     rig.pump();
     rig.click(Role::ComboBox, "Output to magnify");
     let pb = rig.item_box(rig.popups()[0]).unwrap();
-    assert!(
-        (pb[3] - (8.0 * (controls::dropdown::ROW_H + 2.0) + 8.0)).abs() < 0.5,
-        "{pb:?}"
-    );
+    let height = 8.0 * controls::dropdown::ROW_H + 7.0 * 4.0 + 2.0 * (6.0 + look::LINE);
+    assert!((pb[3] - height).abs() < 0.5, "{pb:?}");
+    rig.click(Role::ComboBox, "Output to magnify");
+    assert!(rig.popups().is_empty());
+    assert_eq!(picked.get(), Some(1));
 }
 
 fn rebuilt_page(

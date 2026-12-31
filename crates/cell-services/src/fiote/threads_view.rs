@@ -540,7 +540,8 @@ impl Host {
                         ON task.record_uid = th.uid AND task.namespace = 'lince.fiote-task'
                  LEFT JOIN record_extension handoff
                         ON handoff.record_uid = th.uid AND handoff.namespace = 'lince.fiote-handoff'
-                WHERE NOT EXISTS (SELECT 1 FROM record_extension tool
+                WHERE (COALESCE(s.uid, m.uid, th.source) IS NOT NULL OR CAST(th.quantity AS NUMERIC) <> 0)
+                  AND NOT EXISTS (SELECT 1 FROM record_extension tool
                                    WHERE tool.record_uid = th.source AND tool.namespace = 'lince.tool-call'
                                      AND COALESCE(json_extract(tool.fds, '$.thread'), th.uid) = th.uid)
                   AND (?4 = '' OR th.head LIKE ?4 ESCAPE '\'

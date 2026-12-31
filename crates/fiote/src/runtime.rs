@@ -321,7 +321,9 @@ fn workspace_call_as_text(text: &str) -> bool {
     }
     matches!(
         call["op"].as_str(),
-        Some("inspect" | "place" | "edit" | "add" | "save" | "undo" | "navigate" | "view")
+        Some(
+            "nearby" | "inspect" | "place" | "edit" | "add" | "save" | "undo" | "navigate" | "view"
+        )
     )
 }
 

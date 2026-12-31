@@ -63,6 +63,23 @@ impl Draft {
         }
     }
 
+    fn lince_access(&self) -> Option<(bool, bool)> {
+        self.context.is_object().then(|| {
+            (
+                self.context["lince_tools"] == true,
+                self.context["workspace"] == true,
+            )
+        })
+    }
+
+    fn toggle_lince(&mut self) {
+        if let Some((tools, canvas)) = self.lince_access() {
+            let enabled = !tools && !canvas;
+            self.context["lince_tools"] = enabled.into();
+            self.context["workspace"] = enabled.into();
+        }
+    }
+
     pub(super) fn changes(&self) -> Vec<&'static str> {
         let differs = |key: &str| self.settings[key] != self.base[key];
         let mut out = Vec::new();
@@ -255,6 +272,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     let model_at = Rc::new(Cell::new(NIL));
     header(p, w, top, record, status, pictured, model_at.clone());
     super::parts::status(w, top, "Fiote settings status", p.settings.note);
+    lince_savvy(p, w, body, record);
     who(p, w, body, record, status, pictured, &picking);
     uses(p, w, body, record, model_at.clone());
     if p.settings.choose_model.borrow().as_deref() == Some(record) {
@@ -272,11 +290,17 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     }
     touches(p, w, body, record, status, &picking);
     let (panel, rec) = (p.clone(), record.to_owned());
-    closed_named(
+    let (source, id) = (p.clone(), record.to_owned());
+    super::parts::closed_with(
         w,
         body,
         "Context",
         "Context for this Fiote",
+        move |w| match read(&source, w, &id, |d| d.context["workspace"].as_bool()).flatten() {
+            Some(true) => "Canvas requests on".into(),
+            Some(false) => "Canvas requests off".into(),
+            None => "".into(),
+        },
         move |w, body| context(&panel, w, body, &rec, status, reset),
     );
     doing(p, w, body, record, status);
@@ -550,6 +574,32 @@ fn status_line(
     });
 }
 
+fn lince_savvy(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let mode = w.memo(move |w| read(&panel, w, &rec, Draft::lince_access).flatten());
+    let group = look::column(w, body, 4.);
+    only_when(w, group, move |w| w.read(mode).is_some());
+    let (panel, rec) = (p.clone(), record.to_owned());
+    super::parts::toggle(
+        w,
+        group,
+        "Lince savvy",
+        move |w| w.read(mode).is_some_and(|(tools, canvas)| tools || canvas),
+        move |w| stage(&panel, w, &rec, Draft::toggle_lince),
+    );
+    let detail = look::column(w, group, 0.);
+    w.effect(move |w| {
+        let message = match w.read(mode) {
+            Some((false, false)) => "Add Record queries, Actions and canvas requests to this Fiote’s threads. You approve canvas access in the conversation.",
+            Some((true, true)) => "This Fiote can use Record queries and Actions, and request canvas access. Customize these tools in Context.",
+            Some((false, true)) => "Canvas requests only. Customize this Fiote’s tools in Context.",
+            Some((true, false)) => "Record queries and Actions only. Enable canvas requests in Context.",
+            None => return,
+        };
+        w.untrack(|w| note(w, detail, message));
+    });
+}
+
 fn who(
     p: &Rc<Panel>,
     w: &mut World,
@@ -578,7 +628,8 @@ fn who(
             guard(w, b);
         });
     });
-    identity(p, w, s, record);
+    let editor = Rc::new(Cell::new(NIL));
+    identity(p, w, s, record, editor.clone());
     let value = line(w, s, "Inherits from");
     let (panel, rec) = (p.clone(), record.to_owned());
     let choices: Choices = {
@@ -643,31 +694,41 @@ fn who(
         choices,
         chosen,
     );
+    let (panel, current) = (p.clone(), record.to_owned());
     closed(w, s, "All instructions", move |w, body| {
-        let all = look::column(w, body, 8.);
-        w.effect(move |w| {
+        let all = look::column(w, body, 4.);
+        let (panel, current, editor) = (panel.clone(), current.clone(), editor.clone());
+        let sources = w.memo(move |w| {
             let s = w.read(status);
+            (s["instructions"].clone(), s["instruction_error"].clone())
+        });
+        w.effect(move |w| {
+            let (sources, error) = w.read(sources);
             w.untrack(|w| {
-                note(w, all, text(&s, "instruction_error"));
-                for source in array(&s["instructions"]) {
-                    let section = w.node(
-                        all,
-                        NodeKind::Box,
-                        LayoutStyle::column().w(Sizing::Fill(1.)).pad(12.).gap(8.),
-                        crate::session::field_look(),
-                    );
-                    note(w, section, text(source, "title"));
-                    words(w, section, text(source, "body"));
-                }
-                if array(&s["instructions"]).is_empty() {
+                note(w, all, error.as_str().unwrap_or(""));
+                if array(&sources).is_empty() {
                     note(w, all, "No instructions yet.");
                 }
+                crate::session::usage::prompt_sources(
+                    &panel,
+                    w,
+                    all,
+                    array(&sources),
+                    Some((&current, &editor)),
+                );
             });
         });
+        w.reveal_after_layout(all);
     });
 }
 
-fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
+fn identity(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    instruction_editor: Rc<Cell<NodeIdx>>,
+) {
     let (Some(head), Some(text_field)) = (w.schema.id("head"), w.schema.id("body")) else {
         return;
     };
@@ -760,6 +821,7 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     crate::session::follow_height(w, f, layout);
                     continue;
                 }
+                instruction_editor.set(f);
                 let more = w.signal(false);
                 let cue = w.node(value, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
                 w.effect(move |w| {
@@ -796,7 +858,7 @@ fn fit_instructions(
     let edited = w.fields[&field].changed;
     w.effect(move |w| {
         w.track_theme();
-        let height = (w.item_size(item)[1] * 0.44).clamp(144., 640.).round();
+        let height = (w.item_size(item)[1] - 168.).clamp(180., 1040.).round();
         let theme = w.theme_of(item);
         let inside = height - 2. * (RING * theme.padding() + theme.length(look::EDGE));
         w.set_layout(frame, frame_layout(height));
@@ -1561,9 +1623,9 @@ fn context_controls(
         w,
         body,
         if external {
-            "In restricted folders, external agents run offline without host credentials or MCP. Unrestricted mode enables networking and configured MCP tools. Enable both Lince tools and the canvas to let the agent request workspace changes."
+            "Restricted agents run offline without host credentials or MCP. In unrestricted mode, the canvas switch lets the agent request a nearby layout or changes. You approve access in the conversation."
         } else {
-            "Chat only removes all tools and startup skills. Turn off Lince tools to hide the Lince guides and canvas. Enable both Lince tools and the canvas to allow workspace changes."
+            "Enable the canvas to let this Fiote request a nearby layout or changes. You approve access in the conversation. Lince tools separately enable Record queries and Actions. Chat only removes all tools and startup skills."
         },
     );
     for (key, label, separator) in [
@@ -2105,6 +2167,31 @@ fn fail(job: &Job, w: &mut World, reason: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lince_savvy_changes_only_this_fiotes_tool_choices() {
+        let options = json!({
+            "workspace":false, "lince_tools":false, "startup":["short"],
+            "skills":true, "disabled_tools":["lince_action"], "directories":["/example"]
+        });
+        let mut chosen = Draft::new(&json!({}), &json!({}), &options);
+        let other = chosen.clone();
+        chosen.toggle_lince();
+        assert_eq!(chosen.lince_access(), Some((true, true)));
+        assert_eq!(chosen.changes(), ["Context"]);
+        assert_eq!(other.context, options);
+        chosen.toggle_lince();
+        assert_eq!(chosen.context, options);
+        assert!(chosen.changes().is_empty());
+        for key in ["workspace", "lince_tools"] {
+            chosen.context[key] = true.into();
+            chosen.toggle_lince();
+            assert_eq!(chosen.context, options);
+        }
+        chosen.context = Value::Null;
+        chosen.toggle_lince();
+        assert!(chosen.context.is_null());
+    }
 
     #[test]
     fn previous_save_timeout_cannot_dismiss_a_later_confirmation() {

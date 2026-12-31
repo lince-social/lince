@@ -20,7 +20,9 @@ pub const WARNING: u32 = token(Token::Warning);
 pub const PANEL: u32 = token(Token::Surface);
 pub const SURFACE: u32 = token(Token::Surface);
 pub const SELECTED: u32 = mixed(Token::Surface, Token::Ink, 3);
-pub const BORDER: u32 = mixed(Token::Surface, Token::Ink, 8);
+pub const CONTROL_FILL: u32 = mixed(Token::SandBackground, Token::Ink, 1);
+pub const CONTROL_EDGE: u32 = mixed(Token::SandBackground, Token::Ink, 2);
+pub const BORDER: u32 = CONTROL_EDGE;
 pub const DIVIDER: u32 = mixed(Token::Surface, Token::Ink, 3);
 pub const TRACK: u32 = token(Token::CanvasGrid);
 pub const TABLE: u32 = token(Token::TableGrid);
@@ -79,20 +81,22 @@ pub fn input_text() -> TextStyle {
     }
 }
 
+pub const CONTROL: Visual = Visual {
+    fill: CONTROL_FILL,
+    border: EDGE,
+    border_colour: CONTROL_EDGE,
+    radius: RADIUS,
+    shadow: None,
+};
+
 pub const fn button_visual() -> Visual {
-    Visual {
-        fill: 0,
-        border: EDGE,
-        border_colour: BORDER,
-        radius: RADIUS,
-        shadow: None,
-    }
+    CONTROL
 }
 
 pub const fn option_visual(selected: bool) -> Visual {
     Visual {
-        fill: if selected { SELECTED } else { 0 },
-        border_colour: if selected { INK } else { BORDER },
+        fill: if selected { SELECTED } else { CONTROL_FILL },
+        border_colour: if selected { ACCENT } else { CONTROL_EDGE },
         ..button_visual()
     }
 }
@@ -117,7 +121,11 @@ pub fn bind_button_selection(
     w.effect(move |w| {
         let chosen = selected(w);
         let hovered = w.get(hover);
-        let fill = choice_fill(chosen, hovered);
+        let fill = if chosen || hovered {
+            choice_fill(chosen, hovered)
+        } else {
+            CONTROL_FILL
+        };
         let item = w.rows.item[n as usize];
         w.track_theme();
         let theme = w.theme_of(item);
@@ -143,14 +151,11 @@ pub fn bind_button_selection(
 }
 
 pub const fn field_visual() -> Visual {
-    button_visual()
+    CONTROL
 }
 
 pub const fn control_visual() -> Visual {
-    Visual {
-        fill: SURFACE,
-        ..button_visual()
-    }
+    CONTROL
 }
 
 pub const fn panel_visual() -> Visual {
@@ -785,7 +790,7 @@ pub fn bind_action_style(
         let item = w.rows.item[n as usize];
         let (fill, border_colour, colour) = match (off, style) {
             (true, _) => (0, DIVIDER, MUTED),
-            (false, ActionStyle::Normal) => (0, BORDER, INK),
+            (false, ActionStyle::Normal) => (CONTROL_FILL, CONTROL_EDGE, INK),
             (false, ActionStyle::Primary) => {
                 w.track_theme();
                 (
@@ -794,7 +799,7 @@ pub fn bind_action_style(
                     w.theme_of(item).readable_text_on(INK, ACCENT),
                 )
             }
-            (false, ActionStyle::Destructive) => (0, DANGER, DANGER),
+            (false, ActionStyle::Destructive) => (CONTROL_FILL, DANGER, DANGER),
         };
         let scope = w.styles.scope_of(item);
         let style = w.styles.intern_text_in(scope, text(BODY, colour));

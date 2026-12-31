@@ -2953,6 +2953,59 @@ async fn remote_sessions_cannot_configure_or_trigger_local_fiote() {
 }
 
 #[tokio::test]
+async fn canvas_requests_can_be_enabled_without_record_and_action_tools() {
+    let (host, _, _root, record, thread) = fixture(false).await;
+    let _desktop = host.engine.attach_workspace();
+    let native = Session::local(
+        host.engine.clone(),
+        Arc::new(LaneHub::new()),
+        nucleus::new_uid("agent-tools"),
+    )
+    .into_native_tools(transport::native::Context {
+        agent: record.clone(),
+        record: record.clone(),
+        thread,
+    });
+    let enabled = |scope| {
+        let (tools, _, _) = host.thread_tools(&native, None, scope).unwrap();
+        tools
+            .definitions()
+            .into_iter()
+            .map(|d| d.name)
+            .filter(|name| name.starts_with("lince_"))
+            .collect::<Vec<_>>()
+    };
+    assert!(enabled(Some("Test")).is_empty());
+    skills::Library::configure(
+        &host.directory,
+        &record,
+        json!({"workspace":true,"lince_tools":true}),
+    )
+    .unwrap();
+    let all = enabled(Some("Test"));
+    for tool in ["lince_workspace", "lince_query", "lince_action"] {
+        assert!(all.iter().any(|name| name == tool));
+    }
+    skills::Library::configure(
+        &host.directory,
+        &record,
+        json!({"workspace":false,"lince_tools":false}),
+    )
+    .unwrap();
+    assert!(enabled(Some("Test")).is_empty());
+    skills::Library::configure(&host.directory, &record, json!({"workspace":true})).unwrap();
+    assert_eq!(enabled(Some("Test")), vec!["lince_workspace"]);
+    assert!(enabled(None).is_empty());
+    skills::Library::configure(
+        &host.directory,
+        &record,
+        json!({"workspace":true,"disabled_tools":["lince_workspace"]}),
+    )
+    .unwrap();
+    assert!(enabled(Some("Test")).is_empty());
+}
+
+#[tokio::test]
 async fn thread_mcp_shares_enabled_tools_and_loses_access_when_the_project_changes() {
     use fiote::config::{Project, ProjectGoal};
     let (host, _, root, record, thread) = fixture(false).await;

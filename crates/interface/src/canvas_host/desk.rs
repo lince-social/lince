@@ -37,12 +37,22 @@ struct Grant {
     existing: Arc<Pieces>,
     label: String,
     editable: bool,
+    relation: bool,
     parts: Option<parts::Scope>,
     live: Arc<AtomicBool>,
     images: Arc<AtomicBool>,
     generation: Arc<AtomicU64>,
 }
 impl Grant {
+    fn permits(&self, request: &Value) -> bool {
+        !self.relation
+            || match request["op"].as_str() {
+                Some("nearby" | "inspect" | "undo") => true,
+                Some("edit") => request["protein"].is_string() && request.get("pieces").is_none(),
+                _ => false,
+            }
+    }
+
     fn interrupt(&self) {
         self.generation.fetch_add(1, Ordering::AcqRel);
     }
@@ -172,9 +182,82 @@ fn kind(p: &lince_scene::Placement) -> Option<&str> {
     }
 }
 
-fn matches_subject(p: &lince_scene::Placement, query: &str) -> bool {
+fn relation(scene: &Scene, p: &lince_scene::Placement) -> Option<&'static str> {
+    if !matches!(p.content, Content::Area)
+        || !crate::store::store_relation(scene, p.pid)
+        || super::setting(scene, p.pid, "area.layout") != Some("relation")
+        || super::setting(scene, p.pid, super::METADATA).is_some_and(crate::theme::live::private)
+        || super::setting(scene, p.pid, "backend.slot").is_some()
+        || !parts::shareable(p)
+    {
+        return None;
+    }
+    Some(crate::records::RELATION)
+}
+
+fn nearby(scene: &Scene, ws: Pid, anchor: Option<Pid>) -> Answer {
+    let workspace = &scene.workspaces[&ws];
+    let origin = if let Some(id) = anchor {
+        scene
+            .placements
+            .get(&id)
+            .filter(|p| p.workspace == ws && kind(p) == Some(crate::fiote::KIND))
+            .ok_or("The sending Fiote moved or closed.")?
+            .pos
+            .to_units()
+    } else {
+        workspace.cameras.flat.centre.to_units()
+    };
+    let mut items = Vec::new();
+    for &id in &workspace.z_order {
+        let Some(p) = scene.placements.get(&id) else {
+            continue;
+        };
+        if Some(id) == anchor
+            || p.workspace != ws
+            || !parts::shareable(p)
+            || snapshot::protected(scene, p)
+            || super::setting(scene, id, "backend.slot").is_some()
+            || super::setting(scene, id, super::METADATA).is_some_and(crate::theme::live::private)
+        {
+            continue;
+        }
+        let Some(k) = kind(p).or_else(|| relation(scene, p)) else {
+            continue;
+        };
+        let [x, y, _] = p.pos.to_units();
+        let (dx, dy) = (x - origin[0], y - origin[1]);
+        let distance = dx * dx + dy * dy;
+        if distance > 4096. * 4096. {
+            continue;
+        }
+        let at = items.partition_point(|(d, _, _, _, _)| *d <= distance);
+        if at < 12 {
+            items.insert(at, (distance, p, k, dx, dy));
+            items.truncate(12);
+        }
+    }
+    let items = items
+        .into_iter()
+        .map(|(_, p, k, dx, dy)| {
+            json!({"placement":placement_id(scene,p.pid),"kind":k,"x":dx,"y":dy,
+            "width":p.natural[0],"height":p.natural[1]})
+        })
+        .collect::<Vec<_>>();
+    Ok(
+        json!({"relative_to":if anchor.is_some() {"conversation"} else {"view centre"},
+        "nearby":items,"scope":"Up to 12 shareable items within 4096 units. Positive x is right, positive y is down. No contents or pixels. Request inspect with the desired placement as subject for separate approval."}),
+    )
+}
+
+fn matches_subject(scene: &Scene, p: &lince_scene::Placement, query: &str) -> bool {
     let q = query.trim().to_lowercase();
-    p.summary.title.to_lowercase().contains(&q) || kind(p).is_some_and(|k| k.contains(&q))
+    if q.starts_with("placement_") {
+        return placement_id(scene, p.pid).eq_ignore_ascii_case(&q);
+    }
+    p.summary.title.to_lowercase().contains(&q)
+        || kind(p).is_some_and(|k| k.contains(&q))
+        || relation(scene, p).is_some_and(|k| q == "relation sand" || k.contains(&q))
 }
 
 fn selected_subjects(scene: &Scene, mut turn: access::TurnContext) -> BTreeSet<Pid> {
@@ -207,15 +290,20 @@ fn candidates(
         let matches = if q.is_empty() {
             view.selected.contains(&id)
         } else {
-            matches_subject(p, &q)
+            matches_subject(scene, p, &q)
         };
         if !matches {
             continue;
         }
-        if snapshot::protected(scene, p) || kind(p).is_none() {
+        let relation = relation(scene, p).is_some();
+        if snapshot::protected(scene, p) || (kind(p).is_none() && !relation) {
             continue;
         }
-        let parts = parts::Scope::subject(scene, p);
+        let parts = if relation {
+            None
+        } else {
+            parts::Scope::subject(scene, p)
+        };
         if parts::portable(p) && parts.is_none() {
             continue;
         }
@@ -228,6 +316,7 @@ fn candidates(
             title: format!("{} ({x:.0}, {y:.0})", p.summary.title),
             existing: None,
             editable,
+            relation,
             parts,
         });
     }
@@ -262,6 +351,7 @@ fn candidates(
             pid: choices[0].pid,
             title: format!("{name} · {} selected Sands", choices.len()),
             editable: true,
+            relation: false,
             parts: None,
             existing: Some(Arc::new(existing)),
         }]);
@@ -301,10 +391,30 @@ impl Desk {
                 grant: s.grant.clone(),
                 generation: s.grant.generation.load(Ordering::Acquire),
             };
+            if !s.grant.permits(&work.call.request) {
+                return work.fail("Access is limited to the chosen Relation graph's Protein. Revoke access to choose another task.");
+            }
             let replay = work.call.request["request_id"]
                 .as_str()
                 .is_some_and(|id| s.receipts.contains_key(id));
-            if work.call.request["op"] == "place" && !replay {
+            if work.call.request["op"] == "nearby" {
+                let Some(poster) = &self.poster else {
+                    return work.fail("The desktop is unavailable.");
+                };
+                let send = self.send.clone();
+                poster.post(move |w| {
+                    access::offer(
+                        w,
+                        access::Prompt {
+                            workspace_name: work.grant.label.clone(),
+                            work,
+                            choices: Vec::new(),
+                            send,
+                            reuse: true,
+                        },
+                    )
+                });
+            } else if work.call.request["op"] == "place" && !replay {
                 let Some(poster) = &self.poster else {
                     return work.fail("The desktop is unavailable.");
                 };
@@ -319,7 +429,8 @@ impl Desk {
             }
             return;
         }
-        if call.request["op"] != "inspect" {
+        let layout = call.request["op"] == "nearby";
+        if !layout && call.request["op"] != "inspect" {
             let _ = call.reply.send(Err(
                 "Inspect the subject first. The operator decides here.".into()
             ));
@@ -352,12 +463,16 @@ impl Desk {
             Ok((
                 ws,
                 name,
-                candidates(
-                    &scene,
-                    &view,
-                    ws,
-                    call.request.get("subject").and_then(Value::as_str),
-                )?,
+                if layout {
+                    Vec::new()
+                } else {
+                    candidates(
+                        &scene,
+                        &view,
+                        ws,
+                        call.request.get("subject").and_then(Value::as_str),
+                    )?
+                },
             ))
         });
         match prepared {
@@ -374,6 +489,7 @@ impl Desk {
                         subject: None,
                         existing: Default::default(),
                         editable: false,
+                        relation: false,
                         parts: None,
                         label: String::new(),
                         live: Arc::new(AtomicBool::new(true)),
@@ -391,6 +507,7 @@ impl Desk {
                                 choices,
                                 workspace_name,
                                 send,
+                                reuse: false,
                             },
                         )
                     });
@@ -413,6 +530,22 @@ impl Desk {
             return work.fail("Return to the agreed workspace or revoke access and choose another");
         }
         let key = work.key();
+        if work.call.request["op"] == "nearby" {
+            let (tx, rx) = std::sync::mpsc::channel();
+            poster.post(move |w| {
+                let _ = tx.send(access::subject(w, &key));
+            });
+            let result = host.await_reply(rx).and_then(|turn| {
+                if turn.as_ref().is_some_and(|t| t.ws != ws) {
+                    return Err("The conversation moved. Request the layout again.".into());
+                }
+                nearby(&scene, ws, turn.and_then(|t| t.conversation))
+            });
+            if work.live() {
+                let _ = work.call.reply.send(result);
+            }
+            return;
+        }
         if self.pending.values().any(|p| p.work.key() == key) {
             return work.fail("Wait for the pending workspace edit to finish.");
         }
@@ -444,6 +577,9 @@ impl Desk {
             else {
                 return work.fail("The subject moved or became private. Choose it again.");
             };
+            if grant.relation && relation(&scene, p).is_none() {
+                return work.fail("The selected Relation graph changed. Choose it again.");
+            }
             if grant.editable
                 && !matches!(kind(p), Some(sands::SQUARE | sands::TEXT | sands::EDITABLE))
             {
@@ -456,7 +592,7 @@ impl Desk {
             .filter(|q| !q.trim().is_empty())
             && !grant
                 .subject
-                .is_some_and(|id| matches_subject(&scene.placements[&id], q))
+                .is_some_and(|id| matches_subject(&scene, &scene.placements[&id], q))
         {
             return work.fail("This grant is for a different subject. Revoke access to change it.");
         }
@@ -511,7 +647,10 @@ impl Desk {
                 if !work.live() || w.gated() || crate::workspace::active(w) != Some(ws) {
                     return work.fail("Workspace is no longer available");
                 }
-                if let Some(id) = grant.subject.filter(|_| grant.parts.is_none()) {
+                if let Some(id) = grant
+                    .subject
+                    .filter(|_| grant.parts.is_none() && !grant.relation)
+                {
                     let Some(item) = w
                         .ext::<crate::areas::Placed>()
                         .and_then(|map| map.item_of(id))

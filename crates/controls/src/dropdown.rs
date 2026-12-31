@@ -17,8 +17,8 @@ pub const MARKER: &str = "▾";
 pub const NO_CHOICES: &str = "No choices";
 pub const LONG_MENU: usize = 64;
 
-const FRAME_PAD: f32 = 4.0;
-const ROW_GAP: f32 = 2.0;
+const FRAME_PAD: f32 = 6.0;
+const ROW_GAP: f32 = 4.0;
 const ROW_PAD: f32 = look::CHOICE_PAD[1] - look::LINE;
 
 pub fn row_height(w: &World, item: ItemId) -> f32 {

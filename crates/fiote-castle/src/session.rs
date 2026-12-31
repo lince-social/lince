@@ -441,17 +441,13 @@ const SECONDARY: u32 = look::mixed(
     lince_controls::theme::Token::Ink,
     13,
 );
-const SIDE: u32 = look::mixed(
-    lince_controls::theme::Token::SandBackground,
-    lince_controls::theme::Token::Ink,
-    1,
-);
+const SIDE: u32 = look::SAND_FILL;
 const HOVER: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
     2,
 );
-const ROW_HOVER: u32 = look::SAND_FILL;
+const ROW_HOVER: u32 = look::CONTROL_FILL;
 const QUIET_EDGE: u32 = settings::parts::EDGE;
 const POPOVER_EDGE: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
@@ -464,11 +460,7 @@ const IDLE_SEND: u32 = look::mixed(
     3,
 );
 const SIDE_EDGE: u32 = QUIET_EDGE;
-const CONTROL: u32 = look::mixed(
-    lince_controls::theme::Token::SandBackground,
-    lince_controls::theme::Token::Ink,
-    2,
-);
+const CONTROL: u32 = look::CONTROL_FILL;
 
 fn follow_height(w: &mut World, node: NodeIdx, layout: LayoutStyle) {
     w.effect(move |w| {
@@ -490,14 +482,8 @@ fn line_slot(w: &mut World, parent: NodeIdx, size: f32) -> NodeIdx {
 }
 const CAPTION_W: f32 = 24.;
 const FIELD_PAD: [f32; 4] = [10., 6., 10., 6.];
-fn field_look() -> Visual {
-    Visual {
-        fill: CONTROL,
-        border: look::EDGE,
-        border_colour: QUIET_EDGE,
-        radius: look::RADIUS,
-        shadow: None,
-    }
+const fn field_look() -> Visual {
+    look::CONTROL
 }
 fn popover_look() -> Visual {
     Visual {
@@ -1049,8 +1035,10 @@ fn chat_only_button(
     look::tip(w, n, look::tr(look::Tr::FioteChatOnlyHelp), false);
 }
 
-fn workspace_scope(shares_view: bool) -> &'static str {
-    if shares_view {
+fn workspace_scope(grant: &lince_component_hosts::FioteGrant) -> &'static str {
+    if grant.relation_only {
+        "can change the selected graph’s Protein"
+    } else if grant.shares_view {
         "can edit sketches and see the shared view"
     } else {
         "can edit sketches"
@@ -1074,7 +1062,7 @@ fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     );
     n
 }
-fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
+fn scroll_page(w: &mut World, parent: NodeIdx) -> (NodeIdx, NodeIdx) {
     let scroll = w.node(
         parent,
         NodeKind::Scroll,
@@ -1085,7 +1073,7 @@ fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
             .scroll_y(),
         Visual::NONE,
     );
-    w.node(
+    let body = w.node(
         scroll,
         NodeKind::Box,
         LayoutStyle::column()
@@ -1093,7 +1081,8 @@ fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
             .max_w(720.)
             .gap(16.),
         Visual::NONE,
-    )
+    );
+    (scroll, body)
 }
 fn first_words(s: &str) -> String {
     let mut out = String::new();

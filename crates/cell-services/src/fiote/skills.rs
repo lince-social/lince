@@ -268,7 +268,10 @@ impl Library {
     fn allowed(&self, name: &str) -> bool {
         self.options.skills
             && !self.options.excluded.iter().any(|s| s == name)
-            && (self.options.lince_tools || !name.starts_with("lince-"))
+            && match name {
+                "lince-workspace" => self.options.workspace,
+                _ => self.options.lince_tools || !name.starts_with("lince-"),
+            }
     }
 
     fn path_in(root: &Path, name: &str) -> Option<PathBuf> {
@@ -416,11 +419,11 @@ impl Library {
     ) {
         if self.options.lince_tools {
             native.register(registry);
-            if self.options.workspace
-                && let Some(who) = workspace
-            {
-                native.register_workspace(registry, who);
-            }
+        }
+        if self.options.workspace
+            && let Some(who) = workspace
+        {
+            native.register_workspace(registry, who);
         }
         if self.options.skills {
             registry.register(self.clone());
@@ -684,6 +687,31 @@ mod tests {
         Library::configure(dir.path(), &one, json!({"manage":true})).unwrap();
         writer.operate(delete).unwrap();
         assert!(writer.operate(read).is_err());
+    }
+
+    #[test]
+    fn lince_guides_follow_the_selected_fiotes_tools_and_load_on_demand() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        install(root).unwrap();
+        let chosen = nucleus::new_uid("r");
+        let other = nucleus::new_uid("r");
+        let defaults = Library::load(root, &other).unwrap().startup().unwrap();
+        for (tools, canvas) in [(true, true), (true, false), (false, true), (false, false)] {
+            Library::configure(
+                root,
+                &chosen,
+                json!({"lince_tools":tools,"workspace":canvas}),
+            )
+            .unwrap();
+            let library = Library::load(root, &chosen).unwrap();
+            let list = library.operate(json!({"op":"list"})).unwrap();
+            assert_eq!(list["skills"]["lince-records"].is_object(), tools);
+            assert_eq!(list["skills"]["lince-workspace"].is_object(), canvas);
+            assert_eq!(library.startup().unwrap(), defaults);
+            let other = Library::load(root, &other).unwrap();
+            assert!(!other.options.workspace && !other.options.lince_tools);
+        }
     }
 
     #[test]

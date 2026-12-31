@@ -24,6 +24,96 @@ pub(super) fn doing(w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
     }
 }
 
+pub(super) fn prompt_sources(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    sources: &[Value],
+    editor: Option<(&str, &Rc<Cell<NodeIdx>>)>,
+) {
+    for (i, source) in sources.iter().enumerate() {
+        let uid = text(source, "record").to_owned();
+        let own = editor
+            .filter(|(record, _)| *record == uid)
+            .map(|(_, at)| at.clone());
+        let name = match text(source, "title") {
+            "" => "Untitled Fiote",
+            title => title,
+        };
+        let tone = if i % 2 == 0 {
+            look::CONTROL_FILL
+        } else {
+            look::CONTROL_EDGE
+        };
+        let rest = Visual {
+            fill: tone,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        };
+        let block = w.node(
+            parent,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.)).pad(12.).gap(8.),
+            rest,
+        );
+        let header = look::row(w, block, 8.);
+        let origin = if i + 1 == sources.len() {
+            "Fiote"
+        } else {
+            "Inherited"
+        };
+        look::paragraph(
+            w,
+            header,
+            look::SMALL,
+            SECONDARY,
+            &format!("{origin} · {name}"),
+        );
+        let content = text(source, "body");
+        look::paragraph(
+            w,
+            block,
+            look::BODY,
+            look::INK,
+            if content.is_empty() {
+                "No instructions"
+            } else {
+                content
+            },
+        );
+        if !uid.is_empty() {
+            lince_controls::icon::chevron(w, header, false, SECONDARY);
+            let panel = p.clone();
+            look::make_button(
+                w,
+                block,
+                Some(format!("Edit instructions for {name}").into()),
+                move |w| {
+                    if let Some(field) = own
+                        .as_ref()
+                        .map(|at| at.get())
+                        .filter(|&at| w.rows.is_live(at))
+                    {
+                        w.set_focus(Some(field));
+                        w.reveal_after_layout(field);
+                    } else {
+                        settings::open_fiote(&panel, w, &uid);
+                    }
+                },
+            );
+            look::hover_visual(
+                w,
+                block,
+                rest,
+                Visual {
+                    fill: look::SELECTED,
+                    ..rest
+                },
+            );
+        }
+    }
+}
+
 pub(super) fn instructions(
     p: &Rc<Panel>,
     w: &mut World,
@@ -33,11 +123,7 @@ pub(super) fn instructions(
 ) {
     let prompt = &status.visible["session"];
     if text(prompt, "thread") != thread {
-        caption(
-            w,
-            body,
-            "Taken from its Fiotes' instructions, ancestor first, when it first answers.",
-        );
+        caption(w, body, "Available after the first reply.");
         return;
     }
     let sources = array(&prompt["sources"]);
@@ -65,6 +151,7 @@ pub(super) fn instructions(
             p.fields(json!({"thread":thread})),
         );
     }
+    let panel = p.clone();
     let expanded = w.signal(false);
     let shown = plain(w, body, "Show context", move |w| {
         let open = w.peek(expanded).unwrap_or(false);
@@ -87,26 +174,7 @@ pub(super) fn instructions(
                 return;
             }
             let prompt = &status.visible["session"];
-            for (index, source) in array(&prompt["sources"]).iter().enumerate() {
-                let name = text(source, "title");
-                look::paragraph(w, more, look::BODY, look::INK, name);
-                let body = text(source, "body");
-                if body.len() <= 1024 {
-                    caption(w, more, body);
-                } else {
-                    let data = status.clone();
-                    settings::parts::closed_named(
-                        w,
-                        more,
-                        "Instructions",
-                        &format!("Inspect instructions for {name}"),
-                        move |w, parent| {
-                            let source = &data.visible["session"]["sources"][index];
-                            meter::preview(w, parent, text(source, "body").to_owned());
-                        },
-                    );
-                }
-            }
+            prompt_sources(&panel, w, more, array(&prompt["sources"]), None);
             let context = &prompt["context"];
             if !context.is_null() {
                 caption(w, more, text(context, "scope"));
@@ -143,8 +211,15 @@ pub(super) fn instructions(
     });
 }
 
-pub(super) fn report(w: &mut World, body: NodeIdx, s: &Value) {
-    let reports = array(&s["usage"]);
+pub(super) fn reports(w: &mut World, body: NodeIdx, s: &Value) {
+    let reports = s["usage"].clone();
+    settings::parts::closed_row(w, body, "Requests and costs", move |w, body| {
+        report(w, body, &reports);
+    });
+}
+
+fn report(w: &mut World, body: NodeIdx, usage: &Value) {
+    let reports = array(usage);
     if reports.is_empty() {
         caption(w, body, "Not reported");
     }
@@ -261,7 +336,7 @@ mod tests {
                     }}}),
                     tokens: Default::default(),
                 });
-                let body = scroll_page(w, root);
+                let (_, body) = scroll_page(w, root);
                 instructions(&panel, w, body, status, "design");
             }),
         );

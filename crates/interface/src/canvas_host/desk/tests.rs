@@ -56,6 +56,7 @@ fn setup() -> (Desktop, Session) {
         existing: Default::default(),
         label: "Organ".into(),
         editable: false,
+        relation: false,
         parts: None,
         live: Arc::new(AtomicBool::new(true)),
         images: Default::default(),
@@ -253,6 +254,126 @@ fn store_sands_follow_the_requested_direction_even_when_blocked() {
             previous = distance;
         }
     }
+}
+
+#[test]
+fn nearby_layout_then_a_scoped_protein_change_preserves_the_existing_graph() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let anchor = add_fiote(&mut d, [100., 200.]);
+    let ws = s.grant.ws;
+    let entry = edits::store_entry(&json!({"name":"Relation Sand"})).unwrap();
+    let mut graph = crate::store::single_item(&entry);
+    graph.placement.workspace = ws;
+    graph.placement.pos = lince_scene::WorldPos::from_units([1200., 200., 0.]);
+    graph.placement.natural = [800., 700.];
+    let id = graph.placement.pid;
+    graph.settings.push((
+        "area.layout-choice".into(),
+        Setting::Text("preserved".into()),
+    ));
+    d.scene
+        .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: graph.placement,
+            at: ZAt::Top,
+            area: graph.area,
+            settings: graph.settings,
+        })))
+        .unwrap();
+    let before = d.scene.placements[&id].clone();
+    let count = d.scene.placements.len();
+    let graph_id = placement_id(&d.scene, id);
+    let layout = nearby(&d.scene, ws, Some(anchor)).unwrap();
+    assert_eq!(layout["relative_to"], "conversation");
+    let row = layout["nearby"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["placement"] == graph_id)
+        .unwrap();
+    assert_eq!(row["x"], 1100.);
+    assert_eq!(row["y"], 0.);
+    assert_eq!(row["kind"], entry.kind);
+    assert!(!layout.to_string().contains("preserved"));
+    let choice = candidates(&d.scene, &d.view, ws, Some(&graph_id))
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(choice.pid, id);
+    assert!(choice.relation);
+    assert_eq!(
+        candidates(&d.scene, &d.view, ws, Some("Relation Sand")).unwrap()[0].pid,
+        id
+    );
+    let query = json!({"source":"record","where":[{"slug_eq":"personal"}],"fields":["uid","head"],"limit":12});
+    let edit =
+        json!({"op":"edit","protein":"personal","resolved_query":query,"request_id":"graph"});
+    assert!(change(&mut d, &mut s, &lib, edit.clone()).is_err());
+    s.grant.subject = Some(id);
+    s.grant.relation = choice.relation;
+    assert!(s.grant.permits(&edit));
+    assert!(s.grant.permits(&json!({"op":"undo"})));
+    for request in [
+        json!({"op":"edit","pieces":[{"id":"extra","kind":"note"}]}),
+        json!({"op":"edit","protein":"personal","pieces":[]}),
+        json!({"op":"view"}),
+        json!({"op":"place"}),
+        json!({"op":"add"}),
+        json!({"op":"save"}),
+    ] {
+        assert!(!s.grant.permits(&request));
+    }
+    s.pieces.ids.insert("subject".into(), id);
+    let old = super::super::setting(&d.scene, id, crate::records::AREA_PROTEIN)
+        .unwrap()
+        .to_owned();
+    let mut stale = edit.clone();
+    stale["revision"] = s.inspect(&d.scene).unwrap()["revision"].clone();
+    d.scene
+        .apply(&SceneOp::Setting {
+            pid: id,
+            key: "area.layout-choice".into(),
+            value: Some(Setting::Text("updated".into())),
+        })
+        .unwrap();
+    assert!(change(&mut d, &mut s, &lib, stale).is_err());
+    let answer = change(&mut d, &mut s, &lib, edit).unwrap();
+    assert_eq!(answer["verified"], true);
+    assert_eq!(answer["protein"], "personal");
+    assert_eq!(d.scene.placements.len(), count);
+    assert_eq!(d.scene.placements[&id], before);
+    assert_eq!(
+        super::super::setting(&d.scene, id, "area.layout-choice"),
+        Some("updated")
+    );
+    let raw = super::super::setting(&d.scene, id, crate::records::AREA_PROTEIN).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(raw).unwrap(), query);
+    change(
+        &mut d,
+        &mut s,
+        &lib,
+        json!({"op":"undo","receipt":"graph","request_id":"revert"}),
+    )
+    .unwrap();
+    assert_eq!(
+        super::super::setting(&d.scene, id, crate::records::AREA_PROTEIN),
+        Some(old.as_str())
+    );
+    d.scene
+        .apply(&SceneOp::Setting {
+            pid: id,
+            key: "backend.area".into(),
+            value: Some(Setting::Bool(true)),
+        })
+        .unwrap();
+    assert!(
+        !nearby(&d.scene, ws, Some(anchor))
+            .unwrap()
+            .to_string()
+            .contains(&graph_id)
+    );
+    assert!(candidates(&d.scene, &d.view, ws, Some(&graph_id)).is_err());
 }
 
 #[test]

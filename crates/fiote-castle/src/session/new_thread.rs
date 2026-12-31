@@ -163,7 +163,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     p.ask_accounts(w);
     let changed = w.signal(());
     dashboards(p, w, Some(changed));
-    let page = scroll_page(w, body);
+    let (_, page) = scroll_page(w, body);
     let top = w.node(
         page,
         NodeKind::Box,
@@ -1029,6 +1029,7 @@ fn message(
     meter::mount(
         p,
         w,
+        parent,
         parent,
         Rc::new(move |w| {
             let Some(field) = w.fields.get(&field) else {

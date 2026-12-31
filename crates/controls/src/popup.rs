@@ -63,6 +63,12 @@ pub fn open(
     build: Builder,
     on_close: Option<OnClose>,
 ) -> Option<ItemId> {
+    if w.rows.is_live(anchor)
+        && let Some(id) = anchored(anchor, w.rows.ver[anchor as usize])
+    {
+        close(w, id);
+        return None;
+    }
     open_at(w, anchor, None, def, build, on_close)
 }
 

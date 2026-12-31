@@ -13,6 +13,7 @@ on:
           - desktop
           - companion
           - desk
+          - startup
           - runtime
           - portraits
           - shapes
@@ -81,7 +82,7 @@ jobs:
           cargo test --locked --no-fail-fast -p nucleus -p transport --test practice_workspaces --test workspace_live
           cargo test --locked --no-fail-fast --lib -p lince-sync -p lince-fiote-castle -p lince-media-components -p lince-components -p lince-cell-services -p lince-interface -- lynx:: workspace:: companion:: manifest_uses_fiotes calls::fiotes speech::listening
   desktop:
-    if: inputs.review == 'desktop' || inputs.review == 'companion' || inputs.review == 'desk'
+    if: inputs.review == 'desktop' || inputs.review == 'companion' || inputs.review == 'desk' || inputs.review == 'startup'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -114,6 +115,7 @@ jobs:
           git merge-base --is-ancestor "$revision" "$GITHUB_SHA"
           git diff --exit-code "$revision" "$GITHUB_SHA" -- . \
             ':(exclude).github/workflows/lynx.yml' \
+            ':(exclude).github/scripts/desk-start.py' \
             ':(exclude)crates/interface/cases/desk-lynx.case' \
             ':(exclude)crates/interface/cases/desk-lynx-reopen.case' \
             ':(exclude)crates/interface/cases/desk-sharing.case' \
@@ -127,7 +129,23 @@ jobs:
           echo "Replaying $revision from Lynx studio run $DESKTOP_RUN" >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/dev-desktop
         if: steps.reuse.outputs.found != 'true'
+      - name: Diagnose a stalled workspace import
+        if: inputs.review == 'startup'
+        run: |
+          bash .github/test-desktop.sh --image-only
+          docker build --tag lince-diagnose - <<'DOCKERFILE'
+          FROM lince-desktop-test
+          RUN apt-get update && apt-get install -y --no-install-recommends gdb
+          DOCKERFILE
+          mkdir -p target/lynx/desktop
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_MIN_STACK \
+            -v "$PWD/target/debug/lince:/work/lince:ro" \
+            -v "$PWD/target/lynx/desktop:/work/results" \
+            -v "$PWD/crates/interface/cases:/work/cases:ro" \
+            -v "$PWD/.github/scripts/desk-start.py:/work/desk-start.py:ro" \
+            -w /work lince-diagnose python3 -u desk-start.py
       - name: Exercise a resident in the desktop
+        if: inputs.review != 'startup'
         run: |
           bash .github/test-desktop.sh --image-only
           mkdir -p target/lynx/desktop
@@ -167,7 +185,7 @@ jobs:
           if-no-files-found: error
 
   review:
-    if: inputs.review != 'desktop' && inputs.review != 'companion' && inputs.review != 'desk'
+    if: inputs.review != 'desktop' && inputs.review != 'companion' && inputs.review != 'desk' && inputs.review != 'startup'
     strategy:
       fail-fast: false
       matrix:

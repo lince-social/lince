@@ -302,3 +302,29 @@ fn topology_and_geographic_brush_share_support_across_the_dateline() {
     assert_eq!(map.height(&s, &field, 0., 179.99999), 0.);
     assert!(earth::painted(&s.globe, c));
 }
+
+#[test]
+fn fresh_desktop_starts_facing_a_named_square_with_a_stable_link() {
+    let mut scene = Scene::new();
+    for op in initial().unwrap() {
+        scene.apply(&op).unwrap();
+    }
+    let spaces = scene.workspaces_in_order();
+    assert_eq!(spaces.len(), 2);
+    assert_eq!(&*spaces[0].name, "Scale");
+    assert_eq!(&*spaces[1].name, "Square");
+    let data = Space::decode(&source(&scene, spaces[0].pid).unwrap()).unwrap();
+    let door = &data.globe.entrances[0];
+    assert_eq!(door.target, spaces[1].pid.ulid());
+    let v = data.camera.as_ref().unwrap();
+    let plan = earth::Plan::new(&data, v, 1.7).unwrap();
+    let site = plan
+        .frame
+        .compose(&plan.body.site([door.site[0], door.site[1], 0.]));
+    let eye = site.inverse().trans;
+    assert!(
+        eye.z > 2. && eye.z < door.reveal && eye.x.abs() < door.width * 0.5 && eye.y < door.height
+    );
+    assert!(site.trans.z < 0.);
+    assert!(spaces.iter().all(|ws| ws.pid != Pid::NIL));
+}

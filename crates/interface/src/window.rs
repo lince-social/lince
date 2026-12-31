@@ -647,6 +647,12 @@ fn run_window(
         Err(_) => None,
     };
     let mut first_ops: Vec<SceneOp> = Vec::new();
+    if scene.workspaces.is_empty() && opts.drive.is_none() && !scripted && !recorded && !headless {
+        first_ops=crate::workspace::space::initial().map_err(io::Error::other)?;
+        for op in &first_ops{
+            scene.apply(op).map_err(|e|io::Error::other(format!("creating the initial Scale workspace: {e}")))?;
+        }
+    }
     if scene.workspaces.is_empty() {
         let op = SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace {
             workspace: lince_scene::Workspace::new(Pid::generate(), "Workspace 1", 0),

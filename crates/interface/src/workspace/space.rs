@@ -27,6 +27,42 @@ use std::{
 
 pub(crate) const CAMERA: &str = "workspace.space-camera";
 
+pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
+    let definition = nucleus::canvas::declaration::Definition::parse(include_str!(
+        "../../workspaces/Scale.sandbox/Workspace.lingua"
+    ))
+    .map_err(|e| e.to_string())?;
+    let mut scale = definition
+        .layout
+        .environment
+        .space
+        .ok_or("Scale has no environment")?;
+    let square = Pid::generate();
+    for node in &mut scale.nodes {
+        node.uid = nucleus::new_uid("r");
+    }
+    for note in &mut scale.records {
+        note.uid = nucleus::new_uid("r");
+    }
+    for e in &mut scale.globe.entrances {
+        if e.organ.is_empty() && e.target == "square" {
+            e.target = square.ulid();
+        }
+    }
+    let raw = serde_json::to_string(&scale).map_err(|e| e.to_string())?;
+    Space::decode(&raw)?;
+    Ok(vec![
+        SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace {
+            workspace: lince_scene::Workspace::new(Pid::generate(), "Scale", 0),
+            settings: vec![(KEY.into(), Value::Text(raw.into()))],
+        })),
+        SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace {
+            workspace: lince_scene::Workspace::new(square, "Square", 1),
+            settings: Vec::new(),
+        })),
+    ])
+}
+
 pub(crate) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
     let Value::Text(raw) = scene.settings.get(&(pid, KEY.into()))? else {
         return None;

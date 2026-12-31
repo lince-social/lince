@@ -934,10 +934,8 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         h,
         |h, w| {
             let mut map = h.earth.borrow_mut();
-            map.pause();
-            map.misses.clear();
-            map.status.clear();
-            map.online = !map.online;
+            let online = !map.online;
+            map.set_online(online);
             drop(map);
             h.refresh(w);
             w.set_always(h.menu, Menu::Layers);

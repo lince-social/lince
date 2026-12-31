@@ -333,6 +333,13 @@ pub(super) fn painted(globe: &Globe, c: Coordinate) -> bool {
 }
 
 impl Map {
+    pub fn set_online(&mut self, online: bool) {
+        self.pause();
+        self.misses.clear();
+        self.status.clear();
+        self.online = online;
+    }
+
     pub fn pause(&mut self) {
         self.composites.borrow_mut().clear();
         for (_, (_, handle)) in self.waiting.drain() {

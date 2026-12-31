@@ -29,6 +29,14 @@ pub(crate) struct Maps {
     renderers: Arc<tokio::sync::Semaphore>,
     state: Arc<tokio::sync::Mutex<Option<State>>>,
 }
+
+impl std::fmt::Debug for Maps {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Maps")
+            .field("revision", &*self.revision.borrow())
+            .finish_non_exhaustive()
+    }
+}
 struct State {
     settings: Settings,
     store: Arc<TileStore>,

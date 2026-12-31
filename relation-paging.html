@@ -1,0 +1,2360 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Trail paging · Relation Sand</title>
+    <style>
+      :root {
+        --bg: #121215;
+        --surface: #19191d;
+        --raised: #232328;
+        --line: #323238;
+        --sub: #a2a2ad;
+        --ink: #efeff4;
+        --iris: #aba8ff;
+        --violet: #6663e6;
+        --mint: #78d7bb;
+        --orange: #f19c83;
+        --dim: #737380;
+        font:
+          14px/1.45 Inter,
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      body {
+        display: grid;
+        grid-template-rows: 56px minmax(0, 1fr);
+        overflow: hidden;
+      }
+      header,
+      footer,
+      .row,
+      .pair,
+      .segment,
+      button,
+      .group,
+      h2,
+      summary,
+      .dock,
+      .switch,
+      .value,
+      .tools,
+      .active,
+      .count,
+      .brand,
+      .status {
+        display: flex;
+        align-items: center;
+      }
+      header {
+        gap: 17px;
+        border-bottom: 1px solid var(--line);
+        padding: 0 20px;
+        background: #17171b;
+      }
+      .brand {
+        gap: 10px;
+        font-weight: 650;
+        letter-spacing: -0.3px;
+        font-size: 16px;
+        white-space: nowrap;
+      }
+      .brand svg {
+        height: 25px;
+        width: 25px;
+        color: var(--iris);
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 14px;
+        font-weight: 450;
+        color: #b3b3be;
+        padding-left: 18px;
+        border-left: 1px solid #3a3a42;
+      }
+      .space {
+        flex: 1;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        accent-color: #9592ff;
+        color: inherit;
+      }
+      button,
+      select,
+      .value {
+        height: 34px;
+        border: 1px solid #383840;
+        border-radius: 3px;
+        background: var(--raised);
+        padding: 0 11px;
+        gap: 7px;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+        justify-content: center;
+      }
+      button:hover:not(:disabled),
+      select:hover {
+        background-color: #303038;
+        border-color: #52525e;
+      }
+      button:active:not(:disabled) {
+        background-color: #373743;
+      }
+      button:disabled {
+        cursor: default;
+        color: #73737f;
+      }
+      :focus-visible {
+        outline: 2px solid var(--iris);
+        outline-offset: 2px;
+      }
+      button svg,
+      summary svg,
+      h2 svg,
+      .tools svg,
+      .active svg,
+      .status svg,
+      .pair svg {
+        height: 16px;
+        width: 16px;
+        flex-shrink: 0;
+      }
+      button.icon {
+        padding: 0;
+        width: 34px;
+        flex-shrink: 0;
+      }
+      .quiet {
+        background: transparent;
+        border-color: transparent;
+        color: #b9b9c3;
+      }
+      button.primary {
+        background: var(--violet);
+        border-color: #7774fb;
+        color: white;
+      }
+      button.primary:hover:not(:disabled) {
+        background: #7471f0;
+        border-color: #8784ff;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 306px;
+        min-height: 0;
+      }
+      #stage {
+        isolation: isolate;
+        position: relative;
+        overflow: hidden;
+        min-height: 0;
+        background: #121215;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: grab;
+        outline-offset: -3px;
+      }
+      .tools {
+        position: absolute;
+        inset: 18px 20px auto;
+        gap: 12px;
+        justify-content: space-between;
+        pointer-events: none;
+      }
+      .tools > *,
+      .bottom > * {
+        pointer-events: auto;
+      }
+      .segment,
+      .group {
+        border: 1px solid #35353d;
+        padding: 3px;
+        background: #18181def;
+        border-radius: 4px;
+        gap: 2px;
+      }
+      .segment button,
+      .group button {
+        height: 29px;
+        font-size: 12.5px;
+        border: 1px solid transparent;
+        color: #b7b7c1;
+        background: transparent;
+        border-radius: 2px;
+      }
+      .segment button[aria-pressed='true'] {
+        color: #eae9ff;
+        background: #353351;
+        border-color: #4d4a7b;
+      }
+      .group button.icon {
+        width: 29px;
+      }
+      .group .sep {
+        width: 1px;
+        height: 16px;
+        background: var(--line);
+        margin: 0 4px;
+      }
+      #zoomVal {
+        min-width: 55px;
+        justify-content: center;
+        padding: 0 4px;
+        color: var(--ink);
+        font-size: 12px;
+      }
+      .bottom {
+        position: absolute;
+        inset: auto 8px 20px;
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        pointer-events: none;
+      }
+      .dock {
+        padding: 6px;
+        gap: 5px;
+        border: 1px solid #3b3b45;
+        background: #1d1d22f7;
+        box-shadow: 0 6px 18px #0003;
+        border-radius: 5px;
+      }
+      .dock button {
+        height: 36px;
+        width: 38px;
+      }
+      .dock button svg {
+        width: 19px;
+        height: 19px;
+      }
+      .dock .next {
+        background: #373559;
+        border-color: #514e84;
+        color: #cfcdff;
+      }
+      .active {
+        gap: 9px;
+        padding: 0 12px;
+        justify-content: center;
+        min-width: 195px;
+      }
+      .active strong {
+        font-size: 14px;
+        font-weight: 550;
+      }
+      .active span {
+        font-size: 12px;
+        color: #b6b6c2;
+      }
+      .active .spot {
+        color: var(--iris);
+        width: 10px;
+        height: 10px;
+        flex-shrink: 0;
+      }
+      .hint,
+      .caption {
+        font-size: 12px;
+        color: var(--sub);
+        line-height: 1.55;
+      }
+      .hint {
+        background: #121215dc;
+        padding: 1px 6px;
+        text-align: center;
+      }
+      #tip {
+        position: absolute;
+        pointer-events: none;
+        white-space: nowrap;
+        z-index: 3;
+        background: #24242bee;
+        box-shadow: 0 4px 15px #0004;
+        border: 1px solid #444452;
+        padding: 6px 10px;
+        font-size: 12px;
+        border-radius: 3px;
+      }
+      aside {
+        border-left: 1px solid var(--line);
+        background: var(--surface);
+        overflow: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #3d3d45 transparent;
+      }
+      section,
+      details {
+        padding: 21px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      section:last-child,
+      details:last-child {
+        border-bottom: none;
+      }
+      h2,
+      summary {
+        font-size: 14px;
+        letter-spacing: -0.15px;
+        font-weight: 600;
+        gap: 9px;
+      }
+      h2 svg,
+      summary svg {
+        color: #bcbcc8;
+      }
+      .row,
+      .pair {
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .row + .row,
+      .row + .segment,
+      .row + .switch,
+      .segment + .row,
+      .row + .counts,
+      .row + .caption,
+      .row + .status,
+      .slider + .switch,
+      .counts + .status,
+      .status + .caption {
+        margin-top: 15px;
+      }
+      .row label,
+      .switch,
+      .slider label {
+        font-size: 13px;
+        color: #dedee6;
+      }
+      .row .caption {
+        font-size: 11.5px;
+      }
+      select {
+        width: 90px;
+        background-color: #202026;
+        padding: 0 7px;
+        border-color: #42424a;
+        outline-offset: 2px;
+      }
+      .switch {
+        cursor: pointer;
+        justify-content: space-between;
+        line-height: 20px;
+      }
+      .switch input {
+        appearance: none;
+        display: block;
+        cursor: pointer;
+        width: 30px;
+        height: 17px;
+        border-radius: 10px;
+        margin: 0;
+        background: #42424a;
+        padding: 3px;
+      }
+      .switch input:checked {
+        background: #6e6bee;
+      }
+      .switch input:before {
+        content: '';
+        width: 11px;
+        height: 11px;
+        display: block;
+        border-radius: 50%;
+        background: #efeff5;
+      }
+      .switch input:checked:before {
+        transform: translateX(13px);
+      }
+      .switch + .caption {
+        margin-top: 6px;
+      }
+      aside .segment {
+        background: #101014;
+      }
+      aside .segment button {
+        flex: 1;
+      }
+      .value {
+        height: 29px;
+        padding: 0 7px;
+        background: #131317;
+        border-color: #3e3e49;
+        gap: 4px;
+        font-size: 12px;
+        color: #a8a8b5;
+      }
+      .value:focus-within {
+        border-color: var(--iris);
+      }
+      .value input {
+        width: 43px;
+        min-width: 0;
+        border: 0;
+        padding: 0;
+        color: #efeff7;
+        background: transparent;
+        text-align: right;
+        appearance: textfield;
+        outline: none;
+        font-size: 13px;
+      }
+      input::-webkit-inner-spin-button {
+        appearance: none;
+      }
+      input[type='range'] {
+        width: 100%;
+        display: block;
+        height: 16px;
+        margin: 9px 0 0;
+        cursor: pointer;
+        appearance: none;
+        background: transparent;
+        --pct: 0;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 4px;
+        background: linear-gradient(90deg, #9a97ff var(--pct), #393942 var(--pct));
+        border-radius: 2px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        appearance: none;
+        width: 12px;
+        height: 12px;
+        background: #eeedf7;
+        border-radius: 50%;
+        margin-top: -4px;
+      }
+      input[type='range']::-moz-range-track {
+        height: 4px;
+        background: #393942;
+      }
+      input[type='range']::-moz-range-progress {
+        height: 4px;
+        background: #9a97ff;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 12px;
+        height: 12px;
+        border: none;
+        background: #eeedf7;
+        border-radius: 50%;
+      }
+      .slider {
+        margin-top: 14px;
+      }
+      .slider:has(input:disabled) {
+        opacity: 0.45;
+      }
+      input:disabled {
+        cursor: default;
+      }
+      .minmax {
+        font-size: 11px;
+        color: #9595a2;
+        margin-top: 3px;
+      }
+      .counts {
+        display: flex;
+        justify-content: space-between;
+        gap: 9px;
+      }
+      .count {
+        flex: 1;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        font-size: 12px;
+        color: #b7b7c4;
+      }
+      .count b {
+        font-size: 23px;
+        font-weight: 500;
+        color: #e5e5ee;
+        line-height: 1.25;
+      }
+      .mint b,
+      .mint i {
+        color: var(--mint);
+      }
+      .warm b,
+      .warm i {
+        color: var(--orange);
+      }
+      i.spot {
+        background: currentColor;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+        margin-right: 3px;
+      }
+      .status {
+        border-top: 1px solid #303038;
+        padding-top: 12px;
+        font-size: 12px;
+        color: #bcbcce;
+        gap: 8px;
+        min-height: 48px;
+        line-height: 1.5;
+      }
+      #mobileReplay {
+        display: none;
+      }
+      #repeat {
+        width: 100%;
+        margin-top: 13px;
+      }
+      #timeline {
+        margin: 10px 0 0;
+      }
+      #replayRow {
+        margin-top: 4px;
+      }
+      summary {
+        cursor: pointer;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary span[data-icon] {
+        display: flex;
+        margin-left: auto;
+      }
+      details[open] summary span svg:last-child {
+        transform: rotate(180deg);
+      }
+      details p {
+        margin-top: 12px;
+      }
+      details button {
+        width: 100%;
+        margin-top: 14px;
+      }
+      #busy {
+        position: absolute;
+        top: 73px;
+        left: 22px;
+        font-size: 12px;
+        color: var(--iris);
+      }
+      dialog {
+        color: var(--ink);
+        background: #1c1c22;
+        width: min(650px, 93vw);
+        padding: 0;
+        border: 1px solid #42424e;
+        border-radius: 5px;
+        box-shadow: 0 22px 90px #0008;
+      }
+      dialog::backdrop {
+        background: #07070ac7;
+      }
+      dialog .row,
+      footer {
+        padding: 16px 21px;
+      }
+      dialog h2 {
+        font-size: 17px;
+      }
+      dialog article {
+        overflow: auto;
+        max-height: 60vh;
+        padding: 5px 21px 15px;
+        font-size: 13px;
+        line-height: 1.6;
+        scrollbar-width: thin;
+      }
+      article h3 {
+        font-size: 14px;
+        margin: 19px 0 5px;
+      }
+      article p {
+        color: #c6c6d2;
+      }
+      code {
+        color: #cfccff;
+        font-size: 0.96em;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        gap: 10px;
+        justify-content: flex-end;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 900px) {
+        main {
+          grid-template-columns: minmax(0, 1fr) 265px;
+        }
+        section,
+        details {
+          padding: 15px;
+        }
+        .tools {
+          inset: 13px 12px auto;
+          gap: 4px;
+        }
+        .segment button {
+          padding: 0 8px;
+        }
+        .hint {
+          font-size: 11px;
+        }
+      }
+      @media (max-width: 730px) {
+        body {
+          height: auto;
+          min-height: 100dvh;
+          display: block;
+          overflow: auto;
+        }
+        header {
+          height: 50px;
+          padding: 0 11px;
+          gap: 6px;
+        }
+        .brand {
+          font-size: 15px;
+          gap: 6px;
+        }
+        header h1,
+        #showPrompt span {
+          display: none;
+        }
+        #showPrompt:after {
+          content: 'Prompt';
+        }
+        main {
+          display: block;
+        }
+        #stage {
+          height: max(390px, 61dvh);
+        }
+        aside {
+          border-left: 0;
+          border-top: 1px solid var(--line);
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          align-items: start;
+        }
+        section:first-child,
+        section:nth-child(3) {
+          border-right: 1px solid var(--line);
+        }
+        .tools .segment button {
+          padding: 0 7px;
+          gap: 4px;
+        }
+        .group .sep {
+          margin: 0;
+        }
+        .bottom {
+          bottom: 12px;
+          gap: 6px;
+        }
+        #mobileReplay {
+          display: flex;
+        }
+        .bottom #scrub {
+          background: #19191df5;
+          border: 1px solid var(--line);
+          padding: 3px 12px 0;
+          width: min(300px, 95vw);
+        }
+        .bottom #scrub button {
+          height: 24px;
+          padding: 0 5px;
+          font-size: 12px;
+        }
+        .bottom:has(#scrub:not([hidden])) .hint {
+          display: none;
+        }
+        .active {
+          min-width: 155px;
+          padding: 0 5px;
+        }
+        .hint {
+          max-width: 90%;
+        }
+      }
+      @media (max-width: 525px) {
+        aside {
+          display: block;
+        }
+        section,
+        details {
+          padding: 18px 20px;
+        }
+        #stage {
+          height: max(385px, 57dvh);
+        }
+        .tools .segment svg {
+          display: none;
+        }
+        #zoomVal {
+          min-width: 43px;
+        }
+        .group .icon {
+          width: 25px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m5 18 5-14m0 0 10 10M5 18l15-4" fill="none" stroke="currentColor" stroke-width="1.4" />
+          <circle cx="10" cy="4" r="3.4" fill="currentColor" />
+          <circle cx="5" cy="18" r="4.3" fill="#8c88fc" />
+          <circle cx="20" cy="14" r="2.8" fill="#d5d3ff" />
+        </svg>
+        Relation Sand
+      </div>
+      <h1>Trail paging</h1>
+      <div class="space"></div>
+      <button
+        class="icon quiet"
+        data-icon="reset"
+        id="reset"
+        title="Reset the demo"
+        aria-label="Reset the demo"
+      ></button>
+      <button id="showPrompt" data-icon="code"><span>Implementation prompt</span></button>
+    </header>
+    <main>
+      <div id="stage">
+        <canvas
+          id="graph"
+          tabindex="0"
+          aria-label="Interactive record graph. Press the left and right arrows to follow the trail. Press F to fit."
+        ></canvas>
+        <div class="tools">
+          <div class="segment" role="group" aria-label="Example">
+            <button id="network" data-icon="branch" aria-pressed="true">Network</button>
+            <button id="chain" data-icon="line" aria-pressed="false">Chain</button>
+          </div>
+          <div class="group">
+            <button class="icon" id="minus" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
+            <button id="zoomVal" title="Return to 100% zoom">100%</button>
+            <button class="icon" id="plus" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
+            <div class="sep"></div>
+            <button
+              class="icon"
+              id="fit"
+              data-icon="fit"
+              title="Fit all records (F)"
+              aria-label="Fit all records"
+            ></button>
+          </div>
+        </div>
+        <div id="busy" hidden>Preparing positions…</div>
+        <div id="tip" hidden></div>
+        <div class="bottom" id="bottom">
+          <div class="dock">
+            <button
+              id="prev"
+              class="icon"
+              data-icon="prev"
+              title="Step back (←)"
+              aria-label="Step back"
+            ></button>
+            <div class="active">
+              <i class="spot"></i>
+              <strong id="activeName"></strong>
+              <span id="activeNumber"></span>
+            </div>
+            <button
+              id="next"
+              class="icon next"
+              data-icon="next"
+              title="Step forward (→)"
+              aria-label="Step forward"
+            ></button>
+            <button
+              id="mobileReplay"
+              class="icon"
+              data-icon="replay"
+              aria-label="Slow replay"
+              title="Slow replay"
+              disabled
+            ></button>
+          </div>
+          <div class="hint" id="hint">Click a record to follow it · Drag to pull · Scroll to zoom</div>
+        </div>
+      </div>
+      <aside aria-label="Graph controls">
+        <section>
+          <div class="row">
+            <h2 data-icon="db">Protein</h2>
+            <span class="caption">15,000 demo records</span>
+          </div>
+          <div class="row">
+            <label for="limit">Result limit</label>
+            <select id="limit">
+              <option>9</option>
+              <option>15</option>
+              <option selected>31</option>
+              <option>100</option>
+              <option>500</option>
+              <option>1000</option>
+            </select>
+          </div>
+          <label class="switch">
+            Keep the same records
+            <input type="checkbox" id="fixed" role="switch" />
+          </label>
+          <p class="caption" id="fixedHint">Each click loads the records nearest to the new trail root.</p>
+        </section>
+        <section>
+          <div class="row"><h2 data-icon="flow">Page transition</h2></div>
+          <div class="segment" role="group" aria-label="Page transition">
+            <button id="smooth" aria-pressed="true">Animated</button>
+            <button id="instant" aria-pressed="false">Instant</button>
+          </div>
+          <div class="slider">
+            <div class="row">
+              <label for="duration">Duration</label>
+              <div class="value">
+                <input
+                  type="number"
+                  id="ms"
+                  min="0"
+                  max="2000"
+                  step="1"
+                  value="100"
+                  aria-label="Duration in milliseconds"
+                />
+                ms
+              </div>
+            </div>
+            <input type="range" id="duration" min="0" max="2000" step="1" value="100" />
+            <div class="pair minmax">
+              <span>0 ms</span>
+              <span id="speed">10× physics</span>
+              <span>2 s</span>
+            </div>
+          </div>
+          <label class="switch">
+            Center selected record
+            <input type="checkbox" id="follow" role="switch" checked />
+          </label>
+        </section>
+        <section>
+          <div class="row">
+            <h2 data-icon="compare">Last selection</h2>
+            <span class="caption" id="elapsed"></span>
+          </div>
+          <div class="counts">
+            <div class="count">
+              <b id="nStay">31</b>
+              <span>
+                <i class="spot"></i>
+                Kept
+              </span>
+            </div>
+            <div class="count mint">
+              <b id="nIn">0</b>
+              <span>
+                <i class="spot"></i>
+                Entered
+              </span>
+            </div>
+            <div class="count warm">
+              <b id="nOut">0</b>
+              <span>
+                <i class="spot"></i>
+                Left
+              </span>
+            </div>
+          </div>
+          <div class="status" role="status" id="report">Pick a node or use the arrows to walk the trail.</div>
+          <button id="repeat" data-icon="replay" disabled>Slow replay</button>
+          <div id="scrub" hidden>
+            <input
+              type="range"
+              id="timeline"
+              min="0"
+              max="1000"
+              value="1000"
+              aria-label="Inspect the last transition"
+            />
+            <div class="pair minmax" id="replayRow">
+              <span id="playTime">Final frame</span>
+              <button class="quiet" id="resume">End replay</button>
+            </div>
+          </div>
+        </section>
+        <details id="physics">
+          <summary data-icon="tune">
+            Lince physics
+            <span class="space"></span>
+            <span data-icon="down"></span>
+          </summary>
+          <p id="model" class="caption"></p>
+          <div id="sliders"></div>
+          <button id="defaults" data-icon="reset">Reset forces</button>
+        </details>
+      </aside>
+    </main>
+    <dialog id="dialog" aria-labelledby="promptTitle">
+      <div class="row">
+        <h2 id="promptTitle">Implementation prompt</h2>
+        <button class="icon quiet" data-icon="close" id="dismiss" title="Close" aria-label="Close"></button>
+      </div>
+      <article id="prompt">
+        <p>
+          Make trail navigation continuous in Lince’s Relation Sand. Preserve Protein’s existing filters, graph
+          traversal, ordering, limit, saved definition and record drawer. Default to a 100 ms transition when
+          membership changes. Offer an editable duration in milliseconds, including zero for instant changes.
+        </p>
+        <h3>Trace the click first</h3>
+        <p>
+          Instrument
+          <code>pick</code>
+          and
+          <code>travel</code>
+          in
+          <code>crates/interface/src/records/drawer.rs</code>
+          , the live subscription, the row diff in
+          <code>crates/components/src/protein.rs</code>
+          and the graph restart path in Dynamics. Count creates, removals, order changes, wakeups and layout
+          passes per selection. Check whether picking a record wakes bodies before the result arrives. Keep the
+          previous graph visible and interactive while the request runs. Drop superseded replies and distinguish
+          an in-flight empty batch from a completed empty result.
+        </p>
+        <h3>Separate a click from a drag</h3>
+        <p>
+          Use the existing movement threshold. A press alone changes no physics. Picking a record opens it
+          normally and can change the live trail root. Dragging keeps the native grab, wake reach and release
+          behavior. Never synthesize a second pick or a layout restart on release. Protect grabbed bodies when a
+          response arrives during a drag.
+        </p>
+        <h3>Compare identity once</h3>
+        <p>
+          Reuse the keyed reconciliation pass on the completed result. Compare stable record UIDs in the scope
+          of the area and source, independent of rank, row handles and the root. If membership is unchanged,
+          update selection, drawer, data and rank metadata only. Preserve all bodies, heat, velocities, links,
+          titles, camera and current playback. Apply genuine link or content edits incrementally. A reorder
+          alone must produce zero simulation steps and no transition. Avoid another traversal or query.
+        </p>
+        <h3>Animate only the difference</h3>
+        <p>
+          Keep the same live body, position, velocity and render identity for every shared record. Remove
+          outgoing records from forces and hit testing immediately. Fade dots, labels and links together. Let a
+          departing branch follow the displacement of its surviving neighbor so the remaining nodes do not pass
+          through it. Seed new bodies near their closest retained neighbors, extending an existing link where
+          possible. Use deterministic offsets for siblings and a local fallback for disconnected groups. Fade in
+          entering records and their links. Keep shared links continuous, including single strokes with arrows
+          at both ends.
+        </p>
+        <h3>Compress a second of motion</h3>
+        <p>
+          Feed the new topology to the existing Relation Sand forces in fixed steps. Use the area’s force
+          values, a bounded wake proportional to the change, and about 60 layout ticks for a one-second settle.
+          Interpolate the path over the selected duration. Stream the first steps as they become available. Keep
+          the old frame visible during preparation, bound work per frame, and stop ticking at rest. Never
+          multiply the integration timestep by ten. For zero duration, show the same final state immediately.
+        </p>
+        <p>
+          When following is enabled, smoothly bring the selected record toward the center of the view during a
+          real page change. Preserve zoom and respect manual pan or drag. Avoid hard-pinning the node or forcing
+          its neighbors into a row. If a newer result arrives mid-transition, continue from the current
+          positions, velocities and opacities. Reuse returning records and dispose of ghosts when their opacity
+          reaches zero.
+        </p>
+        <h3>Verify in Park</h3>
+        <p>
+          Use a 15,000-record connected trail at a limit of 100 and a 500+ record graph under a limit of 1,000.
+          Check identical sets in different orders, rapid forward and reverse clicks, click-drag at low zoom,
+          empty and disjoint pages, stale results and both instant and 100 ms settings. Measure time to first
+          changed frame separately from playback. Confirm stable shared IDs, no blank frames, no double links,
+          no persistent ghost bodies and no idle work.
+        </p>
+      </article>
+      <footer>
+        <span class="caption" id="copied" role="status"></span>
+        <button class="primary" id="copy" data-icon="copy">Copy prompt</button>
+      </footer>
+    </dialog>
+    <script>
+      'use strict'
+      const $ = (id) => document.getElementById(id)
+      const icons = {
+        reset: 'M3 11a9 9 0 1 1 3 8M3 4v7h7',
+        code: 'm8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18',
+        branch:
+          'M8 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM22 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM14 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8 6l8 2M6 9l4 7m3 0 4-5',
+        line: 'M6 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm8 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm8 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM6 12h4m4 0h4',
+        minus: 'M5 12h14',
+        plus: 'M5 12h14M12 5v14',
+        fit: 'M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5M9 9h6v6H9z',
+        prev: 'M20 12H4m7-7-7 7 7 7',
+        next: 'M4 12h16m-7-7 7 7-7 7',
+        db: 'M20 5.5C20 10 4 10 4 5.5S20 1 20 5.5ZM4 5.5v13c0 4.5 16 4.5 16 0v-13M4 12c0 4.5 16 4.5 16 0',
+        flow: 'M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4',
+        compare: 'M14 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0Zm8 0a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z',
+        replay: 'M4 10a9 9 0 1 1 2 8M4 4v6h6m1-2 5 4-5 4Z',
+        tune: 'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10M8 4v4h4V4ZM14 10v4h4v-4ZM7 16v4h4v-4Z',
+        down: 'm6 9 6 6 6-6',
+        close: 'M6 6l12 12M6 18 18 6',
+        copy: 'M9 8h11v13H9zM15 5V3H4v13h2',
+      }
+      for (const el of document.querySelectorAll('[data-icon]')) {
+        el.insertAdjacentHTML(
+          'afterbegin',
+          '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+            icons[el.dataset.icon] +
+            '"/></svg>',
+        )
+      }
+
+      class Orbit {
+        constructor(task) {
+          this.nodes = task.nodes.map((p) => ({ ...p }))
+          this.cfg = task.cfg
+          this.heat = task.heat
+          this.lane = task.lane && this.nodes.every((p) => p.y === 0)
+          this.seed = 1
+          const lookup = new Map(this.nodes.map((p) => [p.id, p]))
+          this.links = task.links.map(({ a, b }) => {
+            const u = lookup.get(a),
+              v = lookup.get(b)
+            return { u, v, bias: u.degree / (u.degree + v.degree) }
+          })
+          this.cells = []
+          const n = this.nodes.length
+          this.order = new Int32Array(n)
+          this.scratch = new Int32Array(n)
+          this.bins = new Int32Array(4096)
+          this.next = new Int32Array(n)
+          this.maxR = 0
+          for (const p of this.nodes) {
+            p.r = Math.max(this.cfg.space, p.radius + 6)
+            this.maxR = Math.max(this.maxR, p.r)
+          }
+        }
+        jitter() {
+          this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0
+          return (this.seed / 4294967296 - 0.5) * 1e-6
+        }
+        split(start, end, x, y, size, depth) {
+          const a = this.nodes,
+            o = this.order,
+            s = this.scratch,
+            i = this.count++
+          const cell = this.cells[i] || (this.cells[i] = {})
+          cell.size = size
+          cell.start = start
+          cell.end = end
+          const n = end - start
+          cell.x = a[o[start]].x
+          cell.y = a[o[start]].y
+          if (n === 1 || depth >= 40) {
+            cell.after = i + 1
+            return cell
+          }
+          const h = size * 0.5,
+            mx = x + h,
+            my = y + h
+          let n0 = 0,
+            n1 = 0,
+            n2 = 0,
+            same = true
+          for (let j = start; j < end; j++) {
+            const p = a[o[j]]
+            if (p.x !== cell.x || p.y !== cell.y) same = false
+            const q = (p.x >= mx ? 1 : 0) + (p.y >= my ? 2 : 0)
+            if (q === 0) n0++
+            if (q === 1) n1++
+            if (q === 2) n2++
+          }
+          if (same) {
+            cell.after = i + 1
+            return cell
+          }
+          let c0 = start,
+            c1 = c0 + n0,
+            c2 = c1 + n1,
+            c3 = c2 + n2
+          for (let j = start; j < end; j++) {
+            const p = a[o[j]]
+            const k = p.y < my ? (p.x < mx ? c0++ : c1++) : p.x < mx ? c2++ : c3++
+            s[k] = o[j]
+          }
+          for (let j = start; j < end; j++) o[j] = s[j]
+          let cx = 0,
+            cy = 0,
+            from = start
+          for (let q = 0; q < 4; q++) {
+            const to = q === 0 ? c0 : q === 1 ? c1 : q === 2 ? c2 : c3
+            if (to === from) continue
+            const sub = this.split(from, to, q & 1 ? mx : x, q & 2 ? my : y, h, depth + 1)
+            cx += sub.x * (to - from)
+            cy += sub.y * (to - from)
+            from = to
+          }
+          cell.x = cx / n
+          cell.y = cy / n
+          cell.after = this.count
+          return cell
+        }
+        repel(strength) {
+          const a = this.nodes,
+            o = this.order
+          let xmin = Infinity,
+            ymin = Infinity,
+            xmax = -Infinity,
+            ymax = -Infinity
+          for (let i = 0; i < a.length; i++) {
+            o[i] = i
+            const p = a[i]
+            xmin = Math.min(xmin, p.x)
+            ymin = Math.min(ymin, p.y)
+            xmax = Math.max(xmax, p.x)
+            ymax = Math.max(ymax, p.y)
+          }
+          xmin = Math.floor(xmin)
+          ymin = Math.floor(ymin)
+          let size = 1
+          while (size <= Math.max(xmax - xmin, ymax - ymin)) size *= 2
+          this.count = 0
+          this.split(0, a.length, xmin, ymin, size, 0)
+          for (let i = 0; i < a.length; i++) {
+            const p = a[i]
+            let at = 0
+            while (at < this.count) {
+              const cell = this.cells[at]
+              let dx = cell.x - p.x,
+                dy = cell.y - p.y,
+                n = cell.end - cell.start
+              if (cell.after === at + 1) {
+                for (let j = cell.start; j < cell.end; j++)
+                  if (o[j] === i) {
+                    n--
+                    break
+                  }
+              } else if (cell.size * cell.size >= 0.81 * (dx * dx + dy * dy)) {
+                at++
+                continue
+              }
+              at = cell.after
+              if (!n) continue
+              dx = dx || this.jitter()
+              dy = dy || this.jitter()
+              const d2 = dx * dx + dy * dy,
+                f = (strength * n) / (d2 < 1 ? Math.sqrt(d2) : d2)
+              p.vx += dx * f
+              p.vy += dy * f
+            }
+          }
+        }
+        collide() {
+          const a = this.nodes,
+            width = this.maxR * 2
+          this.bins.fill(-1)
+          for (let i = a.length - 1; i >= 0; i--) {
+            const p = a[i]
+            p.bx = Math.floor((p.x + p.vx) / width)
+            p.by = Math.floor((p.y + p.vy) / width)
+            const b = (p.bx + 79 * p.by) & 4095
+            this.next[i] = this.bins[b]
+            this.bins[b] = i
+          }
+          for (let i = 0; i < a.length; i++) {
+            const p = a[i],
+              px = p.x + p.vx,
+              py = p.y + p.vy
+            for (let y = p.by - 1; y <= p.by + 1; y++)
+              for (let x = p.bx - 1; x <= p.bx + 1; x++) {
+                for (let j = this.bins[(x + 79 * y) & 4095]; j >= 0; j = this.next[j]) {
+                  if (j <= i) continue
+                  const q = a[j]
+                  if (q.bx !== x || q.by !== y) continue
+                  let dx = px - q.x - q.vx,
+                    dy = py - q.y - q.vy
+                  const r = p.r + q.r
+                  if (dx * dx + dy * dy >= r * r) continue
+                  dx = dx || this.jitter()
+                  dy = dy || this.jitter()
+                  const len = Math.sqrt(dx * dx + dy * dy),
+                    share = (q.r * q.r) / (p.r * p.r + q.r * q.r),
+                    f = (r - len) / len
+                  p.vx += dx * f * share
+                  p.vy += dy * f * share
+                  q.vx -= dx * f * (1 - share)
+                  q.vy -= dy * f * (1 - share)
+                }
+              }
+          }
+        }
+        tick(hold = null) {
+          const cfg = this.cfg
+          this.heat += ((hold ? 0.2 : 0) - this.heat) * cfg.cool
+          if (hold) {
+            const p = this.nodes[hold.index]
+            p.x = hold.x
+            p.y = hold.y
+            p.vx = p.vy = 0
+          }
+          const alpha = this.heat
+          for (const { u, v, bias } of this.links) {
+            const dx = v.x + v.vx - u.x - u.vx || this.jitter(),
+              dy = v.y + v.vy - u.y - u.vy || this.jitter()
+            const length = Math.sqrt(dx * dx + dy * dy)
+            const f = ((length - cfg.link) / length) * alpha * 0.82
+            v.vx -= dx * f * bias
+            v.vy -= dy * f * bias
+            u.vx += dx * f * (1 - bias)
+            u.vy += dy * f * (1 - bias)
+          }
+          this.repel(cfg.charge * alpha)
+          this.collide()
+          this.collide()
+          for (let i = 0; i < this.nodes.length; i++) {
+            const p = this.nodes[i]
+            if (hold && hold.index === i) {
+              p.vx = p.vy = 0
+              continue
+            }
+            p.vx = (p.vx - p.x * cfg.center * alpha) * (1 - cfg.decay)
+            p.vy = (p.vy - p.y * cfg.center * alpha) * (1 - cfg.decay)
+            if (this.lane && !hold && p.y === 0) p.vy = 0
+            p.x += p.vx
+            p.y += p.vy
+          }
+        }
+        record(steps, initial, emit) {
+          const n = this.nodes.length,
+            stride = 4 * n
+          const data = new Float64Array(stride * (initial ? 1 : steps + 1))
+          for (let t = 0; t <= steps; t++) {
+            if (t && this.heat >= 0.001) this.tick()
+            if (initial && t < steps) continue
+            let i = initial ? 0 : t * stride
+            for (const p of this.nodes) {
+              data[i++] = p.x
+              data[i++] = p.y
+              data[i++] = p.vx
+              data[i++] = p.vy
+            }
+            if (emit && !initial && t > 0 && t % 10 === 0) {
+              const from = t === 10 ? 0 : t - 9
+              emit(from, t, data.slice(from * stride, (t + 1) * stride))
+            }
+          }
+          return data
+        }
+      }
+
+      let pending = null,
+        workerURL = null,
+        solver = null
+      function cancelJob() {
+        if (pending) {
+          solver.terminate()
+          solver = null
+          pending = null
+        }
+        $('busy').hidden = true
+      }
+      function workerSolve({ data: task }) {
+        const send = (from, to, chunk) => postMessage({ from, to, chunk }, [chunk.buffer])
+        const data = new Orbit(task).record(task.steps, task.initial, send)
+        if (task.initial) send(0, task.steps, data)
+      }
+      function solve(task, accept) {
+        cancelJob()
+        const local = () => accept(new Orbit(task).record(task.steps, task.initial), task.steps)
+        if (task.nodes.length < 80) {
+          local()
+          return
+        }
+        try {
+          if (!workerURL)
+            workerURL = URL.createObjectURL(
+              new Blob([Orbit.toString(), ';onmessage=', workerSolve.toString()], { type: 'text/javascript' }),
+            )
+          if (!solver) solver = new Worker(workerURL)
+          const job = {}
+          pending = job
+          const stride = task.nodes.length * 4
+          const data = task.initial ? null : new Float64Array(stride * (task.steps + 1))
+          solver.onmessage = ({ data: { from, to, chunk } }) => {
+            if (pending !== job) return
+            job.started = true
+            $('busy').hidden = true
+            if (data) data.set(chunk, from * stride)
+            if (to === task.steps) pending = null
+            accept(data || chunk, to)
+          }
+          solver.onerror = (e) => {
+            e.preventDefault()
+            if (pending === job) {
+              cancelJob()
+              local()
+            }
+          }
+          solver.postMessage(task)
+          setTimeout(() => {
+            if (pending === job && !job.started) $('busy').hidden = false
+          }, 100)
+        } catch {
+          cancelJob()
+          local()
+        }
+      }
+
+      const defaultConfig = { charge: -500, link: 195, space: 20, center: 0.04, cool: 0.08, decay: 0.3 }
+      const cfg = { ...defaultConfig }
+      const maxId = 15000,
+        origin = 7500
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+      const lerp = (a, b, t) => a + (b - a) * t
+      const ease = (t) => t * t * (3 - 2 * t)
+      const labels =
+        'Atlas Vega Lyra Altair Deneb Cygnus Orion Sirius Draco Argo Arcturus Comet Vela Rigel Cepheus Pluto Mira Neptune Kepler Europa Callisto Polaris Mars Hydra Aurora Phobos Sol Ceres Selene Venus Andromeda Helios Luna Io Oberon Titan Miranda Deimos Ursa Dione Nova Quasar Triton Bellatrix Jupiter Pallas Umbriel Ariel Eris Castor Mercury Elara Janus Vesta Rhea Phoebe Carina Proteus Taygeta Antares Zenith Spica Psyche'.split(
+          ' ',
+        )
+      const title = (id) => labels[((((id - origin) * 13) % labels.length) + labels.length) % labels.length]
+      const key = (id) => '#' + String(id).padStart(4, '0')
+      const hash = (v) => (Math.imul(v ^ 0x7e33, 0x9e3779b1) >>> 0) / 4294967296
+      let lane = false,
+        limit = 31,
+        active = origin,
+        duration = 100
+      let bodies = new Map(),
+        edges = [],
+        live = new Set()
+      let camera = { x: 0, y: 0 },
+        zoom = 1,
+        panX = 0,
+        panY = 0,
+        w = 1,
+        h = 1
+      let play = null,
+        last = null,
+        drag = null,
+        pointer = null,
+        animation = 0,
+        rest = null
+      let hover = null,
+        autoFit = true
+      const straight = () => lane && limit <= 15
+      const canvas = $('graph'),
+        ctx = canvas.getContext('2d')
+      function nearby(id) {
+        if (lane) return [id - 1, id + 1].filter((k) => k > 0 && k <= maxId)
+        const base = id - (id % 6)
+        const adj = [[-6, 1, 2, 4, 6], [0], [0, 3], [2], [0, 5], [4]][id % 6].map((j) => base + j)
+        if (id === 6) adj.push(1)
+        if (id === 1) adj.push(2, 4, 6)
+        if (id === 2 || id === 4) adj.push(1)
+        return adj.filter((k) => k > 0 && k <= maxId)
+      }
+      function query(root) {
+        if ($('fixed').checked && live.size === limit) return [root, ...[...live].filter((id) => id !== root)]
+        const found = new Set([root])
+        let layer = [root]
+        while (found.size < limit && layer.length) {
+          const next = new Set()
+          for (const u of layer) for (const v of nearby(u)) if (!found.has(v)) next.add(v)
+          layer = [...next].sort((a, b) => a - b)
+          for (const id of layer) {
+            found.add(id)
+            if (found.size === limit) break
+          }
+        }
+        return [...found]
+      }
+      const edgeKey = (a, b) => a * 16384 + b
+      function topology(ids) {
+        const links = [],
+          adj = new Map()
+        for (const a of ids) {
+          const ns = nearby(a).filter((b) => ids.has(b))
+          adj.set(a, ns)
+          for (const b of ns) if (a < b) links.push({ a, b, key: edgeKey(a, b) })
+        }
+        return { links, adj }
+      }
+      function seed(id, root, d) {
+        const index = id - root
+        if (straight()) return { x: index * Math.min(d, Math.max(41, 1800 / limit)), y: 0 }
+        if (lane || limit > 65) {
+          const k = lane ? index : Math.floor(id / 6) - Math.floor(root / 6)
+          const angle = Math.sqrt(Math.abs(k) * Math.PI * 2)
+          const len = Math.sign(k) * angle * Math.max(d, 120) * (lane ? 0.42 : 1)
+          const side = lane || id % 6 === 0 ? 0 : d * (id % 6 === 3 || id % 6 === 5 ? 1.15 : 0.66)
+          const offset = angle + (id % 6) * 1.33
+          return {
+            x: Math.cos(angle) * len + Math.cos(offset) * side,
+            y: Math.sin(angle) * len + Math.sin(offset) * side,
+          }
+        }
+        const group = Math.floor(id / 6),
+          col = group - Math.floor(root / 6)
+        const flip = group % 2 ? 1 : -1
+        const [x, y] = [
+          [0, 0],
+          [-0.15, -1],
+          [-0.62, 0.8],
+          [-0.96, 1.65],
+          [0.59, 0.83],
+          [0.86, 1.72],
+        ][id % 6]
+        return { x: (col * 1.17 + x) * d, y: (0.18 + y) * flip * d }
+      }
+      function makeNodes(ids, adj, root, initial) {
+        const pos = new Map(),
+          queue = []
+        for (const id of ids) {
+          const p = initial ? null : bodies.get(id)
+          if (p) {
+            pos.set(id, { x: p.x, y: p.y, vx: p.vx, vy: p.vy })
+            queue.push(id)
+          }
+        }
+        for (let i = 0; i < queue.length; i++) {
+          const id = queue[i],
+            p = pos.get(id)
+          const neighbours = adj.get(id)
+          for (const next of neighbours) {
+            if (pos.has(next)) continue
+            const refs = adj.get(next).filter((v) => pos.has(v))
+            let x = 0,
+              y = 0
+            if (refs.length > 1) {
+              for (const k of refs) {
+                x += pos.get(k).x
+                y += pos.get(k).y
+              }
+              x /= refs.length
+              y /= refs.length
+            } else {
+              const prev = pos.get(neighbours.find((n) => pos.has(n) && n !== next))
+              const base = prev ? Math.atan2(p.y - prev.y, p.x - prev.x) : hash(id) * Math.PI * 2
+              const theta = base + (hash(next) * 2 - 1) * (neighbours.length > 2 ? 2.15 : 0.48)
+              const stretch = prev ? Math.hypot(p.x - prev.x, p.y - prev.y) : cfg.link
+              const distance = clamp(stretch * 0.79, Math.min(cfg.link * 0.85, 58), cfg.link * 0.88)
+              x = p.x + (straight() && p.y === 0 ? Math.sign(next - id) : Math.cos(theta)) * distance
+              y = straight() && p.y === 0 ? 0 : p.y + Math.sin(theta) * distance
+              if (!straight() && limit > 65) {
+                const r = Math.hypot(x, y),
+                  bound = Math.sqrt(limit) * 90
+                if (r > bound) {
+                  x *= bound / r
+                  y *= bound / r
+                }
+              }
+            }
+            pos.set(next, { x, y, vx: p.vx * 0.35, vy: p.vy * 0.35 })
+            queue.push(next)
+          }
+        }
+        return [...ids]
+          .sort((a, b) => a - b)
+          .map((id) => {
+            const degree = adj.get(id).length
+            const p = pos.get(id) || seed(id, root, cfg.link)
+            return {
+              id,
+              x: p.x,
+              y: p.y,
+              vx: p.vx || 0,
+              vy: p.vy || 0,
+              degree,
+              radius: 11 + Math.min(8, 1.5 * degree),
+            }
+          })
+      }
+
+      function stats(kept, enter, leave, description, elapsed = '') {
+        $('nStay').textContent = kept
+        $('nIn').textContent = enter
+        $('nOut').textContent = leave
+        $('elapsed').textContent = elapsed
+        $('report').textContent = description
+      }
+      function stepTarget(sign) {
+        if (!live.size) return
+        const advance = lane ? 2 : 6
+        const goal = lane ? active + sign * advance : 6 * Math.floor(active / 6) + sign * advance
+        if (live.has(goal)) return goal
+        let closest = null
+        for (const id of live) {
+          if ((id - active) * sign <= 0) continue
+          if (closest === null || Math.abs(id - goal) < Math.abs(closest - goal)) closest = id
+        }
+        return closest
+      }
+      function updateActive() {
+        $('activeName').textContent = title(active)
+        $('activeNumber').textContent = key(active)
+        $('prev').disabled = !stepTarget(-1)
+        $('next').disabled = !stepTarget(1)
+      }
+      function forgetReplay() {
+        last = null
+        $('repeat').disabled = $('mobileReplay').disabled = true
+        $('scrub').hidden = true
+      }
+      function makeTrack(task, center) {
+        const targets = new Set(task.nodes.map((p) => p.id))
+        const paths = [],
+          exits = [],
+          items = new Map(),
+          linePaths = []
+        let focus = 0
+        for (const [i, point] of task.nodes.entries()) {
+          const old = bodies.get(point.id)
+          const node = old || { ...point, opacity: 0 }
+          node.degree = point.degree
+          node.role = live.has(point.id) ? 0 : 1
+          if (point.id === active) focus = i * 4
+          paths.push({ node, opacity: node.opacity, radius: node.radius, to: point.radius, role: node.role })
+          items.set(node.id, node)
+        }
+        for (const node of bodies.values())
+          if (!targets.has(node.id) && node.opacity > 0) {
+            node.role = -1
+            exits.push({ node, opacity: node.opacity, x: node.x, y: node.y })
+            items.set(node.id, node)
+          }
+        const lines = new Map(edges.map((e) => [e.key, e]))
+        for (const l of task.links) {
+          const e = lines.get(l.key) || { ...l, opacity: 0 }
+          linePaths.push({ e, opacity: e.opacity, to: 1 })
+          lines.delete(l.key)
+        }
+        for (const e of lines.values())
+          if (e.opacity > 0 && items.has(e.a) && items.has(e.b)) {
+            linePaths.push({ e, opacity: e.opacity, to: 0 })
+          }
+        const departing = new Map(exits.map((p) => [p.node.id, p]))
+        const near = new Map(exits.map((p) => [p.node.id, []]))
+        const queue = []
+        function anchor(from, to) {
+          const out = departing.get(from)
+          if (!out) return
+          if (departing.has(to)) near.get(from).push(to)
+          else if (!out.anchor && items.has(to)) {
+            out.anchor = items.get(to)
+            queue.push(out)
+          }
+        }
+        for (const { a, b } of lines.values()) {
+          anchor(a, b)
+          anchor(b, a)
+        }
+        for (let i = 0; i < queue.length; i++) {
+          const out = queue[i]
+          out.x -= out.anchor.x
+          out.y -= out.anchor.y
+          for (const id of near.get(out.node.id)) {
+            const next = departing.get(id)
+            if (!next.anchor) {
+              next.anchor = out.anchor
+              queue.push(next)
+            }
+          }
+        }
+        const stride = task.nodes.length * 4,
+          data = new Float64Array(stride)
+        let cursor = 0
+        for (const p of task.nodes) {
+          data[cursor++] = p.x
+          data[cursor++] = p.y
+          data[cursor++] = p.vx
+          data[cursor++] = p.vy
+        }
+        return {
+          paths,
+          exits,
+          items,
+          linePaths,
+          data,
+          stride,
+          steps: task.steps,
+          focus,
+          from: { ...camera },
+          center,
+          available: 0,
+          time: duration,
+        }
+      }
+      function sample(track, t) {
+        const { data, stride, paths, exits, linePaths, focus, steps } = track
+        const limit = track.available / steps
+        const rate = Math.min(ease(clamp(t, 0, 1)), (4 * limit) / (1 + 3 * limit))
+        const time = Math.min(track.available, (steps * rate) / (4 - 3 * rate))
+        const start = Math.floor(time),
+          f = time - start,
+          a = start * stride,
+          b = Math.min(track.available, start + 1) * stride
+        const pos = (k) => lerp(data[a + k], data[b + k], f)
+        bodies = track.items
+        for (let i = 0; i < paths.length; i++) {
+          const p = paths[i],
+            node = p.node,
+            k = i * 4
+          node.x = pos(k)
+          node.y = pos(k + 1)
+          node.vx = pos(k + 2)
+          node.vy = pos(k + 3)
+          node.opacity = lerp(p.opacity, 1, rate)
+          node.radius = lerp(p.radius, p.to, rate)
+          node.role = p.role
+          node.tint = p.role === 1 ? Math.min(1, (1 - rate) * 2) : 0
+        }
+        for (const { node, opacity, x, y, anchor } of exits) {
+          node.x = x + (anchor?.x || 0)
+          node.y = y + (anchor?.y || 0)
+          node.opacity = opacity * (1 - rate)
+          node.role = -1
+          node.tint = Math.min(1, rate * 2)
+        }
+        edges = []
+        for (const { e, opacity, to } of linePaths) {
+          e.opacity = lerp(opacity, to, rate)
+          if (e.opacity > 0 || to) edges.push(e)
+        }
+        if (track.center) {
+          camera.x = pos(focus) - (data[focus] - track.from.x) * (1 - rate)
+          camera.y = pos(focus + 1) - (data[focus + 1] - track.from.y) * (1 - rate)
+        } else camera = { ...track.from }
+        if (t >= 1 && track.available === steps) {
+          bodies = new Map(paths.map(({ node }) => [node.id, node]))
+          for (const p of bodies.values()) p.role = 0
+        }
+      }
+      function replayUI(t) {
+        $('timeline').value = Math.round(1000 * t)
+        paintRange($('timeline'))
+        $('playTime').textContent = Math.round(t * 100) + '% of transition'
+      }
+      function motionStats(track) {
+        if (track.request && track.id === active) {
+          const latency = Math.round(performance.now() - track.request)
+          $('report').textContent = track.steps + ' physics steps · ' + latency + ' ms to first frame'
+          track.request = null
+        }
+      }
+      function present(track, time, replay = false) {
+        play = null
+        if (!time) {
+          sample(track, 1)
+          motionStats(track)
+          draw()
+          return
+        }
+        play = { track, time, start: performance.now(), replay }
+        sample(track, 0)
+        if (replay) replayUI(0)
+        draw()
+        schedule()
+      }
+      function replayEnd() {
+        if (!$('scrub').hidden && last) {
+          play = null
+          sample(last, 1)
+          draw()
+        }
+        $('scrub').hidden = true
+      }
+      function select(id) {
+        if (pointer || drag || !live.has(id)) return
+        const request = performance.now()
+        active = id
+        updateActive()
+        const result = query(id)
+        const targets = new Set(result)
+        let kept = 0
+        for (const uid of targets) if (live.has(uid)) kept++
+        if (kept === targets.size && kept === live.size) {
+          stats(kept, 0, 0, 'Same records. Only the selection changed. No physics steps.', '0 ms')
+          if (play) play.track.request = null
+          if (!play && !pending && $('scrub').hidden) forgetReplay()
+          draw()
+          return
+        }
+        const added = targets.size - kept,
+          removed = live.size - kept
+        const { links, adj } = topology(targets)
+        const nodes = makeNodes(targets, adj, id, false)
+        const heat = Math.max(rest?.sim.heat || 0, Math.min(0.4, 0.1 + (0.5 * added) / nodes.length))
+        const task = { nodes, links, heat, cfg: { ...cfg }, steps: 60, lane: straight() }
+        const track = makeTrack(task, $('follow').checked)
+        track.request = request
+        track.id = id
+        live = targets
+        play = null
+        rest = null
+        forgetReplay()
+        updateActive()
+        stats(
+          kept,
+          added,
+          removed,
+          'Following the trail from ' + key(id) + '…',
+          track.time ? track.time + ' ms' : 'Instant',
+        )
+        sample(track, 0)
+        draw()
+        let started = false
+        solve(task, (data, available) => {
+          track.data = data
+          track.available = available
+          if (available === task.steps) {
+            last = track
+            $('repeat').disabled = $('mobileReplay').disabled = false
+          }
+          if (!started && (track.time || available === task.steps)) {
+            started = true
+            present(track, track.time)
+          }
+        })
+      }
+      function step(sign) {
+        const id = stepTarget(sign)
+        if (id) select(id)
+      }
+      function loadGraph(resetLimit = false) {
+        cancelJob()
+        play = null
+        rest = null
+        drag = null
+        pointer = null
+        hover = null
+        $('tip').hidden = true
+        forgetReplay()
+        if (resetLimit) $('limit').value = lane ? '9' : '31'
+        limit = Number($('limit').value)
+        active = origin
+        live = new Set()
+        const ids = new Set(query(active))
+        const { links, adj } = topology(ids)
+        const task = {
+          nodes: makeNodes(ids, adj, active, true),
+          links,
+          heat: 1,
+          cfg: { ...cfg },
+          steps: 140,
+          lane: straight(),
+          initial: true,
+        }
+        updateActive()
+        stats(ids.size, 0, 0, 'Pick a record or use the arrows to walk the trail.')
+        $('model').textContent =
+          'This browser model uses Lince’s force equations with 100% wake reach and 60 steps per simulated second. ' +
+          (straight()
+            ? 'The short chain starts on a straight guide. Drag a record off the line to free it.'
+            : 'The records move freely in two dimensions.')
+        $('hint').textContent = straight()
+          ? 'Step two records at a time with ← and → · Drag a node to bend the chain'
+          : lane
+            ? 'Long chains bend freely · Press F to fit · Choose 9 for a straight trail'
+            : 'Click to follow · Drag to pull · Scroll to zoom'
+        solve(task, (data) => {
+          live = ids
+          bodies = new Map(
+            task.nodes.map((p, i) => [
+              p.id,
+              { ...p, x: data[4 * i], y: data[4 * i + 1], vx: 0, vy: 0, opacity: 1, role: 0 },
+            ]),
+          )
+          edges = links.map((e) => ({ ...e, opacity: 1 }))
+          updateActive()
+          fit()
+        })
+      }
+      function schedule() {
+        if (!animation) animation = requestAnimationFrame(frame)
+      }
+      function frame(now) {
+        animation = 0
+        if (play) {
+          const t = clamp((now - play.start) / play.time, 0, 1)
+          sample(play.track, t)
+          if (!play.replay && t > 0) motionStats(play.track)
+          if (play.replay) replayUI(t)
+          if (t >= 1 && play.track.available === play.track.steps) play = null
+          draw()
+        } else if (rest) {
+          const r = rest
+          const count = clamp(Math.floor((now - r.last) * 0.06), 0, 5)
+          for (let i = 0; i < count; i++) r.sim.tick(drag)
+          r.last = Math.max(r.last + (count * 1000) / 60, now - 84)
+          if (drag) {
+            const held = r.sim.nodes[drag.index]
+            held.x = drag.x
+            held.y = drag.y
+          }
+          const t = clamp((now - r.start) / r.fade, 0, 1)
+          for (const p of r.sim.nodes) {
+            const node = bodies.get(p.id)
+            node.x = p.x
+            node.y = p.y
+            node.vx = p.vx
+            node.vy = p.vy
+          }
+          for (const item of r.fades) item.target.opacity = lerp(item.opacity, item.to, t)
+          if (t >= 1 && r.fades.length) {
+            for (const [id, p] of bodies) if (!live.has(id)) bodies.delete(id)
+            for (const p of bodies.values()) p.role = 0
+            edges = edges.filter((e) => e.opacity > 0)
+            r.fades = []
+          }
+          if (!drag && r.sim.heat < 0.001 && t === 1) rest = null
+          draw()
+        }
+        if (play || rest) schedule()
+      }
+      function beginMotion(heat) {
+        cancelJob()
+        play = null
+        forgetReplay()
+        const nodes = [...bodies.values()].filter((p) => live.has(p.id)).sort((a, b) => a.id - b.id)
+        const links = edges.filter((e) => live.has(e.a) && live.has(e.b))
+        const sim = new Orbit({
+          nodes,
+          links,
+          cfg: { ...cfg },
+          heat: Math.max(rest?.sim.heat || 0, heat),
+          lane: straight(),
+        })
+        const fades = []
+        for (const target of bodies.values())
+          fades.push({ target, opacity: target.opacity, to: live.has(target.id) ? 1 : 0 })
+        for (const target of edges)
+          fades.push({ target, opacity: target.opacity, to: live.has(target.a) && live.has(target.b) ? 1 : 0 })
+        const now = performance.now()
+        rest = { sim, start: now, last: now, fade: 100, fades }
+        schedule()
+        return sim
+      }
+
+      function resize() {
+        const rect = canvas.getBoundingClientRect(),
+          ratio = clamp(devicePixelRatio, 1, 2.5)
+        w = rect.width
+        h = rect.height
+        canvas.width = Math.round(w * ratio)
+        canvas.height = Math.round(h * ratio)
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+        if (autoFit && bodies.size && !play && !rest) fit()
+        else draw()
+      }
+      const cx = () => w * 0.5 + panX
+      const cy = () => h * 0.5 - 14 + panY
+      const screenX = (x) => cx() + (x - camera.x) * zoom
+      const screenY = (y) => cy() + (y - camera.y) * zoom
+      const worldX = (x) => camera.x + (x - cx()) / zoom
+      const worldY = (y) => camera.y + (y - cy()) / zoom
+      function fit() {
+        if (!live.size) return
+        const center = bodies.get(active)
+        let dx = 1,
+          dy = 1
+        for (const id of live) {
+          const p = bodies.get(id)
+          dx = Math.max(dx, Math.abs(p.x - center.x) + p.radius)
+          dy = Math.max(dy, Math.abs(p.y - center.y) + p.radius)
+        }
+        camera = { x: center.x, y: center.y }
+        panX = panY = 0
+        zoom = clamp(Math.min((w - 85) / 2 / dx, (h - 240) / 2 / dy) * (straight() ? 0.76 : 1), 0.002, 1.28)
+        autoFit = true
+        draw()
+      }
+      function scale(f, x = w / 2, y = h / 2 - 14) {
+        const wx = worldX(x),
+          wy = worldY(y)
+        zoom = clamp(zoom * f, 0.002, 4)
+        panX += x - screenX(wx)
+        panY += y - screenY(wy)
+        autoFit = false
+        draw()
+      }
+      function grid() {
+        let spacing = 40 * zoom
+        while (spacing < 24) spacing *= 2
+        while (spacing >= 48) spacing /= 2
+        ctx.beginPath()
+        for (let x = cx() % spacing; x < w; x += spacing) {
+          ctx.moveTo(Math.round(x) + 0.5, 0)
+          ctx.lineTo(Math.round(x) + 0.5, h)
+        }
+        for (let y = cy() % spacing; y < h; y += spacing) {
+          ctx.moveTo(0, Math.round(y) + 0.5)
+          ctx.lineTo(w, Math.round(y) + 0.5)
+        }
+        ctx.lineWidth = 1
+        ctx.strokeStyle = '#202025'
+        ctx.stroke()
+      }
+      function arrow(x, y, dx, dy, size) {
+        const wx = -dy * size * 0.41,
+          wy = dx * size * 0.41
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + dx * size + wx, y + dy * size + wy)
+        ctx.lineTo(x + dx * size - wx, y + dy * size - wy)
+        ctx.closePath()
+      }
+      function blend(from, to, t) {
+        if (t <= 0) return from
+        if (t >= 1) return to
+        const a = parseInt(from.slice(1), 16),
+          b = parseInt(to.slice(1), 16)
+        const mix = (k) => Math.round(lerp((a >> k) & 255, (b >> k) & 255, t))
+        return 'rgb(' + mix(16) + ',' + mix(8) + ',' + mix(0) + ')'
+      }
+      function draw() {
+        ctx.clearRect(0, 0, w, h)
+        grid()
+        const focus = hover ?? active
+        const linked = new Set()
+        const points = []
+        for (const p of bodies.values()) {
+          p.sx = screenX(p.x)
+          p.sy = screenY(p.y)
+          p.sr = Math.max(1.35, p.radius * zoom)
+          if (p.sx > -80 && p.sy > -60 && p.sx < w + 80 && p.sy < h + 60 && p.opacity > 0) points.push(p)
+        }
+        for (const e of edges) {
+          const a = bodies.get(e.a),
+            b = bodies.get(e.b)
+          if (!a || !b || !e.opacity) continue
+          const near = e.a === focus || e.b === focus
+          if (near) linked.add(focus === e.a ? e.b : e.a)
+          const entering = a.role > 0 || b.role > 0,
+            leaving = a.role < 0 || b.role < 0
+          const length = Math.hypot(b.sx - a.sx, b.sy - a.sy)
+          if (length < a.sr + b.sr + 2) continue
+          const dx = (b.sx - a.sx) / length,
+            dy = (b.sy - a.sy) / length
+          const ax = a.sx + dx * (a.sr + 1),
+            ay = a.sy + dy * (a.sr + 1),
+            bx = b.sx - dx * (b.sr + 1),
+            by = b.sy - dy * (b.sr + 1)
+          ctx.globalAlpha = e.opacity
+          ctx.lineWidth = near ? 1.5 : 1
+          const ink = near ? '#928edd' : zoom < 0.21 ? '#41414e' : '#545461'
+          ctx.strokeStyle = ctx.fillStyle =
+            leaving || entering
+              ? blend(ink, leaving ? '#b06e5b' : '#59ae98', Math.max(a.tint || 0, b.tint || 0))
+              : ink
+          ctx.beginPath()
+          ctx.moveTo(ax, ay)
+          ctx.lineTo(bx, by)
+          ctx.stroke()
+          const size = clamp(zoom * 7, 3, 9)
+          if (length - a.sr - b.sr > size * 3 && zoom > 0.23) {
+            ctx.beginPath()
+            arrow(ax, ay, dx, dy, size)
+            arrow(bx, by, -dx, -dy, size)
+            ctx.fill()
+          }
+        }
+        for (const p of points) {
+          const selected = p.id === active,
+            over = p.id === hover
+          const x = p.sx,
+            y = p.sy,
+            r = p.sr
+          ctx.globalAlpha = p.opacity
+          if (selected || over) {
+            ctx.beginPath()
+            ctx.arc(x, y, r + 6, 0, Math.PI * 2)
+            ctx.fillStyle = selected ? '#8c85fe25' : '#ffffff0d'
+            ctx.fill()
+            ctx.strokeStyle = selected ? '#aaa6ff' : '#c7c7d8'
+            ctx.lineWidth = selected ? 1.6 : 1
+            ctx.stroke()
+          }
+          ctx.beginPath()
+          ctx.arc(x, y, r, 0, 2 * Math.PI)
+          const base = selected
+            ? '#a29eff'
+            : over
+              ? '#c8c8d3'
+              : linked.has(p.id)
+                ? '#aaa9ca'
+                : p.degree > 2
+                  ? '#9999a8'
+                  : '#82828f'
+          ctx.fillStyle = p.role ? blend(base, p.role < 0 ? '#f19c83' : '#78d7bb', p.tint || 0) : base
+          ctx.fill()
+        }
+        const fontSize = clamp(zoom * 11.8, 11, 16)
+        ctx.font = '500 ' + fontSize + 'px system-ui, sans-serif'
+        ctx.textBaseline = 'top'
+        ctx.textAlign = 'center'
+        const taken = []
+        const priority = (p) =>
+          p.id === active ? 4 : p.id === hover ? 3 : linked.has(p.id) ? 2 : p.degree > 2 ? 1 : 0
+        const fade = clamp((zoom - 0.13) / 0.27, 0, 1)
+        points.sort((a, b) => priority(b) - priority(a))
+        for (const p of points) {
+          const important = p.id === active || p.id === hover
+          if (!important && (!fade || (zoom < 0.23 && p.degree < 3 && !linked.has(p.id)))) continue
+          const name = title(p.id),
+            x = p.sx,
+            y = p.sy + p.sr + (important ? 11 : 6)
+          const half = ctx.measureText(name).width / 2
+          if (
+            !important &&
+            zoom < 1 &&
+            taken.some((q) => Math.abs(q.x - x) < q.half + half + 6 && Math.abs(q.y - y) < fontSize + 3)
+          )
+            continue
+          taken.push({ x, y, half })
+          ctx.globalAlpha = p.opacity * (important ? 1 : fade)
+          ctx.lineWidth = 3
+          ctx.lineJoin = 'round'
+          ctx.strokeStyle = '#121215'
+          const ink = p.id === active ? '#d2cfff' : '#eeedf4'
+          ctx.fillStyle = p.role ? blend(ink, p.role < 0 ? '#ffc4af' : '#98efd3', p.tint || 0) : ink
+          ctx.strokeText(name, x, y)
+          ctx.fillText(name, x, y)
+        }
+        ctx.globalAlpha = 1
+        const z = zoom < 0.01 ? (100 * zoom).toFixed(1) : Math.round(zoom * 100)
+        $('zoomVal').textContent = z + '%'
+      }
+      function locate(e) {
+        const rect = canvas.getBoundingClientRect()
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+      }
+      function hit(x, y) {
+        let id = null,
+          dist = Infinity
+        for (const p of bodies.values()) {
+          if (!live.has(p.id) || p.opacity < 0.12) continue
+          const d = Math.hypot(p.sx - x, p.sy - y)
+          if (d < Math.max(10, p.sr + 5) && d < dist) {
+            dist = d
+            id = p.id
+          }
+        }
+        return id
+      }
+      function hoverAt(x, y) {
+        const id = hit(x, y)
+        if (id !== hover) {
+          hover = id
+          draw()
+        }
+        canvas.style.cursor = id ? 'pointer' : 'grab'
+        $('tip').hidden = !id
+        if (id) {
+          $('tip').textContent = title(id) + '  ·  ' + key(id)
+          $('tip').style.left = clamp(x + 18, 6, w - 155) + 'px'
+          $('tip').style.top = clamp(y - 42, 5, h - 44) + 'px'
+        }
+      }
+      canvas.addEventListener('pointerdown', (e) => {
+        if (pointer || e.button !== 0 || !live.size) return
+        const { x, y } = locate(e)
+        pointer = { x, y, id: hit(x, y), pointer: e.pointerId, moved: false }
+        canvas.setPointerCapture(e.pointerId)
+        $('tip').hidden = true
+      })
+      canvas.addEventListener('pointermove', (e) => {
+        const { x, y } = locate(e)
+        if (!pointer) {
+          hoverAt(x, y)
+          return
+        }
+        if (pointer.pointer !== e.pointerId) return
+        const dx = x - pointer.x,
+          dy = y - pointer.y
+        if (!pointer.moved) {
+          if (Math.hypot(dx, dy) < 4) return
+          pointer.moved = true
+          autoFit = false
+          canvas.style.cursor = 'grabbing'
+          if (pointer.id) {
+            const p = bodies.get(pointer.id)
+            const sim = beginMotion(0.001)
+            drag = {
+              id: p.id,
+              index: sim.nodes.findIndex((n) => n.id === p.id),
+              offX: p.x - worldX(pointer.x),
+              offY: p.y - worldY(pointer.y),
+            }
+          }
+        }
+        if (drag) {
+          drag.x = worldX(x) + drag.offX
+          drag.y = worldY(y) + drag.offY
+          const p = bodies.get(drag.id)
+          p.x = drag.x
+          p.y = drag.y
+        } else {
+          panX += dx
+          panY += dy
+          pointer.x = x
+          pointer.y = y
+        }
+        draw()
+      })
+      function release(e, cancel) {
+        if (!pointer || pointer.pointer !== e.pointerId) return
+        const current = pointer
+        pointer = null
+        if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
+        if (drag) {
+          const p = rest.sim.nodes[drag.index]
+          p.x = drag.x
+          p.y = drag.y
+          p.vx = p.vy = 0
+          rest.sim.heat = Math.max(rest.sim.heat, 0.16)
+          drag = null
+          stats(live.size, 0, 0, 'Drag released. The same records settle without a new query.')
+          schedule()
+        } else if (!cancel && !current.moved && current.id) select(current.id)
+        hover = null
+        canvas.style.cursor = 'grab'
+        draw()
+      }
+      canvas.addEventListener('pointerup', (e) => release(e, false))
+      canvas.addEventListener('pointercancel', (e) => release(e, true))
+      canvas.addEventListener('lostpointercapture', (e) => release(e, true))
+      canvas.addEventListener('pointerleave', () => {
+        if (!pointer) {
+          hover = null
+          $('tip').hidden = true
+          draw()
+        }
+      })
+      canvas.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault()
+          const { x, y } = locate(e)
+          scale(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 14 : 1), -300, 300) * 0.0017), x, y)
+          $('tip').hidden = true
+        },
+        { passive: false },
+      )
+
+      function paintRange(el) {
+        el.style.setProperty(
+          '--pct',
+          (100 * (Number(el.value) - Number(el.min))) / (Number(el.max) - Number(el.min)) + '%',
+        )
+      }
+      function pressed(id, flag) {
+        $(id).setAttribute('aria-pressed', String(flag))
+      }
+      function scenario(isChain) {
+        lane = isChain
+        pressed('network', !lane)
+        pressed('chain', lane)
+        loadGraph(true)
+      }
+      function setFixed() {
+        $('fixedHint').textContent = $('fixed').checked
+          ? 'Clicks change the selection. The result order can change while the graph stays put.'
+          : 'Each click loads the records nearest to the new trail root.'
+      }
+      let previousDuration = 100
+      function setDuration(t) {
+        duration = Math.round(clamp(t, 0, 2000))
+        if (duration) previousDuration = duration
+        pressed('instant', duration === 0)
+        pressed('smooth', duration !== 0)
+        $('speed').textContent = duration ? Number((1000 / duration).toFixed(2)) + '× physics' : 'Instant'
+        $('duration').value = duration
+        $('ms').value = duration
+        paintRange($('duration'))
+      }
+      const ranges = [
+        ['charge', 'Charge', -600, -20, 10],
+        ['link', 'Link distance', 30, 240, 5],
+        ['space', 'Collision radius', 10, 60, 1],
+        ['center', 'Center force', 0, 1, 0.01],
+        ['cool', 'Cooling rate', 0.002, 0.25, 0.001],
+        ['decay', 'Velocity decay', 0.1, 0.85, 0.01],
+      ]
+      function resetForces() {
+        Object.assign(cfg, defaultConfig)
+        for (const [id] of ranges) {
+          $(id).value = $(id + 'Num').value = cfg[id]
+          paintRange($(id))
+        }
+      }
+      function forceChange() {
+        if (!live.size) return
+        beginMotion(0.28)
+        $('report').textContent = 'Forces adjusted on the current records.'
+        $('elapsed').textContent = ''
+      }
+      for (const [id, label, min, max, step] of ranges) {
+        const row = document.createElement('div')
+        row.className = 'slider'
+        const attrs = ' min="' + min + '" max="' + max + '" step="' + step + '"'
+        row.innerHTML =
+          '<div class="row"><label for="' +
+          id +
+          '">' +
+          label +
+          '</label><div class="value"><input type="number" id="' +
+          id +
+          'Num" aria-label="' +
+          label +
+          ' value"' +
+          attrs +
+          '></div></div><input type="range" id="' +
+          id +
+          '"' +
+          attrs +
+          '>'
+        $('sliders').append(row)
+        $(id).oninput = () => {
+          $(id + 'Num').value = $(id).value
+          cfg[id] = Number($(id).value)
+          paintRange($(id))
+          forceChange()
+        }
+        $(id + 'Num').onchange = () => {
+          if ($(id + 'Num').value === '') {
+            $(id + 'Num').value = cfg[id]
+            return
+          }
+          $(id).value = $(id + 'Num').value
+          $(id).oninput()
+        }
+      }
+      $('defaults').onclick = () => {
+        resetForces()
+        forceChange()
+      }
+      $('network').onclick = () => {
+        if (lane) scenario(false)
+      }
+      $('chain').onclick = () => {
+        if (!lane) scenario(true)
+      }
+      $('limit').onchange = () => loadGraph()
+      $('fixed').onchange = setFixed
+      $('smooth').onclick = () => setDuration(previousDuration)
+      $('instant').onclick = () => setDuration(0)
+      $('duration').oninput = (e) => setDuration(+e.target.value)
+      $('ms').onchange = (e) => setDuration(e.target.value === '' ? duration : +e.target.value)
+      for (const el of document.querySelectorAll('input[type=number]')) {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') e.target.blur()
+        })
+      }
+      $('prev').onclick = () => step(-1)
+      $('next').onclick = () => step(1)
+      $('fit').onclick = fit
+      $('plus').onclick = () => scale(1.25)
+      $('minus').onclick = () => scale(0.8)
+      $('zoomVal').onclick = () => scale(1 / zoom)
+      $('reset').onclick = () => {
+        $('fixed').checked = false
+        $('follow').checked = true
+        setFixed()
+        setDuration(100)
+        resetForces()
+        $('physics').open = false
+        scenario(false)
+      }
+      $('repeat').onclick = () => {
+        if (!last || drag || pending) return
+        $('scrub').hidden = false
+        present(last, Math.max(1400, last.time * 2), true)
+        if (smallScreen.matches) $('stage').scrollIntoView({ block: 'nearest' })
+        else $('timeline').scrollIntoView({ block: 'nearest' })
+      }
+      const smallScreen = matchMedia('(max-width:730px)')
+      function placeReplay() {
+        if (smallScreen.matches) $('bottom').prepend($('scrub'))
+        else $('repeat').after($('scrub'))
+      }
+      smallScreen.addEventListener('change', placeReplay)
+      placeReplay()
+      $('mobileReplay').onclick = $('repeat').onclick
+      $('timeline').oninput = () => {
+        if (!last) return
+        play = null
+        const t = +$('timeline').value / 1000
+        sample(last, t)
+        replayUI(t)
+        draw()
+      }
+      $('resume').onclick = replayEnd
+      $('showPrompt').onclick = () => {
+        $('copied').textContent = ''
+        $('dialog').showModal()
+        $('prompt').scrollTop = 0
+      }
+      $('dismiss').onclick = () => $('dialog').close()
+      $('copy').onclick = async () => {
+        const content = $('prompt').innerText
+        try {
+          await navigator.clipboard.writeText(content)
+          $('copied').textContent = 'Prompt copied'
+        } catch {
+          const range = document.createRange()
+          range.selectNodeContents($('prompt'))
+          const selection = getSelection()
+          selection.removeAllRanges()
+          selection.addRange(range)
+          if (document.execCommand('copy')) {
+            $('copied').textContent = 'Prompt copied'
+            selection.removeAllRanges()
+          } else $('copied').textContent = 'Press Ctrl or ⌘ and C to copy'
+        }
+      }
+      document.addEventListener('keydown', (e) => {
+        if ($('dialog').open || e.target.matches('input,select') || e.metaKey || e.altKey || e.ctrlKey || drag)
+          return
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          step(e.key === 'ArrowLeft' ? -1 : 1)
+        } else if (e.key.toLowerCase() === 'f') fit()
+        else if (e.key === 'Escape') replayEnd()
+      })
+      new ResizeObserver(resize).observe($('stage'))
+      $('physics').ontoggle = () => {
+        if ($('physics').open) $('physics').scrollIntoView({ block: 'nearest' })
+      }
+      resetForces()
+      setDuration(100)
+      resize()
+      loadGraph()
+    </script>
+  </body>
+</html>

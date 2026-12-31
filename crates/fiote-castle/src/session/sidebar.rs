@@ -873,8 +873,15 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         r.source.clone().unwrap_or_default(),
         r.thread.clone(),
     );
-    w.rows.handlers.entry(card).or_default().context = Some(Rc::new(move |w, _, _| {
-        panel.refocus.set(Refocus::OpenMenu);
+    w.rows.handlers.entry(card).or_default().context = Some(Rc::new(move |w, target, point| {
+        let Some(([x, y, ..], [left, top, width, height])) = w.layout_bounds(target) else {
+            return;
+        };
+        let at = match point {
+            Some([dx, dy]) => [x + dx, y + dy],
+            None => [left + width * 0.5, top + height],
+        };
+        panel.refocus.set(Refocus::OpenMenu(at));
         panel.open_thread(w, &source, &id);
     }));
     dragging(p, w, line, r, nav);

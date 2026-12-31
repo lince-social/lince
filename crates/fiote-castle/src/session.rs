@@ -426,12 +426,12 @@ pub struct Panel {
     settings: settings::State,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Refocus {
     Nothing,
     Search,
     Menu,
-    OpenMenu,
+    OpenMenu([f32; 2]),
 }
 
 const SIDEBAR: f32 = 240.0;
@@ -1207,6 +1207,12 @@ fn recipient_toggle(
     });
 }
 
+#[derive(Clone, Copy)]
+enum PopoverAnchor {
+    Control(NodeIdx),
+    Point([f32; 2]),
+}
+
 fn popover(
     w: &mut World,
     anchor: NodeIdx,
@@ -1215,12 +1221,20 @@ fn popover(
     build: impl Fn(&mut World, NodeIdx, &Rc<dyn Fn(&mut World)>) -> NodeIdx + 'static,
     closed: Option<Rc<dyn Fn(&mut World)>>,
 ) -> Option<ItemId> {
-    popover_at(w, anchor, anchor, title, size, build, closed)
+    popover_at(
+        w,
+        anchor,
+        PopoverAnchor::Control(anchor),
+        title,
+        size,
+        build,
+        closed,
+    )
 }
 fn popover_at(
     w: &mut World,
     anchor: NodeIdx,
-    at: NodeIdx,
+    at: PopoverAnchor,
     title: &str,
     size: [f32; 2],
     build: impl Fn(&mut World, NodeIdx, &Rc<dyn Fn(&mut World)>) -> NodeIdx + 'static,
@@ -1310,18 +1324,19 @@ fn popover_at(
             w.set_focus(Some(anchor));
         }
     });
-    let popup = popup::open(
-        w,
-        at,
-        PopupDef {
-            title: title.into(),
-            size,
-            side: PopupSide::Below,
-            layer: layer::MENU,
-        },
-        builder,
-        Some(on_close),
-    );
+    let def = PopupDef {
+        title: title.into(),
+        size,
+        side: PopupSide::Below,
+        layer: layer::MENU,
+    };
+    let popup = match at {
+        PopoverAnchor::Control(node) => popup::open(w, node, def, builder, Some(on_close)),
+        PopoverAnchor::Point(point) => {
+            let root = w.items.get(&owner)?.root;
+            popup::open_at(w, root, Some(point), def, builder, Some(on_close))
+        }
+    };
     open.set(popup);
     popup
 }

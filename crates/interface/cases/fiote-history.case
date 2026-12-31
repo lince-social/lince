@@ -94,6 +94,21 @@ wait for button "Thread details" in "Thread menu"
 expect button "Rename" in "Thread menu" shown
 expect button "Pin" in "Thread menu" shown
 expect button "Delete thread" in "Thread menu" shown
+expect button "Rename" in "Thread menu" left 467 within 54
+expect button "Rename" in "Thread menu" width 190 within 2
+camera 0 0 zoom 0.5
+wait rest
+expect button "Rename" in "Thread menu" left 634 within 28
+expect button "Rename" in "Thread menu" width 95 within 2
+click button "Rename" in "Thread menu"
+wait for field "Thread title" in "Fiote Castle" focused
+click button "Thread menu" in "Fiote Castle"
+wait for button "Rename" in "Thread menu"
+expect button "Rename" in "Thread menu" left 915 within 10
+expect button "Rename" in "Thread menu" width 95 within 2
+camera 0 0 zoom 1
+wait rest
+expect button "Rename" in "Thread menu" width 190 within 2
 key Escape
 wait gone button "Thread details" in "Thread menu"
 wait for button "Tokens per second" in "Fiote Castle"

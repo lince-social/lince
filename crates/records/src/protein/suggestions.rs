@@ -1,7 +1,10 @@
 use super::*;
 use crate::queries::{PICKS, Pick, RecordQuery};
 use lince_content::bus::RecordId;
-use lince_content::rows::NIL;
+use lince_content::text::keys::keysym;
+use lince_content::vocab::{PopupSide, layer};
+use lince_controls::dropdown;
+use lince_controls::popup::{self, PopupDef};
 
 pub struct FilterChoices {
     pub kinds: Vec<&'static str>,
@@ -50,9 +53,9 @@ impl Source {
 
 type Choice = (Arc<str>, Arc<str>);
 
-#[derive(Clone)]
 struct Picker {
     field: NodeIdx,
+    popup: Cell<Option<ItemId>>,
     choices: Signal<Vec<Choice>>,
     selected: Signal<Vec<Choice>>,
     source: Source,
@@ -61,6 +64,43 @@ struct Picker {
 }
 
 impl Picker {
+    fn size(&self, w: &World) -> [f32; 2] {
+        let width = w.rows.lbox[self.field as usize].w.max(dropdown::MIN_WIDTH);
+        let row = dropdown::row_height(w, w.rows.item[self.field as usize]);
+        [width, 6. * row + 8.]
+    }
+
+    fn open(self: &Rc<Self>, w: &mut World) {
+        if self.popup.get().is_some() {
+            return;
+        }
+        let menu = self.clone();
+        let closed = self.clone();
+        let id = popup::open(
+            w,
+            self.field,
+            PopupDef {
+                title: format!("{} choices", self.source.label()),
+                size: self.size(w),
+                side: PopupSide::Below,
+                layer: layer::MENU,
+            },
+            Rc::new(move |w, _, root| menu.menu(w, root)),
+            Some(Rc::new(move |w| {
+                closed.popup.set(None);
+                dropdown::set_expanded(w, closed.field, false);
+            })),
+        );
+        self.popup.set(id);
+        dropdown::set_expanded(w, self.field, id.is_some());
+    }
+
+    fn close(&self, w: &mut World) {
+        if let Some(id) = self.popup.get() {
+            popup::close(w, id);
+        }
+    }
+
     fn pick(&self, w: &mut World, choice: Choice) {
         let mut current = w.peek(self.selected).unwrap_or_default();
         if current.iter().any(|c| c.0 == choice.0) {
@@ -79,6 +119,9 @@ impl Picker {
         w.set(self.selected, current);
         look::sync_field(w, self.field, "");
         w.set_focus(Some(self.field));
+        if let Some(id) = self.popup.get() {
+            w.popup(id, self.field, self.size(w), PopupSide::Below, layer::MENU);
+        }
     }
 
     fn value(&self, w: &mut World) -> Value {
@@ -111,11 +154,7 @@ impl Picker {
             return;
         };
         let (field, choices, source) = (self.field, self.choices, self.source);
-        let text = w.memo(move |w| {
-            w.field_value(field)
-                .map(|(s, _)| s.trim().to_lowercase())
-                .unwrap_or_default()
-        });
+        let text = look::filter_text(w, field);
         if source == Source::Kind {
             w.effect(move |w| {
                 let q = w.read(text);
@@ -136,6 +175,7 @@ impl Picker {
             return;
         };
         let sub = w.own_sub();
+        w.on_cleanup(move |w| w.unsubscribe(sub));
         let owner = w.rows.item[field as usize];
         w.effect(move |w| {
             let q = RecordQuery::Pick {
@@ -175,20 +215,18 @@ impl Picker {
         });
     }
 
-    fn menu(&self, w: &mut World, parent: NodeIdx) {
+    fn menu(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         self.search(w);
         let list = w.node(
             parent,
             NodeKind::Scroll,
-            look::column_layout()
-                .h(Sizing::Fixed(126.))
-                .pad(3.)
-                .scroll_y(),
+            look::column_layout().h(Sizing::Fill(1.)).pad(4.).scroll_y(),
             Visual {
                 radius: look::RADIUS,
                 ..look::floating_visual()
             },
         );
+        look::block_input(w, list);
         w.semantics(
             list,
             Semantics {
@@ -209,6 +247,7 @@ impl Picker {
                     let key = choice.0.clone();
                     let title = choice.1.clone();
                     let b = look::button(w, list, &title, move |w| p.pick(w, choice.clone()));
+                    w.rows.handlers.entry(b).or_default().keep_focus = true;
                     w.set_layout(b, LayoutStyle::default().w(Sizing::Fill(1.)).pad_xy(8., 6.));
                     let selected = picker.selected;
                     look::flat_choice(w, b, move |w| {
@@ -217,6 +256,15 @@ impl Picker {
                 }
             });
         });
+        let picker = self.clone();
+        popup::escape_closes(
+            w,
+            parent,
+            Rc::new(move |w| {
+                w.set_focus(Some(picker.field));
+                picker.close(w);
+            }),
+        );
     }
 }
 
@@ -280,14 +328,15 @@ pub(super) fn picker(
             "Search and select"
         },
     );
-    let picker = Picker {
+    let picker = Rc::new(Picker {
         field,
+        popup: Cell::new(None),
         choices: w.signal(Vec::new()),
         selected: w.signal(initial),
         source,
         multiple,
         st: cx.st.clone(),
-    };
+    });
     let p = picker.clone();
     w.effect(move |w| {
         for choice in w.get(p.selected) {
@@ -313,25 +362,44 @@ pub(super) fn picker(
             }
         });
     });
-    let menu = kit::column(w, root, 0.);
-    let open = w.memo(move |w| {
-        let mut n = w.focus_tracked().unwrap_or(NIL);
-        while n != NIL && w.rows.is_live(n) {
-            if n == field || n == menu {
-                return true;
-            }
-            n = w.rows.parent[n as usize];
-        }
-        false
+    let p = picker.clone();
+    let focused = w.memo(move |w| {
+        w.focus_tracked()
+            .is_some_and(|n| n == field || p.popup.get() == Some(w.rows.item[n as usize]))
     });
     let p = picker.clone();
     w.effect(move |w| {
-        if w.read(open) {
-            w.untrack(|w| p.menu(w, menu));
+        if w.read(focused) {
+            w.untrack(|w| p.open(w));
+        } else {
+            w.untrack(|w| p.close(w));
         }
     });
+    let p = picker.clone();
+    w.on_cleanup(move |w| p.close(w));
+    let p = picker.clone();
+    w.rows.handlers.entry(field).or_default().press = Some(Rc::new(move |w, _, _, _, _| p.open(w)));
+    let p = picker.clone();
+    look::on_key(w, field, move |w, _, key, _| match key {
+        keysym::ESCAPE if p.popup.get().is_some() => {
+            p.close(w);
+            true
+        }
+        keysym::DOWN => {
+            p.open(w);
+            if let Some(id) = p.popup.get()
+                && let Some(first) = w.focus_order(id).first()
+            {
+                w.set_focus(Some(*first));
+            }
+            true
+        }
+        _ => false,
+    });
     look::on_submit(w, field, move |w| {
-        if let Some(first) = w.peek(picker.choices).and_then(|v| v.first().cloned()) {
+        if picker.popup.get().is_some()
+            && let Some(first) = w.peek(picker.choices).and_then(|v| v.first().cloned())
+        {
             picker.pick(w, first);
         }
     });

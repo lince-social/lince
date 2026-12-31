@@ -39,6 +39,34 @@ fn status(d: &StageDouble) -> String {
     label_text(d, "status").unwrap_or_default()
 }
 
+fn deletions(d: &StageDouble) -> Vec<(u64, u64)> {
+    d.c.w
+        .store
+        .out
+        .iter()
+        .filter_map(|r| match r {
+            Request::Delete { id, record } => Some((*id, *record)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn saved_row(record: u64, name: &str, slug: &str) -> lince_content::bus::Row {
+    let mut entry = row(
+        record,
+        &[
+            ("head", text(name)),
+            ("slug", text(slug)),
+            (
+                "body",
+                text(r#"{"source":"record","where":[{"all":[{"kind_eq":"plain"}]}]}"#),
+            ),
+        ],
+    );
+    entry.key = record + 1000;
+    entry
+}
+
 fn draft(d: &StageDouble, r: &Records) -> Value {
     r.proteins()
         .get(&d.c.w, CASTLE)
@@ -245,12 +273,14 @@ fn an_invalid_draft_is_named_and_a_refused_run_shows_the_backends_reason() {
 #[test]
 fn saving_needs_a_name_and_a_slug_and_takes_the_backends_answer() {
     let (mut d, r) = opened();
+    assert!(d.find(Role::Button, protein::DELETE).is_none());
     d.click(Role::Button, protein::SAVE).expect("Save");
     pump(&mut d);
     assert_eq!(status(&d), protein::NEED_NAME, "a new Protein has no slug");
     d.click(Role::TextInput, "Slug").expect("the slug");
     d.text("everything");
     pump(&mut d);
+    assert!(d.find(Role::Button, protein::DELETE).is_none());
     d.click(Role::Button, protein::SAVE).expect("Save");
     pump(&mut d);
     assert_eq!(status(&d), protein::SAVING);
@@ -290,6 +320,82 @@ fn saving_needs_a_name_and_a_slug_and_takes_the_backends_answer() {
         r.proteins().settings(&d.c.w, CASTLE).map(|s| s.slug),
         Some(Arc::from("everything")),
         "PC79: saved as typed"
+    );
+    d.click(Role::Button, protein::DELETE).unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Delete Protein").unwrap();
+    pump(&mut d);
+    let (id, record) = deletions(&d)[0];
+    assert_eq!(record, 9);
+    receipt(&mut d, 2, id, Some("Deletion refused"));
+    pump(&mut d);
+    assert_eq!(status(&d), "Deletion refused");
+    assert_eq!(
+        field_text(&d, Role::TextInput, "Slug").as_deref(),
+        Some("everything")
+    );
+    assert!(d.find(Role::Button, protein::DELETE).is_some());
+}
+
+#[test]
+fn deleting_from_the_library_keeps_another_draft_and_uses_the_record_id() {
+    let (mut d, r) = opened();
+    let rows = || {
+        vec![
+            saved_row(6, "Open tasks", "open"),
+            saved_row(7, "Tasks", "other"),
+        ]
+    };
+    d.click(Role::Button, protein::SAVED).unwrap();
+    pump(&mut d);
+    snapshot(&mut d, SAVED, 1, rows());
+    pump(&mut d);
+    d.click(Role::Button, "Open tasks").unwrap();
+    pump(&mut d);
+    let before = draft(&d, &r);
+    d.click(Role::Button, protein::SAVED).unwrap();
+    pump(&mut d);
+    snapshot(&mut d, SAVED, 2, rows());
+    pump(&mut d);
+    assert!(d.find(Role::Button, protein::DELETE).is_none());
+    d.click(Role::Button, "Delete Tasks (@other)").unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Cancel").unwrap();
+    pump(&mut d);
+    assert!(deletions(&d).is_empty());
+    d.click(Role::Button, "Delete Tasks (@other)").unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Delete Protein").unwrap();
+    pump(&mut d);
+    let (id, record) = deletions(&d)[0];
+    assert_eq!(record, 7);
+    receipt(&mut d, 3, id, None);
+    snapshot(&mut d, SAVED, 4, vec![saved_row(6, "Open tasks", "open")]);
+    pump(&mut d);
+    assert!(d.find(Role::Button, "Delete Tasks (@other)").is_none());
+    assert!(d.find(Role::Button, "Open tasks").is_some());
+    d.click(Role::Button, protein::SAVED).unwrap();
+    pump(&mut d);
+    assert_eq!(draft(&d, &r), before);
+    assert_eq!(
+        field_text(&d, Role::TextInput, "Slug").as_deref(),
+        Some("open")
+    );
+    d.click(Role::Button, protein::DELETE).unwrap();
+    pump(&mut d);
+    d.click(Role::Button, "Delete Protein").unwrap();
+    pump(&mut d);
+    let (id, record) = deletions(&d)[1];
+    assert_eq!(record, 6);
+    receipt(&mut d, 5, id, None);
+    pump(&mut d);
+    assert_eq!(status(&d), protein::DELETED);
+    assert!(d.find(Role::Button, protein::DELETE).is_none());
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some(""));
+    assert_eq!(draft(&d, &r), before);
+    assert_eq!(
+        r.proteins().settings(&d.c.w, CASTLE).unwrap().slug.as_ref(),
+        ""
     );
 }
 
@@ -388,16 +494,29 @@ fn kinds_filter_as_you_type_and_combine_as_alternatives() {
     pump(&mut d);
     let field = d.find(Role::TextInput, "Record kind").unwrap();
     let option = d.find(Role::Button, "Plain").unwrap();
+    let menu = d.c.w.rows.item[option as usize];
+    assert_ne!(menu, CASTLE);
     assert!(d.node_rect(option).unwrap()[1] > d.node_rect(field).unwrap()[1]);
+    d.press(keysym::ESCAPE);
+    pump(&mut d);
+    assert!(!d.items.contains_key(&menu));
+    assert_eq!(d.c.w.focus, Some((CASTLE, field)));
+    d.click(Role::TextInput, "Record kind").unwrap();
+    pump(&mut d);
     d.text("lai");
     pump(&mut d);
     assert!(d.find(Role::Button, "Rule").is_none());
     d.click(Role::Button, "Plain").unwrap();
     pump(&mut d);
+    assert_eq!(d.c.w.focus, Some((CASTLE, field)));
+    let option = d.find(Role::Button, "Rule").unwrap();
+    let [_, y, _, h] = d.node_rect(field).unwrap();
+    assert!(d.node_rect(option).unwrap()[1] >= y + h);
     d.click(Role::Button, "Rule").unwrap();
     pump(&mut d);
     d.click(Role::Button, protein::RUN).unwrap();
     pump(&mut d);
+    assert!(d.find(Role::List, "Record kind choices").is_none());
     assert_eq!(
         runs_sent(&d).pop().unwrap().1["where"][0]["all"],
         json!([{"any":[{"kind_eq":"plain"},{"kind_eq":"rule"}]}])
@@ -448,16 +567,48 @@ fn alternatives_preserve_negation_and_shared_link_options_on_reload() {
         json!([{"not":{"relation":{"kind":["one","two"],"direction":"in","other":"r"}}}]);
     let wire = query::compile(&q).unwrap();
     assert_eq!(
-        wire["where"][0]["all"][0]["not"],
-        json!({"any":[
-            {"relation":{"kind":"one","direction":"in","other":"r"}},
-            {"relation":{"kind":"two","direction":"in","other":"r"}}
+        wire["where"][0]["all"][0],
+        json!({"all":[
+            {"not":{"relation":{"kind":"one","direction":"in","other":"r"}}},
+            {"not":{"relation":{"kind":"two","direction":"in","other":"r"}}}
         ]})
     );
     assert_eq!(query::shaped(wire.clone()), q);
     let mut mixed = wire;
-    mixed["where"][0]["all"][0]["not"]["any"][0]["relation"]["direction"] = json!("both");
+    mixed["where"][0]["all"][0]["all"][0]["not"]["relation"]["direction"] = json!("both");
     assert_eq!(query::shaped(mixed.clone()), mixed);
+}
+
+#[test]
+fn negated_kinds_exclude_every_selection_without_negating_a_group() {
+    use lince_records::query;
+    let mut q = query::default_query();
+    q["where"] = json!([{"all":[
+        {"not":{"file_origin_eq":"institute"}},
+        {"not":{"kind_eq":["plain","command","rule","protein","frequency"]}}
+    ]}]);
+    let wire = query::compile(&q).unwrap();
+    assert_eq!(
+        wire["where"],
+        json!([{"all":[
+            {"not":{"file_origin_eq":"institute"}},
+            {"all":[
+                {"not":{"kind_eq":"plain"}},
+                {"not":{"kind_eq":"command"}},
+                {"not":{"kind_eq":"rule"}},
+                {"not":{"kind_eq":"protein"}},
+                {"not":{"kind_eq":"frequency"}}
+            ]}
+        ]}])
+    );
+    assert_eq!(query::shaped(wire), q);
+    for group in [
+        json!({"any":[{"not":{"kind_eq":"plain"}},{"not":{"kind_eq":"rule"}}]}),
+        json!({"all":[{"kind_eq":"plain"},{"kind_eq":"rule"}]}),
+    ] {
+        q["where"] = json!([group]);
+        assert_eq!(query::shaped(q.clone()), q);
+    }
 }
 
 #[test]

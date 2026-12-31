@@ -1,0 +1,67 @@
+case saved_protein_exclusions_and_deletion
+tags interface protein lifecycle
+output 1600x900
+timeout 12
+record plain "Protein check note"
+record rule "Protein check rule"
+record decision "Protein check decision"
+
+place "Protein Castle"
+wait for field "Name" in "Protein Castle"
+expect button "Delete saved Protein" absent
+click field "Name" in "Protein Castle"
+key Ctrl+A
+type "Exclusions"
+click field "Slug" in "Protein Castle"
+type "excluded-kinds"
+click button "Add a condition" in "Protein Castle"
+choose combo "Condition" in "Protein Castle" "Kind"
+click button "Is" in "Protein Castle"
+click field "Record kind" in "Protein Castle"
+wait for button "Plain"
+click button "Plain"
+click button "Rule"
+key Escape
+wait gone list "Record kind choices"
+click button "Add a condition" in "Protein Castle"
+click field "Property value" in "Protein Castle"
+type "Protein check"
+click button "Run this query and keep results live" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Live"
+wait for label "Title" in "Protein Castle" value "Protein check decision"
+expect label "Row 2" in "Protein Castle" absent
+click button "Save this query as a named Protein*" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Saved*"
+click button "Delete saved Protein" in "Protein Castle"
+wait for button "Cancel"
+click button "Cancel"
+wait gone button "Cancel"
+click button "Open saved Proteins" in "Protein Castle"
+wait for button "Exclusions" in "Protein Castle"
+click button "Exclusions" in "Protein Castle"
+wait for button "Remove Plain" in "Protein Castle"
+expect button "Remove Rule" in "Protein Castle" shown
+expect button "Not" in "Protein Castle" shown
+click button "Delete saved Protein" in "Protein Castle"
+wait for button "Delete Protein"
+click button "Delete Protein"
+wait for label "status" in "Protein Castle" value "Protein deleted"
+expect button "Delete saved Protein" absent
+expect field "Slug" in "Protein Castle" value ""
+expect button "Remove Rule" in "Protein Castle" shown
+click field "Slug" in "Protein Castle"
+type "excluded-kinds"
+click button "Save this query as a named Protein*" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Saved*"
+click button "Open saved Proteins" in "Protein Castle"
+wait for button "Delete Exclusions*" in "Protein Castle"
+click button "Delete Exclusions*" in "Protein Castle"
+wait for button "Delete Protein"
+click button "Delete Protein"
+wait gone button "Exclusions" in "Protein Castle"
+wait for label "Saved Proteins status" in "Protein Castle" value "No saved Proteins"
+click button "Open saved Proteins" in "Protein Castle"
+expect button "Delete saved Protein" absent
+click button "Run this query and keep results live" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Live"
+expect label "Title" in "Protein Castle" value "Protein check decision"

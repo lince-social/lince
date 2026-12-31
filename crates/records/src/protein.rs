@@ -1,4 +1,6 @@
+mod saved;
 mod suggestions;
+use saved::Saved;
 pub use suggestions::FilterChoices;
 
 use crate::actions::RecordAction;
@@ -33,6 +35,7 @@ pub const RUN: &str = "Run this query and keep results live";
 pub const STOP: &str = "Stop receiving results";
 pub const SAVED: &str = "Open saved Proteins";
 pub const SAVE: &str = "Save this query as a named Protein. An existing slug updates that Protein.";
+pub const DELETE: &str = "Delete saved Protein";
 pub const REMOVE: &str = "Remove this Castle from the workspace";
 
 pub const DRAFT: &str = "Draft";
@@ -49,6 +52,7 @@ pub const SAVED_PROTEINS: &str = "Saved Proteins";
 pub const NO_SAVED: &str = "No saved Proteins";
 pub const SAVING: &str = "Saving…";
 pub const SAVED_OK: &str = "Saved";
+pub const DELETED: &str = "Protein deleted";
 pub const NEED_NAME: &str = "Name and slug are required to save a Protein";
 pub const NEED_RECORDS: &str = "Area filters need a Record query";
 pub const PRESENT_NEEDS: &str = "Presentations need a Record query without aggregation";
@@ -124,7 +128,8 @@ pub struct ProteinState {
     answered: RefCell<Option<Value>>,
     current: Signal<bool>,
     library: Signal<bool>,
-    saving: Cell<Option<MutationId>>,
+    selected: Signal<Option<Saved>>,
+    writing: Signal<bool>,
     live: Cell<bool>,
     owner: Cell<Option<ItemId>>,
     presented: Cell<Option<ItemId>>,
@@ -162,7 +167,8 @@ impl ProteinState {
             answered: RefCell::new(None),
             current: w.signal(false),
             library: w.signal(false),
-            saving: Cell::new(None),
+            selected: w.signal(None),
+            writing: w.signal(false),
             live: Cell::new(false),
             owner: Cell::new(def.owner),
             presented: Cell::new(None),
@@ -211,7 +217,10 @@ impl ProteinStore {
             .get_or_make(w, item, |w| ProteinState::new(w, def));
         if !st.followed.replace(true) {
             let s = st.clone();
-            self.items.within(w, item, |w| follow(w, s));
+            self.items.within(w, item, |w| {
+                saved::restore(w, item, &s);
+                follow(w, s);
+            });
         }
         st
     }
@@ -481,9 +490,8 @@ fn reported(w: &mut World, st: &ProteinState, reply: &Reply) {
     let current = query::compile(&st.draft.borrow()).ok() == *st.answered.borrow();
     w.set(st.current, current);
     let status = st.status(w);
-    let saved =
-        st.saving.get().is_some() || status.as_ref() == SAVED_OK || status.starts_with("Saved · ");
-    if !(current && saved) {
+    let saved = status.as_ref() == SAVED_OK || status.starts_with("Saved · ");
+    if !w.peek(st.writing).unwrap_or(false) && status.as_ref() != DELETED && !(current && saved) {
         say(w, st, if current { LIVE } else { PREVIOUS });
     }
 }
@@ -606,6 +614,16 @@ fn build(
     let s = st.clone();
     let save_button = compact_icon(w, header, Icon::Save, SAVE, move |w| save(w, &s));
     look::flat_button(w, save_button, look::TINT);
+    let delete_slot = w.node(header, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        if !w.get(s.library)
+            && let Some(target) = w.get(s.selected)
+            && w.get(s.slug).trim() == target.slug.as_ref()
+        {
+            w.untrack(|w| target.delete_button(w, delete_slot, &s, DELETE));
+        }
+    });
     let stop_slot = w.node(header, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     let s = st.clone();
     w.effect(move |w| {
@@ -1781,7 +1799,7 @@ pub fn saved_query() -> Arc<str> {
     Arc::from(json!({"source": "record", "where": [{"kind_eq": "protein"}, {"quantity_gt": "0"}], "fields": ["uid", "kind", "head", "slug", "body"], "order": [{"asc": "head"}]}).to_string())
 }
 
-const SAVED_ROW: f32 = 30.0;
+const SAVED_ROW: f32 = 40.0;
 
 fn library(w: &mut World, st: &ProteinState, saved: SubId) {
     if w.peek(st.library).unwrap_or(false) {
@@ -1814,11 +1832,11 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
     );
     let s = st.clone();
     let rows: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let record = w.memo(move |w| {
+        let target = w.memo(move |w| {
             let i = w.get(index) as usize;
-            w.sub_keys(saved)
-                .get(i)
-                .map(|k| w.sub_record(saved, *k).unwrap_or(*k))
+            let key = *w.sub_keys(saved).get(i)?;
+            let record = w.sub_record(saved, key)?;
+            Some(Saved::read(w, record))
         });
         let row = w.owner_node(
             list,
@@ -1826,52 +1844,45 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
             LayoutStyle::row()
                 .w(Sizing::Fill(1.0))
                 .h(Sizing::Fixed(SAVED_ROW))
+                .align(Align::Start, Align::Centre)
+                .gap(6.)
                 .pad(4.0),
             Visual::NONE,
         );
-        let title = move |w: &mut World| -> Arc<str> {
-            let text = w
-                .read(record)
-                .zip(head)
-                .map(|(r, f)| w.cell(r, f).display())
-                .filter(|t| !t.trim().is_empty());
-            text.unwrap_or_else(|| Arc::from(NAME))
-        };
         let s2 = s.clone();
         let b = kit::text_button(
             w,
             row,
-            LayoutStyle::default().pad_xy(8.0, 5.0),
+            LayoutStyle::default().w(Sizing::Fill(1.)).pad_xy(8.0, 5.0),
             kit::text(kit::BODY, kit::SAND_INK),
-            title,
+            move |w| w.read(target).map(|p| p.name).unwrap_or_default(),
             move |w| {
-                let Some(r) = w.untrack(|w| w.read(record)) else {
+                let Some(p) = w.untrack(|w| w.read(target)) else {
                     return;
                 };
-                let text = |w: &World, f: Option<FieldId>| {
-                    f.map(|f| w.store.peek(r, f).display())
-                        .unwrap_or_else(|| Arc::from(""))
-                };
-                let (name, slug, stored) = (text(w, head), text(w, slug), text(w, body));
-                choose(w, &s2, saved, &name, &slug, &stored);
+                let stored = body
+                    .map(|f| w.store.peek(p.record, f).display())
+                    .unwrap_or_default();
+                choose(w, &s2, saved, p, &stored);
             },
         );
         w.set_visual(b, kit::button_visual(kit::PANEL));
+        let s = s.clone();
         w.effect(move |w| {
-            let tip = w
-                .read(record)
-                .zip(slug)
-                .map(|(r, f)| w.cell(r, f).display())
-                .unwrap_or_else(|| Arc::from(""));
-            w.untrack(|w| kit::tip(w, b, &tip));
+            if let Some(p) = w.read(target) {
+                w.untrack(|w| {
+                    kit::tip(w, b, &p.slug);
+                    let name = format!("Delete {}", p.label());
+                    p.delete_button(w, row, &s, &name);
+                });
+            }
         });
         row
     });
+    let layout = LayoutStyle::column().w(Sizing::Fill(1.0));
     let list = w.list(
         parent,
-        LayoutStyle::column()
-            .w(Sizing::Fill(1.0))
-            .h(Sizing::Fixed(420.0)),
+        layout,
         Visual::NONE,
         ListDef {
             count: 0,
@@ -1898,6 +1909,10 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
             .map(|s| (s.rev > 0, s.closed.clone()));
         w.untrack(|w| {
             w.set_list_count(list, n);
+            w.set_layout(
+                list,
+                layout.h(Sizing::Fixed((n as f32 * SAVED_ROW).min(420.))),
+            );
             match state {
                 Some((_, Some(reason))) => say(w, &s, &reason),
                 Some((true, None)) if s.status(w).as_ref() == LOADING_SAVED => {
@@ -1927,7 +1942,7 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
     );
 }
 
-fn choose(w: &mut World, st: &ProteinState, saved: SubId, name: &str, slug: &str, stored: &str) {
+fn choose(w: &mut World, st: &ProteinState, saved: SubId, target: Saved, stored: &str) {
     let q = match serde_json::from_str::<Value>(stored) {
         Ok(q) if query::storable(&q) => q,
         Ok(_) => return say(w, st, &format!("Cannot load Protein: {}", query::MALFORMED)),
@@ -1936,11 +1951,9 @@ fn choose(w: &mut World, st: &ProteinState, saved: SubId, name: &str, slug: &str
     if st.scope != Scope::Full && q["source"] != "record" {
         return say(w, st, NEED_RECORDS);
     }
-    w.set(
-        st.name,
-        Arc::from(if name.trim().is_empty() { NAME } else { name }),
-    );
-    w.set(st.slug, Arc::from(slug));
+    w.set(st.name, target.name.clone());
+    w.set(st.slug, target.slug.clone());
+    w.set(st.selected, Some(target));
     w.set(st.library, false);
     w.unsubscribe(saved);
     load(w, st, query::shaped(q));
@@ -1948,6 +1961,9 @@ fn choose(w: &mut World, st: &ProteinState, saved: SubId, name: &str, slug: &str
 }
 
 fn save(w: &mut World, st: &Rc<ProteinState>) {
+    if w.peek(st.writing) != Some(false) {
+        return;
+    }
     let compiled = match query::compile(&st.draft.borrow()) {
         Ok(q) => q,
         Err(problem) => return say(w, st, &problem),
@@ -1969,14 +1985,16 @@ fn save(w: &mut World, st: &Rc<ProteinState>) {
         }
         .json(),
     );
-    st.saving.set(Some(id));
+    w.set(st.writing, true);
     say(w, st, SAVING);
     let s = st.clone();
     w.on_receipt(id, move |w, result| {
-        if s.saving.get() != Some(id) {
+        w.set(s.writing, false);
+        if w.peek(s.slug)
+            .is_none_or(|current| current.trim() != slug.trim())
+        {
             return;
         }
-        s.saving.set(None);
         if let Err(why) = result {
             return say(w, &s, &why);
         }
@@ -1985,6 +2003,16 @@ fn save(w: &mut World, st: &Rc<ProteinState>) {
             _ => None,
         };
         let saved = reply.as_ref().and_then(|r| r.get::<ProteinSaved>());
+        if let Some(record) = saved.and_then(|p| p.record) {
+            w.set(
+                s.selected,
+                Some(Saved {
+                    record,
+                    name: name.trim().into(),
+                    slug: slug.trim().into(),
+                }),
+            );
+        }
         let unchanged = query::compile(&s.draft.borrow()).ok().as_ref() == Some(&asked);
         if let Some(stored) = saved.and_then(|p| serde_json::from_str::<Value>(&p.query).ok())
             && unchanged

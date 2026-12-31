@@ -537,20 +537,43 @@ fn options(q: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn selection_path(predicate: &Value) -> Option<&'static str> {
+fn selection_path(predicate: &Value) -> Option<(&'static str, String)> {
+    let (leaf, group, prefix) = match predicate.get("not") {
+        Some(child) => (child, "all", "/not"),
+        None => (predicate, "any", ""),
+    };
     ["/kind_eq", "/concept_in", "/relation/kind", "/under/kind"]
         .into_iter()
-        .find(|path| predicate.pointer(path).is_some())
+        .find(|path| leaf.pointer(path).is_some())
+        .map(|path| (group, format!("{prefix}{path}")))
+}
+
+fn combined_selection(group: &str, children: &[Value]) -> Option<Value> {
+    let first = children.first()?;
+    let (expected, path) = selection_path(first)?;
+    if group != expected || children.len() < 2 {
+        return None;
+    }
+    let mut result = first.clone();
+    let mut values = Vec::new();
+    for child in children {
+        let token = child.pointer(&path)?.as_str()?;
+        *result.pointer_mut(&path)? = json!(token);
+        if result != *child {
+            return None;
+        }
+        values.push(token);
+    }
+    *result.pointer_mut(&path)? = json!(values);
+    Some(result)
 }
 
 fn selections(predicate: &mut Value, expand: bool) {
-    if let Some(child) = predicate.get_mut("not") {
-        selections(child, expand);
-        return;
-    }
     if expand
-        && let Some(path) = selection_path(predicate)
-        && let Some(slot) = predicate.pointer_mut(path).filter(|value| value.is_array())
+        && let Some((group, path)) = selection_path(predicate)
+        && let Some(slot) = predicate
+            .pointer_mut(&path)
+            .filter(|value| value.is_array())
     {
         let Value::Array(values) = slot.take() else {
             unreachable!()
@@ -559,36 +582,23 @@ fn selections(predicate: &mut Value, expand: bool) {
             .into_iter()
             .map(|v| {
                 let mut leaf = predicate.clone();
-                *leaf.pointer_mut(path).unwrap() = v;
+                *leaf.pointer_mut(&path).unwrap() = v;
                 leaf
             })
             .collect();
-        *predicate = json!({"any": alternatives});
+        *predicate = json!({(group): alternatives});
         return;
     }
-    if !expand
-        && let Some(children) = predicate["any"].as_array()
-        && children.len() > 1
-        && let Some(path) = selection_path(&children[0])
-    {
-        let mut result = children[0].clone();
-        let mut values = Vec::new();
-        for child in children {
-            let Some(token) = child.pointer(path).and_then(Value::as_str) else {
-                return;
-            };
-            *result.pointer_mut(path).unwrap() = json!(token);
-            if result != *child {
-                return;
-            }
-            values.push(token);
-        }
-        *result.pointer_mut(path).unwrap() = json!(values);
-        *predicate = result;
+    if let Some(child) = predicate.get_mut("not") {
+        selections(child, expand);
         return;
     }
     for key in ["all", "any"] {
         if let Some(children) = predicate.get_mut(key).and_then(Value::as_array_mut) {
+            if !expand && let Some(selection) = combined_selection(key, children) {
+                *predicate = selection;
+                return;
+            }
             for child in children {
                 selections(child, expand);
             }

@@ -313,6 +313,18 @@ fn nearby_layout_then_a_scoped_protein_change_preserves_the_existing_graph() {
         assert!(change(&mut d, &mut s, &lib, edit.clone()).is_err());
         s.grant.subject = Some(id);
         s.grant.relation = choice.relation;
+        assert!(s.grant.permits(&edit));
+        assert!(s.grant.permits(&json!({"op":"undo"})));
+        for request in [
+            json!({"op":"edit","pieces":[{"id":"extra","kind":"note"}]}),
+            json!({"op":"edit","protein":"personal","pieces":[]}),
+            json!({"op":"view"}),
+            json!({"op":"place"}),
+            json!({"op":"add"}),
+            json!({"op":"save"}),
+        ] {
+            assert!(!s.grant.permits(&request));
+        }
         s.pieces.ids.insert("subject".into(), id);
         let old = super::super::setting(&d.scene, id, crate::records::AREA_PROTEIN)
             .unwrap()

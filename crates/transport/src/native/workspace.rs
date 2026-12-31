@@ -275,6 +275,9 @@ fn describe_sketch(answer: &mut Value) {
     else {
         return;
     };
+    if pieces.iter().any(|piece| piece["edit_scope"].is_string()) {
+        return;
+    }
     if pieces.is_empty() {
         answer["new_component"] = format!(
             "For a new sketch, send all pieces in one edit. \

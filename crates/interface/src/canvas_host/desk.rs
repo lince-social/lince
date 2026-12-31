@@ -44,6 +44,15 @@ struct Grant {
     generation: Arc<AtomicU64>,
 }
 impl Grant {
+    fn permits(&self, request: &Value) -> bool {
+        !self.relation
+            || match request["op"].as_str() {
+                Some("nearby" | "inspect" | "undo") => true,
+                Some("edit") => request["protein"].is_string() && request.get("pieces").is_none(),
+                _ => false,
+            }
+    }
+
     fn interrupt(&self) {
         self.generation.fetch_add(1, Ordering::AcqRel);
     }
@@ -299,7 +308,11 @@ fn candidates(
         if snapshot::protected(scene, p) || (kind(p).is_none() && !relation) {
             continue;
         }
-        let parts = parts::Scope::subject(scene, p);
+        let parts = if relation {
+            None
+        } else {
+            parts::Scope::subject(scene, p)
+        };
         if parts::portable(p) && parts.is_none() {
             continue;
         }
@@ -387,6 +400,9 @@ impl Desk {
                 grant: s.grant.clone(),
                 generation: s.grant.generation.load(Ordering::Acquire),
             };
+            if !s.grant.permits(&work.call.request) {
+                return work.fail("Access is limited to the chosen Relation graph's Protein. Revoke access to choose another task.");
+            }
             let replay = work.call.request["request_id"]
                 .as_str()
                 .is_some_and(|id| s.receipts.contains_key(id));

@@ -500,9 +500,7 @@ fn banner(
     let row = look::wrap_row(w, card);
     if let Some(p) = &b.pending {
         let editable = p.choices.iter().any(|c| c.editable);
-        let scope = if p.choices.iter().any(|c| c.relation) {
-            "Allow the chosen graph to use a different saved Protein"
-        } else if p.choices.iter().any(|c| c.existing.is_some()) {
+        let scope = if p.choices.iter().any(|c| c.existing.is_some()) {
             "Read and edit selected group"
         } else if p.choices.iter().any(|c| c.parts.is_some()) {
             "Share part positions and colors · allow moves, grouping and color edits"
@@ -518,6 +516,10 @@ fn banner(
             None if layout => format!(
                 "{} asks for nearby item types, IDs, sizes and positions once. No contents or images will be shared.",
                 b.who
+            ),
+            None if p.choices.iter().any(|c| c.relation) => format!(
+                "{} asks for access in {}. Choosing a Relation graph allows only changing its saved Protein and undoing that change.",
+                b.who, p.workspace_name
             ),
             Some((anchor, entry)) => {
                 let request = &p.work.call.request;
@@ -630,6 +632,8 @@ fn banner(
                 h.keep_selection = true;
             }
         }
+    }
+    if b.pending.is_none() && !b.grant.relation {
         let on = b.grant.images.load(Ordering::Acquire);
         let g = b.grant.clone();
         let st = s.clone();

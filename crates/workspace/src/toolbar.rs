@@ -11,10 +11,10 @@ use lince_controls::look::{self, INK};
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const PAD: f32 = 4.0;
 pub const CONTROL_H: f32 = SIDE;
 pub const EDIT_W: f32 = SIDE;
-pub const ROW_H: f32 = CONTROL_H + 2.0 * PAD;
+pub const ROW_H: f32 = 48.0;
+pub const PAD: f32 = (ROW_H - CONTROL_H) * 0.5;
 pub const CORNER: f32 = look::MIN_TARGET;
 pub const REVEAL_MS: u32 = 200;
 pub const SIZE: [f32; 2] = [strip_width(), ROW_H];

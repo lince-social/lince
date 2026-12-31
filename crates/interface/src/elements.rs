@@ -213,7 +213,7 @@ fn screen_pin(p: Pin) -> ScreenPin {
 }
 
 pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
-    use lince_workspace::toolbar::{CORNER, PAD, REVEAL_MS, SIZE};
+    use lince_workspace::toolbar::{CORNER, REVEAL_MS, SIZE};
 
     let mut ops = Vec::new();
     for workspace in scene.workspaces_in_order() {
@@ -284,7 +284,7 @@ pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
             || bell.flags != PlacementFlags::default()
             || pin.anchor != [0.0, 1.0]
             || pin.scale != 1.0
-            || pin.offset[1] != -PAD
+            || pin.offset[1] != -lince_boards::notifications::BELL_BOTTOM
             || ![746.0, 507.0, 553.0, 555.0].contains(&pin.offset[0])
             || bell.visibility != bar.visibility
             || bell.layer != lince_wire::screen::layer::CORNER

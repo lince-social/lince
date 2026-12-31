@@ -912,7 +912,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
     let row = look::row(w, panel, 4.);
     for (i, name, on) in [
         (0, "Relief", g.relief),
-        (1, "Labels", g.labels),
+        (1, "Street names", g.labels),
         (2, "Fog", g.fog),
     ] {
         let label = if on {
@@ -928,6 +928,28 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             });
             w.set_always(h.menu, Menu::Layers);
         });
+    }
+    let row = look::row(w, panel, 5.);
+    for (building, title, enabled) in [
+        (true, "Footprints", g.buildings),
+        (false, "Places", g.places),
+    ] {
+        button(
+            w,
+            row,
+            &format!("{} {title}", if enabled { "✓" } else { "○" }),
+            h,
+            move |h, w| {
+                h.edit(w, |s| {
+                    if building {
+                        s.globe.buildings = !enabled
+                    } else {
+                        s.globe.places = !enabled
+                    }
+                });
+                w.set_always(h.menu, Menu::Layers);
+            },
+        );
     }
     look::label(
         w,

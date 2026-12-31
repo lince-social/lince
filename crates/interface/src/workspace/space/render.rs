@@ -730,7 +730,7 @@ fn earth_mesh(
             continue;
         }
         if city
-            && s.globe.labels
+            && (s.globe.labels || s.globe.places)
             && !moving
             && labels.len() < 32
             && let Some((parent, tile)) = image
@@ -845,7 +845,11 @@ fn earth_mesh(
             add(
                 [p, p + u + v, p + u * 2., p + u - v],
                 if i == overlay.stops.len() {
-                    pack(rgb(0x38d68c))
+                    if map.live != 0 {
+                        map.live
+                    } else {
+                        pack(rgb(0x38d68c))
+                    }
                 } else {
                     ink
                 },

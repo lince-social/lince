@@ -41,7 +41,13 @@
     "ControlsCornerColor": "#AF6185",
     "ControlsCornerTransparency": 0,
     "GridSpacing": 40,
-    "GridThickness": 1
+    "GridThickness": 1,
+    "MapWater": "#A5C9DF",
+    "MapGreen": "#C9E4C5",
+    "MapRoad": "#9C6279",
+    "MapBuilding": "#DBB7BE",
+    "MapRoute": "#9F1354",
+    "MapLive": "#126049"
   },
   "kinds": {
     "Text": { "SandBackground": "#00000000" },

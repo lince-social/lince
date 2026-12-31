@@ -76,6 +76,13 @@ pub struct Label {
     pub name: String,
     pub at: [f32; 2],
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SurfaceLayers {
+    pub footprint: Option<[u8; 4]>,
+    pub hide_buildings: bool,
+    pub hide_places: bool,
+    pub hide_streets: bool,
+}
 pub struct Frame {
     image: Pixmap,
     route: Option<Path>,
@@ -127,6 +134,24 @@ impl Frame {
         data: &[u8],
         palette: Palette,
     ) -> Result<(Arc<[u32]>, Vec<Label>), String> {
+        Self::themed_surface(
+            tile,
+            detail,
+            quadrant,
+            data,
+            palette,
+            SurfaceLayers::default(),
+        )
+    }
+
+    pub fn themed_surface(
+        tile: Tile,
+        detail: u8,
+        quadrant: [u32; 2],
+        data: &[u8],
+        palette: Palette,
+        layers: SurfaceLayers,
+    ) -> Result<(Arc<[u32]>, Vec<Label>), String> {
         if !tile.valid() || detail > 4 || quadrant.iter().any(|i| *i >= 1 << detail) {
             return Err("Invalid map patch".into());
         }
@@ -148,7 +173,7 @@ impl Frame {
             labels: Vec::new(),
             stats: Counters::new(),
         };
-        frame.tile(tile, crate::source::normalize(data)?)?;
+        frame.draw_tile(tile, crate::source::normalize(data)?, layers)?;
         let pixels = frame
             .image
             .data()
@@ -208,6 +233,14 @@ impl Frame {
         self.image.encode_png().map_err(|e| e.to_string())
     }
     pub fn tile(&mut self, tile: Tile, bytes: bytes::Bytes) -> Result<(), String> {
+        self.draw_tile(tile, bytes, SurfaceLayers::default())
+    }
+    fn draw_tile(
+        &mut self,
+        tile: Tile,
+        bytes: bytes::Bytes,
+        layers: SurfaceLayers,
+    ) -> Result<(), String> {
         if bytes.is_empty() {
             return Ok(());
         }
@@ -257,7 +290,7 @@ impl Frame {
                 ("ocean", palette.water, 0.),
                 ("water_polygons", palette.water, 0.),
                 ("water_lines", palette.water, 1.5),
-                ("buildings", building, 0.),
+                ("buildings", layers.footprint.unwrap_or(building), 0.),
                 ("street_polygons", palette.roads, 0.),
                 ("streets", palette.roads, 2.),
                 ("bridges", palette.roads, 3.),
@@ -267,6 +300,12 @@ impl Frame {
                 ("street_labels", palette.ink, 0.),
                 ("pois", palette.ink, 0.),
             ] {
+                if (layers.hide_buildings && name == "buildings")
+                    || (layers.hide_places && matches!(name, "place_labels" | "pois"))
+                    || (layers.hide_streets && name == "street_labels")
+                {
+                    continue;
+                }
                 let Some(layer) = tile_data.layers.iter().find(|l| l.name == name) else {
                     continue;
                 };

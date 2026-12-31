@@ -63,6 +63,19 @@ mod tests {
         assert_eq!(pixels.len(), 65536);
         assert!(pixels.contains(&u32::from_le_bytes([180, 180, 180, 255])));
         assert!(labels.iter().any(|l| !l.name.is_empty()));
+        let colour = [68, 12, 179, 255];
+        let mut layers = crate::raster::SurfaceLayers {
+            footprint: Some(colour),
+            hide_places: true,
+            hide_streets: true,
+            ..Default::default()
+        };
+        let (styled, names) = Frame::themed_surface(t, 0, [0, 0], bytes, palette, layers).unwrap();
+        assert!(styled.contains(&u32::from_le_bytes(colour)));
+        assert!(names.is_empty());
+        layers.hide_buildings = true;
+        let (without, _) = Frame::themed_surface(t, 0, [0, 0], bytes, palette, layers).unwrap();
+        assert!(!without.contains(&u32::from_le_bytes(colour)));
         assert!(Frame::surface(t, 3, [8, 1], bytes, palette).is_err());
     }
 }

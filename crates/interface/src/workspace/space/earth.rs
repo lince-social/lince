@@ -1,10 +1,11 @@
 use super::*;
 use crate::adapter::spaces::map::{Maps, view::palette};
 use ground::Ground;
+use lince_controls::theme::Token;
 use lince_map::{
     Coordinate, Tile,
     geometry::{MAX_LATITUDE, WORLD_METERS},
-    raster::{Frame, Label},
+    raster::{Frame, Label, SurfaceLayers},
 };
 use lince_world::{
     scale::frame::Rel,
@@ -88,7 +89,7 @@ impl Patch {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Kind {
-    City([u32; 3]),
+    City(Style),
     Photo,
     Elevation,
 }
@@ -101,6 +102,13 @@ pub(super) struct Composite {
     pub pixels: Arc<[u32]>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct Style {
+    base: [u32; 3],
+    extra: [u32; 3],
+    layers: SurfaceLayers,
+}
+
 #[derive(Default)]
 pub(super) struct Map {
     cache: HashMap<Key, (Data, u64)>,
@@ -109,6 +117,8 @@ pub(super) struct Map {
     retry: bool,
     misses: HashMap<Key, Instant>,
     pub theme: [u32; 3],
+    pub live: u32,
+    style: Style,
     clock: u64,
     pub labels: Vec<(String, f32, f32)>,
     pub range: f64,
@@ -132,7 +142,18 @@ impl Data {
         if let Kind::City(theme) = kind {
             let extra = patch.z - tile.z;
             let p = [patch.x - (tile.x << extra), patch.y - (tile.y << extra)];
-            let (pixels, labels) = Frame::surface(tile, extra, p, bytes, palette(theme))?;
+            let mut colors = palette(theme.base);
+            for (colour, slot) in theme.extra.into_iter().zip([
+                &mut colors.water,
+                &mut colors.nature,
+                &mut colors.roads,
+            ]) {
+                if colour != 0 {
+                    *slot = colour.to_le_bytes()
+                }
+            }
+            let (pixels, labels) =
+                Frame::themed_surface(tile, extra, p, bytes, colors, theme.layers)?;
             return Ok(Self {
                 pixels,
                 labels,
@@ -377,7 +398,7 @@ impl Map {
     }
     pub fn image(&self, p: Patch, city: bool) -> Option<(Patch, &Data)> {
         let kind = if city {
-            Kind::City(self.theme)
+            Kind::City(self.style)
         } else {
             Kind::Photo
         };
@@ -407,9 +428,9 @@ impl Map {
                 .any(|b| b.city.is_some() && p.intersects(b));
             if city || both {
                 if i < 16 && p.z > 14 {
-                    want(Kind::City(self.theme), 14);
+                    want(Kind::City(self.style), 14);
                 }
-                want(Kind::City(self.theme), globe.detail);
+                want(Kind::City(self.style), globe.detail);
             }
             if !city || both {
                 want(Kind::Photo, 12)
@@ -428,7 +449,37 @@ impl Surface {
             return;
         };
         let theme = w.theme_of(self.item);
-        map.theme = [theme.colours[0], theme.colours[1], theme.colours[2]];
+        let colour = |t: Token| theme.colours[t as usize];
+        let base = [
+            colour(Token::CanvasBackground),
+            colour(Token::Ink),
+            colour(Token::Accent),
+        ];
+        let g = &self.data.borrow().globe;
+        map.style = Style {
+            base,
+            extra: [
+                colour(Token::MapWater),
+                colour(Token::MapGreen),
+                colour(Token::MapRoad),
+            ],
+            layers: SurfaceLayers {
+                footprint: Some(colour(Token::MapBuilding))
+                    .filter(|v| *v != 0)
+                    .map(u32::to_le_bytes),
+                hide_buildings: !g.buildings,
+                hide_places: !g.places,
+                hide_streets: !g.labels,
+            },
+        };
+        map.theme = [
+            base[0],
+            base[1],
+            Some(colour(Token::MapRoute))
+                .filter(|v| *v != 0)
+                .unwrap_or(base[2]),
+        ];
+        map.live = colour(Token::MapLive);
         map.range = plan.range;
         let Some(src) = w.ext::<Sources>() else {
             return;

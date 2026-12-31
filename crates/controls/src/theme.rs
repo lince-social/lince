@@ -54,7 +54,7 @@ const _: () = {
         Token::TooltipWidth as u8 == slot::TOOLTIP_WIDTH
             && Token::TooltipRoundness as u8 == slot::TOOLTIP_ROUNDNESS
     );
-    assert!(Token::GridThickness as usize + 1 < lince_content::theme::SLOTS);
+    assert!(Token::MapLive as usize + 1 < lince_content::theme::SLOTS);
 };
 
 pub const fn token(t: Token) -> u32 {

@@ -469,6 +469,47 @@ fn editable_list(body: &Value, said: &str) -> Answer {
     }
 }
 
+fn nearby_relation(body: &Value) -> Answer {
+    let Some(last) = body["messages"].as_array().and_then(|m| m.last()) else {
+        return Answer::Fail;
+    };
+    let Some(tools) = body["tools"].as_array() else {
+        return Answer::Fail;
+    };
+    let has = |name: &str| tools.iter().any(|t| t["function"]["name"] == name);
+    if !has("lince_workspace") || has("lince_query") || has("lince_action") {
+        return Answer::Fail;
+    }
+    if last["role"] == "user" {
+        return Answer::Workspace("layout", json!({"op":"nearby"}));
+    }
+    let reply: Value =
+        serde_json::from_str(last["content"].as_str().unwrap_or("")).unwrap_or_default();
+    let result = &reply["result"];
+    match last["tool_call_id"].as_str() {
+        Some("layout") if result["relative_to"] == "conversation" => {
+            let Some(graph) = result["nearby"]
+                .as_array()
+                .and_then(|items| items.iter().find(|i| i["kind"] == crate::records::RELATION))
+            else {
+                return Answer::Fail;
+            };
+            Answer::Workspace(
+                "graph",
+                json!({"op":"inspect","subject":graph["placement"]}),
+            )
+        }
+        Some("graph") if result["pieces"][0]["fiote_can_edit"] == true => Answer::Workspace(
+            "change_query",
+            json!({"op":"edit","protein":"personal","revision":result["revision"]}),
+        ),
+        Some("change_query") if result["verified"] == true && result["protein"] == "personal" => {
+            Answer::Reply(vec!["Updated the existing graph.".into()], Duration::ZERO)
+        }
+        _ => Answer::Fail,
+    }
+}
+
 fn project_card(body: &Value, copy: bool) -> Answer {
     let say = |text: &str| Answer::Reply(vec![text.to_owned()], Duration::ZERO);
     let offered = body["tools"].as_array().is_some_and(|tools| {
@@ -813,6 +854,8 @@ fn chat(
             vec![format!("Received at {base} with {model}.")],
             Duration::ZERO,
         )
+    } else if lower == "use the personal protein on the nearby graph" {
+        nearby_relation(body)
     } else if lower.contains("build a project card") {
         project_card(body, false)
     } else if lower.contains("save the project card") {

@@ -272,11 +272,17 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     }
     touches(p, w, body, record, status, &picking);
     let (panel, rec) = (p.clone(), record.to_owned());
-    closed_named(
+    let (source, id) = (p.clone(), record.to_owned());
+    super::parts::closed_with(
         w,
         body,
         "Context",
         "Context for this Fiote",
+        move |w| match read(&source, w, &id, |d| d.context["workspace"].as_bool()).flatten() {
+            Some(true) => "Canvas requests on".into(),
+            Some(false) => "Canvas requests off".into(),
+            None => "".into(),
+        },
         move |w, body| context(&panel, w, body, &rec, status, reset),
     );
     doing(p, w, body, record, status);
@@ -1561,9 +1567,9 @@ fn context_controls(
         w,
         body,
         if external {
-            "In restricted folders, external agents run offline without host credentials or MCP. Unrestricted mode enables networking and configured MCP tools. Enable both Lince tools and the canvas to let the agent request workspace changes."
+            "Restricted agents run offline without host credentials or MCP. In unrestricted mode, the canvas switch lets the agent request a nearby layout or changes. You approve access in the conversation."
         } else {
-            "Chat only removes all tools and startup skills. Turn off Lince tools to hide the Lince guides and canvas. Enable both Lince tools and the canvas to allow workspace changes."
+            "Enable the canvas to let this Fiote request a nearby layout or changes. You approve access in the conversation. Lince tools separately enable Record queries and Actions. Chat only removes all tools and startup skills."
         },
     );
     for (key, label, separator) in [

@@ -163,7 +163,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     p.ask_accounts(w);
     let changed = w.signal(());
     dashboards(p, w, Some(changed));
-    let page = scroll_page(w, body);
+    let (_, page) = scroll_page(w, body);
     let top = w.node(
         page,
         NodeKind::Box,

@@ -268,7 +268,9 @@ impl Library {
     fn allowed(&self, name: &str) -> bool {
         self.options.skills
             && !self.options.excluded.iter().any(|s| s == name)
-            && (self.options.lince_tools || !name.starts_with("lince-"))
+            && (self.options.lince_tools
+                || !name.starts_with("lince-")
+                || (self.options.workspace && name == "lince-workspace"))
     }
 
     fn path_in(root: &Path, name: &str) -> Option<PathBuf> {
@@ -416,11 +418,11 @@ impl Library {
     ) {
         if self.options.lince_tools {
             native.register(registry);
-            if self.options.workspace
-                && let Some(who) = workspace
-            {
-                native.register_workspace(registry, who);
-            }
+        }
+        if self.options.workspace
+            && let Some(who) = workspace
+        {
+            native.register_workspace(registry, who);
         }
         if self.options.skills {
             registry.register(self.clone());

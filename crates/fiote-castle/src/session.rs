@@ -1074,7 +1074,7 @@ fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     );
     n
 }
-fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
+fn scroll_page(w: &mut World, parent: NodeIdx) -> (NodeIdx, NodeIdx) {
     let scroll = w.node(
         parent,
         NodeKind::Scroll,
@@ -1085,7 +1085,7 @@ fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
             .scroll_y(),
         Visual::NONE,
     );
-    w.node(
+    let body = w.node(
         scroll,
         NodeKind::Box,
         LayoutStyle::column()
@@ -1093,7 +1093,8 @@ fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
             .max_w(720.)
             .gap(16.),
         Visual::NONE,
-    )
+    );
+    (scroll, body)
 }
 fn first_words(s: &str) -> String {
     let mut out = String::new();

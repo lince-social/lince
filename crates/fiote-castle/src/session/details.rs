@@ -683,25 +683,31 @@ fn speakers(s: &Value, accounts: &Value) -> Vec<Speaker> {
         .collect()
 }
 
-pub(super) fn choose_model(q: &Rc<Panel>, w: &mut World, thread_id: &str, base: Value, offer: &ModelOffer) {
-            let mut choice = base;
-            choice["account"] = offer.account.clone().into();
-            choice["model"] = offer.model.clone().into();
-            if !offer.fast {
-                choice["fast"] = false.into();
-            }
-            let keep = choice["reasoning"]
-                .as_str()
-                .is_some_and(|r| offer.levels.iter().any(|l| l == r));
-            if !keep && !choice["reasoning"].is_null() {
-                choice["reasoning"] = Value::Null;
-                w.set(q.status, "Thinking is now Automatic".into());
-            }
-            q.call(
-                w,
-                "ThreadChoose",
-                json!({"thread":thread_id,"choice":choice}),
-            );
+pub(super) fn choose_model(
+    q: &Rc<Panel>,
+    w: &mut World,
+    thread_id: &str,
+    base: Value,
+    offer: &ModelOffer,
+) {
+    let mut choice = base;
+    choice["account"] = offer.account.clone().into();
+    choice["model"] = offer.model.clone().into();
+    if !offer.fast {
+        choice["fast"] = false.into();
+    }
+    let keep = choice["reasoning"]
+        .as_str()
+        .is_some_and(|r| offer.levels.iter().any(|l| l == r));
+    if !keep && !choice["reasoning"].is_null() {
+        choice["reasoning"] = Value::Null;
+        w.set(q.status, "Thinking is now Automatic".into());
+    }
+    q.call(
+        w,
+        "ThreadChoose",
+        json!({"thread":thread_id,"choice":choice}),
+    );
 }
 
 fn choices(

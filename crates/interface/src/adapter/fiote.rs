@@ -427,7 +427,10 @@ impl Adapter {
             let cell = self.runtime.clone();
             self.runs.start(id, false, move |_| {
                 Box::pin(async move {
-                    let host = cell.fiote.as_ref().ok_or("Fiote is unavailable in this Cell")?;
+                    let host = cell
+                        .fiote
+                        .as_ref()
+                        .ok_or("Fiote is unavailable in this Cell")?;
                     let enabled = enabled?;
                     host.set_plan_history(enabled)?;
                     Ok(Some(Reply::new(enabled)))
@@ -441,12 +444,19 @@ impl Adapter {
             let cell = self.runtime.clone();
             self.runs.start(id, false, move |_| {
                 Box::pin(async move {
-                    let host = cell.fiote.as_ref().ok_or("Fiote is unavailable in this Cell")?;
+                    let host = cell
+                        .fiote
+                        .as_ref()
+                        .ok_or("Fiote is unavailable in this Cell")?;
                     let request = request?;
-                    let choices = host.local_branches(
-                        &request.thread, std::path::Path::new(&request.directory),
-                        &request.current, request.switch.as_deref()
-                    ).await?;
+                    let choices = host
+                        .local_branches(
+                            &request.thread,
+                            std::path::Path::new(&request.directory),
+                            &request.current,
+                            request.switch.as_deref(),
+                        )
+                        .await?;
                     Ok(Some(Reply::new(choices)))
                 })
             });
@@ -457,7 +467,10 @@ impl Adapter {
             let thread = thread.to_owned();
             self.runs.start(id, false, move |ctx| {
                 Box::pin(async move {
-                    let host = cell.fiote.as_ref().ok_or("Fiote is unavailable in this Cell")?;
+                    let host = cell
+                        .fiote
+                        .as_ref()
+                        .ok_or("Fiote is unavailable in this Cell")?;
                     let mut feed = host.live_replies(&thread);
                     let reader = feed.clone();
                     let read: lince_fiote_castle::session::ReadReplies =

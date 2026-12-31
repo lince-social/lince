@@ -107,8 +107,8 @@ pub(super) fn fit_model(settings: &mut Settings, model: &ModelChoice, native: bo
         (Some(budget), Some(limit)) if budget > limit => {
             settings.context_budget_bytes = Some(limit);
             notes.push(format!(
-                "The context limit is now {} KiB, the most {name} takes.",
-                limit / 1024
+                "The context limit is now about {} tokens, the most {name} takes.",
+                limit / 3
             ));
         }
         _ => {}

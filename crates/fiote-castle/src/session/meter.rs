@@ -57,23 +57,36 @@ fn reported(status: &Value, thread: &str) -> (Option<u64>, Option<u64>) {
     }
     let agent = &agent_state(status, thread)["usage"];
     if agent.is_object() {
-        return (agent["used"].as_u64(), agent["size"].as_u64().filter(|n| *n > 0));
+        return (
+            agent["used"].as_u64(),
+            agent["size"].as_u64().filter(|n| *n > 0),
+        );
     }
     if text(&status["session"], "thread") != thread {
         return (None, None);
     }
-    let Some(last) = array(&status["usage"]).iter().rev().find(|r| {
-        r["scope"] == "request" || r["scope"] == "cumulative session"
-    }) else { return (None, None) };
-    let used = last["context_used"].as_u64()
+    let Some(last) = array(&status["usage"])
+        .iter()
+        .rev()
+        .find(|r| r["scope"] == "request" || r["scope"] == "cumulative session")
+    else {
+        return (None, None);
+    };
+    let used = last["context_used"]
+        .as_u64()
         .or_else(|| last["total_tokens"].as_u64())
-        .or_else(|| last["input_tokens"].as_u64()
-            .map(|n| n.saturating_add(last["output_tokens"].as_u64().unwrap_or(0))));
+        .or_else(|| {
+            last["input_tokens"]
+                .as_u64()
+                .map(|n| n.saturating_add(last["output_tokens"].as_u64().unwrap_or(0)))
+        });
     (used, last["context_capacity"].as_u64().filter(|n| *n > 0))
 }
 
 fn measured(status: &Value, thread: &str, counts: &[u64; 11]) -> bool {
-    context(status, thread)["bytes"].is_object() || counts[0] > 0 || reported(status, thread).0.is_some()
+    context(status, thread)["bytes"].is_object()
+        || counts[0] > 0
+        || reported(status, thread).0.is_some()
 }
 
 fn percentage(used: u64, limit: u64) -> String {
@@ -122,7 +135,11 @@ fn amount(count: u64) -> String {
 }
 
 fn compact(count: u64) -> String {
-    if count < 1000 { count.to_string() } else { format!("{:.1}k", count as f64 / 1000.) }
+    if count < 1000 {
+        count.to_string()
+    } else {
+        format!("{:.1}k", count as f64 / 1000.)
+    }
 }
 
 fn contents(ctx: &Value, key: &str, status: &Value) -> String {
@@ -316,14 +333,26 @@ pub(super) fn mount(
         let used = before.saturating_add(draft);
         let known = measured(status, &shown, &counts);
         let percent = percentage(used, limit);
-        let estimate = if actual.is_none() || draft > 0 { "≈" } else { "" };
+        let estimate = if actual.is_none() || draft > 0 {
+            "≈"
+        } else {
+            ""
+        };
         let value = if known {
-            format!("{estimate}{} / {} · {percent}", compact(used), compact(limit))
+            format!(
+                "{estimate}{} / {} · {percent}",
+                compact(used),
+                compact(limit)
+            )
         } else {
             "Context —".into()
         };
         let tooltip = if known {
-            let label = if actual.is_some() { "Reported context" } else { "Estimated context" };
+            let label = if actual.is_some() && draft == 0 {
+                "Reported context"
+            } else {
+                "Estimated context"
+            };
             let budget = if capacity == Some(limit) { "" } else { "≈" };
             format!(
                 "{label} · {} of {budget}{} · {percent} · draft ≈{} · inspect",
@@ -464,10 +493,22 @@ fn inspector(
             .filter(|title| !title.is_empty())
             .unwrap_or("Estimated input");
         let (actual, capacity) = reported(status, thread);
-        let basis = if actual.is_some() { "Provider report" } else { "Estimate" };
+        let basis = if actual.is_some() {
+            "Provider report"
+        } else {
+            "Estimate"
+        };
         let used = actual.unwrap_or_else(|| tokens(counts.iter().sum()));
         let budget = if capacity == Some(limit) { "" } else { "≈" };
-        caption(w, body, &format!("{name} · {basis} · {} of {budget}{} before draft", amount(used), amount(limit)));
+        caption(
+            w,
+            body,
+            &format!(
+                "{name} · {basis} · {} of {budget}{} before draft",
+                amount(used),
+                amount(limit)
+            ),
+        );
     } else {
         caption(
             w,

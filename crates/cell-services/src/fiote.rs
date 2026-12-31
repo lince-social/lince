@@ -1796,11 +1796,11 @@ impl Host {
                         .scope(&record, Some(&thread), &project.directory);
             }
             self.thread_requests(&thread, &mut status).await;
-            self.inspect_session(&thread, &record, &mut status).await?;
             let (recipients, choices, participants) = self.thread_people(&thread).await?;
             status.recipients = recipients;
             status.thread_choices = choices;
             status.participants = participants;
+            self.inspect_session(&thread, &record, &mut status).await?;
             status.waiting = self.thread_waiting(&thread).await;
         }
         Ok(status)

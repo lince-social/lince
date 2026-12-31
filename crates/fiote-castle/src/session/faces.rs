@@ -514,7 +514,9 @@ fn working(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
 fn cycle(w: &mut World, dot: NodeIdx, index: usize, alive: Rc<Cell<bool>>) {
     if alive.get() && w.rows.is_live(dot) {
         w.set_visual(dot, ball(BALL[index]));
-        w.after(BALL_NS, move |w| cycle(w, dot, (index + 1) % BALL.len(), alive));
+        w.after(BALL_NS, move |w| {
+            cycle(w, dot, (index + 1) % BALL.len(), alive)
+        });
     }
 }
 
@@ -737,7 +739,10 @@ mod tests {
                 [r, g, b]
             };
             assert!(contrast(rgb(QUIET_EDGE), rgb(CONTROL)) < 2.);
-            assert!(contrast(rgb(look::SAND_FILL), rgb(QUIET_EDGE)) > contrast(rgb(look::SAND_FILL), rgb(CONTROL)));
+            assert!(
+                contrast(rgb(look::SAND_FILL), rgb(QUIET_EDGE))
+                    > contrast(rgb(look::SAND_FILL), rgb(CONTROL))
+            );
             let tints = TINTS
                 .iter()
                 .enumerate()

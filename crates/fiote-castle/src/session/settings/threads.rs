@@ -43,7 +43,12 @@ fn choice(
     value
 }
 
-pub(in crate::session) fn set(w: &mut World, defaults: lince_content::reactive::Signal<Value>, key: &str, value: Value) {
+pub(in crate::session) fn set(
+    w: &mut World,
+    defaults: lince_content::reactive::Signal<Value>,
+    key: &str,
+    value: Value,
+) {
     let mut now = w.peek(defaults).unwrap_or(Value::Null);
     if !now.is_object() {
         now = json!({});

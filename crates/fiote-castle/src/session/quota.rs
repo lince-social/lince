@@ -44,7 +44,7 @@ impl Window {
 
     fn label(&self, now: u64) -> String {
         format!(
-            "{} {:.0}/{:.0}%",
+            "{} {:.0}%/{:.0}%",
             self.period(),
             self.remaining,
             self.target(now)
@@ -216,7 +216,7 @@ mod tests {
             assert_eq!(window.period(), name);
             assert_eq!(window.target(start), 100.);
             assert_eq!(window.target(end), 0.);
-            assert_eq!(window.label((start + end) / 2), format!("{name} 76/50%"));
+            assert_eq!(window.label((start + end) / 2), format!("{name} 76%/50%"));
             assert!(Window::read(&data, end).is_none());
         }
     }

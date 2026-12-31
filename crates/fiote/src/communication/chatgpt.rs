@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use super::{
     auth::{self, Session},
     provider::{
-        DiscardText, Message, Model, PlanWindow, Provider, Reply, TextOutput, ToolCall, ToolDefinition,
+        DiscardText, Message, Model, PlanWindow, Provider, Reply, TextOutput, ToolCall,
+        ToolDefinition,
     },
 };
 use crate::config::Settings;
@@ -487,7 +488,11 @@ impl Provider for ChatGpt {
         output: &dyn TextOutput,
     ) -> Result<Reply, String> {
         let response = self
-            .send("responses", Some(("text/event-stream", &self.request(system, messages, tools)?)), output)
+            .send(
+                "responses",
+                Some(("text/event-stream", &self.request(system, messages, tools)?)),
+                output,
+            )
             .await?;
         let content_type = response
             .headers()
@@ -598,23 +603,28 @@ fn usage(model: &str, value: &Value) -> nucleus::operation::Usage {
 }
 
 fn window_headers(headers: &reqwest::header::HeaderMap) -> impl Iterator<Item = PlanWindow> + '_ {
-    ["primary", "secondary"].into_iter().filter_map(move |slot| {
-        let field = |key| headers.get(format!("x-codex-{slot}-{key}"))?.to_str().ok();
-        let window = PlanWindow {
-            window_minutes: field("window-minutes")?.parse().ok()?,
-            reset_at: field("reset-at")?.parse().ok()?,
-            used_percent: field("used-percent")?.parse().ok()?,
-            remaining_tokens: field("remaining-tokens").and_then(|n| n.parse().ok()),
-        };
-        window.valid().then_some(window)
-    })
+    ["primary", "secondary"]
+        .into_iter()
+        .filter_map(move |slot| {
+            let field = |key| headers.get(format!("x-codex-{slot}-{key}"))?.to_str().ok();
+            let window = PlanWindow {
+                window_minutes: field("window-minutes")?.parse().ok()?,
+                reset_at: field("reset-at")?.parse().ok()?,
+                used_percent: field("used-percent")?.parse().ok()?,
+                remaining_tokens: field("remaining-tokens").and_then(|n| n.parse().ok()),
+            };
+            window.valid().then_some(window)
+        })
 }
 
 fn event_windows(event: &Value) -> impl Iterator<Item = PlanWindow> + '_ {
-    ["primary", "secondary"].into_iter().filter_map(move |slot| {
-        let window: PlanWindow = serde_json::from_value(event["rate_limits"][slot].clone()).ok()?;
-        window.valid().then_some(window)
-    })
+    ["primary", "secondary"]
+        .into_iter()
+        .filter_map(move |slot| {
+            let window: PlanWindow =
+                serde_json::from_value(event["rate_limits"][slot].clone()).ok()?;
+            window.valid().then_some(window)
+        })
 }
 
 #[cfg(test)]

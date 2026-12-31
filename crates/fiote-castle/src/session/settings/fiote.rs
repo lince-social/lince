@@ -725,7 +725,10 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     w.node(
                         parent,
                         NodeKind::Scroll,
-                        LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y(),
+                        LayoutStyle::column()
+                            .w(Sizing::Fill(1.))
+                            .h(Sizing::Fill(1.))
+                            .scroll_y(),
                         Visual::NONE,
                     )
                 } else {
@@ -776,7 +779,13 @@ fn frame_layout(height: f32) -> LayoutStyle {
         .clip()
 }
 
-fn fit_instructions(w: &mut World, frame: NodeIdx, field: NodeIdx, layout: LayoutStyle, more: Signal<bool>) {
+fn fit_instructions(
+    w: &mut World,
+    frame: NodeIdx,
+    field: NodeIdx,
+    layout: LayoutStyle,
+    more: Signal<bool>,
+) {
     let item = w.rows.item[frame as usize];
     let edited = w.fields[&field].changed;
     w.effect(move |w| {
@@ -794,7 +803,10 @@ fn fit_instructions(w: &mut World, frame: NodeIdx, field: NodeIdx, layout: Layou
         let id = w.after(50_000_000, move |w| {
             if w.rows.is_live(field) {
                 let viewport = w.rows.parent[field as usize];
-                w.set(more, w.rows.lbox[field as usize].h > w.rows.lbox[viewport as usize].h + 1.);
+                w.set(
+                    more,
+                    w.rows.lbox[field as usize].h > w.rows.lbox[viewport as usize].h + 1.,
+                );
             }
         });
         w.on_cleanup(move |w| w.cancel_timer(id));
@@ -1859,7 +1871,9 @@ fn save(p: &Rc<Panel>, w: &mut World, record: &str, then: Option<Leave>, reset: 
         return;
     }
     let budget = match budget(&draft.budget) {
-        Ok(_) if draft.budget.trim() == draft.base_budget => draft.base["context_budget_bytes"].as_u64(),
+        Ok(_) if draft.budget.trim() == draft.base_budget => {
+            draft.base["context_budget_bytes"].as_u64()
+        }
         Ok(b) => b,
         Err(e) => {
             w.set(st.saved, format!("Not saved: {e}").into());

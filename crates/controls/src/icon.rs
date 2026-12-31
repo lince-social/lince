@@ -134,14 +134,36 @@ pub fn glyph(w: &mut World, parent: NodeIdx, icon: Icon, side: f32, colour: u32)
 }
 
 pub fn chevron(w: &mut World, parent: NodeIdx, expanded: bool, colour: u32) -> NodeIdx {
-    glyph(w, parent, if expanded { Icon::ChevronDown } else { Icon::ChevronRight }, 18., colour)
+    glyph(
+        w,
+        parent,
+        if expanded {
+            Icon::ChevronDown
+        } else {
+            Icon::ChevronRight
+        },
+        18.,
+        colour,
+    )
 }
 
-pub fn disclosure(w: &mut World, parent: NodeIdx, open: lince_content::reactive::Signal<bool>, colour: u32) {
-    let slot = w.node(parent, NodeKind::Box, LayoutStyle::default().fixed(18., 18.), lince_content::style::Visual::NONE);
+pub fn disclosure(
+    w: &mut World,
+    parent: NodeIdx,
+    open: lince_content::reactive::Signal<bool>,
+    colour: u32,
+) {
+    let slot = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(18., 18.),
+        lince_content::style::Visual::NONE,
+    );
     w.effect(move |w| {
         let expanded = w.get(open);
-        w.untrack(|w| { chevron(w, slot, expanded, colour); });
+        w.untrack(|w| {
+            chevron(w, slot, expanded, colour);
+        });
     });
 }
 

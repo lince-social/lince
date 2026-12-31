@@ -855,7 +855,11 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     look::make_button(w, line, Some(title.into()), move |w| {
         panel.open_thread(w, &source, &id);
     });
-    let (panel, source, id) = (p.clone(), r.source.clone().unwrap_or_default(), r.thread.clone());
+    let (panel, source, id) = (
+        p.clone(),
+        r.source.clone().unwrap_or_default(),
+        r.thread.clone(),
+    );
     w.rows.handlers.entry(card).or_default().context = Some(Rc::new(move |w, _, _| {
         panel.refocus.set(Refocus::OpenMenu);
         panel.open_thread(w, &source, &id);

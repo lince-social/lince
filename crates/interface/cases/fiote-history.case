@@ -89,8 +89,26 @@ expect field "Search" in "Fiote Castle" value ""
 
 # 7. Empty history: the thread deleted (… → Delete thread, then the question), the Castle is
 #    New thread, ready to type, with no row.
-click button "Thread 1*" in "Fiote Castle"
-wait for button "Thread menu" in "Fiote Castle"
+right-click button "Thread 1*" in "Fiote Castle"
+wait for button "Thread details" in "Thread menu"
+expect button "Rename" in "Thread menu" shown
+expect button "Pin" in "Thread menu" shown
+expect button "Delete thread" in "Thread menu" shown
+key Escape
+wait gone button "Thread details" in "Thread menu"
+wait for button "Tokens per second" in "Fiote Castle"
+click button "Customize status bar" in "Fiote Castle"
+wait for check "Tokens per second" in "Status bar" checked
+expect check "Keep plan history locally" in "Status bar" unchecked
+click check "Tokens per second" in "Status bar"
+wait for check "Tokens per second" in "Status bar" unchecked
+key Escape
+wait gone check "Tokens per second" in "Status bar"
+expect button "Tokens per second" in "Fiote Castle" absent
+click button "Thread activity" in "Fiote Castle"
+wait for button "Thread details" in "Thread activity"
+key Escape
+wait gone button "Thread details" in "Thread activity"
 click button "Thread menu" in "Fiote Castle"
 wait for button "Delete thread" in "Thread menu"
 click button "Delete thread" in "Thread menu"

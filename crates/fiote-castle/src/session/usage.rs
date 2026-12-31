@@ -192,6 +192,9 @@ pub(super) fn report(w: &mut World, body: NodeIdx, s: &Value) {
             if !details.is_empty() {
                 lines.push(details.join(" · "));
             }
+            if let Some(rate) = status_bar::speed(r) {
+                lines.push(format!("Output speed · {rate:.1} tokens/s"));
+            }
             let timing = &r["timing"];
             if timing.is_object() {
                 for keys in [

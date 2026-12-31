@@ -154,7 +154,7 @@ fn state(s: &Value, thread: &str) -> &'static str {
     }
 }
 
-fn speed(report: &Value) -> Option<f64> {
+pub(super) fn speed(report: &Value) -> Option<f64> {
     let timing = &report["timing"];
     let count = report["output_tokens"]
         .as_u64()?
@@ -165,7 +165,7 @@ fn speed(report: &Value) -> Option<f64> {
     (elapsed > 0 && count > 0).then(|| count as f64 * 1000. / elapsed as f64)
 }
 
-fn label(p: &Panel, w: &mut World, field: Field, now: u64) -> String {
+fn label(p: &Panel, w: &mut World, field: Field, now: u64, estimate: &mut u64) -> String {
     w.get(p.redraw);
     if *p.data_thread.borrow() != *p.thread.borrow() {
         return String::new();
@@ -211,7 +211,7 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64) -> String {
             if active(s).is_empty() {
                 return String::new();
             }
-            let (selected, _) = native(s, &w.get(p.accounts));
+            let (selected, _) = native(s, w.get(p.accounts).as_ref());
             match field {
                 Field::Model if selected.model.is_empty() => "Model".into(),
                 Field::Model => selected.model,
@@ -222,9 +222,9 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64) -> String {
         Field::Speed => {
             let live = w.get(p.replies);
             if !live.is_empty() {
-                let rate: u64 = live.iter().filter_map(|(_, _, rate)| *rate).sum();
-                if rate > 0 {
-                    return format!("≈{rate} t/s");
+                *estimate = live.iter().filter_map(|(_, _, rate)| *rate).sum();
+                if *estimate > 0 {
+                    return format!("≈{estimate} t/s");
                 }
                 return "… t/s".into();
             }
@@ -233,7 +233,16 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64) -> String {
                 .rev()
                 .find(|r| r["scope"] == "request")
                 .and_then(speed)
-                .map_or_else(|| "— t/s".into(), |tps| format!("{tps:.1} t/s"))
+                .map_or_else(
+                    || {
+                        if *estimate > 0 {
+                            format!("≈{estimate} t/s")
+                        } else {
+                            "— t/s".into()
+                        }
+                    },
+                    |tps| format!("{tps:.1} t/s"),
+                )
         }
         Field::Plan => quota::summary(&s["plan_usage"], now),
         Field::Customize => "Customize status bar".into(),
@@ -276,18 +285,24 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         },
     );
     let clock = w.signal(quota::now());
+    let shown = p.shown(w);
     for (field, key, name) in FIELDS {
         let panel = p.clone();
+        let mut estimate = 0;
         let value = w.memo(move |w| {
             if w.get(panel.defaults)[key] == false {
                 return String::new();
             }
             let now = if field == Field::Plan {
-                w.get(clock)
+                if !w.read(shown) {
+                    return String::new();
+                }
+                w.get(clock);
+                quota::now()
             } else {
                 0
             };
-            label(&panel, w, field, now)
+            label(&panel, w, field, now, &mut estimate)
         });
         let button = w.node(
             row,
@@ -310,7 +325,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             LayoutStyle::default(),
             look::text(look::SMALL, tone),
             move |w| {
-                let max = if field == Field::Plan { 40 } else { 16 };
+                let max = if field == Field::Plan { 48 } else { 16 };
                 concise(&w.read(value), max).into()
             },
         );
@@ -396,7 +411,7 @@ fn open(
         && !data.visible["agent"].is_object()
         && !active(&data.visible).is_empty()
     {
-        let (current, base) = native(&data.visible, &w.get(p.accounts));
+        let (current, base) = native(&data.visible, w.get(p.accounts).as_ref());
         let accounts = p.settings.accounts;
         let panel = p.clone();
         parts::model_menu(
@@ -450,7 +465,10 @@ fn open(
             w.get(p.redraw);
             let Some(data) = p.data.borrow().clone() else { return };
             if *p.thread.borrow() != thread { return; }
-            let now = if field == Field::Plan { w.get(clock) } else { 0 };
+            let now = if field == Field::Plan {
+                w.get(clock);
+                quota::now()
+            } else { 0 };
             w.untrack(|w| {
                 let s = &data.visible;
                 match field {
@@ -475,7 +493,7 @@ fn open(
                         plain(w, col, "Thread details", move |w| { c(w); q.open_page(w, Page::Details); });
                     }
                     Field::Speed => {
-                        caption(w, col, "Live speed is estimated from streaming text. Completed speed uses reported output minus reasoning tokens, from first to last text.");
+                        caption(w, col, "≈ marks a speed estimate from streamed text. When available, completed speed uses reported output minus reasoning tokens, from first to last text.");
                         usage::report(w, col, s);
                     }
                     Field::Plan => {
@@ -646,6 +664,70 @@ fn branches(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_fields_follow_castle_preferences_and_only_show_available_reports() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage = test_stage(
+            [540., 740.],
+            Rc::new(move |w, item, root| {
+                let panel = Panel::new(w, item, "design", "a", "");
+                let visible = json!({
+                    "record":"design","project":{"directory":"/home/user/notes"},
+                    "settings":{"model":"atlas","reasoning":"high"},
+                    "running":["a"],"branch":"main",
+                    "usage":[{"scope":"request","output_tokens":20,
+                              "timing":{"first_text_ms":5,"last_text_ms":1005}}]
+                });
+                panel.data.replace(Some(Arc::new(Status {
+                    visible,
+                    tokens: Default::default(),
+                })));
+                let col = look::stack(w, root);
+                mount(&panel, w, col);
+                customize(&panel, w, col);
+                assert!(mounted.set(panel).is_ok());
+            }),
+        );
+        let panel = host.get().unwrap();
+        for (name, value) in [
+            ("Thread model", "atlas"),
+            ("Working directory", "notes"),
+            ("Git branch", "main"),
+            ("Thread activity", "Working"),
+            ("Tokens per second", "20.0 t/s"),
+            ("Reasoning effort", "high"),
+        ] {
+            let button = stage.find(Role::Button, name).unwrap();
+            assert!(
+                stage.w().rows.handlers[&button]
+                    .tooltip
+                    .as_deref()
+                    .unwrap()
+                    .ends_with(value)
+            );
+        }
+        assert!(stage.find(Role::Button, "Plan usage").is_none());
+        stage.click(Role::CheckBox, "Tokens per second").unwrap();
+        assert_eq!(stage.w().peek(panel.defaults).unwrap()["show_tps"], false);
+        assert!(stage.find(Role::Button, "Tokens per second").is_none());
+        stage.click(Role::CheckBox, "Tokens per second").unwrap();
+        assert!(stage.find(Role::Button, "Tokens per second").is_some());
+        stage.w().set(
+            panel.replies,
+            Rc::new(vec![("msg".into(), "draft".into(), Some(13))]),
+        );
+        stage.pump();
+        let speed = stage.find(Role::Button, "Tokens per second").unwrap();
+        assert!(
+            stage.w().rows.handlers[&speed]
+                .tooltip
+                .as_deref()
+                .unwrap()
+                .ends_with("≈13 t/s")
+        );
+    }
 
     #[test]
     fn tps_excludes_reasoning_and_requires_a_measured_interval() {

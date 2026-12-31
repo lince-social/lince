@@ -92,7 +92,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     status_bar::mount(p, w, col);
     let context = look::stack(w, col);
     let defaults = p.defaults;
-    settings::parts::only_when(w, context, move |w| w.get(defaults)["show_context"] != false);
+    settings::parts::only_when(w, context, move |w| {
+        w.get(defaults)["show_context"] != false
+    });
     meter::mount(p, w, context, handle.draft_bytes.clone(), None);
     p.handle.replace(Some(handle.clone()));
     let panel = p.clone();
@@ -459,10 +461,18 @@ fn menu(
     let shown = row(p, w);
     let companions = if w.ext::<Manifest>().is_some() && !p.thread.borrow().is_empty() {
         if *p.data_thread.borrow() == *p.thread.borrow() {
-            p.data.borrow().as_ref().map(|s| companions(&s.visible)).unwrap_or_default()
+            p.data
+                .borrow()
+                .as_ref()
+                .map(|s| companions(&s.visible))
+                .unwrap_or_default()
         } else {
-            shown.iter().flat_map(|r| r.participants.iter()).filter(|who| who.fiote())
-                .map(|who| (who.id.clone(), who.name.clone())).collect()
+            shown
+                .iter()
+                .flat_map(|r| r.participants.iter())
+                .filter(|who| who.fiote())
+                .map(|who| (who.id.clone(), who.name.clone()))
+                .collect()
         }
     } else {
         Vec::new()

@@ -2094,7 +2094,10 @@ impl Panel {
     }
 
     pub fn preview(&self, w: &mut World, uid: &str) -> Option<Arc<str>> {
-        w.get(self.replies).iter().find(|(id, _, _)| id == uid).map(|(_, text, _)| text.clone())
+        w.get(self.replies)
+            .iter()
+            .find(|(id, _, _)| id == uid)
+            .map(|(_, text, _)| text.clone())
     }
 
     fn watch_text(self: &Rc<Self>, w: &mut World, shown: lince_content::reactive::Memo<bool>) {
@@ -2103,7 +2106,9 @@ impl Panel {
             w.get(p.target_changed);
             let thread = p.thread.borrow().clone();
             let replies = p.replies;
-            if !w.read(shown) || thread.is_empty() || w.get(p.page) != Page::Conversation
+            if !w.read(shown)
+                || thread.is_empty()
+                || w.get(p.page) != Page::Conversation
                 || w.cell_source(p.item).is_some()
             {
                 return;
@@ -2111,7 +2116,10 @@ impl Panel {
             let id = w.run(Some(p.item), None, &format!("{STREAM}{thread}"));
             w.effect(move |w| {
                 if let Some(RunState::Running(progress)) = w.run_state(id)
-                    && let Some(read) = progress.partial.as_ref().and_then(|r| r.get::<ReadReplies>())
+                    && let Some(read) = progress
+                        .partial
+                        .as_ref()
+                        .and_then(|r| r.get::<ReadReplies>())
                 {
                     w.set(replies, Rc::new(read()));
                 }

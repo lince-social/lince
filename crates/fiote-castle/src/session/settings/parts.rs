@@ -348,7 +348,12 @@ fn closed_as(
         REST,
     );
     lince_controls::icon::disclosure(w, head, open, SECONDARY);
-    w.label(head, LayoutStyle::default(), look::text(size, look::INK), shown);
+    w.label(
+        head,
+        LayoutStyle::default(),
+        look::text(size, look::INK),
+        shown,
+    );
     live_words(w, head, look::SMALL, SECONDARY, move |w| {
         if w.get(open) { "".into() } else { answer(w) }
     });
@@ -722,8 +727,16 @@ pub(in crate::session) fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
 
 fn action_style(w: &mut World, n: NodeIdx, primary: bool) {
     let rest = Visual {
-        fill: if primary { look::mixed(Token::SandBackground, Token::Accent, 4) } else { crate::session::CONTROL },
-        border_colour: if primary { look::mixed(Token::SandBackground, Token::Accent, 7) } else { EDGE },
+        fill: if primary {
+            look::mixed(Token::SandBackground, Token::Accent, 4)
+        } else {
+            crate::session::CONTROL
+        },
+        border_colour: if primary {
+            look::mixed(Token::SandBackground, Token::Accent, 7)
+        } else {
+            EDGE
+        },
         ..look::button_visual()
     };
     w.set_visual(n, rest);
@@ -1363,7 +1376,14 @@ fn picker_as(
     crate::session::picker_marker(w, toggle);
     let title: Arc<str> = name.into();
     let opener: Rc<dyn Fn(&mut World)> = Rc::new(move |w: &mut World| {
-        show_picker(w, toggle, title.clone(), choices.clone(), chosen.clone(), follow.clone());
+        show_picker(
+            w,
+            toggle,
+            title.clone(),
+            choices.clone(),
+            chosen.clone(),
+            follow.clone(),
+        );
     });
     OPENERS.with(|o| o.borrow_mut().insert(toggle, opener.clone()));
     w.on_cleanup(move |_| {
@@ -1375,60 +1395,80 @@ fn picker_as(
     toggle
 }
 
-pub(in crate::session) fn model_menu(p: &Rc<Panel>, w: &mut World, toggle: NodeIdx, choices: Choices, chosen: Chosen) {
-    show_picker(w, toggle, "Model".into(), choices, chosen, Source::Models(p.clone()));
+pub(in crate::session) fn model_menu(
+    p: &Rc<Panel>,
+    w: &mut World,
+    toggle: NodeIdx,
+    choices: Choices,
+    chosen: Chosen,
+) {
+    show_picker(
+        w,
+        toggle,
+        "Model".into(),
+        choices,
+        chosen,
+        Source::Models(p.clone()),
+    );
 }
 
-fn show_picker(w: &mut World, toggle: NodeIdx, title: Arc<str>, choices: Choices, chosen: Chosen, follow: Source) {
-        let all = choices(w);
-        let width = w.rows.lbox[toggle as usize].w.max(280.);
-        let height = if matches!(&follow, Source::Models(_)) {
-            all.len().clamp(3, 7) as f32 * 46. + 106.
-        } else {
-            all.len().clamp(1, 8) as f32 * 46. + 56.
-        };
-        let (list, pick) = (choices.clone(), chosen.clone());
-        let name = title.clone();
-        let models = match &follow {
-            Source::Models(panel) => Some(panel.clone()),
-            _ => None,
-        };
-        let source = follow.clone();
-        let build: Builder = Rc::new(move |w: &mut World, item, root| {
-            menu(
-                w,
-                item,
-                root,
-                toggle,
-                &name,
-                list.clone(),
-                pick.clone(),
-                source.clone(),
-            )
-        });
-        let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
-            if let Some(panel) = &models {
-                panel.settings.model_menu.set(false);
-                if let Some(all) = w.peek(panel.settings.accounts) {
-                    w.set(panel.accounts, Rc::new(all["accounts"].clone()));
-                }
-            }
-        });
-        let id = popup::picker(
+fn show_picker(
+    w: &mut World,
+    toggle: NodeIdx,
+    title: Arc<str>,
+    choices: Choices,
+    chosen: Chosen,
+    follow: Source,
+) {
+    let all = choices(w);
+    let width = w.rows.lbox[toggle as usize].w.max(280.);
+    let height = if matches!(&follow, Source::Models(_)) {
+        all.len().clamp(3, 7) as f32 * 46. + 106.
+    } else {
+        all.len().clamp(1, 8) as f32 * 46. + 56.
+    };
+    let (list, pick) = (choices.clone(), chosen.clone());
+    let name = title.clone();
+    let models = match &follow {
+        Source::Models(panel) => Some(panel.clone()),
+        _ => None,
+    };
+    let source = follow.clone();
+    let build: Builder = Rc::new(move |w: &mut World, item, root| {
+        menu(
             w,
+            item,
+            root,
             toggle,
-            PopupDef {
-                title: format!("{title} choices"),
-                size: [width, height],
-                side: PopupSide::Below,
-                layer: layer::MENU,
-            },
-            build,
-            Some(on_close),
-        );
-        if let Source::Models(panel) = &follow {
-            panel.settings.model_menu.set(id.is_some());
+            &name,
+            list.clone(),
+            pick.clone(),
+            source.clone(),
+        )
+    });
+    let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
+        if let Some(panel) = &models {
+            panel.settings.model_menu.set(false);
+            if let Some(all) = w.peek(panel.settings.accounts) {
+                w.set(panel.accounts, Rc::new(all["accounts"].clone()));
+            }
         }
+    });
+    let id = popup::picker(
+        w,
+        toggle,
+        PopupDef {
+            title: format!("{title} choices"),
+            size: [width, height],
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        build,
+        Some(on_close),
+    );
+    if let Source::Models(panel) = &follow {
+        panel.settings.model_menu.set(id.is_some());
+    }
 }
 
 thread_local! {

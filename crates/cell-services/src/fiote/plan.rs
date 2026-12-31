@@ -3,7 +3,7 @@ use fiote::provider::PlanWindow;
 use serde_json::{Value, json};
 use std::sync::Mutex as SyncMutex;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Window {
     #[serde(flatten)]
     report: PlanWindow,
@@ -11,7 +11,7 @@ struct Window {
     samples: Vec<(u64, f64)>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Data {
     history: bool,
     accounts: HashMap<String, Vec<Window>>,
@@ -72,6 +72,7 @@ impl Data {
 pub(super) struct Plans {
     path: PathBuf,
     data: SyncMutex<Data>,
+    file: SyncMutex<()>,
 }
 
 impl Plans {
@@ -89,6 +90,7 @@ impl Plans {
         Self {
             path,
             data: SyncMutex::new(data),
+            file: SyncMutex::new(()),
         }
     }
 
@@ -98,7 +100,29 @@ impl Plans {
         json!({"history":data.history, "windows":data.accounts.get(&key)})
     }
 
+    fn flush(&self) -> Result<(), String> {
+        let _file = self
+            .file
+            .lock()
+            .map_err(|_| "Plan history is unavailable.")?;
+        let snapshot = {
+            let data = self
+                .data
+                .lock()
+                .map_err(|_| "Plan history is unavailable.")?;
+            if !data.history {
+                return Ok(());
+            }
+            data.clone()
+        };
+        save(&self.path, &snapshot)
+    }
+
     fn history(&self, enabled: bool) -> Result<(), String> {
+        let _file = self
+            .file
+            .lock()
+            .map_err(|_| "Plan history is unavailable.")?;
         let mut data = self
             .data
             .lock()
@@ -108,8 +132,19 @@ impl Plans {
         }
         if enabled {
             data.history = true;
-            if let Err(error) = save(&self.path, &*data) {
+            for window in data.accounts.values_mut().flatten() {
+                window
+                    .samples
+                    .push((window.at, 100. - window.report.used_percent));
+            }
+            let snapshot = data.clone();
+            drop(data);
+            if let Err(error) = save(&self.path, &snapshot) {
+                let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
                 data.history = false;
+                for window in data.accounts.values_mut().flatten() {
+                    window.samples.clear();
+                }
                 return Err(error);
             }
         } else {
@@ -147,10 +182,7 @@ impl Meter {
         if write {
             let plans = self.plans.clone();
             tokio::task::spawn_blocking(move || {
-                let data = plans.data.lock().unwrap_or_else(|e| e.into_inner());
-                if data.history
-                    && let Err(error) = save(&plans.path, &*data)
-                {
+                if let Err(error) = plans.flush() {
                     tracing::warn!(%error, "Could not save local plan history");
                 }
             });
@@ -206,8 +238,11 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            120
+            121
         );
+        plans.flush().unwrap();
+        let reopened = Plans::open(root.path());
+        assert_eq!(plans.usage("one"), reopened.usage("one"));
         window.reset_at += 18000;
         assert!(add(window, now + 18000));
         assert_eq!(
@@ -218,6 +253,7 @@ mod tests {
             1
         );
         plans.history(false).unwrap();
+        plans.flush().unwrap();
         assert!(!plans.path.exists());
         assert_eq!(plans.usage("one")["windows"][0]["samples"], json!([]));
     }

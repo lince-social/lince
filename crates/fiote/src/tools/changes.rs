@@ -265,7 +265,11 @@ pub fn branch(directory: &std::path::Path) -> Option<String> {
         return None;
     }
     let mut head = String::new();
-    root.open(".git/HEAD").ok()?.take(1025).read_to_string(&mut head).ok()?;
+    root.open(".git/HEAD")
+        .ok()?
+        .take(1025)
+        .read_to_string(&mut head)
+        .ok()?;
     let head = head.trim();
     if let Some(name) = head.strip_prefix("ref: refs/heads/") {
         return (name.len() <= 1000 && !name.is_empty() && !name.chars().any(char::is_control))
@@ -277,29 +281,77 @@ pub fn branch(directory: &std::path::Path) -> Option<String> {
 
 impl RunCommand {
     pub async fn branches(&self, switch: Option<&str>) -> Result<Vec<String>, String> {
-        let result = timeout(SNAPSHOT_TIME, git(self, &[
-            "for-each-ref", "--count=256", "--sort=-committerdate", "--format=%(refname:strip=2)", "refs/heads/"
-        ], 65536)).await.ok().flatten().flatten()
-            .ok_or("Cannot list local branches inside the project sandbox.")?;
-        let names: Vec<_> = String::from_utf8_lossy(&result).lines()
+        let result = timeout(
+            SNAPSHOT_TIME,
+            git(
+                self,
+                &[
+                    "for-each-ref",
+                    "--count=256",
+                    "--sort=-committerdate",
+                    "--format=%(refname:strip=2)",
+                    "refs/heads/",
+                ],
+                65536,
+            ),
+        )
+        .await
+        .ok()
+        .flatten()
+        .flatten()
+        .ok_or("Cannot list local branches inside the project sandbox.")?;
+        let names: Vec<_> = String::from_utf8_lossy(&result)
+            .lines()
             .filter(|s| !s.is_empty() && !s.starts_with('-') && !s.chars().any(char::is_control))
-            .map(str::to_owned).collect();
+            .map(str::to_owned)
+            .collect();
         if let Some(name) = switch {
             if !names.iter().any(|s| s == name) {
                 return Err("Choose an existing local branch.".into());
             }
-            let clean = timeout(SNAPSHOT_TIME, git(self, &[
-                "-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=normal"
-            ], 4096)).await.ok().flatten().flatten().is_some_and(|s| s.is_empty());
+            let clean = timeout(
+                SNAPSHOT_TIME,
+                git(
+                    self,
+                    &[
+                        "-c",
+                        "core.fsmonitor=false",
+                        "status",
+                        "--porcelain",
+                        "--untracked-files=normal",
+                    ],
+                    4096,
+                ),
+            )
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+            .is_some_and(|s| s.is_empty());
             if !clean {
                 return Err("Commit or stash local changes before switching branches.".into());
             }
-            let mut command = self.command("git", &[
-                "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-                "switch", "--no-guess", "--no-overwrite-ignore", "--no-recurse-submodules", "--", name
-            ])?;
-            let status = command.stdout(Stdio::null()).stderr(Stdio::null())
-                .status().await.map_err(|e| e.to_string())?;
+            let mut command = self.command(
+                "git",
+                &[
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "core.fsmonitor=false",
+                    "switch",
+                    "--no-guess",
+                    "--no-overwrite-ignore",
+                    "--no-recurse-submodules",
+                    "--",
+                    name,
+                ],
+            )?;
+            let status = command
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .await
+                .map_err(|e| e.to_string())?;
             if !status.success() {
                 return Err("Git could not switch branches. Check the working folder.".into());
             }

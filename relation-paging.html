@@ -15,8 +15,6 @@
         --ink: #efeff4;
         --iris: #aba8ff;
         --violet: #6663e6;
-        --mint: #78d7bb;
-        --orange: #f19c83;
         --dim: #737380;
         font:
           14px/1.45 Inter,
@@ -498,14 +496,6 @@
         color: #e5e5ee;
         line-height: 1.25;
       }
-      .mint b,
-      .mint i {
-        color: var(--mint);
-      }
-      .warm b,
-      .warm i {
-        color: var(--orange);
-      }
       i.spot {
         background: currentColor;
         width: 7px;
@@ -850,16 +840,16 @@
                   min="0"
                   max="2000"
                   step="1"
-                  value="100"
+                  value="625"
                   aria-label="Duration in milliseconds"
                 />
                 ms
               </div>
             </div>
-            <input type="range" id="duration" min="0" max="2000" step="1" value="100" />
+            <input type="range" id="duration" min="0" max="2000" step="1" value="625" />
             <div class="pair minmax">
               <span>0 ms</span>
-              <span id="speed">10× physics</span>
+              <span id="speed">1.6× physics</span>
               <span>2 s</span>
             </div>
           </div>
@@ -876,24 +866,15 @@
           <div class="counts">
             <div class="count">
               <b id="nStay">31</b>
-              <span>
-                <i class="spot"></i>
-                Kept
-              </span>
+              <span>Kept</span>
             </div>
-            <div class="count mint">
+            <div class="count">
               <b id="nIn">0</b>
-              <span>
-                <i class="spot"></i>
-                Entered
-              </span>
+              <span>Entered</span>
             </div>
-            <div class="count warm">
+            <div class="count">
               <b id="nOut">0</b>
-              <span>
-                <i class="spot"></i>
-                Left
-              </span>
+              <span>Left</span>
             </div>
           </div>
           <div class="status" role="status" id="report">Pick a node or use the arrows to walk the trail.</div>
@@ -933,8 +914,9 @@
       <article id="prompt">
         <p>
           Make trail navigation continuous in Lince’s Relation Sand. Preserve Protein’s existing filters, graph
-          traversal, ordering, limit, saved definition and record drawer. Default to a 100 ms transition when
-          membership changes. Offer an editable duration in milliseconds, including zero for instant changes.
+          traversal, ordering, limit, saved definition and record drawer. When membership changes, default to a
+          625 ms animation with Center selected record enabled. Allow the user to edit the duration in
+          milliseconds, including zero for instant changes.
         </p>
         <h3>Trace the click first</h3>
         <p>
@@ -969,7 +951,8 @@
         <h3>Animate only the difference</h3>
         <p>
           Keep the same live body, position, velocity and render identity for every shared record. Remove
-          outgoing records from forces and hit testing immediately. Fade dots, labels and links together. Let a
+          outgoing records from forces and hit testing immediately. Fade dots, labels, links and arrowheads
+          together using opacity alone. Preserve each element’s normal color, including quantity colors. Let a
           departing branch follow the displacement of its surviving neighbor so the remaining nodes do not pass
           through it. Seed new bodies near their closest retained neighbors, extending an existing link where
           possible. Use deterministic offsets for siblings and a local fallback for disconnected groups. Fade in
@@ -980,9 +963,10 @@
         <p>
           Feed the new topology to the existing Relation Sand forces in fixed steps. Use the area’s force
           values, a bounded wake proportional to the change, and about 60 layout ticks for a one-second settle.
-          Interpolate the path over the selected duration. Stream the first steps as they become available. Keep
-          the old frame visible during preparation, bound work per frame, and stop ticking at rest. Never
-          multiply the integration timestep by ten. For zero duration, show the same final state immediately.
+          Interpolate the path over the selected duration. The default plays one second in 625 ms at 1.6× speed.
+          Keep the integration timestep fixed and stream steps as they become available. Keep the old frame
+          visible during preparation, bound work per frame, and stop ticking at rest. For zero duration, show
+          the same final state immediately.
         </p>
         <p>
           When following is enabled, smoothly bring the selected record toward the center of the view during a
@@ -995,7 +979,7 @@
         <p>
           Use a 15,000-record connected trail at a limit of 100 and a 500+ record graph under a limit of 1,000.
           Check identical sets in different orders, rapid forward and reverse clicks, click-drag at low zoom,
-          empty and disjoint pages, stale results and both instant and 100 ms settings. Measure time to first
+          empty and disjoint pages, stale results and both instant and 625 ms settings. Measure time to first
           changed frame separately from playback. Confirm stable shared IDs, no blank frames, no double links,
           no persistent ghost bodies and no idle work.
         </p>
@@ -1333,6 +1317,7 @@
         }
       }
 
+      const defaultDuration = Number($('ms').defaultValue)
       const defaultConfig = { charge: -500, link: 195, space: 20, center: 0.04, cool: 0.08, decay: 0.3 }
       const cfg = { ...defaultConfig }
       const maxId = 15000,
@@ -1350,7 +1335,7 @@
       let lane = false,
         limit = 31,
         active = origin,
-        duration = 100
+        duration = defaultDuration
       let bodies = new Map(),
         edges = [],
         live = new Set()
@@ -1538,14 +1523,12 @@
           const old = bodies.get(point.id)
           const node = old || { ...point, opacity: 0 }
           node.degree = point.degree
-          node.role = live.has(point.id) ? 0 : 1
           if (point.id === active) focus = i * 4
-          paths.push({ node, opacity: node.opacity, radius: node.radius, to: point.radius, role: node.role })
+          paths.push({ node, opacity: node.opacity, radius: node.radius, to: point.radius })
           items.set(node.id, node)
         }
         for (const node of bodies.values())
           if (!targets.has(node.id) && node.opacity > 0) {
-            node.role = -1
             exits.push({ node, opacity: node.opacity, x: node.x, y: node.y })
             items.set(node.id, node)
           }
@@ -1632,15 +1615,11 @@
           node.vy = pos(k + 3)
           node.opacity = lerp(p.opacity, 1, rate)
           node.radius = lerp(p.radius, p.to, rate)
-          node.role = p.role
-          node.tint = p.role === 1 ? Math.min(1, (1 - rate) * 2) : 0
         }
         for (const { node, opacity, x, y, anchor } of exits) {
           node.x = x + (anchor?.x || 0)
           node.y = y + (anchor?.y || 0)
           node.opacity = opacity * (1 - rate)
-          node.role = -1
-          node.tint = Math.min(1, rate * 2)
         }
         edges = []
         for (const { e, opacity, to } of linePaths) {
@@ -1653,7 +1632,6 @@
         } else camera = { ...track.from }
         if (t >= 1 && track.available === steps) {
           bodies = new Map(paths.map(({ node }) => [node.id, node]))
-          for (const p of bodies.values()) p.role = 0
         }
       }
       function replayUI(t) {
@@ -1788,7 +1766,7 @@
           bodies = new Map(
             task.nodes.map((p, i) => [
               p.id,
-              { ...p, x: data[4 * i], y: data[4 * i + 1], vx: 0, vy: 0, opacity: 1, role: 0 },
+              { ...p, x: data[4 * i], y: data[4 * i + 1], vx: 0, vy: 0, opacity: 1 },
             ]),
           )
           edges = links.map((e) => ({ ...e, opacity: 1 }))
@@ -1818,7 +1796,7 @@
             held.x = drag.x
             held.y = drag.y
           }
-          const t = clamp((now - r.start) / r.fade, 0, 1)
+          const t = r.fade > 0 ? clamp((now - r.start) / r.fade, 0, 1) : 1
           for (const p of r.sim.nodes) {
             const node = bodies.get(p.id)
             node.x = p.x
@@ -1829,7 +1807,6 @@
           for (const item of r.fades) item.target.opacity = lerp(item.opacity, item.to, t)
           if (t >= 1 && r.fades.length) {
             for (const [id, p] of bodies) if (!live.has(id)) bodies.delete(id)
-            for (const p of bodies.values()) p.role = 0
             edges = edges.filter((e) => e.opacity > 0)
             r.fades = []
           }
@@ -1839,6 +1816,8 @@
         if (play || rest) schedule()
       }
       function beginMotion(heat) {
+        const now = performance.now()
+        const remaining = play ? play.start + play.time - now : rest ? rest.start + rest.fade - now : duration
         cancelJob()
         play = null
         forgetReplay()
@@ -1852,12 +1831,13 @@
           lane: straight(),
         })
         const fades = []
-        for (const target of bodies.values())
-          fades.push({ target, opacity: target.opacity, to: live.has(target.id) ? 1 : 0 })
-        for (const target of edges)
-          fades.push({ target, opacity: target.opacity, to: live.has(target.a) && live.has(target.b) ? 1 : 0 })
-        const now = performance.now()
-        rest = { sim, start: now, last: now, fade: 100, fades }
+        function continueFade(target, visible) {
+          if (!visible || target.opacity < 1)
+            fades.push({ target, opacity: target.opacity, to: visible ? 1 : 0 })
+        }
+        for (const p of bodies.values()) continueFade(p, live.has(p.id))
+        for (const e of edges) continueFade(e, live.has(e.a) && live.has(e.b))
+        rest = { sim, start: now, last: now, fade: fades.length ? remaining : 0, fades }
         schedule()
         return sim
       }
@@ -1929,14 +1909,6 @@
         ctx.lineTo(x + dx * size - wx, y + dy * size - wy)
         ctx.closePath()
       }
-      function blend(from, to, t) {
-        if (t <= 0) return from
-        if (t >= 1) return to
-        const a = parseInt(from.slice(1), 16),
-          b = parseInt(to.slice(1), 16)
-        const mix = (k) => Math.round(lerp((a >> k) & 255, (b >> k) & 255, t))
-        return 'rgb(' + mix(16) + ',' + mix(8) + ',' + mix(0) + ')'
-      }
       function draw() {
         ctx.clearRect(0, 0, w, h)
         grid()
@@ -1955,8 +1927,6 @@
           if (!a || !b || !e.opacity) continue
           const near = e.a === focus || e.b === focus
           if (near) linked.add(focus === e.a ? e.b : e.a)
-          const entering = a.role > 0 || b.role > 0,
-            leaving = a.role < 0 || b.role < 0
           const length = Math.hypot(b.sx - a.sx, b.sy - a.sy)
           if (length < a.sr + b.sr + 2) continue
           const dx = (b.sx - a.sx) / length,
@@ -1967,11 +1937,7 @@
             by = b.sy - dy * (b.sr + 1)
           ctx.globalAlpha = e.opacity
           ctx.lineWidth = near ? 1.5 : 1
-          const ink = near ? '#928edd' : zoom < 0.21 ? '#41414e' : '#545461'
-          ctx.strokeStyle = ctx.fillStyle =
-            leaving || entering
-              ? blend(ink, leaving ? '#b06e5b' : '#59ae98', Math.max(a.tint || 0, b.tint || 0))
-              : ink
+          ctx.strokeStyle = ctx.fillStyle = near ? '#928edd' : zoom < 0.21 ? '#41414e' : '#545461'
           ctx.beginPath()
           ctx.moveTo(ax, ay)
           ctx.lineTo(bx, by)
@@ -2002,7 +1968,7 @@
           }
           ctx.beginPath()
           ctx.arc(x, y, r, 0, 2 * Math.PI)
-          const base = selected
+          ctx.fillStyle = selected
             ? '#a29eff'
             : over
               ? '#c8c8d3'
@@ -2011,7 +1977,6 @@
                 : p.degree > 2
                   ? '#9999a8'
                   : '#82828f'
-          ctx.fillStyle = p.role ? blend(base, p.role < 0 ? '#f19c83' : '#78d7bb', p.tint || 0) : base
           ctx.fill()
         }
         const fontSize = clamp(zoom * 11.8, 11, 16)
@@ -2041,8 +2006,7 @@
           ctx.lineWidth = 3
           ctx.lineJoin = 'round'
           ctx.strokeStyle = '#121215'
-          const ink = p.id === active ? '#d2cfff' : '#eeedf4'
-          ctx.fillStyle = p.role ? blend(ink, p.role < 0 ? '#ffc4af' : '#98efd3', p.tint || 0) : ink
+          ctx.fillStyle = p.id === active ? '#d2cfff' : '#eeedf4'
           ctx.strokeText(name, x, y)
           ctx.fillText(name, x, y)
         }
@@ -2187,7 +2151,7 @@
           ? 'Clicks change the selection. The result order can change while the graph stays put.'
           : 'Each click loads the records nearest to the new trail root.'
       }
-      let previousDuration = 100
+      let previousDuration = defaultDuration
       function setDuration(t) {
         duration = Math.round(clamp(t, 0, 2000))
         if (duration) previousDuration = duration
@@ -2286,7 +2250,7 @@
         $('fixed').checked = false
         $('follow').checked = true
         setFixed()
-        setDuration(100)
+        setDuration(defaultDuration)
         resetForces()
         $('physics').open = false
         scenario(false)
@@ -2352,7 +2316,7 @@
         if ($('physics').open) $('physics').scrollIntoView({ block: 'nearest' })
       }
       resetForces()
-      setDuration(100)
+      setDuration(defaultDuration)
       resize()
       loadGraph()
     </script>

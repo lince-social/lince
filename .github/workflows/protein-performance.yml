@@ -1,0 +1,49 @@
+name: Protein query performance
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+        with:
+          desktop: "false"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/release
+          key: protein-scale-${{ steps.toolchain.outputs.version }}-${{ hashFiles('Cargo.lock', '.github/workflows/protein-performance.yml') }}
+      - name: Measure file-backed record, link and aggregate queries
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export HOME="$(mktemp -d)" LINCE_CONTENT="$GITHUB_WORKSPACE/institute/trails"
+          export XDG_STATE_HOME="$HOME/state" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache" XDG_CONFIG_HOME="$HOME/config"
+          mkdir -p target
+          export LINCE_SCALE_DIR="$(mktemp -d "$GITHUB_WORKSPACE/target/protein-scale.XXXXXXXX")"
+          cargo test --release --locked -p protein --test record_scale -- --ignored --nocapture --test-threads=1 | tee target/protein-scale.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: protein-scale
+          path: target/protein-scale.log

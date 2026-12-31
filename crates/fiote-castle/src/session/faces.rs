@@ -1,7 +1,6 @@
 use super::*;
 use lince_content::image::ImageFit;
 use lince_content::style::{Align, Dir};
-use lince_content::world::{Spin, Stroke};
 use lince_controls::theme::Token;
 use std::collections::HashMap;
 
@@ -23,11 +22,13 @@ const SMALL_TINTS: [u32; 6] = [
 ];
 const SMALL_FACE: f32 = 24.;
 const MOVING: u32 = 8;
-const TURN_S: f64 = 1.6;
-fn arc_step(radius: f32, scale: f32) -> f32 {
-    let rate = std::f32::consts::TAU / TURN_S as f32;
-    (radius * scale * rate / 10.).max(6.)
-}
+const BALL_NS: u64 = 430_000_000;
+const BALL: [u32; 4] = [
+    look::ACCENT,
+    look::token(Token::Connections),
+    look::token(Token::ClockEvent),
+    look::token(Token::ClockOverlap),
+];
 const DOTS_NS: u64 = 333_000_000;
 
 fn sha256_first(data: &[u8]) -> u8 {
@@ -476,56 +477,44 @@ fn mark(p: &Rc<Panel>, w: &mut World, square: NodeIdx, activity: &str, fiote: bo
     }
 }
 
+fn ball(colour: u32) -> Visual {
+    Visual {
+        fill: colour,
+        border: 1.5,
+        border_colour: look::SAND_FILL,
+        radius: 5.,
+        shadow: None,
+    }
+}
+
 fn working(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
-    let side = size + 4.;
-    let arc = w.owner_node(
+    let dot = w.node(
         square,
         NodeKind::Box,
         LayoutStyle {
-            free_pos: [-2., -2.],
-            ..LayoutStyle::default()
-        }
-        .fixed(side, side),
-        Visual::NONE,
+            free_pos: [size - 8., size - 8.],
+            ..LayoutStyle::default().fixed(10., 10.)
+        },
+        ball(BALL[0]),
     );
-    let centre = side / 2.;
-    let radius = centre - 1.;
+    if !take_motion(p, w) {
+        return;
+    }
+    let shown = p.shown(w);
     w.effect(move |w| {
-        let colour = lince_controls::theme::literal(w, look::ACCENT);
-        let point = |a: f32| [centre + radius * a.cos(), centre + radius * a.sin()];
-        let strokes: Vec<Stroke> = (0..6)
-            .map(|i| {
-                let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 12.;
-                Stroke {
-                    a: point(a),
-                    b: point(a + std::f32::consts::PI / 12.),
-                    width: 2.,
-                    colour,
-                }
-            })
-            .collect();
-        w.untrack(|w| w.set_strokes(arc, Rc::from(strokes)));
+        if w.read(shown) {
+            let alive = Rc::new(Cell::new(true));
+            let gone = alive.clone();
+            w.on_cleanup(move |_| gone.set(false));
+            cycle(w, dot, 0, alive);
+        }
     });
-    if take_motion(p, w) {
-        let item = p.item;
-        w.effect(move |w| {
-            let (level, scale) = w.item_demand(item);
-            let on = level == lince_content::vocab::Lod::Live;
-            w.untrack(|w| {
-                let epoch = w.now_ns;
-                w.spin(
-                    arc,
-                    on.then_some(Spin {
-                        pivot: [centre, centre],
-                        rate: std::f64::consts::TAU / TURN_S,
-                        epoch,
-                        radius: centre,
-                        step_px: arc_step(centre, scale),
-                        upright: false,
-                    }),
-                );
-            });
-        });
+}
+
+fn cycle(w: &mut World, dot: NodeIdx, index: usize, alive: Rc<Cell<bool>>) {
+    if alive.get() && w.rows.is_live(dot) {
+        w.set_visual(dot, ball(BALL[index]));
+        w.after(BALL_NS, move |w| cycle(w, dot, (index + 1) % BALL.len(), alive));
     }
 }
 
@@ -648,18 +637,14 @@ pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, 
 #[cfg(test)]
 mod tests {
     use super::{SMALL_TINTS, TINTS};
-    use crate::session::{HOVER, QUIET_EDGE, ROW_HOVER, SECONDARY, SIDE, SIDE_EDGE};
+    use crate::session::{CONTROL, HOVER, QUIET_EDGE, ROW_HOVER, SECONDARY, SIDE};
     use lince_controls::look;
     use lince_controls::theme::{self, ColorScheme, SandStyleKind, ThemeSettings};
 
     #[test]
-    fn working_faces_never_request_more_than_ten_writes_per_second() {
-        for radius in [12., 14.] {
-            for scale in [0.5, 1., 1.25, 2., 4.] {
-                let travel = std::f32::consts::TAU * radius * scale / super::TURN_S as f32;
-                assert!(travel / super::arc_step(radius, scale) <= 10.000_01);
-            }
-        }
+    fn working_indicator_uses_distinct_theme_colours_at_most_three_times_a_second() {
+        assert!(super::BALL.windows(2).all(|a| a[0] != a[1]));
+        assert!(std::time::Duration::from_nanos(super::BALL_NS).as_secs_f32() > 1. / 3.);
     }
 
     fn luminance([r, g, b]: [u8; 3]) -> f64 {
@@ -685,13 +670,8 @@ mod tests {
         let fixed: [(&str, u32, u32, f64); 17] = [
             ("placeholder on the page", placeholder, look::SAND_FILL, 3.0),
             ("placeholder and typed text", placeholder, look::INK, 1.8),
-            (
-                "a field's edge on the page",
-                QUIET_EDGE,
-                look::SAND_FILL,
-                3.0,
-            ),
-            ("a field's edge on the sidebar", SIDE_EDGE, SIDE, 3.0),
+            ("text on a field", look::INK, CONTROL, 4.5),
+            ("secondary text on a field", SECONDARY, CONTROL, 4.5),
             ("bold title on the sidebar", look::INK, SIDE, 4.5),
             ("words on the sidebar", SECONDARY, SIDE, 4.5),
             (
@@ -756,6 +736,8 @@ mod tests {
                 assert_eq!(alpha, 255, "{scheme:?} {colour:#x} is opaque");
                 [r, g, b]
             };
+            assert!(contrast(rgb(QUIET_EDGE), rgb(CONTROL)) < 2.);
+            assert!(contrast(rgb(look::SAND_FILL), rgb(QUIET_EDGE)) > contrast(rgb(look::SAND_FILL), rgb(CONTROL)));
             let tints = TINTS
                 .iter()
                 .enumerate()

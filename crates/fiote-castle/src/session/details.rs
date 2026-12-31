@@ -270,7 +270,7 @@ fn automatic_repairs_the_actual_speaker_without_assigning_a_thread_owner() {
     assert!(answering(&status).is_empty());
 }
 
-type FolderPick = Rc<RefCell<Option<(String, Option<String>)>>>;
+pub(super) type FolderPick = Rc<RefCell<Option<(String, Option<String>)>>>;
 
 fn choose_folder(
     p: &Rc<Panel>,
@@ -290,7 +290,7 @@ fn choose_folder(
     w.pick_file(p.item, FileMode::Read, FileScope::Folder, false);
 }
 
-fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
+pub(super) fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
     let (panel, pick) = (p.clone(), pick.clone());
     w.on_shell(Rc::new(move |w, event| match event {
         ShellEvent::FileGranted { item, grants } if *item == panel.item => {
@@ -497,7 +497,7 @@ fn project_policy(
     });
 }
 
-fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &FolderPick) {
+pub(super) fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &FolderPick) {
     if s["agent"].is_null() {
         let record = text(s, "record").to_owned();
         let thread = p.thread.borrow().clone();
@@ -683,6 +683,27 @@ fn speakers(s: &Value, accounts: &Value) -> Vec<Speaker> {
         .collect()
 }
 
+pub(super) fn choose_model(q: &Rc<Panel>, w: &mut World, thread_id: &str, base: Value, offer: &ModelOffer) {
+            let mut choice = base;
+            choice["account"] = offer.account.clone().into();
+            choice["model"] = offer.model.clone().into();
+            if !offer.fast {
+                choice["fast"] = false.into();
+            }
+            let keep = choice["reasoning"]
+                .as_str()
+                .is_some_and(|r| offer.levels.iter().any(|l| l == r));
+            if !keep && !choice["reasoning"].is_null() {
+                choice["reasoning"] = Value::Null;
+                w.set(q.status, "Thinking is now Automatic".into());
+            }
+            q.call(
+                w,
+                "ThreadChoose",
+                json!({"thread":thread_id,"choice":choice}),
+            );
+}
+
 fn choices(
     p: &Rc<Panel>,
     w: &mut World,
@@ -823,24 +844,7 @@ fn choices(
         let current = selected.index(&offered);
         let (q, thread_id) = (p.clone(), thread.to_owned());
         thread_model_picker(p, w, line, name, &selected, &offered, move |w, offer| {
-            let mut choice = base.clone();
-            choice["account"] = offer.account.clone().into();
-            choice["model"] = offer.model.clone().into();
-            if !offer.fast {
-                choice["fast"] = false.into();
-            }
-            let keep = choice["reasoning"]
-                .as_str()
-                .is_some_and(|r| offer.levels.iter().any(|l| l == r));
-            if !keep && !choice["reasoning"].is_null() {
-                choice["reasoning"] = Value::Null;
-                w.set(q.status, "Thinking is now Automatic".into());
-            }
-            q.call(
-                w,
-                "ThreadChoose",
-                json!({"thread":thread_id,"choice":choice}),
-            );
+            choose_model(&q, w, &thread_id, base.clone(), offer);
         });
         let now = current.and_then(|i| offered.get(i)).cloned();
         if let Some(offer) = now.as_ref().filter(|o| o.fast) {

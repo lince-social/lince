@@ -776,7 +776,7 @@ fn facts(m: &Value) -> String {
         out.push("fast available".into());
     }
     if let Some(bytes) = m["context_bytes"].as_u64() {
-        out.push(format!("context {} KiB", bytes / 1024));
+        out.push(format!("context ≈{} tokens", bytes / 3));
     }
     out.join(" · ")
 }

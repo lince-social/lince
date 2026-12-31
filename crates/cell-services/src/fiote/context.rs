@@ -212,6 +212,19 @@ impl Host {
             .await?
             .filter(|agent| agent.thread == thread);
         status.usage = usage::read(&usage::path(&self.directory, thread, record))?;
+        if !engine::operation_origin::is_delegated() {
+            status.branch = status.project.as_ref().map(|p| p.directory.as_path())
+                .or(status.working_directory.effective.as_deref())
+                .and_then(fiote::tools::branch);
+            let slot = status.thread_choices.iter()
+                .find(|choice| choice.fiote == record && !choice.account.is_empty())
+                .map(|choice| choice.account.clone())
+                .or_else(|| (record == status.record).then(|| credentials::slot(&status.settings)))
+                .or_else(|| self.load(record).ok().flatten().map(|c| credentials::slot(&c.settings)));
+            if let Some(slot) = slot {
+                status.plan_usage = self.plans.usage(&slot);
+            }
+        }
         if let Some(snapshot) = self.instruction_snapshot(thread, record)? {
             let sources: Vec<fiote::config::PromptSource> =
                 serde_json::from_value(snapshot["sources"].clone()).map_err(|e| e.to_string())?;
@@ -290,6 +303,11 @@ impl Host {
             || self.record(&record).await.is_err()
         {
             return Ok(());
+        }
+        if let Some(configuration) = self.load(&record)? {
+            status.settings.model = configuration.settings.model;
+            status.settings.reasoning = configuration.settings.reasoning;
+            status.settings.fast = configuration.settings.fast;
         }
         self.inspect_session(thread, &record, status).await?;
         if let Some(session) = &mut status.session {

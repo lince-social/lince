@@ -258,3 +258,71 @@ async fn git(directory: &RunCommand, args: &[&str], limit: usize) -> Option<Opti
     }
     Some(child.wait().await.ok()?.success().then_some(bytes))
 }
+
+pub fn branch(directory: &std::path::Path) -> Option<String> {
+    let root = Dir::open_ambient_dir(directory, cap_std::ambient_authority()).ok()?;
+    if !root.symlink_metadata(".git/HEAD").ok()?.is_file() {
+        return None;
+    }
+    let mut head = String::new();
+    root.open(".git/HEAD").ok()?.take(1025).read_to_string(&mut head).ok()?;
+    let head = head.trim();
+    if let Some(name) = head.strip_prefix("ref: refs/heads/") {
+        return (name.len() <= 1000 && !name.is_empty() && !name.chars().any(char::is_control))
+            .then(|| name.to_owned());
+    }
+    (matches!(head.len(), 40 | 64) && head.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| format!("Detached · {}", &head[..8]))
+}
+
+impl RunCommand {
+    pub async fn branches(&self, switch: Option<&str>) -> Result<Vec<String>, String> {
+        let result = timeout(SNAPSHOT_TIME, git(self, &[
+            "for-each-ref", "--count=256", "--sort=-committerdate", "--format=%(refname:strip=2)", "refs/heads/"
+        ], 65536)).await.ok().flatten().flatten()
+            .ok_or("Cannot list local branches inside the project sandbox.")?;
+        let names: Vec<_> = String::from_utf8_lossy(&result).lines()
+            .filter(|s| !s.is_empty() && !s.starts_with('-') && !s.chars().any(char::is_control))
+            .map(str::to_owned).collect();
+        if let Some(name) = switch {
+            if !names.iter().any(|s| s == name) {
+                return Err("Choose an existing local branch.".into());
+            }
+            let clean = timeout(SNAPSHOT_TIME, git(self, &[
+                "-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=normal"
+            ], 4096)).await.ok().flatten().flatten().is_some_and(|s| s.is_empty());
+            if !clean {
+                return Err("Commit or stash local changes before switching branches.".into());
+            }
+            let mut command = self.command("git", &[
+                "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                "switch", "--no-guess", "--no-overwrite-ignore", "--no-recurse-submodules", "--", name
+            ])?;
+            let status = command.stdout(Stdio::null()).stderr(Stdio::null())
+                .status().await.map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err("Git could not switch branches. Check the working folder.".into());
+            }
+        }
+        Ok(names)
+    }
+}
+
+#[cfg(test)]
+mod branch_tests {
+    use super::*;
+
+    #[test]
+    fn only_reports_a_branch_or_a_detached_revision_in_the_granted_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = dir.path().join(".git");
+        std::fs::create_dir(&git).unwrap();
+        let head = git.join("HEAD");
+        std::fs::write(&head, "ref: refs/heads/dev/ui\n").unwrap();
+        assert_eq!(branch(dir.path()).as_deref(), Some("dev/ui"));
+        std::fs::write(&head, "1234567890".repeat(4)).unwrap();
+        assert_eq!(branch(dir.path()).as_deref(), Some("Detached · 12345678"));
+        std::fs::write(&head, "ref: refs/heads/first\nsecond").unwrap();
+        assert_eq!(branch(dir.path()), None);
+    }
+}

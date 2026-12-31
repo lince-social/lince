@@ -43,7 +43,7 @@ fn choice(
     value
 }
 
-fn set(w: &mut World, defaults: lince_content::reactive::Signal<Value>, key: &str, value: Value) {
+pub(in crate::session) fn set(w: &mut World, defaults: lince_content::reactive::Signal<Value>, key: &str, value: Value) {
     let mut now = w.peek(defaults).unwrap_or(Value::Null);
     if !now.is_object() {
         now = json!({});
@@ -173,6 +173,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         }
         w.untrack(|w| crate::session::voice::decision(&panel, w, local));
     });
+    let s = section(w, body, "Status bar");
+    crate::session::status_bar::customize(p, w, s);
     let s = section(w, body, "What others see");
     let (on, off) = (p.defaults, p.defaults);
     toggle(

@@ -39,10 +39,10 @@ pub(super) struct Draft {
     folder: Option<String>,
 }
 
-fn kib(settings: &Value) -> String {
+fn token_limit(settings: &Value) -> String {
     settings["context_budget_bytes"]
         .as_u64()
-        .map(|b| (b / 1024).to_string())
+        .map(|b| (b / 3).max(2731).to_string())
         .unwrap_or_default()
 }
 
@@ -53,11 +53,11 @@ impl Draft {
             base_behavior: behavior.clone(),
             base_context: context.clone(),
             context: context.clone(),
-            base_budget: kib(settings),
+            base_budget: token_limit(settings),
             settings: settings.clone(),
             behavior: behavior.clone(),
             account: None,
-            budget: kib(settings),
+            budget: token_limit(settings),
             notes: Vec::new(),
             folder: None,
         }
@@ -106,7 +106,7 @@ impl Draft {
         self.base["account"] = self.settings["account"].clone();
         self.base["context_budget_bytes"] = json!(budget);
         self.settings["context_budget_bytes"] = json!(budget);
-        self.base_budget = kib(&self.base);
+        self.base_budget = token_limit(&self.base);
         self.base_behavior.clone_from(&sent.behavior);
         self.base_context.clone_from(context);
         if self.context == sent.context {
@@ -130,8 +130,8 @@ fn budget(typed: &str) -> Result<Option<u64>, String> {
         return Ok(None);
     }
     match typed.parse::<u64>() {
-        Ok(k) if (8..=512).contains(&k) => Ok(Some(k * 1024)),
-        _ => Err("Choose a context limit between 8 and 512 KiB.".into()),
+        Ok(k) if (2731..=174762).contains(&k) => Ok(Some(k * 3)),
+        _ => Err("Choose a context limit between 2,731 and 174,762 tokens.".into()),
     }
 }
 
@@ -692,17 +692,22 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
             for (field, label, multiline) in
                 [(head, "Name", false), (text_field, "Instructions", true)]
             {
-                let value = line(w, host, label);
+                let value = if multiline {
+                    let column = look::column(w, host, 6.);
+                    look::label(w, column, look::BODY, SECONDARY, label);
+                    column
+                } else {
+                    line(w, host, label)
+                };
                 let edge = Visual {
                     border: look::EDGE,
                     border_colour: EDGE,
+                    fill: crate::session::CONTROL,
                     radius: look::RADIUS,
                     ..Visual::NONE
                 };
                 let (parent, layout, visual) = if multiline {
-                    let bounded = frame_layout(w, value);
-                    let frame = w.node(value, NodeKind::Box, bounded, edge);
-                    let three = 3. * look::INPUT * look::INPUT_LINE_HEIGHT;
+                    let frame = w.node(value, NodeKind::Box, frame_layout(160.), edge);
                     let layout = LayoutStyle {
                         padding: [
                             FIELD_PAD - RING,
@@ -710,7 +715,6 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                             FIELD_PAD - RING,
                             FIELD_PAD_Y - RING,
                         ],
-                        min: [0., three],
                         ..LayoutStyle::default().w(Sizing::Fill(1.))
                     };
                     (frame, layout, Visual::NONE)
@@ -721,7 +725,7 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     w.node(
                         parent,
                         NodeKind::Scroll,
-                        LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y(),
+                        LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y(),
                         Visual::NONE,
                     )
                 } else {
@@ -756,50 +760,42 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 });
                 only_when(w, cue, move |w| w.get(more));
                 note(w, value, "Saves as you type");
-                overflows(w, parent, f, more);
+                fit_instructions(w, parent, f, layout, more);
             }
         });
     });
 }
 
-const INSTRUCTIONS_LINES: f32 = 6.;
 const RING: f32 = 4.;
 
-fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
-    let theme = w.theme_of(w.rows.item[at as usize]);
-    let (font, pad) = (theme.font(), theme.padding());
-    let cap = INSTRUCTIONS_LINES * look::INPUT * font * look::INPUT_LINE_HEIGHT
-        + 2. * (FIELD_PAD_Y * pad + theme.length(look::EDGE));
-    LayoutStyle {
-        padding: [RING; 4],
-        max: [f32::INFINITY, cap.ceil()],
-        ..LayoutStyle::column().w(Sizing::Fill(1.)).clip()
-    }
+fn frame_layout(height: f32) -> LayoutStyle {
+    LayoutStyle::column()
+        .w(Sizing::Fill(1.))
+        .h(Sizing::Fixed(height))
+        .pad(RING)
+        .clip()
 }
 
-fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) {
+fn fit_instructions(w: &mut World, frame: NodeIdx, field: NodeIdx, layout: LayoutStyle, more: Signal<bool>) {
     let item = w.rows.item[frame as usize];
     let edited = w.fields[&field].changed;
     w.effect(move |w| {
+        w.track_theme();
+        let height = (w.item_size(item)[1] * 0.44).clamp(144., 640.).round();
+        let theme = w.theme_of(item);
+        let inside = height - 2. * (RING * theme.padding() + theme.length(look::EDGE));
+        w.set_layout(frame, frame_layout(height));
+        w.set_layout(field, layout.min_h(inside));
+    });
+    w.effect(move |w| {
         w.track_signal(edited);
         w.track_theme();
-        w.set_layout(frame, frame_layout(w, frame));
         w.item_size(item);
         let id = w.after(50_000_000, move |w| {
-            let Some(state) = w.fields.get_mut(&field) else { return };
-            let area = state.field.area_mut();
-            let count = area.para_count();
-            if count > INSTRUCTIONS_LINES as u32 {
-                w.set(more, true);
-                return;
+            if w.rows.is_live(field) {
+                let viewport = w.rows.parent[field as usize];
+                w.set(more, w.rows.lbox[field as usize].h > w.rows.lbox[viewport as usize].h + 1.);
             }
-            for i in 0..count {
-                area.ensure(&mut w.text, i);
-            }
-            let style = area.style();
-            let cap = (INSTRUCTIONS_LINES * style.size * style.line_height).round();
-            let overflow = area.height() > cap;
-            w.set(more, overflow);
         });
         w.on_cleanup(move |w| w.cancel_timer(id));
     });
@@ -1467,14 +1463,14 @@ fn context_controls(
     let initial = w
         .untrack(|w| read(p, w, record, |d| d.budget.clone()))
         .unwrap_or_default();
-    let limit = field(w, value, "Context limit", &initial, 3);
+    let limit = field(w, value, "Context limit", &initial, 6);
     note(
         w,
         value,
         if external {
-            "8–512 KiB. Leave empty to follow the agent. At 80%, Lince can request compaction if the agent reports usage and offers /compact. Estimates use three bytes per token."
+            "2,731–174,762 tokens. Leave empty to follow the agent. Lince can request compaction at 80% when the agent supports it."
         } else {
-            "8–512 KiB. Leave empty to follow the model, up to 512 KiB. Native requests compact at 80%. The turn budget counts all requests separately."
+            "2,731–174,762 tokens. Leave empty to follow the model. The local limit is approximate. Native requests compact at 80%."
         },
     );
     beside(p, w, value, &["Context limit"]);
@@ -1863,6 +1859,7 @@ fn save(p: &Rc<Panel>, w: &mut World, record: &str, then: Option<Leave>, reset: 
         return;
     }
     let budget = match budget(&draft.budget) {
+        Ok(_) if draft.budget.trim() == draft.base_budget => draft.base["context_budget_bytes"].as_u64(),
         Ok(b) => b,
         Err(e) => {
             w.set(st.saved, format!("Not saved: {e}").into());
@@ -2360,7 +2357,7 @@ mod tests {
         current.saved(&sent, Some(65536), &sent.context);
         assert_eq!(current.changes(), ["Context limit", "Context"]);
         assert_eq!(current.budget, "128");
-        assert_eq!(current.base_budget, "64");
+        assert_eq!(current.base_budget, "21845");
         assert_eq!(current.context["startup"], json!(["another"]));
         assert_eq!(current.base_context, sent.context);
         current.context = Value::Null;

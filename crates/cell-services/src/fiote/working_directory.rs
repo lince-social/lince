@@ -62,6 +62,38 @@ pub(super) fn validate_launch(config: &mut acp::Config) -> Result<(), String> {
 }
 
 impl Host {
+    pub async fn local_branches(
+        &self,
+        thread: &str,
+        directory: &Path,
+        current: &str,
+        switch: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let record = self.thread_fiote(thread).await?;
+        let project = self.turn_project(&record, thread).await?
+            .ok_or("Choose a project folder first.")?;
+        if project.directory != directory || fiote::tools::branch(directory).as_deref() != Some(current) {
+            return Err("The project or branch changed. Refresh the thread.".into());
+        }
+        if project.effective_access() != "commands"
+            || self.thread_choice(thread, &record)?.is_some_and(|c| c.chat_only)
+        {
+            return Err("Switching branches requires project commands.".into());
+        }
+        let command = fiote::tools::RunCommand::new(directory)?;
+        if switch.is_none() {
+            return command.branches(None).await;
+        }
+        let running = self.running.lock().await;
+        if running.keys().any(|(id, owner)| id == thread || owner == &record) {
+            return Err("Wait for the active reply before switching branches.".into());
+        }
+        let result = command.branches(switch).await?;
+        self.revision.fetch_add(1, Ordering::Release);
+        self.changes.bump();
+        Ok(result)
+    }
+
     pub(super) fn turn_scope(
         &self,
         record: &str,

@@ -262,6 +262,10 @@ struct Prefix<'a> {
 
 #[async_trait::async_trait]
 impl TextOutput for Prefix<'_> {
+    fn plan_window(&self, window: crate::provider::PlanWindow) {
+        self.output.plan_window(window);
+    }
+
     fn first_byte(&self) {
         self.output.first_byte();
     }

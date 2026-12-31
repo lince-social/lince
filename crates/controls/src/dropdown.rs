@@ -173,12 +173,7 @@ pub fn with_preview(
             ..Default::default()
         },
     );
-    w.label(
-        toggle,
-        LayoutStyle::default(),
-        look::text(BODY, INK),
-        MARKER,
-    );
+    crate::icon::chevron(w, toggle, true, MUTED);
     let s1 = st.clone();
     look::make_button(w, toggle, Some(def.name.into()), move |w| {
         if s1.open.get().is_some() {

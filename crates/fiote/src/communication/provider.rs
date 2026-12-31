@@ -75,9 +75,28 @@ pub struct Reply {
     pub calls: Vec<ToolCall>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlanWindow {
+    pub window_minutes: u64,
+    pub reset_at: u64,
+    pub used_percent: f64,
+    #[serde(default)]
+    pub remaining_tokens: Option<u64>,
+}
+
+impl PlanWindow {
+    pub fn valid(&self) -> bool {
+        (0.0..=100.).contains(&self.used_percent)
+            && (1..=44640).contains(&self.window_minutes)
+            && self.reset_at > 0
+    }
+}
+
 #[async_trait]
 pub trait TextOutput: Send + Sync {
     fn first_byte(&self) {}
+
+    fn plan_window(&self, _window: PlanWindow) {}
 
     fn preview(&self, _prefix: &str, _text: &str, _delta: &str) {}
 

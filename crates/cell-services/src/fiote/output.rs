@@ -10,6 +10,7 @@ pub(super) struct Output<'a> {
     pub source_message: Option<String>,
     pub usage_path: Option<PathBuf>,
     pub live: Option<stream::Writer>,
+    pub meter: Option<plan::Meter>,
     pub writer: &'a transport::native::NativeTools,
     pub message: &'a str,
     pub text: Mutex<String>,
@@ -153,6 +154,12 @@ fn step_title<'a>(name: &'a str, arguments: &Value) -> &'a str {
 
 #[async_trait::async_trait]
 impl TextOutput for Output<'_> {
+    fn plan_window(&self, window: fiote::provider::PlanWindow) {
+        if let Some(meter) = &self.meter {
+            meter.record(window);
+        }
+    }
+
     fn preview(&self, prefix: &str, text: &str, delta: &str) {
         if let Some(live) = &self.live {
             live.preview(prefix, text, delta);
@@ -419,6 +426,7 @@ mod tests {
             source_message: Some("fixture-user".into()),
             usage_path: None,
             live: None,
+            meter: None,
             writer: &writer,
             message: "fixture",
             text: Default::default(),
@@ -519,6 +527,7 @@ mod tests {
             source_message: Some("fixture-user".into()),
             usage_path: None,
             live: None,
+            meter: None,
             writer: &writer,
             message: "fixture",
             text: Default::default(),

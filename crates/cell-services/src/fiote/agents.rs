@@ -766,6 +766,7 @@ impl Host {
                 source_message: None,
                 usage_path: None,
                 live: None,
+                meter: None,
                 writer: &native,
                 message: &reply,
                 text: Default::default(),

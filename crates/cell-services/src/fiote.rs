@@ -42,6 +42,7 @@ mod output;
 mod pairings;
 pub mod physical_workspace;
 mod pictures;
+mod plan;
 mod profiles;
 mod accounts;
 mod runs;
@@ -146,6 +147,7 @@ pub struct Host {
     revision: Arc<AtomicU64>,
     changes: Changes,
     streams: Arc<stream::Streams>,
+    plans: Arc<plan::Plans>,
 }
 
 #[derive(Clone, Default)]
@@ -314,6 +316,7 @@ impl Host {
             revision: Default::default(),
             changes: Default::default(),
             streams: Default::default(),
+            plans: Arc::new(plan::Plans::open(&directory)),
             engine,
             directory,
             running: Default::default(),
@@ -933,6 +936,8 @@ impl Service for Host {
         let mut status = self.dispatch_request(request).await?;
         if delegated {
             status.hide_operator_details();
+        } else if status.plan_usage.is_null() {
+            status.plan_usage = self.plans.usage("");
         }
         Ok(status)
     }
@@ -2343,6 +2348,7 @@ impl Host {
                 source_message,
                 usage_path: Some(usage_path),
                 live: Some(host.streams.writer(&thread, &reply)),
+                meter: Some(host.meter(&slot)),
                 writer: &native,
                 message: &reply,
                 text: Default::default(),

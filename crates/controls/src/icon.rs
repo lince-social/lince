@@ -60,10 +60,12 @@ pub enum Icon {
     Keyboard,
     Floor,
     Sidebar,
+    ChevronDown,
+    ChevronRight,
 }
 
 const COUNT: usize = crate::icon_art::COUNT;
-const _: () = assert!(Icon::Sidebar as usize + 1 == COUNT);
+const _: () = assert!(Icon::ChevronRight as usize + 1 == COUNT);
 
 pub const RASTER: u32 = 128;
 pub const BASE_SIZE: f32 = 24.0;
@@ -129,6 +131,18 @@ pub fn key(w: &mut World, icon: Icon) -> ImageKey {
 pub fn glyph(w: &mut World, parent: NodeIdx, icon: Icon, side: f32, colour: u32) -> NodeIdx {
     let k = key(w, icon);
     w.glyph_image(parent, LayoutStyle::default().fixed(side, side), k, colour)
+}
+
+pub fn chevron(w: &mut World, parent: NodeIdx, expanded: bool, colour: u32) -> NodeIdx {
+    glyph(w, parent, if expanded { Icon::ChevronDown } else { Icon::ChevronRight }, 18., colour)
+}
+
+pub fn disclosure(w: &mut World, parent: NodeIdx, open: lince_content::reactive::Signal<bool>, colour: u32) {
+    let slot = w.node(parent, NodeKind::Box, LayoutStyle::default().fixed(18., 18.), lince_content::style::Visual::NONE);
+    w.effect(move |w| {
+        let expanded = w.get(open);
+        w.untrack(|w| { chevron(w, slot, expanded, colour); });
+    });
 }
 
 pub fn icon(w: &mut World, parent: NodeIdx, icon: Icon) -> NodeIdx {

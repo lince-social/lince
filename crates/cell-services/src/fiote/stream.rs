@@ -28,17 +28,24 @@ impl Replies {
     }
 
     pub fn snapshot(&self) -> Vec<(String, Arc<str>, Option<u64>)> {
-        self.channel.borrow().values().filter_map(|draft| {
-            let body = draft.body.get(draft.offset..)?;
-            (!body.is_empty()).then(|| (draft.message.clone(), Arc::from(body), draft.rate))
-        }).collect()
+        self.channel
+            .borrow()
+            .values()
+            .filter_map(|draft| {
+                let body = draft.body.get(draft.offset..)?;
+                (!body.is_empty()).then(|| (draft.message.clone(), Arc::from(body), draft.rate))
+            })
+            .collect()
     }
 }
 
 impl Host {
     pub fn live_replies(&self, thread: &str) -> Replies {
         let channel = self.streams.channel(thread);
-        Replies { changes: channel.subscribe(), channel }
+        Replies {
+            changes: channel.subscribe(),
+            channel,
+        }
     }
 }
 
@@ -55,7 +62,10 @@ impl Streams {
     }
 
     pub(super) fn writer(&self, thread: &str, root: &str) -> Writer {
-        Writer { channel: self.channel(thread), root: root.into() }
+        Writer {
+            channel: self.channel(thread),
+            root: root.into(),
+        }
     }
 }
 
@@ -67,7 +77,11 @@ pub(super) struct Writer {
 impl Writer {
     pub fn preview(&self, prefix: &str, text: &str, delta: &str) {
         self.channel.send_modify(|drafts| {
-            let separator = if prefix.is_empty() || text.is_empty() { "" } else { "\n\n" };
+            let separator = if prefix.is_empty() || text.is_empty() {
+                ""
+            } else {
+                "\n\n"
+            };
             let size = prefix.len() + separator.len() + text.len();
             let draft = if let Some(draft) = drafts.get_mut(&self.root) {
                 draft
@@ -103,7 +117,9 @@ impl Writer {
 
     pub fn segment(&self, message: &str, offset: usize) {
         self.channel.send_if_modified(|drafts| {
-            let Some(draft) = drafts.get_mut(&self.root) else { return false };
+            let Some(draft) = drafts.get_mut(&self.root) else {
+                return false;
+            };
             if draft.message == message {
                 return false;
             }
@@ -116,7 +132,8 @@ impl Writer {
 
 impl Drop for Writer {
     fn drop(&mut self) {
-        self.channel.send_if_modified(|drafts| drafts.remove(&self.root).is_some());
+        self.channel
+            .send_if_modified(|drafts| drafts.remove(&self.root).is_some());
     }
 }
 
@@ -129,14 +146,20 @@ mod tests {
         let streams = Streams::default();
         let writer = streams.writer("first", "one");
         let channel = streams.channel("first");
-        let feed = Replies { changes: channel.subscribe(), channel };
+        let feed = Replies {
+            changes: channel.subscribe(),
+            channel,
+        };
         writer.preview("", "café", "café");
         writer.preview("café", "next", "next");
         writer.preview("café", "next!", "!");
         assert_eq!(&*feed.snapshot()[0].1, "café\n\nnext!");
         assert!(streams.channel("other").borrow().is_empty());
         writer.segment("two", "café\n\n".len());
-        assert_eq!(feed.snapshot(), vec![("two".into(), Arc::from("next!"), None)]);
+        assert_eq!(
+            feed.snapshot(),
+            vec![("two".into(), Arc::from("next!"), None)]
+        );
         let other = streams.writer("first", "three");
         other.preview("", "parallel", "parallel");
         drop(writer);

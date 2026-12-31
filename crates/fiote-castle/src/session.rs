@@ -7,8 +7,10 @@ mod faces;
 mod meter;
 mod new_thread;
 mod questions;
+mod quota;
 mod settings;
 mod sidebar;
+mod status_bar;
 mod strip;
 mod usage;
 pub mod voice;
@@ -67,6 +69,16 @@ pub struct McpReply {
     pub clients: Value,
     pub clipboard: Option<Arc<str>>,
 }
+pub const HISTORY: &str = "fiote.plan_history ";
+pub const BRANCHES: &str = "fiote.branches ";
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct Branches {
+    pub thread: String,
+    pub directory: String,
+    pub current: String,
+    pub switch: Option<String>,
+}
+
 pub const STREAM: &str = "fiote.stream ";
 type Replies = Vec<(String, Arc<str>, Option<u64>)>;
 pub type ReadReplies = Arc<dyn Fn() -> Replies + Send + Sync>;
@@ -419,6 +431,7 @@ enum Refocus {
     Nothing,
     Search,
     Menu,
+    OpenMenu,
 }
 
 const SIDEBAR: f32 = 240.0;
@@ -450,14 +463,13 @@ const IDLE_SEND: u32 = look::mixed(
     lince_controls::theme::Token::Ink,
     3,
 );
-const SIDE_EDGE: u32 = look::mixed(
+const SIDE_EDGE: u32 = QUIET_EDGE;
+const CONTROL: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
-    10,
+    2,
 );
 
-const MARKER: f32 = 12.;
-const MARKER_GLYPH: &str = "▼";
 fn follow_height(w: &mut World, node: NodeIdx, layout: LayoutStyle) {
     w.effect(move |w| {
         w.track_theme();
@@ -480,7 +492,7 @@ const CAPTION_W: f32 = 24.;
 const FIELD_PAD: [f32; 4] = [10., 6., 10., 6.];
 fn field_look() -> Visual {
     Visual {
-        fill: 0,
+        fill: CONTROL,
         border: look::EDGE,
         border_colour: QUIET_EDGE,
         radius: look::RADIUS,
@@ -499,14 +511,6 @@ fn popover_look() -> Visual {
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
     follow_height(w, toggle, settings::parts::value_box(w, toggle));
-    if let Some(marker) = w.rows.children(toggle).last() {
-        let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
-        let style = w
-            .styles
-            .intern_text_in(scope, look::text(MARKER, SECONDARY));
-        w.set_text_style(marker, style);
-        w.set_text(marker, Arc::from(MARKER_GLYPH));
-    }
 }
 fn holder(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
@@ -611,19 +615,14 @@ fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
         line,
         field_look(),
         Visual {
-            fill: HOVER,
+            fill: QUIET_EDGE,
             ..field_look()
         },
     );
     line
 }
 fn picker_marker(w: &mut World, line: NodeIdx) {
-    w.label(
-        line,
-        LayoutStyle::default(),
-        look::text(MARKER, SECONDARY),
-        MARKER_GLYPH,
-    );
+    lince_controls::icon::chevron(w, line, true, SECONDARY);
 }
 fn open_full(
     w: &mut World,
@@ -775,7 +774,7 @@ fn main_button(
     s: &str,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    look::button(w, parent, s, f)
+    settings::parts::action(w, parent, s, f)
 }
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {

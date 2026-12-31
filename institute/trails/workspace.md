@@ -49,6 +49,8 @@ Choose by what you want to do. Each preset gives one feature a place to learn it
 
 ### Ship one working path at a time
 
+Include the sample data, units, credits, a preview of the actual exercise and a guide in every package. Before opening the factory view, check that Ailuros and Commons agree on the board revision, unit and lot identifiers.
+
 - [x] Link the tour to Scale, Geist and Ailuros. Use the Ailuros B43 qualification check in Commons and trace one installed board and a different spare.
 - [x] Use the Village entrance test, Matter bracket calculation and Motion visitor in Showoff. The repair runs without importing any other preset.
 - [x] Test the Studio switches, save evidence in Desk and reconcile the practice receipt in Commons. Offer a separate review of the specialist package at each stop.
@@ -475,6 +477,8 @@ Use the regional offer before the end of day 2. Choose 0, 40 or 80 compatible bo
 Use two independent practice Cells on the same canvas. On the left the factory dispatches a truck. On the right the city checks it in. Open a supplier or carrier only when needed. Display the same shipment ID and the role of each viewer.
 
 #### Receive one truck
+
+Trace the first missed Promise to each affected order. For the offline test, dispatch 20 lamps on day 4 and disconnect the city before the day 5 receipt. While two lamps await inspection, the city still needs 102. Reset to the original run after resolving the hold.
 
 - [ ] Represent the order as a Need, compatible Offers and agreed Promises. Use the [matching service](../../crates/engine/src/trust_analysis/matching.rs) to compare units, dates, place and trust. Let the planner inspect the evidence, reject an offer and revise a proposal before both parties agree.
 - [ ] Keep allocation, reservation, physical dispatch, receipt, acceptance and settlement distinct. Show separate owner and custodian while stock travels. A forecast, signed agreement or departure alone cannot satisfy the city Need.

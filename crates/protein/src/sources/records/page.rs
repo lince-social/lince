@@ -71,7 +71,7 @@ impl<'a> Filter<'a> {
         Some(filter)
     }
 
-    fn selection(&self, columns: &'static str) -> QueryBuilder<'_, Sqlite> {
+    fn selection(&self, columns: &'static str) -> QueryBuilder<Sqlite> {
         let mut sql = QueryBuilder::new(columns);
         sql.push(" FROM record WHERE deleted_at IS NULL AND slug IS NOT ")
             .push_bind(LOCAL_CELL_SLUG);

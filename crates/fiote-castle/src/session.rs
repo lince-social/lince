@@ -1049,8 +1049,10 @@ fn chat_only_button(
     look::tip(w, n, look::tr(look::Tr::FioteChatOnlyHelp), false);
 }
 
-fn workspace_scope(shares_view: bool) -> &'static str {
-    if shares_view {
+fn workspace_scope(grant: &lince_component_hosts::FioteGrant) -> &'static str {
+    if grant.relation_only {
+        "can change the selected graph’s Protein"
+    } else if grant.shares_view {
         "can edit sketches and see the shared view"
     } else {
         "can edit sketches"

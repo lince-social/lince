@@ -379,7 +379,8 @@ pub(crate) fn grants(
             who: b.who.clone(),
             thread: thread.clone(),
             target: b.grant.label.clone(),
-            has_sketch: !b.sketch.is_empty(),
+            relation_only: b.grant.relation,
+            has_sketch: !b.grant.relation && !b.sketch.is_empty(),
             shares_view: b.grant.images.load(Ordering::Acquire),
         })
         .collect()

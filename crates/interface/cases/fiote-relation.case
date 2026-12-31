@@ -88,6 +88,7 @@ wait for label "Updated the existing graph." in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait rest
 expect group "Relation Castle" count 1
+expect button "Workspace access" in "Fiote Castle" value "*can change the selected graph*"
 wait for button "Fiote graph match"
 expect button "Fiote unrelated record" absent
 emit "edit-query" item "Relation Castle"

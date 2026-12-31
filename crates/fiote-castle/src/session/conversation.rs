@@ -1277,14 +1277,19 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
         let live = w.read(held);
         let summary = match live.as_slice() {
             [] => return,
-            [one] => format!("{} {}", one.who, workspace_scope(one.shares_view)),
+            [one] => format!("{} {}", one.who, workspace_scope(one)),
             many => {
                 let count = many.len();
                 let sharing = many.iter().filter(|g| g.shares_view).count();
-                if sharing == 0 {
-                    format!("{count} Fiotes can edit sketches")
+                let scope = if many.iter().any(|g| g.relation_only) {
+                    "have workspace access"
                 } else {
-                    format!("{count} Fiotes can edit sketches · Sharing the view with {sharing}")
+                    "can edit sketches"
+                };
+                if sharing == 0 {
+                    format!("{count} Fiotes {scope}")
+                } else {
+                    format!("{count} Fiotes {scope} · Sharing the view with {sharing}")
                 }
             }
         };
@@ -1369,12 +1374,7 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
                 line,
                 look::BODY,
                 look::INK,
-                &format!(
-                    "{} · {} · {}",
-                    g.who,
-                    g.target,
-                    workspace_scope(g.shares_view)
-                ),
+                &format!("{} · {} · {}", g.who, g.target, workspace_scope(&g)),
             );
             let (grants, key) = (grants.clone(), g.key.clone());
             plain(w, line, "Revoke", move |w| (grants.revoke)(w, &key));

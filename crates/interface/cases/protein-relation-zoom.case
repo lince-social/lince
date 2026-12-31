@@ -1,0 +1,58 @@
+case relation_zoom_interaction
+tags interface protein park
+output 1440x900
+record rule "Mover"
+camera 20000 0 zoom 1
+settle 0.5
+place "Relation Sand"
+edit on
+wait for button "Physics"
+click button "Physics"
+wait for field "Center force value"
+expect field "Center force value" value "0.04"
+click field "Center force value"
+key Ctrl+A
+type "0"
+key Enter
+expect field "Center force value" value "0"
+key Escape
+settle 0.3
+click button "Configure Protein"
+wait for button "Add a condition" in "Protein Castle"
+edit off
+wait gone button "Physics"
+settle 0.35
+click button "Add a condition" in "Protein Castle"
+choose combo "Condition" in "Protein Castle" "Kind"
+click field "Record kind" in "Protein Castle"
+wait for button "Rule"
+settle 0.3
+click button "Rule"
+settle 0.3
+click button "Run this query and keep results live" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Live"
+click button "Remove this Castle from the workspace" in "Protein Castle"
+wait gone group "Protein Castle"
+wait for button "Mover"
+settle 1
+snapshot "initial"
+camera 20000 0 zoom 0.25
+settle 1
+snapshot "zoomed"
+drag group "Relation Sand" from 42 58 to 102 58 over 0.6
+wait for group "Relation Sand" left 630 within 12
+snapshot "panned"
+camera 20000 0 zoom 0.25
+settle 0.5
+drag group "Relation Sand" from 158.5 150 to 218.5 150 over 0.3
+settle 0.4
+snapshot "moved"
+camera 20000 0 zoom 1
+wait for button "Mover" left 983 within 15
+snapshot "returned"
+camera 20000 0 zoom 0.1
+settle 1
+drag group "Relation Sand" from 87.4 60 to 87.4 60
+settle 0.5
+wait for field "Title" value "Mover"
+snapshot "clicked"

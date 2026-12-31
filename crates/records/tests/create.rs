@@ -737,6 +737,19 @@ fn cancel_removes_the_castle() {
 }
 
 #[test]
+fn create_keeps_the_interface_text_colour_on_its_accent_fill() {
+    let (d, _r) = opened();
+    let create = d.find(Role::Button, "Create").unwrap();
+    let w = &d.c.w;
+    let theme = w.theme_of(CASTLE);
+    let ink = theme.colour(lince_controls::look::INK);
+    let text = w.styles.t(w.rows.text_style(create).unwrap());
+    let fill = w.styles.v(w.rows.vstyle[create as usize]).fill;
+    assert_eq!(text.colour, ink);
+    assert_eq!(theme.readable_text_on(text.colour, fill), ink);
+}
+
+#[test]
 fn the_form_stays_within_the_placed_castle_and_its_fields_scroll() {
     let (d, _r) = opened();
     for name in ["Create", "Cancel"] {

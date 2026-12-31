@@ -183,6 +183,38 @@ fn customization_unlocks_only_this_edit_session_and_keeps_the_entry_controls() {
 }
 
 #[test]
+fn toolbar_buttons_are_compact_with_light_edges_only_on_the_strip() {
+    use lince_controls::look;
+    use lince_controls::theme::Token;
+
+    let (mut rig, _, _) = start([1280., 800.], 1.);
+    let edge = look::mixed(Token::Surface, Token::Ink, 8);
+    for (name, width) in [
+        (toolbar::EDIT_OFF, 36.0),
+        (toolbar::FOCUS, 72.0),
+        (toolbar::VIEW, 54.0),
+        ("Zoom in", 36.0),
+        (toolbar::RESET_ZOOM, 57.6),
+    ] {
+        let n = rig.find(Role::Button, name);
+        let [_, _, w, h] = rig.d.node_rect(n).unwrap();
+        assert!(
+            (w - width).abs() < 0.1 && (h - 36.).abs() < 0.1,
+            "{name} {w}×{h}"
+        );
+        let world = &rig.d.c.w;
+        let v = world.styles.v_src(world.rows.vstyle[n as usize]);
+        assert_eq!(v.border_colour, edge, "{name}");
+        assert_eq!(v.fill, look::CONTROL_FILL);
+    }
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    let general = rig.find(Role::Button, "General");
+    let world = &rig.d.c.w;
+    let v = world.styles.v_src(world.rows.vstyle[general as usize]);
+    assert_ne!(v.border_colour, edge);
+}
+
+#[test]
 fn detaching_the_toolbar_buttons_preserves_the_original_edit_action() {
     use lince_content::vocab::{Lod, command};
     use lince_workspace::Kind;

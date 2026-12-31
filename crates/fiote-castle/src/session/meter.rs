@@ -648,7 +648,7 @@ mod tests {
                 }))));
                 panel.fresh.borrow_mut().automatic = true;
                 let changed = w.signal(());
-                mount(&panel, w, root, Rc::new(|_| 3), Some(changed));
+                mount(&panel, w, root, root, Rc::new(|_| 3), Some(changed));
                 assert!(mounted.set((panel, changed)).is_ok());
             }),
         );
@@ -697,7 +697,7 @@ mod tests {
                         "messages":[{"Tool":{"text":"Project card created"}}]
                     }}
                 }))));
-                mount(&panel, w, root, Rc::new(|_| 0), None);
+                mount(&panel, w, root, root, Rc::new(|_| 0), None);
             }),
         );
         let meter = stage.find(Role::Button, "Inspect context").unwrap();
@@ -740,6 +740,7 @@ mod tests {
                 mount(
                     &panel,
                     w,
+                    col,
                     col,
                     Rc::new(move |w| {
                         w.field_value(field)

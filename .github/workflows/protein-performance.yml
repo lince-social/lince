@@ -1,5 +1,11 @@
 name: Protein query performance
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Optional commit SHA for side-by-side measurements
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -34,6 +40,8 @@ jobs:
             target/release
           key: protein-scale-${{ steps.toolchain.outputs.version }}-${{ hashFiles('Cargo.lock', '.github/workflows/protein-performance.yml') }}
       - name: Measure file-backed record, link and aggregate queries
+        env:
+          BASELINE: ${{ inputs.baseline }}
         shell: bash
         run: |
           set -euo pipefail
@@ -41,9 +49,25 @@ jobs:
           export HOME="$(mktemp -d)" LINCE_CONTENT="$GITHUB_WORKSPACE/institute/trails"
           export XDG_STATE_HOME="$HOME/state" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache" XDG_CONFIG_HOME="$HOME/config"
           mkdir -p target
-          export LINCE_SCALE_DIR="$(mktemp -d "$GITHUB_WORKSPACE/target/protein-scale.XXXXXXXX")"
-          cargo test --release --locked -p protein --test record_scale -- --ignored --nocapture --test-threads=1 | tee target/protein-scale.log
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          measure() {
+            export LINCE_SCALE_DIR="$(mktemp -d "$CARGO_TARGET_DIR/protein-scale.XXXXXXXX")"
+            cargo test --release --locked -p protein --test record_scale -- --ignored --nocapture --test-threads=1 | tee "$CARGO_TARGET_DIR/protein-scale-$1.log"
+          }
+          if [[ -n "$BASELINE" ]]; then
+            [[ "$BASELINE" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --depth=1 origin "$BASELINE"
+            baseline="$(mktemp -d)"
+            git archive "$BASELINE" | tar -x -C "$baseline"
+            cp --parents crates/protein/tests/{record_scale.rs,support/record_scale.rs} "$baseline"
+            (cd "$baseline" && measure before)
+          fi
+          measure after
+          if [[ -n "$BASELINE" ]]; then
+            diff <(grep -o 'SCALE .* hash=[0-9a-f]*' target/protein-scale-before.log) <(grep -o 'SCALE .* hash=[0-9a-f]*' target/protein-scale-after.log)
+          fi
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: protein-scale
-          path: target/protein-scale.log
+          path: target/protein-scale-*.log

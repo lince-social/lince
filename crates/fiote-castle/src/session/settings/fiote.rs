@@ -628,7 +628,8 @@ fn who(
             guard(w, b);
         });
     });
-    identity(p, w, s, record);
+    let editor = Rc::new(Cell::new(NIL));
+    identity(p, w, s, record, editor.clone());
     let value = line(w, s, "Inherits from");
     let (panel, rec) = (p.clone(), record.to_owned());
     let choices: Choices = {
@@ -693,31 +694,41 @@ fn who(
         choices,
         chosen,
     );
+    let (panel, current) = (p.clone(), record.to_owned());
     closed(w, s, "All instructions", move |w, body| {
-        let all = look::column(w, body, 8.);
-        w.effect(move |w| {
+        let all = look::column(w, body, 4.);
+        let (panel, current, editor) = (panel.clone(), current.clone(), editor.clone());
+        let sources = w.memo(move |w| {
             let s = w.read(status);
+            (s["instructions"].clone(), s["instruction_error"].clone())
+        });
+        w.effect(move |w| {
+            let (sources, error) = w.read(sources);
             w.untrack(|w| {
-                note(w, all, text(&s, "instruction_error"));
-                for source in array(&s["instructions"]) {
-                    let section = w.node(
-                        all,
-                        NodeKind::Box,
-                        LayoutStyle::column().w(Sizing::Fill(1.)).pad(12.).gap(8.),
-                        crate::session::field_look(),
-                    );
-                    note(w, section, text(source, "title"));
-                    words(w, section, text(source, "body"));
-                }
-                if array(&s["instructions"]).is_empty() {
+                note(w, all, error.as_str().unwrap_or(""));
+                if array(&sources).is_empty() {
                     note(w, all, "No instructions yet.");
                 }
+                crate::session::usage::prompt_sources(
+                    &panel,
+                    w,
+                    all,
+                    array(&sources),
+                    Some((&current, &editor)),
+                );
             });
         });
+        w.reveal_after_layout(all);
     });
 }
 
-fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
+fn identity(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    instruction_editor: Rc<Cell<NodeIdx>>,
+) {
     let (Some(head), Some(text_field)) = (w.schema.id("head"), w.schema.id("body")) else {
         return;
     };
@@ -810,6 +821,7 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     crate::session::follow_height(w, f, layout);
                     continue;
                 }
+                instruction_editor.set(f);
                 let more = w.signal(false);
                 let cue = w.node(value, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
                 w.effect(move |w| {
@@ -846,7 +858,7 @@ fn fit_instructions(
     let edited = w.fields[&field].changed;
     w.effect(move |w| {
         w.track_theme();
-        let height = (w.item_size(item)[1] * 0.44).clamp(144., 640.).round();
+        let height = (w.item_size(item)[1] - 168.).clamp(180., 1040.).round();
         let theme = w.theme_of(item);
         let inside = height - 2. * (RING * theme.padding() + theme.length(look::EDGE));
         w.set_layout(frame, frame_layout(height));

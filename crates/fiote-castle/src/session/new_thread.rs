@@ -1030,6 +1030,7 @@ fn message(
         p,
         w,
         parent,
+        parent,
         Rc::new(move |w| {
             let Some(field) = w.fields.get(&field) else {
                 return 0;

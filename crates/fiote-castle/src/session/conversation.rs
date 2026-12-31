@@ -89,13 +89,18 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         caption(w, view, "This thread is not available in this Cell.");
         return;
     };
-    status_bar::mount(p, w, col);
-    let context = look::stack(w, col);
+    let status = status_bar::mount(p, w, col);
+    let context = w.node(
+        status,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).min_w(184.),
+        Visual::NONE,
+    );
     let defaults = p.defaults;
     settings::parts::only_when(w, context, move |w| {
         w.get(defaults)["show_context"] != false
     });
-    meter::mount(p, w, context, handle.draft_bytes.clone(), None);
+    meter::mount(p, w, context, col, handle.draft_bytes.clone(), None);
     p.handle.replace(Some(handle.clone()));
     let panel = p.clone();
     w.on_cleanup(move |_| {

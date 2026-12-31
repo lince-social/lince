@@ -27,6 +27,7 @@ const SHOWN: [&str; 17] = [
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let (_, page) = scroll_page(w, body);
+    w.set_layout(page, look::column_layout().gap(12.));
     let panel = p.clone();
     let back = settings::parts::buttons(w, page);
     plain(w, back, "← Conversation", move |w| {
@@ -65,14 +66,19 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let content = w.node(
         page,
         NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.)).gap(24.),
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.))
+            .gaps(28., 18.)
+            .align(Align::Start, Align::Start),
         Visual::NONE,
     );
     let note = p.status;
     look::status(w, page, "Fiote conversation status", move |w| w.get(note));
     let pick: FolderPick = Rc::default();
     folder_granted(p, w, &pick);
-    let part = section(w, content, "Who answers");
+    let left = column(w, content);
+    let right = column(w, content);
+    let part = section(w, left, "Who answers");
     let controls = look::column(w, part, 0.);
     let accounts = p.accounts;
     let speaker_rows = w.memo(move |w| {
@@ -117,31 +123,93 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 if !v["agent"].is_null() {
                     agent::session(&panel, w, part, v);
                 }
-                let part = section(w, content, "Folders");
+                let part = section(w, right, "Folders");
                 folders(&panel, w, part, v, &pick);
-                let part = section(w, content, "Instructions");
+                let part = section(w, left, "Instructions");
                 usage::instructions(&panel, w, part, s.clone(), &thread);
             }
-            let part = section(w, content, "Use");
-            usage::report(w, part, v);
+            let part = section(w, right, "Use");
+            usage::reports(w, part, v);
             if !has_record {
                 return;
             }
-            let part = section(w, content, "Outside access");
+            let part = section(w, right, "Outside access");
             outside(&panel, w, part, &s, &thread);
         });
     });
 }
 
+fn column(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    let col = look::form_column(w, parent, 352.);
+    let item = w.rows.item[parent as usize];
+    w.effect(move |w| {
+        let width = (w.item_size(item)[0] - 64.).clamp(0., 352.);
+        w.set_layout(col, look::column_layout().min_w(width).gap(20.));
+    });
+    col
+}
+
 fn section(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
-    let part = w.node(
-        parent,
+    let part = look::column(w, parent, 8.);
+    let heading = look::row(w, part, 6.);
+    look::label(w, heading, look::SUBTITLE, look::INK, name);
+    let hint = match name {
+        "Who answers" => {
+            "Model and thinking choices here apply only to this thread. Chat only disables tools."
+        }
+        "Instructions" => {
+            "These instructions were saved with this thread. Select a source to edit its Fiote."
+        }
+        "Folders" => {
+            "A project folder overrides the Fiote folder for this thread. Commands run offline unless you grant an exception."
+        }
+        "Outside access" => {
+            "A connected app can use this thread’s enabled tools, including approved folder and canvas access. Only share a token with a trusted app."
+        }
+        _ => "Token counts and costs are reported by the provider when available.",
+    };
+    let info = w.node(
+        heading,
         NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),
+        LayoutStyle::row()
+            .fixed(22., 22.)
+            .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
-    look::section_heading(w, part, name);
+    lince_controls::icon::glyph(w, info, lince_controls::icon::Icon::Info, 14., SECONDARY);
+    look::tip(w, info, hint, true);
+    w.node(
+        heading,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fixed(1.)),
+        Visual {
+            fill: look::DIVIDER,
+            ..Visual::NONE
+        },
+    );
     part
+}
+
+fn setting(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
+    let row = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.))
+            .gaps(8., 4.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let label = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fixed(86.)),
+        Visual::NONE,
+    );
+    look::paragraph(w, label, look::SMALL, SECONDARY, name);
+    look::form_column(w, row, 132.)
 }
 
 fn automatic(s: &Value) -> bool {
@@ -444,41 +512,32 @@ fn project_policy(
         .iter()
         .position(|(value, _)| *value == text(policy, "budget"))
         .unwrap_or_default();
-    caption(
-        w,
-        parent,
-        &format!("{} · {}", goals[goal].1, limits[limit].1),
-    );
     let (record, thread, panel) = (record.to_owned(), thread.to_owned(), p.clone());
     settings::parts::closed(w, parent, "Coding preferences", move |w, parent| {
         let body = operator_group(w, parent);
         let target = w.signal(goal);
         let budget = w.signal(limit);
-        caption(w, body, "How far to take coding tasks");
+        let goal_row = setting(w, body, "Goal");
         lince_controls::select(
             w,
-            body,
+            goal_row,
             "Coding goal",
             goals.iter().map(|v| Arc::from(v.1)).collect(),
             target,
         );
-        caption(
-            w,
-            body,
-            "Investigate offers only file reading. Other choices restore the folder permissions shown above. Publishing still requires your authorization.",
-        );
-        caption(w, body, "Budget per reply");
+        let budget_row = setting(w, body, "Budget");
         lince_controls::select(
             w,
-            body,
+            budget_row,
             "Reply budget",
             limits.iter().map(|v| Arc::from(v.1)).collect(),
             budget,
         );
-        caption(
+        look::tip(
             w,
-            body,
-            "Summaries share the token budget and can bring total requests to twice the count shown. Usage can be missing or delayed. Limits pause work between requests and cannot guarantee a price.",
+            budget_row,
+            "Usage may be delayed. Summaries count toward the limit. This budget does not guarantee a price.",
+            true,
         );
         let (id, fiote) = (thread.clone(), record.clone());
         panel.operator_button(w, body, "Save coding preferences", move |p, w| {
@@ -494,6 +553,36 @@ fn project_policy(
                 }),
             );
         });
+    });
+}
+
+fn permissions(
+    p: &Rc<Panel>,
+    w: &mut World,
+    part: NodeIdx,
+    record: &str,
+    thread: Option<&str>,
+    directory: &str,
+    scope: &str,
+) {
+    if matches!(scope, "bypass" | "unrestricted") {
+        settings::folder_permissions(p, w, part, record, thread, directory, scope, false);
+        return;
+    }
+    let panel = p.clone();
+    let thread = thread.map(str::to_owned);
+    let (id, directory, scope) = (record.to_owned(), directory.to_owned(), scope.to_owned());
+    settings::parts::closed_row(w, part, "Folder permissions", move |w, body| {
+        settings::folder_permissions(
+            &panel,
+            w,
+            body,
+            &id,
+            thread.as_deref(),
+            &directory,
+            &scope,
+            false,
+        );
     });
 }
 
@@ -514,22 +603,8 @@ pub(super) fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pi
             .iter()
             .any(|c| text(c, "fiote") == record && c["chat_only"] == true)
         {
-            caption(
-                w,
-                part,
-                "Chat only disables all tools. Turn it off under Who answers to use these settings.",
-            );
-        } else if path.is_empty() {
-            caption(
-                w,
-                part,
-                if text(&s["working_directory"], "effective").is_empty() {
-                    "Choose a folder to give this thread project tools."
-                } else {
-                    "This thread can read, edit and run commands in the Fiote folder."
-                },
-            );
-        } else {
+            caption(w, part, "Chat only is on. Folder tools are disabled.");
+        } else if !path.is_empty() {
             settings::parts::folder_path(
                 w,
                 part,
@@ -542,9 +617,10 @@ pub(super) fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pi
             part,
             look::BODY,
             look::WARNING,
-            "Choosing a project folder enables file edits and offline commands inside that folder.",
+            "Choosing a folder allows edits and offline commands.",
         );
-        let row = settings::parts::buttons(w, part);
+        let project_controls = setting(w, part, "This thread");
+        let row = look::wrap_row(w, project_controls);
         let (fiote, id, selected) = (record.clone(), thread.clone(), pick.clone());
         p.operator_button(w, row, "Choose project folder", move |p, w| {
             choose_folder(p, w, &selected, &fiote, Some(id.clone()));
@@ -568,13 +644,9 @@ pub(super) fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pi
                     );
                 });
             }
-            caption(
-                w,
-                part,
-                "Changes apply to the next reply. Lince permissions are separate.",
-            );
+
             if current == "commands" && text(&project["policy"], "goal") != "investigate" {
-                settings::folder_permissions(
+                permissions(
                     p,
                     w,
                     part,
@@ -582,17 +654,12 @@ pub(super) fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pi
                     Some(&thread),
                     path,
                     text(s, "project_scope"),
-                    false,
                 );
             }
             project_policy(p, w, part, &record, &thread, project);
         }
-        caption(
-            w,
-            part,
-            "Fiote folder · applies across threads and allows commands",
-        );
     }
+    let part = setting(w, part, "Fiote folder");
     let wd = &s["working_directory"];
     let effective = text(wd, "effective");
     if effective.is_empty() {
@@ -607,7 +674,7 @@ pub(super) fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pi
         settings::parts::folder_path(
             w,
             part,
-            &format!("Working folder · {}", settings::folder_label(s)),
+            &settings::folder_label(s),
             look::text(look::BODY, look::INK),
         );
     }
@@ -623,16 +690,7 @@ pub(super) fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pi
             choose_folder(p, w, &pick, &fiote, None);
         });
         if !effective.is_empty() && text(&s["project"], "directory").is_empty() {
-            settings::folder_permissions(
-                p,
-                w,
-                part,
-                &record,
-                None,
-                effective,
-                text(wd, "scope"),
-                false,
-            );
+            permissions(p, w, part, &record, None, effective, text(wd, "scope"));
         }
         if !text(wd, "configured").is_empty() {
             p.operator_button(w, row, "Remove", move |p, w| {
@@ -730,17 +788,7 @@ fn choices(
         let (fiote, name) = (fiote.as_str(), name.as_str());
         let chat_only = stored["chat_only"] == true;
         let can_choose_chat = chat_only || uses_model(accounts, fiote);
-        let shown_model = match selected.model.as_str() {
-            "" => "Its own model",
-            model => model,
-        };
-        let thinking = selected.reasoning.as_deref().unwrap_or("Automatic");
-        let speed = if selected.fast {
-            "Fast"
-        } else {
-            "Standard speed"
-        };
-        let one = look::column(w, body, 4.);
+        let one = look::column(w, body, 8.);
         let top = w.node(
             one,
             NodeKind::Box,
@@ -758,30 +806,9 @@ fn choices(
             look::text(look::BODY, look::INK),
             name,
         );
-        let scope = if selected.overridden {
-            "Thread override"
-        } else {
-            "Fiote default"
-        };
-        let summary = match lacks {
-            Some(lacks) => lacks.state(),
-            None => format!("{shown_model} · {thinking} thinking · {speed} · {scope}"),
-        };
-        let said = w.label(
-            one,
-            LayoutStyle::default().w(Sizing::Fill(1.)),
-            look::text(look::SMALL, SECONDARY),
-            &summary,
-        );
-        w.semantics(
-            said,
-            Semantics {
-                role: Role::Label,
-                name: Some(format!("{name} answers with").into()),
-                value: Some(summary.clone().into()),
-                ..Default::default()
-            },
-        );
+        if let Some(reason) = &lacks {
+            caption(w, one, &reason.state());
+        }
         let offered = model_offers(accounts);
         let has_models =
             !offered.is_empty() || array(accounts).iter().any(|a| text(a, "route") == "model");
@@ -849,9 +876,18 @@ fn choices(
         let base = choice.clone();
         let current = selected.index(&offered);
         let (q, thread_id) = (p.clone(), thread.to_owned());
-        thread_model_picker(p, w, line, name, &selected, &offered, move |w, offer| {
-            choose_model(&q, w, &thread_id, base.clone(), offer);
-        });
+        let model_row = setting(w, one, "Model");
+        thread_model_picker(
+            p,
+            w,
+            model_row,
+            name,
+            &selected,
+            &offered,
+            move |w, offer| {
+                choose_model(&q, w, &thread_id, base.clone(), offer);
+            },
+        );
         let now = current.and_then(|i| offered.get(i)).cloned();
         if let Some(offer) = now.as_ref().filter(|o| o.fast) {
             let on = choice["fast"] == true;
@@ -887,9 +923,10 @@ fn choices(
             .and_then(|r| levels.iter().position(|l| l == r))
             .map_or(0, |i| i + 1);
         let (q, thread_id, base) = (p.clone(), thread.to_owned(), choice.clone());
+        let thinking = setting(w, one, "Thinking");
         let combo = lince_controls::dropdown(
             w,
-            line,
+            thinking,
             lince_controls::DropdownDef {
                 name: &format!("Thinking for {name}"),
                 placeholder: "Automatic",
@@ -918,11 +955,7 @@ pub(super) fn outside(p: &Rc<Panel>, w: &mut World, body: NodeIdx, data: &Status
         .iter()
         .find(|c| text(c, "thread") == thread);
     let Some(connection) = connection else {
-        caption(
-            w,
-            body,
-            "Opening shares this thread’s enabled Fiote tools with the connected app, including any project files, commands and workspace access you allow. Only share the token with a trusted app.",
-        );
+        caption(w, body, "Connected apps can use this thread’s tools.");
         let row = settings::parts::buttons(w, body);
         p.send_button(
             w,

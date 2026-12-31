@@ -264,6 +264,7 @@ expect label "Where does adding a contact get confusing?" in "Fiote" shown
 expect button "To" in "Fiote" value "Design"
 expect image "Design" in "Fiote" shown
 wait for button "Thread model" in "Fiote" value "careful-2"
+wait for button "Go to your message 1" in "Fiote" value "Where does adding a contact*"
 expect combo "Model for Design" in "Fiote" absent
 expect field "Message" in "Fiote" focused
 
@@ -332,6 +333,9 @@ expect label "Folders" in "Fiote" shown
 expect label "Outside access" in "Fiote" shown
 expect combo "Model for Design" in "Fiote" value "Scripted Careful*"
 expect button "Use Fiote's settings again" in "Fiote" shown
+expect button "Requests and costs" in "Fiote" collapsed
+click button "Requests and costs" in "Fiote"
+wait for button "Requests and costs" in "Fiote" expanded
 expect any "*tokens*" in "Fiote" shown
 expect any "*Not reported*" in "Fiote" shown
 key Escape

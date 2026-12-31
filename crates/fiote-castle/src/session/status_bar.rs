@@ -264,7 +264,7 @@ fn concise(value: &str, max: usize) -> String {
     format!("{}…{end}", value.chars().take(max - 6).collect::<String>())
 }
 
-pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
     let pick = details::FolderPick::default();
     details::folder_granted(p, w, &pick);
     let row = w.node(
@@ -398,6 +398,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         },
     );
     anchor.set(gear);
+    row
 }
 
 fn open(
@@ -537,7 +538,7 @@ fn open(
                             When available, completed speed uses reported output minus reasoning \
                             tokens, from first to last text.",
                             );
-                            usage::report(w, col, s);
+                            usage::reports(w, col, s);
                         }
                         Field::Plan => {
                             quota::show(w, col, &s["plan_usage"], now);

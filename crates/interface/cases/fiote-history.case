@@ -107,7 +107,7 @@ wait gone check "Tokens per second" in "Status bar"
 expect button "Tokens per second" in "Fiote Castle" absent
 click button "Thread activity" in "Fiote Castle"
 wait for button "Thread details" in "Thread activity"
-key Escape
+click button "Thread activity" in "Fiote Castle"
 wait gone button "Thread details" in "Thread activity"
 click button "Thread menu" in "Fiote Castle"
 wait for button "Delete thread" in "Thread menu"

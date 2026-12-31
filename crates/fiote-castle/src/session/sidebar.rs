@@ -11,7 +11,7 @@ use lince_content::{
 use lince_controls::icon::Icon;
 
 const LIMIT: usize = 200;
-const ROW_H: f32 = 44.;
+const ROW_H: f32 = 52.;
 
 #[derive(Clone, PartialEq)]
 enum Entry {
@@ -612,7 +612,8 @@ fn check_button(
         card,
         NodeKind::Box,
         LayoutStyle::row()
-            .fixed(26., 30.)
+            .fixed(32., 32.)
+            .pad(6.)
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
@@ -627,6 +628,16 @@ fn check_button(
         look::tip(w, button, "Check after Fiote finishes", false);
     } else {
         let (panel, nav, id) = (p.clone(), nav.clone(), r.thread.clone());
+        look::hover_visual(
+            w,
+            button,
+            Visual::NONE,
+            Visual {
+                fill: HOVER,
+                radius: look::RADIUS,
+                ..Visual::NONE
+            },
+        );
         pressable(w, button, &label, move |w| {
             move_thread(&panel, w, &nav, &id, i8::from(checked), Vec::new());
         });
@@ -749,6 +760,8 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
             .h(Sizing::Fixed(ROW_H))
+            .pad_xy(4., 4.)
+            .gap(4.)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
@@ -756,11 +769,11 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         card,
         NodeKind::Box,
         LayoutStyle {
-            padding: [indent, 0., 2., 0.],
+            padding: [indent, 2., 4., 2.],
             ..LayoutStyle::row()
                 .w(Sizing::Fill(1.))
-                .h(Sizing::Fixed(ROW_H))
-                .gap(8.)
+                .h(Sizing::Fill(1.))
+                .gap(6.)
                 .align(Align::Start, Align::Centre)
         },
         Visual::NONE,

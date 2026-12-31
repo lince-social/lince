@@ -19,7 +19,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 pub(in crate::session) const SECONDARY: u32 = crate::session::SECONDARY;
 pub(in crate::session) const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
 pub(in crate::session) const HAIRLINE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
-pub(in crate::session) const EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 4);
+pub(in crate::session) const EDGE: u32 = look::CONTROL_EDGE;
 const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
 const TRACK_OFF: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
 const TRACK_ON: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
@@ -39,13 +39,7 @@ thread_local! {
         RefCell::default();
 }
 
-const FIELD: Visual = Visual {
-    fill: crate::session::CONTROL,
-    border: look::EDGE,
-    border_colour: EDGE,
-    radius: look::RADIUS,
-    shadow: None,
-};
+const FIELD: Visual = look::CONTROL;
 
 const REST: Visual = Visual {
     fill: 0,
@@ -745,7 +739,7 @@ fn action_style(w: &mut World, n: NodeIdx, primary: bool) {
         n,
         rest,
         Visual {
-            fill: look::mixed(Token::SandBackground, Token::Ink, 4),
+            fill: look::CONTROL_EDGE,
             ..rest
         },
     );

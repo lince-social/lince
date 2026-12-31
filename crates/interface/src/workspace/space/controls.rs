@@ -175,7 +175,7 @@ fn events(w: &mut World, picture: NodeIdx, h: &Rc<Surface>) {
 
 fn stop(h: &Rc<Surface>, w: &mut World) {
     h.stop();
-    if h.placing.take().is_some() {
+    if h.placing.take().is_some() || h.brush.take().is_some() {
         w.set(h.message, String::new());
     }
     h.remember();
@@ -291,6 +291,7 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                 "The local grid follows the selected object. With it enabled, use Edit to add a shape and click where it should sit on the grid. The canvas grid follows the camera’s reference frame.",
             );
         }
+        Menu::Layers => layers(w, panel, h),
         Menu::Help => {
             look::label(w, panel, 15., MINT, "Free navigation");
             look::paragraph(
@@ -462,6 +463,21 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
     let s = h.data.borrow();
     let v = h.camera.borrow();
     let refs = navigation::camera(&s, &v);
+    let map = h.earth.borrow();
+    if map.range > 0. {
+        let credit = block(w, parent, free(14., (height - 88.).max(0.)).pad(5.));
+        look::label(
+            w,
+            credit,
+            11.,
+            SUB,
+            "© OpenStreetMap contributors · VersaTiles · Mapterhorn · Copernicus / NASA",
+        );
+        for (text, x, y) in &map.labels {
+            let tag = block(w, parent, free(x * width, y * height).pad(3.));
+            look::label(w, tag, 12., INK, text);
+        }
+    }
     let focal = 0.5 * height as f64 / (v.fov.to_radians() * 0.5).tan();
     if s.markers && !s.grids[1] {
         let mut occupied: Vec<(f32, f32, f32)> = vec![];
@@ -593,6 +609,8 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     let c = h.clone();
     w.effect(move |w| {
         if w.item_demand(c.item).0 == lince_wire::Lod::Hidden {
+            c.earth.borrow_mut().pause();
+            c.stop();
             return;
         }
         w.get(c.generation);
@@ -600,12 +618,13 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         let factor = (2048. / x.max(y)).min(1.);
         let size = [x, y].map(|a| (factor * a).round().clamp(1., 2048.) as u32);
         let first = initial.replace(false);
-        let view = render::draw(
+        let plan = earth::Plan::new(
             &c.data.borrow(),
             &c.camera.borrow(),
-            size,
-            first || c.moving.get(),
+            f64::from(size[0]) / f64::from(size[1]),
         );
+        c.stream(w, plan.as_ref());
+        let view = render::scene(&c, size, first || c.moving.get(), plan.as_ref());
         w.update_scale_view(picture, view);
         if first {
             w.watch_presentation(c.item, stamp);
@@ -688,6 +707,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     button(w, row, "Focus", h, |h, w| h.focus(w));
     button(w, row, "Edit", h, |h, w| toggle(w, h, Menu::Edit));
     button(w, row, "Grids", h, |h, w| toggle(w, h, Menu::Grids));
+    button(w, row, "Layers", h, |h, w| toggle(w, h, Menu::Layers));
     button(w, row, "Help", h, |h, w| toggle(w, h, Menu::Help));
     let c = h.clone();
     w.effect(move |w| {
@@ -763,4 +783,184 @@ pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) {
             Arc::from(format!("{}×", h.speed.get()))
         },
     );
+}
+
+fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
+    use earth::Tool;
+    let g = h.data.borrow().globe.clone();
+    let info = h.earth.borrow();
+    let row = look::row(w, panel, 5.);
+    for (name, city) in [("Terrain", false), ("City", true)] {
+        let label = if city == g.city {
+            format!("✓ {name}")
+        } else {
+            name.into()
+        };
+        button(w, row, &label, h, move |h, w| {
+            h.edit(w, |s| s.globe.city = city);
+            w.set_always(h.menu, Menu::Layers);
+        });
+    }
+    let row = look::row(w, panel, 4.);
+    for (i, name, on) in [
+        (0, "Relief", g.relief),
+        (1, "Labels", g.labels),
+        (2, "Fog", g.fog),
+    ] {
+        let label = if on {
+            format!("✓ {name}")
+        } else {
+            name.into()
+        };
+        button(w, row, &label, h, move |h, w| {
+            h.edit(w, |s| match i {
+                0 => s.globe.relief = !on,
+                1 => s.globe.labels = !on,
+                _ => s.globe.fog = !on,
+            });
+            w.set_always(h.menu, Menu::Layers);
+        });
+    }
+    look::label(
+        w,
+        panel,
+        13.,
+        SUB,
+        &format!(
+            "View distance · {}   /   Detail · z{}",
+            if g.range == 0 {
+                format!("Auto ({})", metres(info.range))
+            } else {
+                metres(f64::from(g.range))
+            },
+            g.detail
+        ),
+    );
+    let row = look::row(w, panel, 4.);
+    for (title, range) in [
+        ("Auto", 0),
+        ("500 m", 500),
+        ("5 km", 5000),
+        ("25 km", 25000),
+        ("100 km", 100000),
+    ] {
+        button(w, row, title, h, move |h, w| {
+            h.edit(w, |s| s.globe.range = range);
+            w.set_always(h.menu, Menu::Layers);
+        });
+    }
+    let row = look::row(w, panel, 4.);
+    for (title, detail) in [("Coarse", 10), ("Local", 14), ("Street", 18)] {
+        button(w, row, title, h, move |h, w| {
+            h.edit(w, |s| s.globe.detail = detail);
+            w.set_always(h.menu, Menu::Layers);
+        });
+    }
+    look::label(
+        w,
+        panel,
+        13.,
+        SUB,
+        "Paint or sculpt · click a spot on Earth",
+    );
+    let row = look::row(w, panel, 3.);
+    for (name, tool) in [
+        ("Photo", Tool::Terrain),
+        ("Streets", Tool::City),
+        ("Raise", Tool::Raise),
+        ("Dig", Tool::Lower),
+    ] {
+        button(w, row, name, h, move |h, w| {
+            h.brush.set(Some(tool));
+            w.set(h.menu, Menu::None);
+            w.set(h.message, format!("{name} · click the ground, Esc cancels"));
+        });
+    }
+    if !g.strokes.is_empty() {
+        button(w, panel, "Undo last stroke", h, |h, w| {
+            h.edit(w, |s| {
+                s.globe.strokes.pop();
+            });
+            w.set_always(h.menu, Menu::Layers);
+        });
+    }
+    let row = look::row(w, panel, 4.);
+    button(
+        w,
+        row,
+        if info.online {
+            "Use local data only"
+        } else {
+            "Enable visible downloads"
+        },
+        h,
+        |h, w| {
+            let mut map = h.earth.borrow_mut();
+            map.pause();
+            map.misses.clear();
+            map.status.clear();
+            map.online = !map.online;
+            drop(map);
+            h.refresh(w);
+            w.set_always(h.menu, Menu::Layers);
+        },
+    );
+    look::label(
+        w,
+        panel,
+        12.,
+        SUB,
+        if info.online {
+            "Visible tiles · Map Castle source and cache limits"
+        } else {
+            "Offline · saved tiles and bundled regions"
+        },
+    );
+    if !info.status.is_empty() {
+        look::label(w, panel, 12., SUB, &info.status);
+    }
+    let row = look::row(w, panel, 4.);
+    button(w, row, "Stonehenge", h, |h, w| {
+        h.goto(w, 51.1789, -1.8262, 4., Travel::Walk)
+    });
+    button(w, row, "Porto Alegre", h, |h, w| {
+        h.goto(w, -30.047, -51.17429, 2400., Travel::Orbit)
+    });
+    button(w, row, "Alps", h, |h, w| {
+        h.goto(w, 45.9765, 7.65825, 6000., Travel::Orbit)
+    });
+    let row = look::row(w, panel, 4.);
+    let lat = look::input(w, row, Layout::default().w(Fixed(88.)), "Latitude", "", 18);
+    let lon = look::input(w, row, Layout::default().w(Fixed(88.)), "Longitude", "", 18);
+    button(w, row, "Go", h, move |h, w| {
+        let coord = |n| {
+            w.field_text(n)
+                .unwrap_or_default()
+                .trim()
+                .parse::<f64>()
+                .ok()
+        };
+        if let (Some(a), Some(b)) = (coord(lat), coord(lon))
+            && a.abs() <= 90.
+            && b.abs() <= 180.
+        {
+            h.goto(w, a, b, 1800., Travel::Orbit);
+        } else {
+            w.set(h.message, "Enter a valid latitude and longitude".into());
+        }
+    });
+    let row = look::row(w, panel, 4.);
+    look::label(
+        w,
+        row,
+        13.,
+        SUB,
+        &format!("Look · {}×", h.sensitivity.get()),
+    );
+    for (name, k) in [("−", 0.5), ("+", 2.)] {
+        button(w, row, name, h, move |h, w| {
+            h.sensitivity.set((h.sensitivity.get() * k).clamp(0.25, 3.));
+            w.set_always(h.menu, Menu::Layers);
+        });
+    }
 }

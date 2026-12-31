@@ -1,5 +1,7 @@
 mod controls;
+mod earth;
 mod ground;
+pub(crate) use earth::connect;
 mod navigation;
 mod render;
 #[cfg(test)]
@@ -53,6 +55,9 @@ struct Surface {
     item: ItemId,
     raw: RefCell<Text>,
     data: RefCell<Space>,
+    earth: RefCell<earth::Map>,
+    terrain: RefCell<lince_world::terrain::Field>,
+    brush: Cell<Option<earth::Tool>>,
     camera: RefCell<View>,
     adder: Adder,
     index: Cell<usize>,
@@ -77,6 +82,7 @@ enum Menu {
     Edit,
     Help,
     Grids,
+    Layers,
 }
 
 pub(super) fn install(w: &mut World, sh: &Shared) {
@@ -110,7 +116,19 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
         let (Some(stage), Some(raw), None) = (ws.stage, &ws.space, ws.trashed) else {
             continue;
         };
+        let terrain = lince_world::terrain::Field {
+            effects: ws
+                .terrain
+                .iter()
+                .map(|(_, at, t)| lince_world::records::effect(t, *at))
+                .collect(),
+        };
         if let Some(old) = mounted.iter().find(|m| m.pid == ws.pid) {
+            if !lince_world::terrain::changed_tiles(&old.terrain.borrow(), &terrain).is_empty() {
+                *old.terrain.borrow_mut() = terrain;
+                old.constrain();
+                old.refresh(w);
+            }
             if *old.raw.borrow() != *raw
                 && let Ok(s) = Space::decode(raw)
             {
@@ -167,6 +185,9 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 stage,
                 item,
                 raw: RefCell::new(raw.clone()),
+                earth: RefCell::new(earth::Map::default()),
+                brush: Cell::new(None),
+                terrain: RefCell::new(terrain),
                 data: RefCell::new(data),
                 camera: RefCell::new(view),
                 adder: sh.adder.clone(),
@@ -310,6 +331,7 @@ impl Surface {
         }
         *self.raw.borrow_mut() = raw;
         *self.data.borrow_mut() = next;
+        self.constrain();
         self.remember();
         self.refresh(w);
         w.set(self.message, "Saved in this workspace".into());
@@ -366,6 +388,10 @@ impl Surface {
         let [x, y] = w.item_size(self.item);
         let view = self.camera.borrow().clone();
         let ray = navigation::ray(&view, f, (x / y.max(1.)) as f64);
+        if let Some(tool) = self.brush.take() {
+            self.paint(w, tool, ray);
+            return;
+        }
         if let Some(form) = self.placing.get() {
             let at = navigation::on_grid(&self.data.borrow(), &view, ray);
             if let Some((parent, p)) = at {

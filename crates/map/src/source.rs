@@ -402,6 +402,20 @@ impl TileStore {
         Ok(bytes.into())
     }
 
+    pub async fn local_or_load(
+        self: &Arc<Self>,
+        tile: Tile,
+        allow_network: bool,
+    ) -> Result<Bytes, String> {
+        if allow_network || !self.settings.online {
+            return self.load(tile).await;
+        }
+        if !tile.valid() || tile.z > self.settings.max_zoom {
+            return Err("Tile outside configured detail".into());
+        }
+        self.load_one(tile, false).await
+    }
+
     pub async fn load(self: &Arc<Self>, tile: Tile) -> Result<Bytes, String> {
         if !tile.valid() || tile.z > self.settings.max_zoom {
             return Err("Tile is outside the configured detail range".into());
@@ -414,7 +428,7 @@ impl TileStore {
             requests.entry(tile).or_default().clone()
         };
         let result = cell
-            .get_or_init(|| async { self.load_one(tile).await })
+            .get_or_init(|| async { self.load_one(tile, true).await })
             .await
             .clone();
         let mut requests = self.in_flight.lock().await;
@@ -432,7 +446,7 @@ impl TileStore {
         result
     }
 
-    async fn load_one(&self, tile: Tile) -> Result<Bytes, String> {
+    async fn load_one(&self, tile: Tile, allow_network: bool) -> Result<Bytes, String> {
         let _slot = self
             .slots
             .acquire()
@@ -471,7 +485,7 @@ impl TileStore {
                 }
             }
         }
-        if !self.settings.online {
+        if !self.settings.online || !allow_network {
             return Err(
                 "This detail is not available locally. Enable a map server in Settings".into(),
             );

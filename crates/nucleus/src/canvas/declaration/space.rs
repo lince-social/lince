@@ -8,6 +8,8 @@ pub const LIMIT: usize = 120 * 1024;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Space {
+    #[serde(default, skip_serializing_if = "Globe::unchanged")]
+    pub globe: Globe,
     pub nodes: Vec<Node>,
     pub destinations: Vec<Destination>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,9 +122,63 @@ pub struct Node {
     pub emission: Option<f64>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Globe {
+    pub city: bool,
+    pub relief: bool,
+    pub labels: bool,
+    pub detail: u8,
+    pub fog: bool,
+    pub range: u32,
+    pub strokes: Vec<Brush>,
+}
+
+impl Default for Globe {
+    fn default() -> Self {
+        Self {
+            city: true,
+            relief: true,
+            labels: true,
+            detail: 17,
+            fog: false,
+            range: 0,
+            strokes: vec![],
+        }
+    }
+}
+impl Globe {
+    fn unchanged(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Brush {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub radius: f64,
+    pub height: f64,
+    pub city: Option<bool>,
+}
+
 impl Space {
     pub fn validate(&self) -> Result<(), String> {
         let mut ids = BTreeSet::new();
+        let g = &self.globe;
+        if !(6..=18).contains(&g.detail)
+            || !(g.range == 0 || (500..=100000).contains(&g.range))
+            || g.strokes.len() > 256
+            || g.strokes.iter().any(|s| {
+                !(-90.0..=90.).contains(&s.latitude)
+                    || !(-180.0..=180.).contains(&s.longitude)
+                    || !(0.5..=200000.).contains(&s.radius)
+                    || !(-1000.0..=1000.).contains(&s.height)
+            })
+        {
+            return Err("Invalid Earth layers or brush dimensions.".into());
+        }
         let mut samples = 0;
         let finite = |a: [f64; 3]| a.iter().all(|v| v.abs() <= 1e32);
         let label =

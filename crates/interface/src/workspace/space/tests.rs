@@ -255,3 +255,50 @@ fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
         d.pump();
     }
 }
+
+#[test]
+fn earth_starts_at_stonehenge_and_refreshes_after_horizontal_travel() {
+    let s = sample();
+    let mut v = s.camera.clone().unwrap();
+    assert_eq!(v.travel, Travel::Walk);
+    let [lat, lon, h] = ground::Ground::at(&s, &v).unwrap().at;
+    assert!((lat - 51.1789).abs() < 0.0001 && (lon + 1.8262).abs() < 0.0001);
+    assert!((h - 1.68).abs() < 0.001);
+    let a = earth::Plan::new(&s, &v, 1.6).unwrap();
+    assert!(!a.patches.is_empty());
+    v.offset[0] += 1400.;
+    let b = earth::Plan::new(&s, &v, 1.6).unwrap();
+    assert_ne!(a.patches, b.patches);
+    let mut fog = s.clone();
+    fog.globe.fog = true;
+    assert_eq!(b.patches, earth::Plan::new(&fog, &v, 1.6).unwrap().patches);
+}
+
+#[test]
+fn topology_and_geographic_brush_share_support_across_the_dateline() {
+    use lince_world::terrain::{Effect, Field, Preset};
+    use nucleus::canvas::declaration::space::Brush;
+    let mut s = sample();
+    let map = earth::Map::default();
+    let field = Field {
+        effects: vec![Effect::preset(Preset::Hill, [0., 0.], 250., [500., 500.])],
+    };
+    assert_eq!(map.height(&s, &field, 51.1789, -1.8262), 2.5);
+    s.globe.strokes.push(Brush {
+        latitude: 0.,
+        longitude: -179.99999,
+        radius: 10.,
+        height: -2.,
+        city: Some(false),
+    });
+    assert!(map.height(&s, &field, 0., 179.99999) < -1.);
+    let c = lince_map::Coordinate {
+        latitude: 0.,
+        longitude: 179.99999,
+    };
+    assert!(!earth::painted(&s.globe, c));
+    s.validate().unwrap();
+    s.globe.strokes.clear();
+    assert_eq!(map.height(&s, &field, 0., 179.99999), 0.);
+    assert!(earth::painted(&s.globe, c));
+}

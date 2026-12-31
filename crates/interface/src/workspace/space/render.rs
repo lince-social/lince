@@ -369,7 +369,36 @@ impl Random {
     }
 }
 
+#[cfg(test)]
 pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView> {
+    render(s, v, size, moving, None)
+}
+
+pub(super) fn scene(
+    h: &super::Surface,
+    size: [u32; 2],
+    moving: bool,
+    plan: Option<&super::earth::Plan>,
+) -> Arc<ScaleView> {
+    let mut map = h.earth.borrow_mut();
+    map.labels.clear();
+    if plan.is_none() {
+        map.range = 0.;
+    }
+    let mut view = render(&h.data.borrow(), &h.camera.borrow(), size, moving, plan);
+    if let Some(plan) = plan {
+        earth_mesh(h, &mut map, plan, Arc::make_mut(&mut view), moving);
+    }
+    view
+}
+
+fn render(
+    s: &Space,
+    v: &View,
+    size: [u32; 2],
+    moving: bool,
+    plan: Option<&super::earth::Plan>,
+) -> Arc<ScaleView> {
     let refs = navigation::camera(s, v);
     let inv_y = (v.fov.to_radians() * 0.5).tan();
     let inv_x = inv_y * size[0] as f64 / size[1] as f64;
@@ -391,6 +420,13 @@ pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView>
     draw.background(s, v, &refs);
     let mut visible = Vec::new();
     for (i, (n, &f)) in s.nodes.iter().zip(&refs).enumerate() {
+        if plan.is_some()
+            && (!n.land.is_empty()
+                || matches!(n.form, Form::Terrain | Form::Blocks)
+                || (s.nodes[n.parent].surface.is_some() && n.uid.is_empty()))
+        {
+            continue;
+        }
         if n.form == Form::Frame {
             continue;
         }
@@ -482,4 +518,192 @@ pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView>
         size,
         instances: vec![instance].into(),
     })
+}
+
+fn earth_mesh(
+    h: &super::Surface,
+    map: &mut super::earth::Map,
+    plan: &super::earth::Plan,
+    view: &mut ScaleView,
+    moving: bool,
+) {
+    use super::earth::painted;
+    let s = h.data.borrow();
+    let field = h.terrain.borrow();
+    let mut instances = view.instances.to_vec();
+    let mut vertices = instances[0].mesh.vertices.len();
+    let mut indices = instances[0].mesh.indices.len();
+    let mut labels: Vec<(String, f32, f32)> = vec![];
+    let [width, height] = view.size.map(f64::from);
+    let focal = height * 0.5 / (h.camera.borrow().fov.to_radians() * 0.5).tan();
+    let point = |p: lince_map::Coordinate| {
+        let y = map.height(&s, &field, p.latitude, p.longitude);
+        plan.frame
+            .apply(plan.body.site([p.latitude, p.longitude, y]))
+    };
+    for (i, &patch) in plan.patches.iter().enumerate() {
+        let city = painted(&s.globe, patch.at(0.5, 0.5));
+        let image = map.image(patch, city);
+        let textured = image.is_some() && vertices + 10200 < 276000 && i < 20;
+        let side = if i < 8 && !moving {
+            24
+        } else if i < 24 {
+            12
+        } else {
+            6
+        };
+        let count = (side + 1) * (side + 1);
+        if vertices + count + if textured { 9363 } else { 0 } > 299900
+            || indices + side * side * 12 > MAX_INDICES
+        {
+            break;
+        }
+        let mut points = Vec::with_capacity(count);
+        let mut faces = Vec::with_capacity(side * side * 12);
+        let mut texels = if textured {
+            image.unwrap().1.pixels.clone()
+        } else {
+            Arc::default()
+        };
+        let mut mixed = false;
+        if textured
+            && s.globe.strokes.iter().any(|b| b.city.is_some())
+            && let (Some(a), Some(b)) = (map.image(patch, true), map.image(patch, false))
+        {
+            let corner = patch.at(0., 0.);
+            let end = patch.at(1., 1.);
+            if s.globe
+                .strokes
+                .iter()
+                .filter(|b| b.city.is_some())
+                .any(|b| {
+                    let x = (b.longitude - corner.longitude).rem_euclid(360.);
+                    let extent = b.radius / (111320. * b.latitude.to_radians().cos().max(0.01));
+                    (x <= (end.longitude - corner.longitude).rem_euclid(360.) + extent
+                        || x >= 360. - extent)
+                        && b.latitude <= corner.latitude + extent
+                        && b.latitude >= end.latitude - extent
+                })
+            {
+                mixed = true;
+                texels = (0..65536)
+                    .map(|k| {
+                        let u = ((k % 256) as f64 + 0.5) / 256.;
+                        let v = ((k / 256) as f64 + 0.5) / 256.;
+                        let (parent, tile) = if painted(&s.globe, patch.at(u, v)) {
+                            a
+                        } else {
+                            b
+                        };
+                        let [x, y] = patch.sub(parent, u, v);
+                        tile.pixels[(y * 256.) as usize * 256 + (x * 256.) as usize]
+                    })
+                    .collect();
+            }
+        }
+        for y in 0..=side {
+            for x in 0..=side {
+                let u = x as f64 / side as f64;
+                let v = y as f64 / side as f64;
+                let p = point(patch.at(u, v));
+                let uv = if mixed {
+                    [u, v]
+                } else {
+                    image.map_or([u, v], |(parent, _)| patch.sub(parent, u, v))
+                };
+                let mut col = if textured {
+                    V::new(255., 255., 255.)
+                } else if let Some((_, data)) = image {
+                    let [tx, ty] = uv.map(|a| ((a * 256.) as usize).min(255));
+                    let [r, g, b, _] = data.pixels[ty * 256 + tx].to_le_bytes();
+                    V::new(r as f64, g as f64, b as f64)
+                } else if city {
+                    let [r, g, b, _] = map.theme[0].to_le_bytes();
+                    V::new(r as f64, g as f64, b as f64)
+                } else {
+                    rgb(0x859766)
+                };
+                if s.globe.fog {
+                    col = col.lerp(
+                        rgb(0xbacada),
+                        (p.length() / plan.range).clamp(0., 1.).powi(2) * 0.7,
+                    )
+                }
+                points.push(Vertex {
+                    pos: (p / view.metres_per_unit).as_vec3().to_array(),
+                    colour: pack(col),
+                    uv: uv.map(|t| t as f32),
+                    normal: 0,
+                });
+                if x > 0 && y > 0 {
+                    let d = (points.len() - 1) as u32;
+                    let a = d - side as u32 - 2;
+                    let b = a + 1;
+                    let c = d - 1;
+                    if [a, b, c, d].iter().any(|&id| {
+                        V::from_array(points[id as usize].pos.map(f64::from)).length()
+                            * view.metres_per_unit
+                            <= plan.range
+                    }) {
+                        faces.extend_from_slice(&[a, b, d, a, d, c, d, b, a, c, d, a]);
+                    }
+                }
+            }
+        }
+        if faces.is_empty() {
+            continue;
+        }
+        if city
+            && s.globe.labels
+            && !moving
+            && labels.len() < 32
+            && let Some((parent, tile)) = image
+        {
+            for l in &tile.labels {
+                let c = parent.at(l.at[0] as f64 / 256., l.at[1] as f64 / 256.);
+                if !painted(&s.globe, c) {
+                    continue;
+                }
+                let p = point(c);
+                if p.z >= 0. || p.length() > plan.range.min(18000.) {
+                    continue;
+                }
+                let x = (0.5 + p.x * focal / (-p.z * width)) as f32;
+                let y = (0.5 - p.y * focal / (-p.z * height)) as f32;
+                if !(0.02..0.9).contains(&x)
+                    || !(0.14..0.9).contains(&y)
+                    || labels.iter().any(|(name, a, b)| {
+                        name == &l.name || ((x - a).abs() < 0.13 && (y - b).abs() < 0.043)
+                    })
+                {
+                    continue;
+                }
+                if (1..24).any(|j| {
+                    let [lat, lon, alt] = plan
+                        .body
+                        .geographic(plan.frame.inverse().apply(p * (j as f64 / 24.)));
+                    alt + 0.1 < map.height(&s, &field, lat, lon)
+                }) {
+                    continue;
+                }
+                labels.push((l.name.clone(), x, y));
+                if labels.len() == 32 {
+                    break;
+                }
+            }
+        }
+        vertices += points.len() + texels.len().div_ceil(7);
+        indices += faces.len();
+        instances.push(ScaleInstance {
+            texels,
+            mesh: Arc::new(ScaleMesh {
+                vertices: points.into(),
+                indices: faces.into(),
+            }),
+            index: i as u32 + 1,
+            ..instances[0].clone()
+        });
+    }
+    map.labels = labels;
+    view.instances = instances.into();
 }

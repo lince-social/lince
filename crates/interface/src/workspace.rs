@@ -44,6 +44,7 @@ mod key {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     space: Option<Text>,
+    terrain: Vec<(Pid, [f64;2], lince_scene::spatial::TerrainEffectSpec)>,
     canvas_id: u64,
     temporary: bool,
     pub pid: Pid,
@@ -76,6 +77,12 @@ impl Saved {
         let toolbar = pid_of(lince_workspace::Kind::Toolbar);
         Saved {
             space: space::source(scene, ws.pid),
+            terrain:scene.spatial.iter().filter_map(|(pid,v)|{
+                let lince_scene::spatial::Spatial::Terrain(effect)=v else{return None};
+                let placement=scene.placements.get(pid).filter(|p|p.workspace==ws.pid)?;
+                let [x,y,_]=placement.pos.to_units();
+                Some((*pid,[x,y],effect.clone()))
+            }).collect(),
             pid: ws.pid,
             temporary: lince_journal::temporary::is(scene, ws.pid),
             order: ws.order,

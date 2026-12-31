@@ -80,8 +80,10 @@ impl Surface {
         place(&mut v, p, q);
     }
 
-    pub(super) fn height(&self, _lat: f64, _lon: f64) -> f64 {
-        0.
+    pub(super) fn height(&self, lat: f64, lon: f64) -> f64 {
+        self.earth
+            .borrow()
+            .height(&self.data.borrow(), &self.terrain.borrow(), lat, lon)
     }
 
     pub(super) fn look(self: &Rc<Self>, w: &mut World, yaw: f64, pitch: f64) {
@@ -187,5 +189,40 @@ impl Surface {
             w.after(16_000_000, move |w| h.air(w));
         }
         self.refresh(w);
+    }
+}
+
+impl Surface {
+    pub(super) fn goto(
+        self: &Rc<Self>,
+        w: &mut World,
+        lat: f64,
+        lon: f64,
+        distance: f64,
+        travel: Travel,
+    ) {
+        let mut v = self.camera.borrow().clone();
+        let s = self.data.borrow();
+        let Some((i, n)) = s.nodes.iter().enumerate().find(|(_, n)| !n.land.is_empty()) else {
+            return;
+        };
+        let frame = navigation::surface(n, [lat, lon, self.height(lat, lon)]);
+        v.node = i;
+        v.distance = distance;
+        v.travel = travel;
+        v.selected = None;
+        v.offset = frame
+            .apply(if travel == Travel::Walk {
+                V::Y * 1.12
+            } else {
+                V::ZERO
+            })
+            .to_array();
+        set_rotation(
+            &mut v,
+            frame.rot * navigation::angles([if travel == Travel::Walk { 8. } else { 78. }, 0., 0.]),
+        );
+        drop(s);
+        self.fly(w, v);
     }
 }

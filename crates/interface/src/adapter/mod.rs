@@ -205,6 +205,7 @@ async fn saved_protein(
 
 #[derive(Debug, Clone)]
 pub struct AdapterLink {
+    pub(crate) maps: spaces::map::Maps,
     pub requests: UnboundedSender<Request>,
     pub acks: Arc<Acks>,
     pub stats: Arc<AdapterStats>,
@@ -1743,6 +1744,7 @@ pub(crate) fn start_with_journal(
         runs,
         stamp: 0,
     };
+    let maps=adapter.maps.clone();
     handle.spawn(run(
         adapter,
         Channels {
@@ -1756,6 +1758,7 @@ pub(crate) fn start_with_journal(
         },
     ));
     AdapterLink {
+        maps,
         requests,
         acks: Arc::new(Acks { tx: ack_tx }),
         stats,

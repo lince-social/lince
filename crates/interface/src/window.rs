@@ -1926,6 +1926,11 @@ fn run_window(
         Some(config.data_dir.clone()),
         area_writer,
     );
+    if let Some(poster)=&content_poster {
+        let maps=link.maps.clone();
+        let runtime=backend.handle().clone();
+        poster.post(move |w|crate::workspace::space::connect(w,maps,runtime));
+    }
     let _ = acks.set(Arc::clone(&link.acks));
     held.lock()
         .map_err(|_| io::Error::other("the held requests' lock is poisoned"))?

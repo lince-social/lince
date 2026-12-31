@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn palette(colours: [u32; 3]) -> Palette {
+pub(crate) fn palette(colours: [u32; 3]) -> Palette {
     fn straight(value: u32) -> [u8; 4] {
         let [r, g, b, a] = value.to_le_bytes();
         if a == 0 {
@@ -80,7 +80,7 @@ fn send(frame: &Frame, note: String, since: Instant, ctx: &RunCtx) -> Result<(),
 }
 
 impl Maps {
-    async fn render<F, T>(&self, f: F) -> Result<T, Arc<str>>
+    pub(crate) async fn render<F, T>(&self, f: F) -> Result<T, Arc<str>>
     where
         T: Send + 'static,
         F: FnOnce() -> Result<T, String> + Send + 'static,
@@ -99,7 +99,7 @@ impl Maps {
         .map_err(|e| e.to_string())?
         .map_err(Into::into)
     }
-    pub(super) async fn store(&self) -> Result<Arc<TileStore>, Arc<str>> {
+    pub(crate) async fn store(&self) -> Result<Arc<TileStore>, Arc<str>> {
         self.loaded()
             .await?
             .as_ref()

@@ -294,6 +294,10 @@ impl Host {
                 _ => (),
             }
         }
+        if ops.iter().any(|op| matches!(op, SceneOp::SetSpatial{spatial:Some(s),..} if matches!(s.as_ref(),lince_scene::spatial::Spatial::Terrain(_))))
+            || scene.spatial.values().any(|v|matches!(v,lince_scene::spatial::Spatial::Terrain(_))) {
+            updated.extend(scene.workspaces.keys().filter(|pid|scene.settings.contains_key(&(**pid,api::declaration::space::KEY.into()))).copied());
+        }
         if !updated.is_empty() {
             let mut after = scene.clone();
             for op in &ops {

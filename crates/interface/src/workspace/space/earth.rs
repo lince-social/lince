@@ -1,0 +1,515 @@
+use super::*;
+use crate::adapter::spaces::map::{Maps, view::palette};
+use ground::Ground;
+use lince_map::{
+    Coordinate, Tile,
+    geometry::{MAX_LATITUDE, WORLD_METERS},
+    raster::{Frame, Label},
+};
+use lince_world::{
+    scale::frame::Rel,
+    terrain::{Effect, Field, Preset},
+};
+use nucleus::canvas::declaration::space::{Brush, Globe};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+struct Sources(Maps, tokio::runtime::Handle);
+
+pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle) {
+    w.set_ext(Rc::new(Sources(maps, runtime)));
+    if let Some(all) = w.ext::<Surfaces>() {
+        for h in all.mounted.borrow().iter() {
+            h.refresh(w)
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Tool {
+    City,
+    Terrain,
+    Raise,
+    Lower,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(super) struct Patch {
+    pub z: u8,
+    pub x: u32,
+    pub y: u32,
+}
+impl Patch {
+    pub fn at(self, u: f64, v: f64) -> Coordinate {
+        let n = (1u32 << self.z) as f64;
+        Coordinate::from_normalized((self.x as f64 + u) / n, (self.y as f64 + v) / n)
+    }
+    pub fn parent(self, z: u8) -> Self {
+        let k = self.z - z;
+        Self {
+            z,
+            x: self.x >> k,
+            y: self.y >> k,
+        }
+    }
+    fn containing(c: Coordinate, z: u8) -> (Self, [f64; 2]) {
+        let n = f64::from(1u32 << z);
+        let [x, y] = c.normalized();
+        let (x, y) = (x.rem_euclid(1.) * n, (y * n).clamp(0., n - 1e-9));
+        (
+            Self {
+                z,
+                x: x as u32,
+                y: y as u32,
+            },
+            [x.fract(), y.fract()],
+        )
+    }
+    pub fn sub(self, parent: Self, u: f64, v: f64) -> [f64; 2] {
+        let n = 1u32 << (self.z - parent.z);
+        [
+            (f64::from(self.x - parent.x * n) + u) / f64::from(n),
+            (f64::from(self.y - parent.y * n) + v) / f64::from(n),
+        ]
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Kind {
+    City([u32; 3]),
+    Photo,
+    Elevation,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct Key(Kind, Patch);
+
+#[derive(Default)]
+pub(super) struct Map {
+    cache: HashMap<Key, (Data, u64)>,
+    waiting: HashMap<Key, tokio::task::JoinHandle<()>>,
+    misses: HashMap<Key, Instant>,
+    pub theme: [u32; 3],
+    clock: u64,
+    pub labels: Vec<(String, f32, f32)>,
+    pub range: f64,
+    pub online: bool,
+    pub status: String,
+}
+impl Drop for Map {
+    fn drop(&mut self) {
+        self.pause();
+    }
+}
+
+pub(super) struct Data {
+    pub pixels: Arc<[u32]>,
+    pub labels: Vec<Label>,
+    heights: Vec<f32>,
+}
+
+impl Data {
+    fn decode(Key(kind, patch): Key, tile: Tile, bytes: &[u8]) -> Result<Self, String> {
+        if let Kind::City(theme) = kind {
+            let extra = patch.z - tile.z;
+            let p = [patch.x - (tile.x << extra), patch.y - (tile.y << extra)];
+            let (pixels, labels) = Frame::surface(tile, extra, p, bytes, palette(theme))?;
+            return Ok(Self {
+                pixels,
+                labels,
+                heights: vec![],
+            });
+        }
+        let reader =
+            image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::WebP);
+        let (width, height) = reader.into_dimensions().map_err(|e| e.to_string())?;
+        if width != height || !(2..=1024).contains(&width) {
+            return Err("Invalid Earth tile dimensions".into());
+        }
+        let image = image::load_from_memory_with_format(bytes, image::ImageFormat::WebP)
+            .map_err(|e| e.to_string())?
+            .into_rgb8();
+        let mut out = Self {
+            pixels: Arc::default(),
+            labels: vec![],
+            heights: vec![],
+        };
+        if kind == Kind::Elevation {
+            out.heights = image
+                .pixels()
+                .map(|pixel| {
+                    let [r, g, b] = pixel.0;
+                    (r as f32 * 256. + g as f32 + b as f32 / 256. - 32768.).clamp(-11000., 9000.)
+                })
+                .collect();
+        } else {
+            let image =
+                image::imageops::resize(&image, 256, 256, image::imageops::FilterType::Triangle);
+            out.pixels = image
+                .pixels()
+                .map(|p| u32::from_le_bytes([p[0], p[1], p[2], 255]))
+                .collect();
+        }
+        Ok(out)
+    }
+    fn sample(&self, [u, v]: [f64; 2]) -> f64 {
+        let n = self.heights.len().isqrt();
+        let coord = |x: f64| (x * n as f64 - 0.5).clamp(0., (n - 1) as f64);
+        let (x, y) = (coord(u), coord(v));
+        let a = x as usize;
+        let b = (a + 1).min(n - 1);
+        let mix = |i: usize| {
+            self.heights[i * n + a] as f64 * (1. - x.fract())
+                + self.heights[i * n + b] as f64 * x.fract()
+        };
+        mix(y as usize) * (1. - y.fract()) + mix((y as usize + 1).min(n - 1)) * y.fract()
+    }
+}
+
+async fn load(maps: Maps, key: Key, online: bool) -> Result<Data, Arc<str>> {
+    let Key(kind, p) = key;
+    let (name, z) = match kind {
+        Kind::City(_) => ("osm", 14),
+        Kind::Photo => ("sat", 12),
+        Kind::Elevation => ("dem", 12),
+    };
+    let Patch { z, x, y } = p.parent(z.min(p.z));
+    let t = Tile { z, x, y };
+    if let Some(bytes) = lince_map::samples::earth(name, t) {
+        return maps.render(move || Data::decode(key, t, bytes)).await;
+    }
+    let store = maps.store().await?;
+    let bytes = match kind {
+        Kind::City(_) => store.local_or_load(t, online).await?,
+        _ => store.surface(t, kind == Kind::Elevation, online).await?,
+    };
+    if bytes.is_empty() {
+        return Err("No coverage".into());
+    }
+    maps.render(move || Data::decode(key, t, &bytes)).await
+}
+
+pub(super) struct Plan {
+    pub patches: Vec<Patch>,
+    pub frame: Rel,
+    pub body: lince_world::scale::geodesy::Ellipsoid,
+    pub range: f64,
+}
+
+impl Plan {
+    pub fn new(s: &Space, v: &View, aspect: f64) -> Option<Self> {
+        let g = Ground::at(s, v)?;
+        let [lat, lon, h] = g.at;
+        if lat.abs() > MAX_LATITUDE
+            || h > 180000.
+            || s.nodes[v.node].form != Form::Frame && s.nodes[v.node].form != Form::Body
+        {
+            return None;
+        }
+        let frame = Rel {
+            trans: V::ZERO,
+            rot: navigation::rotation(v).conjugate(),
+            scale: 1.,
+        };
+        let frame = Rel {
+            trans: frame.rot.rotate(g.frame.trans - navigation::eye(v)),
+            rot: frame.rot * g.frame.rot,
+            scale: 1.,
+        };
+        let range = if s.globe.range == 0 {
+            ((h.max(0.) * 12756274.).sqrt() + 2500.).clamp(3500., 220000.)
+        } else {
+            f64::from(s.globe.range)
+        }
+        .max(h * 1.5);
+        let origin = Coordinate {
+            latitude: lat,
+            longitude: lon,
+        };
+        let m = WORLD_METERS * lat.to_radians().cos();
+        let z = (m / (h.abs().max(10.) * 0.65))
+            .log2()
+            .round()
+            .clamp(5., s.globe.detail as f64) as u8;
+        let mut candidates = vec![];
+        let half = (v.fov.to_radians() * 0.5).tan();
+        let mut inner = None;
+        for level in (1..=z).rev() {
+            let n = 1u32 << level;
+            let (a, _) = Patch::containing(origin, level);
+            let x0 = (i64::from(a.x) - 1).div_euclid(2) * 2;
+            let y0 = (i64::from(a.y) - 1).div_euclid(2) * 2;
+            let side = m / f64::from(n);
+            for x in x0..x0 + 4 {
+                for y in y0..y0 + 4 {
+                    if !(0..i64::from(n)).contains(&y) {
+                        continue;
+                    }
+                    if let Some((ix, iy)) = inner
+                        && (ix..ix + 2).contains(&x)
+                        && (iy..iy + 2).contains(&y)
+                    {
+                        continue;
+                    }
+                    let patch = Patch {
+                        z: level,
+                        x: x.rem_euclid(i64::from(n)) as u32,
+                        y: y as u32,
+                    };
+                    let c = patch.at(0.5, 0.5);
+                    let p = frame.apply(g.body.site([c.latitude, c.longitude, 0.]));
+                    let r = side * 0.85
+                        + if s.globe.relief {
+                            h.abs().min(9000.)
+                        } else {
+                            0.
+                        };
+                    let d = p.length();
+                    if d - r > range
+                        || p.z > r
+                        || p.x.abs() > r + (-p.z + r) * half * aspect
+                        || p.y.abs() > r + (-p.z + r) * half
+                    {
+                        continue;
+                    }
+                    candidates.push((d + p.x.abs() * 0.5, patch));
+                }
+            }
+            inner = Some((x0.div_euclid(2), y0.div_euclid(2)));
+            if side > range * 1.5 {
+                break;
+            }
+        }
+        candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        Some(Self {
+            patches: candidates.into_iter().map(|p| p.1).collect(),
+            frame,
+            body: g.body,
+            range,
+        })
+    }
+}
+
+fn metres(lat: f64, lon: f64, a: f64, b: f64) -> [f64; 2] {
+    [
+        ((lon - b + 180.).rem_euclid(360.) - 180.) * (WORLD_METERS / 360.) * a.to_radians().cos(),
+        (a - lat) * (WORLD_METERS / 360.),
+    ]
+}
+
+pub(super) fn painted(globe: &Globe, c: Coordinate) -> bool {
+    for b in globe.strokes.iter().rev() {
+        if let Some(city) = b.city {
+            let [x, y] = metres(c.latitude, c.longitude, b.latitude, b.longitude);
+            if x * x + y * y <= b.radius * b.radius {
+                return city;
+            }
+        }
+    }
+    globe.city
+}
+
+impl Map {
+    pub fn pause(&mut self) {
+        for (_, handle) in self.waiting.drain() {
+            handle.abort()
+        }
+    }
+    pub fn height(&self, s: &Space, field: &Field, lat: f64, lon: f64) -> f64 {
+        let mut h = 0.;
+        if s.globe.relief && lat.abs() <= MAX_LATITUDE {
+            let c = Coordinate {
+                latitude: lat,
+                longitude: lon,
+            };
+            let (p, _) = Patch::containing(c, 12);
+            for z in (1..=12).rev() {
+                if let Some((data, _)) = self.cache.get(&Key(Kind::Elevation, p.parent(z))) {
+                    h = data.sample(Patch::containing(c, z).1);
+                    break;
+                }
+            }
+        }
+        if !field.effects.is_empty()
+            && let Some(a) = s.nodes.iter().rev().find_map(|n| n.surface)
+        {
+            let [x, y] = metres(lat, lon, a[0], a[1]);
+            h += field.height(x * 100., y * 100.) / 100.;
+        }
+        for b in &s.globe.strokes {
+            if b.height != 0. {
+                let [x, y] = metres(lat, lon, b.latitude, b.longitude);
+                h += Effect::preset(Preset::Hill, [0., 0.], b.height, [b.radius; 2]).height(x, y);
+            }
+        }
+        h
+    }
+    pub fn image(&self, p: Patch, city: bool) -> Option<(Patch, &Data)> {
+        let kind = if city {
+            Kind::City(self.theme)
+        } else {
+            Kind::Photo
+        };
+        (1..=p.z).rev().find_map(|z| {
+            let k = p.parent(z);
+            self.cache.get(&Key(kind, k)).map(|(a, _)| (k, a))
+        })
+    }
+
+    fn demand(&mut self, plan: &Plan, globe: &Globe) -> Vec<Key> {
+        let mut out = vec![];
+        let mut seen = HashSet::new();
+        for &p in &plan.patches {
+            let mut want = |kind, level: u8| {
+                let k = Key(kind, p.parent(p.z.min(level)));
+                if seen.insert(k) {
+                    out.push(k)
+                }
+            };
+            if globe.relief {
+                want(Kind::Elevation, 12)
+            }
+            if globe.city || globe.strokes.iter().any(|b| b.city == Some(true)) {
+                want(Kind::City(self.theme), globe.detail);
+            }
+            if !globe.city || globe.strokes.iter().any(|b| b.city == Some(false)) {
+                want(Kind::Photo, 12)
+            }
+        }
+        out.truncate(64);
+        out
+    }
+}
+
+impl Surface {
+    pub(super) fn stream(self: &Rc<Self>, w: &mut World, plan: Option<&Plan>) {
+        let mut map = self.earth.borrow_mut();
+        let Some(plan) = plan else {
+            map.pause();
+            return;
+        };
+        let theme = w.theme_of(self.item);
+        map.theme = [theme.colours[0], theme.colours[1], theme.colours[2]];
+        map.range = plan.range;
+        let Some(src) = w.ext::<Sources>() else {
+            return;
+        };
+        let wanted = map.demand(plan, &self.data.borrow().globe);
+        let online = map.online;
+        map.clock += 1;
+        let generation = map.clock;
+        map.waiting.retain(|key, handle| {
+            if !wanted.contains(key) {
+                handle.abort();
+                false
+            } else {
+                true
+            }
+        });
+        map.misses
+            .retain(|key, t| wanted.contains(key) && t.elapsed() < Duration::from_secs(30));
+        let mut pending = vec![];
+        for key in wanted {
+            if let Some((_, stamp)) = map.cache.get_mut(&key) {
+                *stamp = generation
+            } else if !map.waiting.contains_key(&key) && !map.misses.contains_key(&key) {
+                pending.push(key)
+            }
+        }
+        while map.cache.len() > 80 {
+            let Some(key) = map.cache.iter().min_by_key(|(_, x)| x.1).map(|(&k, _)| k) else {
+                break;
+            };
+            map.cache.remove(&key);
+        }
+        for key in pending.into_iter().take(4 - map.waiting.len()) {
+            let maps = src.0.clone();
+            let poster = w.poster();
+            let item = self.item;
+            let task = src.1.spawn(async move {
+                let result = load(maps, key, online).await;
+                poster.post(move |w| {
+                    let Some(all) = w.ext::<Surfaces>() else {
+                        return;
+                    };
+                    let Some(h) = all
+                        .mounted
+                        .borrow()
+                        .iter()
+                        .find(|h| h.item == item)
+                        .cloned()
+                    else {
+                        return;
+                    };
+                    let mut m = h.earth.borrow_mut();
+                    if m.waiting.remove(&key).is_none() || m.online != online {
+                        return;
+                    }
+                    match result {
+                        Ok(data) => {
+                            let clock = m.clock;
+                            m.cache.insert(key, (data, clock));
+                        }
+                        Err(e) => {
+                            m.status = e.to_string();
+                            m.misses.insert(key, Instant::now());
+                        }
+                    }
+                    drop(m);
+                    if matches!(key.0, Kind::Elevation) {
+                        h.constrain();
+                    }
+                    h.refresh(w);
+                });
+            });
+            map.waiting.insert(key, task);
+        }
+    }
+
+    pub(super) fn paint(&self, w: &mut World, tool: Tool, ray: V) {
+        let v = self.camera.borrow().clone();
+        let Some(plan) = Plan::new(&self.data.borrow(), &v, 1.) else {
+            return;
+        };
+        let mut a = 0_f64;
+        let mut b = plan.range;
+        let point = |t| plan.body.geographic(plan.frame.inverse().apply(ray * t));
+        let above = |t| {
+            let [lat, lon, h] = point(t);
+            h > self.height(lat, lon)
+        };
+        let mut d = 0.1_f64;
+        while d < b && above(d) {
+            a = d;
+            d *= 1.15;
+        }
+        b = b.min(d);
+        if above(b) {
+            w.set(self.message, "Choose a visible point on Earth".into());
+            return;
+        }
+        for _ in 0..24 {
+            let m = (a + b) * 0.5;
+            if above(m) { a = m } else { b = m }
+        }
+        let [latitude, longitude, _] = point(b);
+        let (height, city) = match tool {
+            Tool::City => (0., Some(true)),
+            Tool::Terrain => (0., Some(false)),
+            Tool::Raise => (1., None),
+            Tool::Lower => (-1., None),
+        };
+        let radius = (b * 0.07).clamp(3., 100000.);
+        self.edit(w, |s| {
+            s.globe.strokes.push(Brush {
+                latitude,
+                longitude,
+                radius,
+                height: height * radius.min(40.) * 0.16,
+                city,
+            })
+        });
+    }
+}

@@ -1,7 +1,7 @@
 mod feed;
 mod locate;
 mod navigation;
-mod view;
+pub(crate) mod view;
 use super::super::{
     Adapter,
     runs::{Outcome, RunCtx},
@@ -21,7 +21,7 @@ use std::{
 };
 
 #[derive(Clone)]
-pub(in crate::adapter) struct Maps {
+pub(crate) struct Maps {
     cache: Option<PathBuf>,
     navigation: Arc<tokio::sync::Mutex<Option<navigation::Service>>>,
     provider_changed: tokio::sync::watch::Sender<u64>,

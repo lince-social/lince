@@ -1094,7 +1094,7 @@ pub(super) mod single {
                 .fixed(30.0, 30.0)
                 .align(Align::Centre, Align::Centre),
             Visual {
-                fill: look::ACCENT,
+                fill: look::PRIMARY_FILL,
                 radius: 15.0,
                 ..Visual::NONE
             },
@@ -1111,7 +1111,7 @@ pub(super) mod single {
             w.set_visual(
                 b,
                 Visual {
-                    fill: if on { look::ACCENT } else { IDLE_SEND },
+                    fill: if on { look::PRIMARY_FILL } else { IDLE_SEND },
                     radius: 15.0,
                     ..Visual::NONE
                 },
@@ -1124,7 +1124,7 @@ pub(super) mod single {
                         face: 0,
                         size: 18.0,
                         line_height: 1.0,
-                        colour: if on { look::SURFACE } else { SECONDARY },
+                        colour: if on { look::INK } else { SECONDARY },
                     },
                     "↑",
                 );

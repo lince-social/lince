@@ -737,16 +737,22 @@ fn cancel_removes_the_castle() {
 }
 
 #[test]
-fn create_keeps_the_interface_text_colour_on_its_accent_fill() {
-    let (d, _r) = opened();
+fn create_and_highlighted_matches_keep_the_interface_text_colour() {
+    use lince_controls::look;
+
+    let (d, _r) = matched();
     let create = d.find(Role::Button, "Create").unwrap();
+    let first = d.find(Role::Button, "Buy milk  @milk").unwrap();
     let w = &d.c.w;
-    let theme = w.theme_of(CASTLE);
-    let ink = theme.colour(lince_controls::look::INK);
-    let text = w.styles.t(w.rows.text_style(create).unwrap());
-    let fill = w.styles.v(w.rows.vstyle[create as usize]).fill;
-    assert_eq!(text.colour, ink);
-    assert_eq!(theme.readable_text_on(text.colour, fill), ink);
+    for (button, background) in [(create, create), (first, w.rows.parent[first as usize])] {
+        let theme = w.theme_of(w.rows.item[button as usize]);
+        let ink = theme.colour(look::INK);
+        let text = w.styles.t(w.rows.text_style(button).unwrap());
+        let fill = w.styles.v(w.rows.vstyle[background as usize]).fill;
+        assert_eq!(fill, theme.colour(look::PRIMARY_FILL));
+        assert_eq!(text.colour, ink);
+        assert_eq!(theme.readable_text_on(text.colour, fill), ink);
+    }
 }
 
 #[test]

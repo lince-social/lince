@@ -356,7 +356,7 @@ impl Form {
 }
 
 fn row_visual(on: bool) -> Visual {
-    kit::button_visual(if on { kit::ACCENT } else { 0 })
+    kit::button_visual(if on { look::PRIMARY_FILL } else { 0 })
 }
 
 fn set_highlight(w: &mut World, st: &CastleState, fm: &Form, to: u32) {

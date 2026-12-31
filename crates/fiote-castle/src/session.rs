@@ -701,7 +701,7 @@ fn send_icon(
         w.set_visual(
             b,
             Visual {
-                fill: if on { look::ACCENT } else { IDLE_SEND },
+                fill: if on { look::PRIMARY_FILL } else { IDLE_SEND },
                 radius: 15.,
                 ..Visual::NONE
             },
@@ -712,7 +712,7 @@ fn send_icon(
                 LayoutStyle::default(),
                 lince_content::style::TextStyle {
                     line_height: 1.,
-                    ..look::text(look::SECTION, if on { look::SURFACE } else { SECONDARY })
+                    ..look::text(look::SECTION, if on { look::INK } else { SECONDARY })
                 },
                 "↑",
             );

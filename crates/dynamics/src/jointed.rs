@@ -284,6 +284,7 @@ pub struct BodyState {
 
 pub struct Rig {
     fixture: Fixture,
+    spheres: Vec<bool>,
     world: PhysicsWorld,
     handles: Vec<RigidBodyHandle>,
     before: Vec<Option<BodyState>>,
@@ -291,7 +292,7 @@ pub struct Rig {
     paused: bool,
 }
 
-fn build(fixture: &Fixture) -> (PhysicsWorld, Vec<RigidBodyHandle>) {
+fn build(fixture: &Fixture, spheres: &[bool]) -> (PhysicsWorld, Vec<RigidBodyHandle>) {
     let mut world = PhysicsWorld {
         gravity: v(fixture.gravity),
         integration_parameters: IntegrationParameters {
@@ -318,11 +319,15 @@ fn build(fixture: &Fixture) -> (PhysicsWorld, Vec<RigidBodyHandle>) {
             .can_sleep(false)
             .build();
         let handle = world.bodies.insert(body);
-        let collider = ColliderBuilder::cuboid(r(b.half[0]), r(b.half[1]), r(b.half[2]))
-            .density(r(0.0))
-            .friction(r(b.contact.friction))
-            .restitution(r(b.contact.restitution))
-            .build();
+        let collider = if spheres[handles.len()] {
+            ColliderBuilder::ball(r(b.half[0]))
+        } else {
+            ColliderBuilder::cuboid(r(b.half[0]), r(b.half[1]), r(b.half[2]))
+        }
+        .density(r(0.0))
+        .friction(r(b.contact.friction))
+        .restitution(r(b.contact.restitution))
+        .build();
         world
             .colliders
             .insert_with_parent(collider, handle, &mut world.bodies);
@@ -355,9 +360,24 @@ fn build(fixture: &Fixture) -> (PhysicsWorld, Vec<RigidBodyHandle>) {
 
 impl Rig {
     pub fn new(fixture: Fixture) -> Result<Rig, Refused> {
+        Self::with_spheres(fixture, &[])
+    }
+
+    pub fn with_spheres(fixture: Fixture, indices: &[usize]) -> Result<Rig, Refused> {
         check(&fixture)?;
-        let (world, handles) = build(&fixture);
+        let mut spheres = vec![false; fixture.bodies.len()];
+        for &i in indices {
+            let Some(body) = fixture.bodies.get(i) else {
+                return Err(Refused::Invalid("Unknown sphere".into()));
+            };
+            if body.half != [body.half[0]; 3] {
+                return Err(Refused::Invalid("Expected equal radii for a sphere".into()));
+            }
+            spheres[i] = true;
+        }
+        let (world, handles) = build(&fixture, &spheres);
         Ok(Rig {
+            spheres,
             fixture,
             world,
             handles,
@@ -380,7 +400,7 @@ impl Rig {
     }
 
     pub fn reset(&mut self) {
-        let (world, handles) = build(&self.fixture);
+        let (world, handles) = build(&self.fixture, &self.spheres);
         self.world = world;
         self.handles = handles;
         self.before.clear();

@@ -523,11 +523,9 @@ impl Surface {
         }
     }
 
-    pub(super) fn paint(&self, w: &mut World, tool: Tool, ray: V) {
+    pub(super) fn contact(&self, ray: V) -> Option<[f64; 3]> {
         let v = self.camera.borrow().clone();
-        let Some(plan) = Plan::new(&self.data.borrow(), &v, 1.) else {
-            return;
-        };
+        let plan = Plan::new(&self.data.borrow(), &v, 1.)?;
         let mut a = 0_f64;
         let mut b = plan.range;
         let point = |t| plan.body.geographic(plan.frame.inverse().apply(ray * t));
@@ -542,14 +540,28 @@ impl Surface {
         }
         b = b.min(d);
         if above(b) {
-            w.set(self.message, "Choose a visible point on Earth".into());
-            return;
+            return None;
         }
         for _ in 0..24 {
             let m = (a + b) * 0.5;
             if above(m) { a = m } else { b = m }
         }
-        let [latitude, longitude, _] = point(b);
+        Some(point(b))
+    }
+    pub(super) fn paint(&self, w: &mut World, tool: Tool, ray: V) {
+        let Some([latitude, longitude, _]) = self.contact(ray) else {
+            w.set(self.message, "Choose a visible point on Earth".into());
+            return;
+        };
+        let Some(g) = Ground::at(&self.data.borrow(), &self.camera.borrow()) else {
+            return;
+        };
+        let b = (g.frame.apply(
+            g.body
+                .site([latitude, longitude, self.height(latitude, longitude)])
+                .trans,
+        ) - navigation::eye(&self.camera.borrow()))
+        .length();
         let (height, city) = match tool {
             Tool::City => (0., Some(true)),
             Tool::Terrain => (0., Some(false)),

@@ -2,7 +2,7 @@ use super::*;
 use navigation::{camera, frames, pick};
 use nucleus::canvas::declaration::Definition;
 
-fn sample() -> Space {
+pub(super) fn sample() -> Space {
     let def = Definition::parse(include_str!(
         "../../../workspaces/Scale.sandbox/Workspace.lingua"
     ))

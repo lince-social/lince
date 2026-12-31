@@ -4,6 +4,7 @@ mod ground;
 mod journey;
 pub(crate) use earth::connect;
 mod navigation;
+mod objects;
 mod portal;
 mod render;
 #[cfg(test)]
@@ -98,6 +99,7 @@ struct Surface {
     terrain: RefCell<lince_world::terrain::Field>,
     brush: Cell<Option<earth::Tool>>,
     doors: portal::Doors,
+    rig: RefCell<Option<objects::Island>>,
     visiting: Signal<Option<portal::Entrance>>,
     journey: RefCell<Option<(ItemId, journey::Overlay)>>,
     camera: RefCell<View>,
@@ -111,6 +113,9 @@ struct Surface {
     jump: Cell<Option<u64>>,
     picture: Cell<Option<lince_content::rows::NodeIdx>>,
     menu: Signal<Menu>,
+    held: Cell<u8>,
+    boost: Cell<f64>,
+    last_move: Cell<u64>,
     drag: Cell<Option<([f32; 2], bool)>>,
     placing: Cell<Option<Form>>,
     sample: Cell<Option<(usize, usize, usize)>>,
@@ -190,6 +195,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                         .unwrap_or(0),
                 );
                 *old.camera.borrow_mut() = view;
+                old.rig.borrow_mut().take();
                 *old.data.borrow_mut() = s;
                 w.set(old.menu, Menu::None);
                 old.refresh(w);
@@ -233,6 +239,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 earth: RefCell::new(earth::Map::default()),
                 brush: Cell::new(None),
                 doors: Default::default(),
+                rig: Default::default(),
                 visiting: w.signal(None),
                 journey: RefCell::new(None),
                 terrain: RefCell::new(terrain),
@@ -248,6 +255,9 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 jump: Cell::new(None),
                 picture: Cell::new(None),
                 menu: w.signal(Menu::None),
+                held: Cell::new(0),
+                boost: Cell::new(1.),
+                last_move: Cell::new(0),
                 drag: Cell::new(None),
                 placing: Cell::new(None),
                 sample: Cell::new(None),
@@ -326,6 +336,11 @@ impl Surface {
     }
 
     fn stop(&self) -> u64 {
+        self.held.set(0);
+        self.interrupt()
+    }
+
+    fn interrupt(&self) -> u64 {
         self.moving.set(false);
         let serial = self.motion.get().wrapping_add(1);
         self.motion.set(serial);
@@ -333,7 +348,7 @@ impl Surface {
     }
 
     fn change(self: &Rc<Self>, w: &mut World, f: impl FnOnce(&mut View)) {
-        let serial = self.stop();
+        let serial = self.interrupt();
         f(&mut self.camera.borrow_mut());
         self.constrain();
 
@@ -381,6 +396,9 @@ impl Surface {
             ws.space = Some(raw.clone());
         }
         *self.raw.borrow_mut() = raw;
+        if self.data.borrow().nodes != next.nodes {
+            self.rig.borrow_mut().take();
+        }
         *self.data.borrow_mut() = next;
         self.constrain();
         self.remember();
@@ -447,6 +465,12 @@ impl Surface {
             return;
         }
         if let Some(form) = self.placing.get() {
+            if (form == Form::Frame || !self.data.borrow().grids[1])
+                && ground::Ground::at(&self.data.borrow(), &view).is_some()
+            {
+                self.place_on_earth(w, form, ray);
+                return;
+            }
             let at = navigation::on_grid(&self.data.borrow(), &view, ray);
             if let Some((parent, p)) = at {
                 self.placing.set(None);
@@ -464,7 +488,11 @@ impl Surface {
             self.enter(w, i);
             return;
         }
-        let i = navigation::pick(&self.data.borrow(), &view, ray);
+        let i = if ground::Ground::at(&self.data.borrow(), &view).is_some() {
+            self.pick_on_earth(w, &view, ray)
+        } else {
+            navigation::pick(&self.data.borrow(), &view, ray)
+        };
         self.sample.set(i.and_then(|i| {
             let data = self.data.borrow();
             let n = &data.nodes[i];
@@ -502,9 +530,47 @@ impl Surface {
         self.fly(w, goal);
     }
 
+    fn steer(self: &Rc<Self>, w: &mut World, time: u64) {
+        let keys = self.held.get();
+        if keys == 0 {
+            return;
+        }
+        if w.focus != self.picture.get().map(|n| (self.item, n))
+            || w.item_demand(self.item).0 == lince_wire::Lod::Hidden
+            || w.peek(self.visiting).flatten().is_some()
+        {
+            self.held.set(0);
+            return;
+        }
+        let elapsed = time
+            .saturating_sub(self.last_move.replace(time))
+            .min(80_000_000);
+        let axis = |pos: u8, neg: u8| {
+            f64::from(u8::from(keys & pos != 0)) - f64::from(u8::from(keys & neg != 0))
+        };
+        let mut direction = V::new(axis(8, 4), axis(16, 32), axis(2, 1));
+        if self.camera.borrow().travel == Travel::Walk {
+            direction.y = 0.;
+        }
+        if elapsed > 0 && direction != V::ZERO {
+            self.step(
+                w,
+                direction.normalize_or_zero() * (elapsed as f64 / 40_000_000. * self.boost.get()),
+            );
+        }
+        if self.held.get() != 0 {
+            w.request_frame(self.item)
+        }
+    }
+
     fn step(self: &Rc<Self>, w: &mut World, d: V) {
         let before = self.camera.borrow().clone();
         self.change(w, |v| self.advance(v, d));
+        let blocked=self.blocked(w,&before,&self.camera.borrow());
+        if blocked {
+            *self.camera.borrow_mut() = before;
+            return;
+        }
         self.crossing(w, &before);
     }
 }

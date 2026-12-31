@@ -76,7 +76,27 @@ fn metres(m: f64) -> String {
     }
 }
 
+fn movement(ks: u32) -> u8 {
+    match char::from_u32(ks).map(|c| c.to_ascii_lowercase()) {
+        Some('w') => 1,
+        Some('s') => 2,
+        Some('a') => 4,
+        Some('d') => 8,
+        Some('e') => 16,
+        Some('q') => 32,
+        _ => 0,
+    }
+}
 fn key(h: &Rc<Surface>, w: &mut World, ks: u32, boost: f64) -> bool {
+    let flag = movement(ks);
+    if flag != 0 {
+        h.boost.set(boost);
+        if h.held.replace(h.held.get() | flag) == 0 {
+            h.last_move.set(lince_wire::now_ns());
+            w.request_frame(h.item);
+        }
+        return true;
+    }
     let (x, y) = match ks {
         keysym::LEFT => (0.08, 0.),
         keysym::RIGHT => (-0.08, 0.),
@@ -105,12 +125,6 @@ fn key(h: &Rc<Surface>, w: &mut World, ks: u32, boost: f64) -> bool {
                         h.enter(w, i);
                     }
                 }
-                Some('w') => h.step(w, -V::Z * boost),
-                Some('s') => h.step(w, V::Z * boost),
-                Some('a') => h.step(w, -V::X * boost),
-                Some('d') => h.step(w, V::X * boost),
-                Some('e') => h.step(w, V::Y * boost),
-                Some('q') => h.step(w, -V::Y * boost),
                 Some('+') | Some('=') => h.zoom(w, 0.7),
                 Some('-') => h.zoom(w, 1. / 0.7),
                 Some('[') => back(h, w),
@@ -143,7 +157,7 @@ fn events(w: &mut World, picture: NodeIdx, h: &Rc<Surface>) {
         Rc::new(move |w, n, p, phase| match phase {
             ValuePhase::Begin => {
                 w.set_focus(Some(n));
-                s.stop();
+                s.interrupt();
                 s.drag.set(Some((p, false)));
             }
             ValuePhase::Move | ValuePhase::End => {
@@ -168,10 +182,31 @@ fn events(w: &mut World, picture: NodeIdx, h: &Rc<Surface>) {
     let s = h.clone();
     h.picture.set(Some(picture));
     a.focusable = true;
-    a.key_mods = Some(Rc::new(move |w, _, ks, mods, _| {
+    let release = h.clone();
+    a.key_release = Some(Rc::new(move |w, _, ks| {
+        let bit = movement(ks);
+        if bit != 0 && release.held.get() & bit != 0 {
+            release.steer(w, lince_wire::now_ns());
+            release.held.set(release.held.get() & !bit);
+        }
+        if matches!(ks, 0xffe1 | 0xffe2) {
+            release.boost.set(1.)
+        }
+    }));
+    a.key_mods = Some(Rc::new(move |w, _, ks, mods, repeat| {
         use lince_wire::Mods;
         if mods.has(Mods::CTRL | Mods::ALT | Mods::SUPER) {
             return false;
+        }
+        if w.peek(s.visiting).flatten().is_some() {
+            return false;
+        }
+        if matches!(ks, 0xffe1 | 0xffe2) {
+            s.boost.set(3.);
+            return true;
+        }
+        if repeat && (movement(ks) != 0 || ks == keysym::SPACE) {
+            return true;
         }
         key(&s, w, ks, if mods.has(Mods::SHIFT) { 3. } else { 1. })
     }));
@@ -306,7 +341,7 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                 panel,
                 14.,
                 INK,
-                "Scroll or use + and − to zoom. Drag to orbit. Click a shape to measure it, then use Focus.\n\nW A S D move. Q and E change height. Arrows turn. Walk follows local gravity. In walking mode, drag to look around.\n\n[ and ] browse destinations. Space stops mid-flight. Home returns to the first view.\n\nEdit the selected object or save the current camera as a destination. Shift boosts movement. Space jumps on foot. Use the workspace toolbar for speed, Walk, Fly and Orbit.",
+                "Walk through a door or press F to enter. Scroll or use + and − to zoom. Drag to orbit. Click a shape to measure it, then use Focus.\n\nW A S D move. Q and E change height. Arrows turn. Walk follows local gravity. In walking mode, drag to look around.\n\n[ and ] browse destinations. Space stops mid-flight. Home returns to the first view.\n\nEdit the selected object or save the current camera as a destination. Shift boosts movement. Space jumps on foot. Use the workspace toolbar for speed, Walk, Fly and Orbit.",
             );
         }
         Menu::Edit => editor(w, panel, h),
@@ -413,7 +448,11 @@ fn editor(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             let v = h.camera.borrow().clone();
             let size = v.distance * 0.09;
             let at = V::from_array(v.offset) + navigation::rotation(&v).rotate(V::X) * size * 1.6;
-            if h.data.borrow().grids[1] {
+            if !h.data.borrow().grids[1] && ground::Ground::at(&h.data.borrow(), &v).is_some() {
+                h.placing.set(Some(form));
+                w.set(h.menu, Menu::None);
+                w.set(h.message, "Click Earth to pin this object".into());
+            } else if h.data.borrow().grids[1] {
                 h.placing.set(Some(form));
                 w.set(h.menu, Menu::None);
                 w.set(
@@ -426,6 +465,20 @@ fn editor(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         });
     }
     let row = look::row(w, panel, 4.);
+    if ground::Ground::at(&h.data.borrow(), &h.camera.borrow()).is_some() {
+        button(w, row, "Room", h, |h, w| {
+            h.placing.set(Some(Form::Frame));
+            w.set(h.menu, Menu::None);
+            w.set(
+                h.message,
+                "Click the ground to place a fixed room with a hinged door and free ball".into(),
+            );
+        });
+        button(w, row, "Reset motion", h, |h, w| {
+            h.rig.borrow_mut().take();
+            h.refresh(w);
+        });
+    }
     for (label, redo) in [("Undo", false), ("Redo", true)] {
         button(w, row, label, h, move |h, _| {
             let _ = h.adder.undo_and_tell(redo);
@@ -469,7 +522,7 @@ pub(super) fn insert(w: &mut World, h: &Rc<Surface>, form: Form, parent: usize, 
 fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: f32) {
     let s = h.data.borrow();
     let v = h.camera.borrow();
-    let refs = navigation::camera(&s, &v);
+    let refs = h.frames(&s, &v);
     for f in h.doors.frames.borrow().iter() {
         let Some(e) = s.globe.entrances.get(f.index) else {
             continue;
@@ -626,6 +679,13 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     let stamp = lince_wire::now_ns();
     let surface = Rc::downgrade(h);
     w.on_shell(Rc::new(move |w, event| {
+        if let ShellEvent::Frame { item, .. } = *event
+            && let Some(h) = surface.upgrade()
+            && item == h.item
+        {
+            h.steer(w, lince_wire::now_ns());
+            h.physics(w);
+        }
         if let ShellEvent::Presented {
             item, stamp: id, ..
         } = *event
@@ -646,6 +706,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             return;
         }
         w.get(c.generation);
+        w.track_theme();
         let [x, y] = w.item_size(c.item);
         let factor = (2048. / x.max(y)).min(1.);
         let size = [x, y].map(|a| (factor * a).round().clamp(1., 2048.) as u32);
@@ -703,7 +764,16 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             let data = c.data.borrow();
             let v = c.camera.borrow();
             let i = c.index.get();
-            let name = &data.destinations[i].name;
+            let mut name = data.destinations[i].name.clone();
+            if let Some(g) = ground::Ground::at(&data, &v)
+                && g.at[2] < 180000.
+            {
+                let [lat, lon, _] = g.at;
+                if v.node != data.destinations[i].view.node {
+                    name = "Earth".into();
+                }
+                name.push_str(&format!("   {lat:.5}°, {lon:.5}°"));
+            }
             let mode = if c.moving.get() {
                 "Moving".into()
             } else {
@@ -901,6 +971,12 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         SUB,
         "Paint or sculpt · click a spot on Earth",
     );
+    button(w, panel, "Floor · Topology editor", h, |h, w| {
+        if let Some(open) = w.ext::<lince_component_hosts::FloorEditor>() {
+            w.set(h.menu, Menu::None);
+            (open.0)(w, h.stage);
+        }
+    });
     let row = look::row(w, panel, 3.);
     for (name, tool) in [
         ("Photo", Tool::Terrain),

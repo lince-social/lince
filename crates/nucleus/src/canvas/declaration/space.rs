@@ -94,9 +94,20 @@ pub enum Form {
     Blocks,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Mount {
+    Ground,
+    Fixed,
+    Hinge,
+    Ball,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, default)]
 pub struct Node {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mount: Option<Mount>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub uid: String,
     pub name: String,
@@ -256,6 +267,24 @@ impl Space {
                 }
             } else if !n.heights.is_empty() {
                 return Err("Only terrain and block fields take height samples.".into());
+            }
+            if let Some(mount) = n.mount {
+                let station = n.parent < i && self.nodes[n.parent].mount == Some(Mount::Ground);
+                let valid = match mount {
+                    Mount::Ground => n.surface.is_some() && n.form == Form::Frame,
+                    Mount::Fixed => {
+                        station && matches!(n.form, Form::Panel | Form::Box | Form::Body)
+                    }
+                    Mount::Hinge => station && n.form == Form::Box,
+                    Mount::Ball => station && n.form == Form::Body && n.size == [n.size[0]; 3],
+                };
+                if !valid
+                    || !matches!(mount, Mount::Ground)
+                        && (n.size.iter().any(|&d| !(0.001..=10000.).contains(&d))
+                            || n.position.iter().any(|v| v.abs() > 100000.))
+                {
+                    return Err(format!("Invalid Earth mount on object {i}."));
+                }
             }
             if !label(&n.name)
                 || (!n.uid.is_empty() && (!crate::valid_uid(&n.uid, "r") || !ids.insert(&n.uid)))

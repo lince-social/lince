@@ -371,7 +371,7 @@ impl Random {
 
 #[cfg(test)]
 pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView> {
-    render(s, v, size, moving, None, &[])
+    render(s, v, size, moving, None, None)
 }
 
 pub(super) fn scene(
@@ -380,19 +380,19 @@ pub(super) fn scene(
     moving: bool,
     plan: Option<&super::earth::Plan>,
 ) -> Arc<ScaleView> {
-    let mut map = h.earth.borrow_mut();
-    map.labels.clear();
-    if plan.is_none() {
-        map.range = 0.;
-    }
     let mut view = render(
         &h.data.borrow(),
         &h.camera.borrow(),
         size,
         moving,
         plan,
-        &h.doors.frames.borrow(),
+        Some(h),
     );
+    let mut map = h.earth.borrow_mut();
+    map.labels.clear();
+    if plan.is_none() {
+        map.range = 0.;
+    }
     if let Some(plan) = plan {
         earth_mesh(h, &mut map, plan, Arc::make_mut(&mut view), moving);
     }
@@ -405,9 +405,9 @@ fn render(
     size: [u32; 2],
     moving: bool,
     plan: Option<&super::earth::Plan>,
-    doors: &[super::portal::Frame],
+    surface: Option<&super::Surface>,
 ) -> Arc<ScaleView> {
-    let refs = navigation::camera(s, v);
+    let refs = surface.map_or_else(|| navigation::camera(s, v), |h| h.frames(s, v));
     let inv_y = (v.fov.to_radians() * 0.5).tan();
     let inv_x = inv_y * size[0] as f64 / size[1] as f64;
     let unit = v.distance;
@@ -494,7 +494,8 @@ fn render(
     if s.grids[3] {
         draw.grid(refs[0], step, rgb(0xeeaa6c));
     }
-    for portal in doors {
+    let frames = surface.map(|h| h.doors.frames.borrow());
+    for portal in frames.iter().flat_map(|frames| frames.iter()) {
         let Some(e) = s.globe.entrances.get(portal.index) else {
             continue;
         };

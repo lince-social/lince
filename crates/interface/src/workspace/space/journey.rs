@@ -236,6 +236,7 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, records: Ve
         }
         let last = Cell::new(None::<Coordinate>);
         w.effect(move |w| {
+            w.track_theme();
             let overlay = Overlay {
                 stops: coords.clone(),
                 path: w.get(path),

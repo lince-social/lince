@@ -738,6 +738,8 @@ This expands the original Earth proposal, from orbit to the front door. Explore 
 
 #### Scale in Rust · Earth, world pins and portals
 
+[Native refactor plan](scale.md) · [Shared ground](scale.md#merge-the-floor-editor-into-earth) · [Transfer routes](scale.md#a-journey-with-two-views) · [Cross-organ portals](scale.md#position-areas-across-workspaces-and-organs) · [Performance checks](scale.md#performance-contract)
+
 **First visit.** Open Scale on foot at Stonehenge, facing the stones with a nearby entrance to Square. Walk there and back, place a room, push its door and roll the ball. Fly to Porto Alegre, switch from terrain to streets and zoom in on a block. Come back to the same door. Keep **Observable Universe** as a destination for the existing guided tour. On later visits restore the saved view.
 
 [Browser demo](../facade/index.html) · [Controls and limits](../facade/README.md) · [Source credits](../facade/SOURCES.md) · [Interaction plan](../facade/PLAN.md) · [Browser checks](../facade/smoke.cjs)
@@ -766,6 +768,7 @@ Connect the [workspace toolbar](../../crates/workspace/src/toolbar.rs) to [spati
 | Layers · L | Terrain or City, City details, local painting, map access and coverage. |
 | Edit · B and Help · ? | Place, inspect, move or remove objects and entrances. Shape the ground. Show context-sensitive shortcuts. Escape cancels the current tool. |
 
+- [ ] Show Walk, Fly and Orbit buttons together in the bottom-left toolbar in 3D only. Share one input owner with Stage. Keep the floor visible and selectable in Edit.
 - [ ] Keep transitions interruptible. Stop held input on blur, editing and focus changes. Give keyboard users the same actions, including precise placement and a motion-free jump. Persist preferences independently of the shared scene.
 - [ ] Give picking, camera collision, walking, physics and drawing the same surface revision. Sweep a moving body across steps, slopes, walls and thin obstacles. Handle a fast descent, a late higher or lower tile and a cold start without tunnelling, falling through a seam or launching a visitor.
 
@@ -781,6 +784,8 @@ Connect the [workspace toolbar](../../crates/workspace/src/toolbar.rs) to [spati
 
 ##### Compose real sources and edit the ground
 
+- [ ] Merge [Floor editor effects](../../crates/interface/src/canvas_host/topology.rs), Scale sample edits and new brushes into one surface. Confirm that a change under a road affects walking, picking, the route and ground-following items together, including after undo and restart.
+- [ ] Configure City through the [theme tokens](../../crates/presentation-models/src/tokens.rs). Check roads, footprints, water, labels, routes and contrast in both the dashboard and Earth. Switching colours should fetch no tiles or rebuild geometry.
 - [ ] **Terrain** combines imagery and elevation. **City** draws mapped water, parks, blocks and streets, with independent controls for street names, building footprints, places and symbols. Use either style on the same active surface. Keep the same selection and camera while switching.
 - [ ] Keep streets, footprints, measured heights and surveyed meshes distinct. Preserve height provenance, including estimates from floor counts. Leave missing buildings or heights unknown. Accept georeferenced local meshes or photogrammetry where available. Check datum, units, date and alignment. Offer control points for registration. Choose one collision surface per location and suppress duplicate terrain or roofs.
 - [ ] Store ordered brush strokes as workspace data with geographic extent, radius, falloff, source or signed height and author. Paint City into Terrain or restore Terrain over City across tile edges. Mask labels too. Undo and redo a whole stroke, then clear the cache and reopen.
@@ -803,6 +808,8 @@ A world pin fixes an object's pose in a named workspace frame. Ground following 
 
 ##### Cross an entrance exactly once
 
+- [ ] Extend [Position Areas](../../crates/workspace/src/areas/navigation.rs) with stable destinations on another organ. Test distinct preview, entry and editing rights. A visitor must be able to cross a link without permission to change it.
+- [ ] Configure reveal distance and destination extent independently. Render at most two levels through visible apertures. Stop cycles, keep the destination inactive during preview and clear every affected view on revocation.
 - [ ] Author a visible trigger volume with a source pose, radius or shape, destination workspace, arrival frame, XYZ, orientation and optional reverse link. In normal mode name the target and show its coordinates. Permit walking into the volume, clicking its label or pressing E nearby. Let each end be edited independently.
 - [ ] Use [Area crossings](../../crates/dynamics/src/triggers.rs) and swept tests so a fast visitor cannot skip a thin doorway. Require an exit before rearming at arrival. Ignore accidental crossings while placing or editing. Prevent loops on overlapping return pads.
 - [ ] Resolve the target, check access and find safe ground before committing focus. Handle locked, missing, offline or obstructed destinations with the source intact. A link conveys no permissions. Confirm unfamiliar shared destinations.
@@ -1258,6 +1265,7 @@ In [Geist.sandbox](../../crates/interface/workspaces/Geist.sandbox/README.md), c
 ### 58 · Share a ride across town
 
 - [ ] Map a pickup and offer one seat on [two legs of a journey](../../crates/engine/tests/transport_journey.rs).
+- [ ] Project the [same Protein journey](scale.md#a-journey-with-two-views) in the Transfer Sand, on Scale's streets or both. Exercise ordered stops, missing legs, approximate places, routed geometry and a live marker with two viewers who have different permissions.
 - [ ] Book the seat for the next rider as the first gets out. Check when location sharing ends for each rider.
 
 <a id="workflow-59"></a>

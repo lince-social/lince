@@ -659,6 +659,7 @@ impl Items {
 
 pub struct Shared {
     feed: RefCell<Feed>,
+    shown_by_output: RefCell<std::collections::BTreeMap<u8, u8>>,
     components: Workspace,
     adder: Adder,
 }
@@ -1007,6 +1008,13 @@ pub fn refresh_overview(w: &mut World, held: Vec<crate::overview::Held>) {
     set_overview(w, held);
 }
 
+fn show_on_output(w: &mut World, sh: &Shared, output: u8, stage: u8) {
+    crate::spaces::declare_pending(w, stage);
+    if let Some(op) = sh.feed.borrow_mut().output_shown(usize::from(output), stage) {
+        sh.adder.record(vec![op]);
+    }
+}
+
 fn placed(w: &mut World, placed: crate::spaces::Placed) {
     let Some(sh) = w.ext::<Shared>() else { return };
     sh.feed
@@ -1019,6 +1027,19 @@ fn placed(w: &mut World, placed: crate::spaces::Placed) {
     crate::spaces::hold(w, placed);
     if spatial {
         mark_spatial(w, stage, true);
+    }
+    let outputs: Vec<_> = sh
+        .shown_by_output
+        .borrow()
+        .iter()
+        .filter_map(|(&output, &shown)| (shown == stage).then_some(output))
+        .collect();
+    for output in outputs {
+        show_on_output(w, &sh, output, stage);
+    }
+    if w.location.workspace == stage {
+        w.invalidate_crossings();
+        activate(w, &sh, stage, &sh.adder);
     }
 }
 
@@ -1047,6 +1068,7 @@ pub fn install(
     }
     let shared = Rc::new(Shared {
         feed: RefCell::new(feed),
+        shown_by_output: RefCell::default(),
         components: components.clone(),
         adder: adder.clone(),
     });
@@ -1079,10 +1101,8 @@ pub fn install(
     let (sh, a) = (shared.clone(), adder.clone());
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match *ev {
         ShellEvent::WorkspaceShown { output, workspace } => {
-            crate::spaces::declare_pending(w, workspace);
-            if let Some(op) = sh.feed.borrow_mut().output_shown(usize::from(output), workspace) {
-                a.record(vec![op]);
-            }
+            sh.shown_by_output.borrow_mut().insert(output, workspace);
+            show_on_output(w, &sh, output, workspace);
         }
         ShellEvent::WorkspaceActive { workspace, .. } => {
             w.invalidate_crossings();
@@ -1836,6 +1856,53 @@ mod tests {
             matches!(bar.visibility, Visibility::Reveal { trigger, .. } if Some(trigger) == f.workspaces[0].corner)
         );
         s.check().expect("consistent");
+    }
+
+    #[test]
+    fn a_private_copy_can_be_shown_before_its_panels_arrive() {
+        use lince_wire::UiEvent;
+        let fonts = lince_stage::text::font::ui_font_db().unwrap();
+        for switch_back in [false, true] {
+            let (scene, graph, desk) = scene();
+            let (mut c, _block) = lince_content::harness::headless_content(fonts.clone()).unwrap();
+            let (_ext, adder) = crate::adding::Ext::new(None, 0, graph, None).unwrap();
+            let ui = Workspace::install(&mut c.w, Default::default());
+            let mut f = feed(&scene, graph);
+            let copy = f.workspaces.pop().unwrap();
+            assert_eq!(copy.pid, desk);
+            f.outputs.push(OutputRec::default());
+            f.placed(graph, 0, Items::default());
+            let _ops = install(&mut c.w, &ui, f, adder);
+            let show = |c: &mut lince_content::content::Content, workspace| {
+                c.handle(UiEvent::WorkspaceShown { output: 0, workspace });
+                c.handle(UiEvent::WorkspaceActive { output: 0, workspace });
+            };
+            show(&mut c, 1);
+            if switch_back {
+                show(&mut c, 0);
+            }
+            let loaded = Rc::new(std::cell::Cell::new(false));
+            let signal = loaded.clone();
+            crate::spaces::later(&mut c.w, 1, Box::new(move |_| signal.set(true)));
+            let placed = crate::spaces::Placed {
+                pid: desk,
+                stage: 1,
+                elements: vec![],
+                restored: vec![],
+                world: None,
+            };
+            canvas_changed(&mut c.w, vec![copy], vec![placed]);
+            let expected = if switch_back { graph } else { desk };
+            assert_eq!(active(&c.w), Some(expected));
+            let sh = c.w.ext::<Shared>().unwrap();
+            assert_eq!(sh.feed.borrow().outputs[0].saved.workspace, Some(expected));
+            assert_eq!(loaded.get(), !switch_back);
+            if switch_back {
+                show(&mut c, 1);
+                assert!(loaded.get());
+                assert_eq!(active(&c.w), Some(desk));
+            }
+        }
     }
 
     #[test]

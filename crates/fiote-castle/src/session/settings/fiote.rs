@@ -650,8 +650,14 @@ fn who(
             w.untrack(|w| {
                 note(w, all, text(&s, "instruction_error"));
                 for source in array(&s["instructions"]) {
-                    words(w, all, text(source, "title"));
-                    note(w, all, text(source, "body"));
+                    let section = w.node(
+                        all,
+                        NodeKind::Box,
+                        LayoutStyle::column().w(Sizing::Fill(1.)).pad(12.).gap(8.),
+                        crate::session::field_look(),
+                    );
+                    note(w, section, text(source, "title"));
+                    words(w, section, text(source, "body"));
                 }
                 if array(&s["instructions"]).is_empty() {
                     note(w, all, "No instructions yet.");

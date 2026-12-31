@@ -338,9 +338,10 @@ pub(super) fn mount(
         } else {
             ""
         };
+        let budget = if capacity == Some(limit) { "" } else { "≈" };
         let value = if known {
             format!(
-                "{estimate}{} / {} · {percent}",
+                "{estimate}{} / {budget}{} tokens · {percent}",
                 compact(used),
                 compact(limit)
             )
@@ -353,7 +354,6 @@ pub(super) fn mount(
             } else {
                 "Estimated context"
             };
-            let budget = if capacity == Some(limit) { "" } else { "≈" };
             format!(
                 "{label} · {} of {budget}{} · {percent} · draft ≈{} · inspect",
                 amount(used),

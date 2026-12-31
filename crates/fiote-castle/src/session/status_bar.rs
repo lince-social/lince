@@ -286,6 +286,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     );
     let clock = w.signal(quota::now());
     let shown = p.shown(w);
+    let mut buttons = Vec::with_capacity(FIELDS.len());
     for (field, key, name) in FIELDS {
         let panel = p.clone();
         let mut estimate = 0;
@@ -314,7 +315,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                 .align(Align::Centre, Align::Centre),
             field_look(),
         );
-        parts::only_when(w, button, move |w| !w.read(value).is_empty());
+        buttons.push((button, value));
         let tone = if matches!(field, Field::Activity | Field::Speed) {
             look::ACCENT
         } else {
@@ -372,6 +373,9 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                 },
             );
         });
+    }
+    for (button, value) in buttons.into_iter().rev() {
+        parts::only_when(w, button, move |w| !w.read(value).is_empty());
     }
     let panel = p.clone();
     let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
@@ -462,48 +466,80 @@ fn open(
             let (p, pick, thread, close) =
                 (panel.clone(), pick.clone(), thread.clone(), close.clone());
             w.effect(move |w| {
-            w.get(p.redraw);
-            let Some(data) = p.data.borrow().clone() else { return };
-            if *p.thread.borrow() != thread { return; }
-            let now = if field == Field::Plan {
-                w.get(clock);
-                quota::now()
-            } else { 0 };
-            w.untrack(|w| {
-                let s = &data.visible;
-                match field {
-                    Field::Directory if !text(s, "record").is_empty() => details::folders(&p, w, col, s, &pick),
-                    Field::Directory => caption(w, col, "Select a Fiote in To to choose a working folder."),
-                    Field::Model | Field::Effort => choices(&p, w, col, s, field, &thread, &close),
-                    Field::Branch => branches(&p, w, col, s, &thread, &close),
-                    Field::Activity => {
-                        caption(w, col, state(s, &thread));
-                        usage::doing(w, col, s, &thread);
-                        for person in array(&s["participants"]).iter().filter(|v| v["kind"] == "fiote") {
-                            caption(w, col, &format!("{} · {}", text(person, "name"), text(person, "activity")));
+                w.get(p.redraw);
+                let Some(data) = p.data.borrow().clone() else {
+                    return;
+                };
+                if *p.thread.borrow() != thread {
+                    return;
+                }
+                let now = if field == Field::Plan {
+                    w.get(clock);
+                    quota::now()
+                } else {
+                    0
+                };
+                w.untrack(|w| {
+                    let s = &data.visible;
+                    match field {
+                        Field::Directory if !text(s, "record").is_empty() => {
+                            details::folders(&p, w, col, s, &pick)
                         }
-                        if state(s, &thread) == "Working" {
-                            let (q, id, c) = (p.clone(), thread.clone(), close.clone());
-                            plain(w, col, "Stop reply", move |w| {
+                        Field::Directory => {
+                            caption(w, col, "Select a Fiote in To to choose a working folder.")
+                        }
+                        Field::Model | Field::Effort => {
+                            choices(&p, w, col, s, field, &thread, &close)
+                        }
+                        Field::Branch => branches(&p, w, col, s, &thread, &close),
+                        Field::Activity => {
+                            caption(w, col, state(s, &thread));
+                            usage::doing(w, col, s, &thread);
+                            for person in array(&s["participants"])
+                                .iter()
+                                .filter(|v| v["kind"] == "fiote")
+                            {
+                                caption(
+                                    w,
+                                    col,
+                                    &format!(
+                                        "{} · {}",
+                                        text(person, "name"),
+                                        text(person, "activity")
+                                    ),
+                                );
+                            }
+                            if state(s, &thread) == "Working" {
+                                let (q, id, c) = (p.clone(), thread.clone(), close.clone());
+                                plain(w, col, "Stop reply", move |w| {
+                                    c(w);
+                                    q.call(w, "Stop", json!({"thread":id}));
+                                });
+                            }
+                            let (q, c) = (p.clone(), close.clone());
+                            plain(w, col, "Thread details", move |w| {
                                 c(w);
-                                q.call(w, "Stop", json!({"thread":id}));
+                                q.open_page(w, Page::Details);
                             });
                         }
-                        let (q, c) = (p.clone(), close.clone());
-                        plain(w, col, "Thread details", move |w| { c(w); q.open_page(w, Page::Details); });
+                        Field::Speed => {
+                            caption(
+                                w,
+                                col,
+                                "≈ marks a speed estimate from streamed text. \
+                            When available, completed speed uses reported output minus reasoning \
+                            tokens, from first to last text.",
+                            );
+                            usage::report(w, col, s);
+                        }
+                        Field::Plan => {
+                            quota::show(w, col, &s["plan_usage"], now);
+                            history(&p, w, col);
+                        }
+                        Field::Customize => {}
                     }
-                    Field::Speed => {
-                        caption(w, col, "≈ marks a speed estimate from streamed text. When available, completed speed uses reported output minus reasoning tokens, from first to last text.");
-                        usage::report(w, col, s);
-                    }
-                    Field::Plan => {
-                        quota::show(w, col, &s["plan_usage"], now);
-                        history(&p, w, col);
-                    }
-                    Field::Customize => {}
-                }
+                });
             });
-        });
             col
         },
         None,
@@ -673,17 +709,6 @@ mod tests {
             [540., 740.],
             Rc::new(move |w, item, root| {
                 let panel = Panel::new(w, item, "design", "a", "");
-                let visible = json!({
-                    "record":"design","project":{"directory":"/home/user/notes"},
-                    "settings":{"model":"atlas","reasoning":"high"},
-                    "running":["a"],"branch":"main",
-                    "usage":[{"scope":"request","output_tokens":20,
-                              "timing":{"first_text_ms":5,"last_text_ms":1005}}]
-                });
-                panel.data.replace(Some(Arc::new(Status {
-                    visible,
-                    tokens: Default::default(),
-                })));
                 let col = look::stack(w, root);
                 mount(&panel, w, col);
                 customize(&panel, w, col);
@@ -691,6 +716,28 @@ mod tests {
             }),
         );
         let panel = host.get().unwrap();
+        let visible = json!({
+            "record":"design","project":{"directory":"/home/user/notes"},
+            "settings":{"model":"atlas","reasoning":"high"},
+            "running":["a"],"branch":"main",
+            "usage":[{"scope":"request","output_tokens":20,
+                      "timing":{"first_text_ms":5,"last_text_ms":1005}}]
+        });
+        panel.data.replace(Some(Arc::new(Status {
+            visible,
+            tokens: Default::default(),
+        })));
+        stage.w().notify(panel.redraw.id);
+        stage.pump();
+        let positions = FIELDS[..6]
+            .iter()
+            .map(|(_, _, name)| {
+                let node = stage.find(Role::Button, name).unwrap();
+                let [x, y, ..] = stage.node_rect(node).unwrap();
+                (y, x)
+            })
+            .collect::<Vec<_>>();
+        assert!(positions.is_sorted(), "{positions:?}");
         for (name, value) in [
             ("Thread model", "atlas"),
             ("Working directory", "notes"),

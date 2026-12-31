@@ -100,6 +100,11 @@ fn key(h: &Rc<Surface>, w: &mut World, ks: u32, boost: f64) -> bool {
         }
         _ => {
             match char::from_u32(ks).map(|c| c.to_ascii_lowercase()) {
+                Some('f') => {
+                    if let Some(i) = h.hit_door(-V::Z) {
+                        h.enter(w, i);
+                    }
+                }
                 Some('w') => h.step(w, -V::Z * boost),
                 Some('s') => h.step(w, V::Z * boost),
                 Some('a') => h.step(w, -V::X * boost),
@@ -292,6 +297,8 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
             );
         }
         Menu::Layers => layers(w, panel, h),
+        Menu::Portals(i) => portals(w, panel, h, i),
+        Menu::Confirm(i) => confirm(w, panel, h, i),
         Menu::Help => {
             look::label(w, panel, 15., MINT, "Free navigation");
             look::paragraph(
@@ -463,6 +470,30 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
     let s = h.data.borrow();
     let v = h.camera.borrow();
     let refs = navigation::camera(&s, &v);
+    for f in h.doors.frames.borrow().iter() {
+        let Some(e) = s.globe.entrances.get(f.index) else {
+            continue;
+        };
+        let p = f.site.apply(V::Y * (e.height + 0.18));
+        if p.z >= -0.05 || p.length() > e.reveal.max(12.) {
+            continue;
+        }
+        let focal = height as f64 * 0.5 / (v.fov.to_radians() * 0.5).tan();
+        let x = width * 0.5 - (p.x * focal / p.z) as f32;
+        let y = height * 0.5 + (p.y * focal / p.z) as f32;
+        if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) {
+            continue;
+        }
+        let tag = block(w, parent, free(x - 65., y.max(12.)).pad(5.));
+        let i = f.index;
+        button(
+            w,
+            tag,
+            &format!("Enter {}  ·  F", e.name),
+            h,
+            move |h, w| h.enter(w, i),
+        );
+    }
     let map = h.earth.borrow();
     if map.range > 0. {
         let credit = block(w, parent, free(14., (height - 88.).max(0.)).pad(5.));
@@ -608,7 +639,8 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     let initial = Cell::new(true);
     let c = h.clone();
     w.effect(move |w| {
-        if w.item_demand(c.item).0 == lince_wire::Lod::Hidden {
+        if w.item_demand(c.item).0 == lince_wire::Lod::Hidden || w.get(c.visiting).is_some() {
+            c.doors.clear();
             c.earth.borrow_mut().pause();
             c.stop();
             return;
@@ -624,6 +656,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             f64::from(size[0]) / f64::from(size[1]),
         );
         c.stream(w, plan.as_ref());
+        c.inspect(w, plan.as_ref());
         let view = render::scene(&c, size, first || c.moving.get(), plan.as_ref());
         w.update_scale_view(picture, view);
         if first {
@@ -708,6 +741,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     button(w, row, "Edit", h, |h, w| toggle(w, h, Menu::Edit));
     button(w, row, "Grids", h, |h, w| toggle(w, h, Menu::Grids));
     button(w, row, "Layers", h, |h, w| toggle(w, h, Menu::Layers));
+    button(w, row, "Portals", h, |h, w| toggle(w, h, Menu::Portals(0)));
     button(w, row, "Help", h, |h, w| toggle(w, h, Menu::Help));
     let c = h.clone();
     w.effect(move |w| {
@@ -725,6 +759,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             look::label(w, note, 14., INK, &text);
         }
     });
+    visitor(w, area, h);
 }
 
 pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) {
@@ -963,4 +998,244 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             w.set_always(h.menu, Menu::Layers);
         });
     }
+}
+
+fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
+    use lince_sync::{field, value};
+    let s = h.data.borrow();
+    let doors = &s.globe.entrances;
+    let row = look::row(w, panel, 4.);
+    button(w, row, "Previous", h, move |h, w| {
+        w.set(h.menu, Menu::Portals(i.saturating_sub(1)))
+    });
+    let n = doors.len();
+    if i + 1 < n {
+        button(w, row, "Next", h, move |h, w| {
+            w.set(h.menu, Menu::Portals(i + 1))
+        });
+    }
+    if n < 32 {
+        button(w, row, "New here", h, move |h, w| {
+            w.set_always(h.menu, Menu::Portals(n))
+        });
+    }
+    let v = h.camera.borrow();
+    let g = ground::Ground::at(&s, &v);
+    let at = g.as_ref().map_or([0.; 3], |g| g.at);
+    let mut door = doors.get(i).cloned().unwrap_or_else(|| portal::Entrance {
+        name: "Square".into(),
+        target: "square".into(),
+        organ: String::new(),
+        site: [at[0], at[1]],
+        heading: 0.,
+        arrival: [0.; 3],
+        width: 2.2,
+        height: 3.,
+        radius: 800.,
+        reveal: 14.,
+        depth: 2,
+    });
+    if i >= n {
+        let Some(g) = g else {
+            look::label(w, panel, 13., INK, "Go to a location on Earth first");
+            return;
+        };
+        let frame = g.frame.compose(&g.body.site(g.at));
+        let dir = frame
+            .inverse()
+            .apply_vector(navigation::rotation(&v).rotate(V::Z));
+        door.heading = dir.x.atan2(dir.z).to_degrees();
+        let [lat, lon, _] = g.body.geographic(
+            g.frame
+                .inverse()
+                .apply(frame.apply(-V::new(dir.x, 0., dir.z).normalize_or_zero() * 5.)),
+        );
+        door.site = [lat, lon];
+    }
+    look::label(
+        w,
+        panel,
+        13.,
+        MINT,
+        &format!(
+            "Door {}  ·  {:.5}°, {:.5}°",
+            i + 1,
+            door.site[0],
+            door.site[1]
+        ),
+    );
+    let name = field(w, panel, "Name", &door.name, 128);
+    let organ = field(w, panel, "Organ · blank for local", &door.organ, 128);
+    let dest = field(w, panel, "Workspace ID or square", &door.target, 128);
+    if let Some(sh) = w.ext::<Shared>() {
+        let feed = sh.feed.borrow();
+        let row = look::row(w, panel, 4.);
+        for ws in feed
+            .workspaces
+            .iter()
+            .filter(|ws| ws.pid != h.pid && ws.trashed.is_none() && ws.stage.is_some())
+            .take(3)
+        {
+            let uid = ws.pid.ulid();
+            let label = ws.name.clone();
+            button(
+                w,
+                row,
+                &ws.name.chars().take(10).collect::<String>(),
+                h,
+                move |_, w| {
+                    w.set_field_text(dest, &uid);
+                    w.set_field_text(organ, "");
+                    w.set_field_text(name, &label);
+                },
+            );
+        }
+    }
+    let [x, y, z] = door.arrival;
+    let at = field(w, panel, "Arrival X Y Z", &format!("{x} {y} {z}"), 90);
+    let span = field(
+        w,
+        panel,
+        "Width · height · heading",
+        &format!("{} {} {}", door.width, door.height, door.heading),
+        64,
+    );
+    let bounds = field(
+        w,
+        panel,
+        "Reveal m · radius · depth 0–2",
+        &format!("{} {} {}", door.reveal, door.radius, door.depth),
+        64,
+    );
+    let row = look::row(w, panel, 4.);
+    button(w, row, "Save", h, move |h, w| {
+        let triple = |node| -> Option<[f64; 3]> {
+            value(w, node)
+                .split_whitespace()
+                .map(str::parse::<f64>)
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?
+                .try_into()
+                .ok()
+        };
+        let (Some(arrival), Some([width, height, heading]), Some([reveal, radius, depth])) =
+            (triple(at), triple(span), triple(bounds))
+        else {
+            w.set(
+                h.message,
+                "Enter three space-separated numbers per row".into(),
+            );
+            return;
+        };
+        let e = portal::Entrance {
+            name: value(w, name).trim().into(),
+            target: value(w, dest).trim().into(),
+            organ: value(w, organ).trim().into(),
+            arrival,
+            width,
+            height,
+            heading,
+            reveal,
+            radius,
+            depth: depth as u8,
+            ..door.clone()
+        };
+        if !e.valid()
+            || depth != f64::from(e.depth)
+            || e.organ.is_empty()
+                && e.target != "square"
+                && (Pid::from_ulid(&e.target).is_none() || e.target == h.pid.ulid())
+        {
+            w.set(
+                h.message,
+                "Check workspace ID, dimensions, reveal distance, radius and depth".into(),
+            );
+            return;
+        }
+        h.edit(w, |s| {
+            if let Some(old) = s.globe.entrances.get_mut(i) {
+                *old = e
+            } else {
+                s.globe.entrances.push(e)
+            }
+        });
+        w.set(h.menu, Menu::None);
+    });
+    if let Some(e) = doors.get(i) {
+        button(w, row, "Enter", h, move |h, w| h.enter(w, i));
+        button(w, row, "Remove", h, move |h, w| {
+            h.edit(w, |s| {
+                if i < s.globe.entrances.len() {
+                    s.globe.entrances.remove(i);
+                }
+            });
+            w.set(h.menu, Menu::None);
+        });
+        if !e.organ.is_empty() {
+            let e = e.clone();
+            button(
+                w,
+                panel,
+                "Allow nearby previews this session",
+                h,
+                move |h, w| {
+                    h.doors.clear();
+                    *h.doors.approved.borrow_mut() = Some(e.clone());
+                    h.refresh(w);
+                    w.set(h.menu, Menu::None);
+                },
+            );
+        }
+    }
+    look::paragraph(
+        w,
+        panel,
+        13.,
+        SUB,
+        "Walk through the opening or press F while looking at it. A remote door uses your signed-in Organ session.",
+    );
+}
+
+fn confirm(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
+    let Some(e) = h.data.borrow().globe.entrances.get(i).cloned() else {
+        return;
+    };
+    look::label(w, panel, 15., MINT, &e.name);
+    look::paragraph(
+        w,
+        panel,
+        13.,
+        INK,
+        &format!(
+            "Join {} on {}? Participants may see your presence.",
+            e.target, e.organ
+        ),
+    );
+    button(w, panel, "Join workspace", h, move |h, w| {
+        w.set(h.menu, Menu::None);
+        w.set(h.visiting, Some(e.clone()));
+    });
+    button(w, panel, "Cancel", h, |h, w| w.set(h.menu, Menu::None));
+}
+
+fn visitor(w: &mut World, area: NodeIdx, h: &Rc<Surface>) {
+    let h = h.clone();
+    w.effect(move |w| {
+        let Some(e) = w.get(h.visiting) else { return };
+        if w.item_demand(h.item).0 == lince_wire::Lod::Hidden {
+            w.set(h.visiting, None);
+            return;
+        }
+        let panel = block(
+            w,
+            area,
+            free(0., 0.).w(Fill(1.)).h(Fill(1.)).gap(6.).pad(22.).clip(),
+        );
+        let row = look::row(w, panel, 8.);
+        button(w, row, "Return to Scale", &h, |h, w| {
+            w.set(h.visiting, None)
+        });
+        look::label(w, row, 15., MINT, &format!("{}  ·  {}", e.name, e.organ));
+        lince_sync::workspace::visit(w, panel, h.item, e.organ, e.target);
+    });
 }

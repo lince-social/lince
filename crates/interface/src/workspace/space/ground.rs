@@ -14,6 +14,9 @@ pub(super) struct Ground {
 impl Ground {
     pub fn at(s: &Space, v: &View) -> Option<Self> {
         let mut i = v.node;
+        if s.nodes[i].land.is_empty() && s.nodes[i].surface.is_none() {
+            return None;
+        }
         loop {
             let n = &s.nodes[i];
             if n.form == Form::Body && !n.land.is_empty() {

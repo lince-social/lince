@@ -16,7 +16,7 @@ Extension @scale "lince.workspace" {
             ]
             globe {
                 entrances [
-                    { name "Square" site [51.17885 -1.8262] heading 0 width 2.2 height 3 target "square" arrival [0 0 0] reveal 14 radius 800 depth 2 }
+                    { name "Square" site [51.178915 -1.8262] heading 0 width 2.2 height 3 target "square" arrival [0 0 0] reveal 14 radius 800 depth 2 }
                 ]
             }
             camera { node 340 travel "walk" distance 4 offset [0 1.123307596 0] angles [8 0 0] }

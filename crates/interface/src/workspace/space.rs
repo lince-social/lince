@@ -4,6 +4,7 @@ mod ground;
 mod journey;
 pub(crate) use earth::connect;
 mod navigation;
+mod portal;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -48,6 +49,7 @@ pub(crate) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
 struct Surfaces {
     mounted: RefCell<Vec<Rc<Surface>>>,
     waiting_for_items: Cell<bool>,
+    returns: RefCell<Vec<portal::Return>>,
 }
 
 struct Surface {
@@ -59,6 +61,8 @@ struct Surface {
     earth: RefCell<earth::Map>,
     terrain: RefCell<lince_world::terrain::Field>,
     brush: Cell<Option<earth::Tool>>,
+    doors: portal::Doors,
+    visiting: Signal<Option<portal::Entrance>>,
     journey: RefCell<Option<(ItemId, journey::Overlay)>>,
     camera: RefCell<View>,
     adder: Adder,
@@ -85,6 +89,8 @@ enum Menu {
     Help,
     Grids,
     Layers,
+    Portals(usize),
+    Confirm(usize),
 }
 
 pub(super) fn install(w: &mut World, sh: &Shared) {
@@ -190,6 +196,8 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 raw: RefCell::new(raw.clone()),
                 earth: RefCell::new(earth::Map::default()),
                 brush: Cell::new(None),
+                doors: Default::default(),
+                visiting: w.signal(None),
                 journey: RefCell::new(None),
                 terrain: RefCell::new(terrain),
                 data: RefCell::new(data),
@@ -226,6 +234,9 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
         });
         mounted.push(surface);
     }
+    drop(mounted);
+    drop(feed);
+    portal::returns(w, &surfaces, sh);
 }
 
 pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
@@ -339,6 +350,9 @@ impl Surface {
         self.remember();
         self.refresh(w);
         w.set(self.message, "Saved in this workspace".into());
+        if let (Some(sh), Some(surfaces)) = (w.ext::<Shared>(), w.ext::<Surfaces>()) {
+            portal::returns(w, &surfaces, &sh);
+        }
     }
 
     fn fly(self: &Rc<Self>, w: &mut World, view: View) {
@@ -410,6 +424,10 @@ impl Surface {
             }
             return;
         }
+        if let Some(i) = self.hit_door(ray) {
+            self.enter(w, i);
+            return;
+        }
         let i = navigation::pick(&self.data.borrow(), &view, ray);
         self.sample.set(i.and_then(|i| {
             let data = self.data.borrow();
@@ -449,6 +467,8 @@ impl Surface {
     }
 
     fn step(self: &Rc<Self>, w: &mut World, d: V) {
+        let before = self.camera.borrow().clone();
         self.change(w, |v| self.advance(v, d));
+        self.crossing(w, &before);
     }
 }

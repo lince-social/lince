@@ -371,7 +371,7 @@ impl Random {
 
 #[cfg(test)]
 pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView> {
-    render(s, v, size, moving, None)
+    render(s, v, size, moving, None, &[])
 }
 
 pub(super) fn scene(
@@ -385,7 +385,14 @@ pub(super) fn scene(
     if plan.is_none() {
         map.range = 0.;
     }
-    let mut view = render(&h.data.borrow(), &h.camera.borrow(), size, moving, plan);
+    let mut view = render(
+        &h.data.borrow(),
+        &h.camera.borrow(),
+        size,
+        moving,
+        plan,
+        &h.doors.frames.borrow(),
+    );
     if let Some(plan) = plan {
         earth_mesh(h, &mut map, plan, Arc::make_mut(&mut view), moving);
     }
@@ -398,6 +405,7 @@ fn render(
     size: [u32; 2],
     moving: bool,
     plan: Option<&super::earth::Plan>,
+    doors: &[super::portal::Frame],
 ) -> Arc<ScaleView> {
     let refs = navigation::camera(s, v);
     let inv_y = (v.fov.to_radians() * 0.5).tan();
@@ -485,6 +493,63 @@ fn render(
     }
     if s.grids[3] {
         draw.grid(refs[0], step, rgb(0xeeaa6c));
+    }
+    for portal in doors {
+        let Some(e) = s.globe.entrances.get(portal.index) else {
+            continue;
+        };
+        let f = portal.site;
+        let (a, b) = (e.width * 0.5, e.height);
+        if !draw.visible(f.trans, b.max(a)) {
+            continue;
+        }
+        let mut rect = |left: f64, low: f64, right: f64, top: f64, z: f64, c: u32| {
+            draw.quad(
+                [[left, low], [left, top], [right, top], [right, low]]
+                    .map(|[x, y]| f.apply(V::new(x, y, z))),
+                [rgb(c); 4],
+            );
+        };
+        let trim = if e.organ.is_empty() {
+            0x76e7cc
+        } else {
+            0xb49bf4
+        };
+        rect(-a - 0.045, 0., -a, b, 0., trim);
+        rect(a, 0., a + 0.045, b, 0., trim);
+        rect(-a - 0.045, b, a + 0.045, b + 0.045, 0., trim);
+        if let Some(shapes) = &portal.shapes {
+            rect(-a, 0., a, b, 0., 0x172132);
+            let scale = a.min(b * 0.5) / e.radius;
+            let viewer = f.inverse().trans;
+            let shift = viewer.x.clamp(-a, a) * 0.15;
+            for i in -6..=6 {
+                let x = (i as f64 + 0.5) * a / 5. + shift;
+                let y = (i as f64 + 0.5) * b / 10. + b * 0.5;
+                if x.abs() < a - 0.01 {
+                    rect(x, 0., x + 0.004, b, 0.002, 0x30435a)
+                }
+                if (0.0..b - 0.01).contains(&y) {
+                    rect(-a, y, a, y + 0.004, 0.002, 0x30435a)
+                }
+            }
+            for &[x, y, width, height] in shapes {
+                let px = (x - e.arrival[0]) * scale + shift;
+                let py = b * 0.5 - (y - e.arrival[1]) * scale;
+                let left = (px - width * scale * 0.5).max(-a);
+                let right = (px + width * scale * 0.5).min(a);
+                if left < right {
+                    rect(
+                        left,
+                        py - height * scale * 0.5,
+                        right,
+                        py + height * scale * 0.5,
+                        0.005,
+                        0x8dacc7,
+                    );
+                }
+            }
+        }
     }
     let near = 0.00001;
     let mesh = ScaleMesh {

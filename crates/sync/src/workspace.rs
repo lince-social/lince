@@ -588,3 +588,27 @@ mod tests {
         assert_eq!(d.c.w.field_text(host), Some("r_organ"));
     }
 }
+
+pub fn visit(w:&mut W,root:Node,item:ItemId,host:String,workspace:String){
+    let current=w.signal(Value::Null);
+    let panel=Panel::new(w,item,Page::Workspace);
+    let request=Command::Follow{host,workspace:workspace.clone(),permitted:false};
+    panel.follow(w,Request::Workspace(request),move|w,v|{
+        let data=v.get("workspace").unwrap_or(v);
+        if data["hosted_workspace"].as_str()==Some(workspace.as_str()) && data["revision"].as_u64().is_some_and(|v|v>0) {
+            w.set(current,data["layout"].clone());
+        }else{
+            w.set(current,Value::Null);
+        }
+    });
+    w.effect(move|w|{
+        let layout=w.get(current);
+        if layout.is_null(){
+            note(w,root,"Waiting for access. Check your Organ session and workspace permissions.");
+            return;
+        }
+        let selection=field(w,root,"Hosted selection","",128);
+        let change=field(w,root,"Proposed change","",4096);
+        replica::draw(w,root,&layout,change,selection);
+    });
+}

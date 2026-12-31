@@ -72,3 +72,14 @@ fn supported(predicate: &Predicate) -> bool {
         _ => false,
     }
 }
+
+pub(crate) fn quantity_matches(test: &Predicate, value: nucleus::DecimalValue) -> bool {
+    match test {
+        Predicate::QuantityLt(n) => value.exact_numeric_cmp(*n).is_lt(),
+        Predicate::QuantityLte(n) => !value.exact_numeric_cmp(*n).is_gt(),
+        Predicate::QuantityGt(n) => value.exact_numeric_cmp(*n).is_gt(),
+        Predicate::QuantityGte(n) => !value.exact_numeric_cmp(*n).is_lt(),
+        Predicate::QuantityEq(n) => value.exact_numeric_cmp(*n).is_eq(),
+        _ => unreachable!(),
+    }
+}

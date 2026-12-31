@@ -1,4 +1,5 @@
 mod aggregate;
+mod page;
 mod selection;
 
 use std::collections::{HashMap, HashSet};
@@ -28,6 +29,11 @@ pub(crate) async fn execute_records(
     subject: Option<&str>,
 ) -> Result<Vec<Value>, ProteinError> {
     let selection = Span::new("protein-record-selection-await");
+    if visible.is_none()
+        && let Some(groups) = page::counts(store, protein).await?
+    {
+        return Ok(groups);
+    }
     let mut trail_graph = None;
     let rows = select_records_for::<Option<String>>(
         store,
@@ -57,7 +63,7 @@ pub(crate) async fn execute_records(
             settings,
             match trail_graph {
                 Some(graph) => graph,
-                None => record_links::Graph::load(store, settings, subject).await?,
+                None => record_links::Graph::for_page(store, settings, subject, &ids).await?,
             },
         ))
     } else {

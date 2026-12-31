@@ -49,11 +49,11 @@ impl Context<'_> {
                 false
             }
             Predicate::Not(p) => !self.matches_one(candidate, p)?,
-            Predicate::QuantityLt(n) => r.quantity.exact_numeric_cmp(*n).is_lt(),
-            Predicate::QuantityLte(n) => !r.quantity.exact_numeric_cmp(*n).is_gt(),
-            Predicate::QuantityGt(n) => r.quantity.exact_numeric_cmp(*n).is_gt(),
-            Predicate::QuantityGte(n) => !r.quantity.exact_numeric_cmp(*n).is_lt(),
-            Predicate::QuantityEq(n) => r.quantity.exact_numeric_cmp(*n).is_eq(),
+            Predicate::QuantityLt(_)
+            | Predicate::QuantityLte(_)
+            | Predicate::QuantityGt(_)
+            | Predicate::QuantityGte(_)
+            | Predicate::QuantityEq(_) => super::quantity_matches(p, r.quantity),
             Predicate::UidEq(uid) => r.uid == *uid,
             Predicate::KindEq(k) => r.kind == *k,
             Predicate::SlugEq(s) => r.slug.as_deref() == Some(s.as_str()),

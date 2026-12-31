@@ -100,6 +100,11 @@ pub(super) async fn select_records_for<Body: RecordBody>(
     with_body: bool,
     graph: &mut Option<Graph>,
 ) -> Result<Vec<RecordRow<Body>>, ProteinError> {
+    if visible.is_none()
+        && let Some(rows) = super::page::limited(store, protein, with_body).await?
+    {
+        return Ok(rows);
+    }
     let mut rows =
         matching_records_for::<Body>(store, protein, visible, subject, with_body).await?;
     rows.retain(|row| row.slug.as_deref() != Some(LOCAL_CELL_SLUG));

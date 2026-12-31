@@ -109,6 +109,45 @@ async fn binary_selection(
     Ok(out)
 }
 
+pub async fn binary_touching(
+    pool: &SqlitePool,
+    records: &[&str],
+    predicates: Option<&[String]>,
+) -> Result<Vec<BinaryAssertionRow>, StoreError> {
+    if records.is_empty() || predicates.is_some_and(<[String]>::is_empty) {
+        return Ok(Vec::new());
+    }
+    let selected = to_string(records).map_err(|error| StoreError::Protocol(error.to_string()))?;
+    let mut query = QueryBuilder::new("WITH selected(uid) AS (SELECT value FROM json_each(");
+    query.push_bind(selected)
+        .push(")), touching(uid) AS (
+            SELECT a.uid FROM selected s CROSS JOIN record_assertion a
+                ON a.subject_uid = s.uid WHERE a.retracted_at IS NULL AND (a.object_uid IS NOT NULL OR a.object_uri IS NOT NULL)
+            UNION ALL
+            SELECT a.uid FROM selected s CROSS JOIN record_assertion a
+                ON a.object_uid = s.uid WHERE a.retracted_at IS NULL
+            UNION ALL
+            SELECT a.uid FROM record_assertion_link a WHERE a.object_uri IS NOT NULL
+                AND a.retracted_at IS NULL AND a.target_uid IN (SELECT uid FROM selected)
+        ) ")
+        .push(BINARY_SELECT)
+        .push(" AND a.uid IN (SELECT uid FROM touching)");
+    if let Some(kinds) = predicates {
+        query
+            .push(" AND a.predicate_uid IN (SELECT value FROM json_each(")
+            .push_bind(to_string(kinds).map_err(|error| StoreError::Protocol(error.to_string()))?)
+            .push("))");
+    }
+    query
+        .push(" ORDER BY a.created_at, a.uid")
+        .build()
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .map(map_binary)
+        .collect()
+}
+
 pub async fn all_binary(pool: &SqlitePool) -> Result<Vec<BinaryAssertionRow>, StoreError> {
     let sql = format!("{BINARY_SELECT} ORDER BY a.created_at, a.uid");
     query(AssertSqlSafe(sql.as_str()))

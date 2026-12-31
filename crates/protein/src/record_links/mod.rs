@@ -7,7 +7,7 @@ use nucleus::performance::{Span, add};
 use serde_json::{Value, json};
 use store::{
     Store,
-    assertions::{BinaryAssertionRow, all_binary, binary_of_predicates},
+    assertions::{BinaryAssertionRow, all_binary, binary_of_predicates, binary_touching},
     vocabulary::meaning_family,
 };
 
@@ -37,6 +37,27 @@ impl Graph {
             }
         };
         Ok(Self::new(edges))
+    }
+
+    pub(crate) async fn for_page(
+        store: &Store,
+        settings: &LinksInclude,
+        subject: Option<&str>,
+        records: &[&str],
+    ) -> Result<Self, ProteinError> {
+        if settings.depth > 1 {
+            return Self::load(store, settings, subject).await;
+        }
+        let _load = Span::new("protein-link-graph-load-await");
+        add("protein-link-graph-loads", 1);
+        let kinds = if settings.kinds.iter().any(|kind| kind.trim() == "*") {
+            None
+        } else {
+            Some(kind_uids(store, settings, subject).await?)
+        };
+        Ok(Self::new(
+            binary_touching(&store.pool, records, kinds.as_deref()).await?,
+        ))
     }
 
     fn new(edges: Vec<BinaryAssertionRow>) -> Self {

@@ -9,7 +9,7 @@ mod validation;
 
 pub use binary::{
     BinaryAssertionRow, all_binary, binary_for_subjects, binary_of_predicate, binary_of_predicates,
-    used_binary_predicates,
+    binary_touching, used_binary_predicates,
 };
 pub use graph::{edges_of_predicate, edges_of_predicates, record_descendants};
 pub use legacy::{

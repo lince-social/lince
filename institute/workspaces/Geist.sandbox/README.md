@@ -2,7 +2,7 @@
 
 Teach a pendulum to settle, then find out whether the controller you trained can beat the rule it learned from.
 
-Open **Sand store**, search for **Geist.sandbox** and choose **Review Geist.sandbox → Create private copy**. You can also choose **Review a workspace folder** and select this directory. Leave edit mode to use the controls. The field guide and editable notebook sit to the right of the studio.
+Open **Sand store**, search for **Geist.sandbox** and choose the **copy with a plus** icon beside **Geist**. You can also choose **Review a workspace folder** and select this directory. Leave edit mode to use the controls. The field guide and editable notebook sit to the right of the studio.
 
 Every experiment uses simulated inputs. Opening the workspace starts no trial and requires no network connection, model service or hardware.
 

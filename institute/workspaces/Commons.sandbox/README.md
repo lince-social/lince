@@ -2,7 +2,7 @@
 
 Can a factory in Canoas deliver 120 streetlights to Porto Alegre by day 12? Delay one ship, make a purchasing decision and follow the consequences to a single lamp.
 
-In **Sand store**, search for **Commons.sandbox** and choose **Review Commons.sandbox → Create private copy**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
+In **Sand store**, search for **Commons.sandbox** and choose the **copy with a plus** icon beside **Commons**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
 
 ![Commons in Lince](Preview.png)
 

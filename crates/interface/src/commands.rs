@@ -6,7 +6,7 @@ use std::sync::Arc;
 use lince_workspace::keys::{self, Bindings, Chord, CommandDef, ModKey, Scope};
 use lince_workspace::palette::CommandRow;
 
-const TABLE: [(&str, &str, Scope, &str, bool); 160] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 173] = [
     (
         "view.overview",
         "Overview",
@@ -1073,6 +1073,97 @@ const TABLE: [(&str, &str, Scope, &str, bool); 160] = [
         "Ctrl+Shift+S",
         false,
     ),
+    (
+        "record.quantity",
+        "Hold and type a quantity for the selection",
+        Scope::Desktop,
+        "Mod+X",
+        false,
+    ),
+    (
+        "record.negative",
+        "Set selected quantities to −1",
+        Scope::Desktop,
+        "Ctrl+Alt+X",
+        false,
+    ),
+    (
+        "record.zero",
+        "Set selected quantities to zero",
+        Scope::Desktop,
+        "Ctrl+Alt+Z",
+        false,
+    ),
+    (
+        "record.positive",
+        "Set selected quantities to 1",
+        Scope::Desktop,
+        "Ctrl+Alt+A",
+        false,
+    ),
+    (
+        "record.stash",
+        "Choose a saved assertion",
+        Scope::Desktop,
+        "Mod+Ctrl+Space",
+        false,
+    ),
+    (
+        "record.previous",
+        "Previous saved assertion",
+        Scope::Desktop,
+        "Mod+Ctrl+Left",
+        false,
+    ),
+    (
+        "record.next",
+        "Next saved assertion",
+        Scope::Desktop,
+        "Mod+Ctrl+Right",
+        false,
+    ),
+    (
+        "record.apply",
+        "Apply the active assertion to the selection",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "record.retract",
+        "Remove the active assertion from the selection",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "record.undo",
+        "Undo a Record edit",
+        Scope::Desktop,
+        "Mod+Z",
+        false,
+    ),
+    (
+        "record.redo",
+        "Redo a Record edit",
+        Scope::Desktop,
+        "Mod+Shift+Z",
+        false,
+    ),
+    (
+        "record.link",
+        "Click to assert or drag to link",
+        Scope::Desktop,
+        "Mod+Ctrl+MouseLeft",
+        true,
+    ),
+    (
+        "record.cut",
+        "Drag across relationships to cut them",
+        Scope::Desktop,
+        "Mod+Shift+MouseLeft",
+        true,
+    ),
 ];
 
 pub fn table() -> Vec<CommandDef> {
@@ -1095,6 +1186,19 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "view.zoom-in" => Some(command::ZOOM_IN),
         "view.zoom-out" => Some(command::ZOOM_OUT),
         "selection.delete" => Some(command::DELETE_SELECTION),
+        "record.quantity" => Some(command::RECORD_QUANTITY),
+        "record.negative" => Some(command::RECORD_NEGATIVE),
+        "record.zero" => Some(command::RECORD_ZERO),
+        "record.positive" => Some(command::RECORD_POSITIVE),
+        "record.stash" => Some(command::RECORD_STASH),
+        "record.previous" => Some(command::RECORD_PREVIOUS),
+        "record.next" => Some(command::RECORD_NEXT),
+        "record.apply" => Some(command::RECORD_APPLY),
+        "record.retract" => Some(command::RECORD_RETRACT),
+        "record.undo" => Some(command::RECORD_UNDO),
+        "record.redo" => Some(command::RECORD_REDO),
+        "record.link" => Some(command::RECORD_LINK),
+        "record.cut" => Some(command::RECORD_CUT),
         "operation.open-native" | "operation.open" => Some(command::OPEN_OPERATION),
         "item.close" => Some(command::CLOSE_FOCUSED_WINDOW),
         "edit.undo" => Some(command::UNDO),
@@ -1225,6 +1329,7 @@ pub fn global(table: &[CommandDef], session: bool) -> Vec<u32> {
         .enumerate()
         .filter(|(_, c)| {
             c.scope != Scope::Canvas3d
+                && !c.id.starts_with("record.")
                 && !matches!(&*c.id, "selection.delete" | "edit.undo" | "edit.redo")
         })
         .filter_map(|(index, c)| {
@@ -1238,7 +1343,10 @@ pub fn held(id: &str) -> bool {
 }
 
 pub fn dragged(id: &str) -> bool {
-    matches!(id, "pointer.move" | "pointer.resize")
+    matches!(
+        id,
+        "pointer.move" | "pointer.resize" | "record.link" | "record.cut"
+    )
 }
 
 pub fn path_of(id: &str) -> String {
@@ -1256,6 +1364,12 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     }
     if session && (id == "session.logout" || crate::desktop::starts_program(id)) {
         return None;
+    }
+    if id == "record.link" {
+        return Some("Click a selected Record to apply an assertion or drag to a target Record.");
+    }
+    if id == "record.cut" {
+        return Some("Drag across links and review which relationships to remove.");
     }
     if dragged(id) {
         return Some("Hold its modifier and drag an item with its mouse button.");
@@ -1611,9 +1725,9 @@ mod tests {
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 160);
+        assert_eq!(t.len(), 173);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 160, "unique ids");
+        assert_eq!(ids.len(), 173, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
         assert_eq!(
             [
@@ -1622,7 +1736,7 @@ mod tests {
                 count(Scope::Desktop),
                 count(Scope::Park)
             ],
-            [11, 12, 96, 41]
+            [11, 12, 109, 41]
         );
         assert!(
             unavailable("effect.edit", Scope::Interface, false).is_none(),
@@ -1826,10 +1940,51 @@ mod tests {
                 .filter(|c| c.mouse)
                 .map(|c| &*c.id)
                 .collect::<Vec<_>>(),
-            ["pointer.move", "pointer.resize"]
+            [
+                "pointer.move",
+                "pointer.resize",
+                "record.link",
+                "record.cut"
+            ]
         );
         assert_eq!(id_of(&path_of("launch.terminal")), Some("launch.terminal"));
         assert_eq!(id_of("/no/such"), None);
+    }
+
+    #[test]
+    fn record_selection_bindings_work_with_both_mod_keys_and_custom_chords() {
+        use lince_wire::{Mods, button, screen::command};
+        let table = table();
+        for (mod_key, mask) in [(ModKey::Alt, Mods::ALT), (ModKey::Super, Mods::SUPER)] {
+            let mut bindings = Bindings {
+                mod_key,
+                ..Bindings::default()
+            };
+            let clashes = bindings.conflicts(&table);
+            assert!(
+                !clashes.iter().flatten().any(|id| id.starts_with("record.")),
+                "{clashes:?}"
+            );
+            let defaults = stage_bindings(&table, &bindings, true);
+            assert!(defaults.contains(&(mask, 120, command::RECORD_QUANTITY)));
+            assert!(defaults.contains(&(
+                mask | Mods::CTRL,
+                command::pointer_key(button::LEFT),
+                command::RECORD_LINK
+            )));
+            assert!(defaults.contains(&(
+                mask | Mods::SHIFT,
+                command::pointer_key(button::LEFT),
+                command::RECORD_CUT
+            )));
+            bindings.set.insert(
+                "record.quantity".into(),
+                Some(Chord::new(keys::m::MOD | keys::m::CTRL, "X")),
+            );
+            let custom = stage_bindings(&table, &bindings, true);
+            assert!(custom.contains(&(mask | Mods::CTRL, 120, command::RECORD_QUANTITY)));
+            assert!(!custom.contains(&(mask, 120, command::RECORD_QUANTITY)));
+        }
     }
 
     #[test]

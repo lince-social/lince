@@ -153,6 +153,187 @@ impl Harness {
     }
 }
 
+fn selection_result(
+    h: &mut Harness,
+    id: u64,
+    change: super::selection::Request,
+) -> super::selection::Changed {
+    h.send(Request::Action {
+        id,
+        record: None,
+        action: change.encode().into(),
+    });
+    let Body::Receipt(Receipt::Done { result, .. }) = h.wait(
+        "Record selection edit",
+        |body| matches!(body,Body::Receipt(Receipt::Done{id:got,..}) if *got==id),
+    ) else {
+        unreachable!()
+    };
+    result
+        .unwrap()
+        .unwrap()
+        .get::<super::selection::Changed>()
+        .unwrap()
+        .clone()
+}
+
+fn selection_change(
+    h: &mut Harness,
+    id: u64,
+    change: super::selection::Request,
+) -> super::selection::Changed {
+    let changed = selection_result(h, id, change);
+    assert_eq!(changed.failed, 0, "{:?}", changed.error);
+    changed
+}
+
+#[test]
+fn record_selection_deduplicates_changes_and_replays_a_whole_batch() {
+    use super::selection::Request as Edit;
+    let mut h = Harness::new();
+    let (a, first) = h.record("A", "");
+    let (b, second) = h.record("B", "");
+    let quantity = |h: &Harness, uid: &str| {
+        h.runtime
+            .block_on(store::records::get(&h.engine.store.pool, uid))
+            .unwrap()
+            .map(|r| r.quantity.canonical())
+    };
+    let changed = selection_change(
+        &mut h,
+        101,
+        Edit::Quantity(vec![first, second, first], "-186.5".into()),
+    );
+    assert_eq!(changed.count, 2);
+    assert_eq!(quantity(&h, &a).as_deref(), Some("-186.5"));
+    assert_eq!(quantity(&h, &a), quantity(&h, &b));
+    let undo = selection_change(&mut h, 102, Edit::Replay(changed.ticket.unwrap()));
+    assert_eq!(undo.count, 2);
+    assert_eq!(quantity(&h, &a).unwrap().parse::<f64>().unwrap(), 0.);
+    assert_eq!(quantity(&h, &a), quantity(&h, &b));
+    let unchanged = selection_change(
+        &mut h,
+        106,
+        Edit::Quantity(vec![first, second], "0.00".into()),
+    );
+    assert_eq!(unchanged.count, 0);
+    assert!(unchanged.ticket.is_none());
+    let redo = selection_change(&mut h, 103, Edit::Replay(undo.ticket.unwrap()));
+    assert_eq!(redo.count, 2);
+    assert_eq!(quantity(&h, &a).as_deref(), Some("-186.5"));
+    let deleted = selection_change(&mut h, 104, Edit::Delete(vec![first, second]));
+    assert_eq!(quantity(&h, &b), None);
+    let restored = selection_change(&mut h, 105, Edit::Replay(deleted.ticket.unwrap()));
+    assert_eq!(restored.count, 2);
+    assert_eq!(quantity(&h, &a).as_deref(), Some("-186.5"));
+    assert_eq!(quantity(&h, &a), quantity(&h, &b));
+}
+
+#[test]
+fn record_selection_links_and_cuts_only_the_requested_direction() {
+    use super::selection::{Preset, Request as Edit};
+    let mut h = Harness::new();
+    let (_, first) = h.record("Left", "");
+    let (_, second) = h.record("Right", "");
+    let (_, third) = h.record("Other", "");
+    let create = |action| {
+        h.runtime
+            .block_on(h.engine.act(action, None))
+            .unwrap()
+            .created
+            .unwrap()
+    };
+    let lingua = create(Action::CreateLingua {
+        name: "Graph".into(),
+        visibility: "private".into(),
+    });
+    let predicate = create(Action::CreateConcept {
+        lingua,
+        name: "depends-on".into(),
+        parents: vec![],
+    });
+    let add = |records, target| Edit::Apply {
+        records,
+        target,
+        preset: Preset {
+            concept: "depends-on".into(),
+            pinned: Some(predicate.clone()),
+            ..Default::default()
+        },
+        remove: false,
+    };
+    let made = selection_change(&mut h, 201, add(vec![first, third, second], Some(second)));
+    assert_eq!(made.count, 2);
+    let duplicate = selection_change(&mut h, 202, add(vec![first], Some(second)));
+    assert!(duplicate.ticket.is_none());
+    selection_change(&mut h, 203, add(vec![second], Some(first)));
+    let inspect = || Edit::Cross {
+        pairs: vec![(first, second)],
+        cut_single: false,
+    };
+    let links = selection_change(&mut h, 204, inspect()).links.unwrap();
+    assert_eq!(links.len(), 2);
+    let cut = selection_change(&mut h, 205, Edit::Cut(vec![links[0].clone()]));
+    let remaining = selection_change(&mut h, 206, inspect()).links.unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].id, links[1].id);
+    let cut_one = selection_change(
+        &mut h,
+        215,
+        Edit::Cross {
+            pairs: vec![(first, second)],
+            cut_single: true,
+        },
+    );
+    assert_eq!(cut_one.count, 1);
+    assert!(
+        selection_change(&mut h, 216, inspect())
+            .links
+            .unwrap()
+            .is_empty()
+    );
+    selection_change(&mut h, 217, Edit::Replay(cut_one.ticket.unwrap()));
+    selection_change(&mut h, 207, Edit::Replay(cut.ticket.unwrap()));
+    assert_eq!(
+        selection_change(&mut h, 208, inspect())
+            .links
+            .unwrap()
+            .len(),
+        2
+    );
+    let mut changed_link = add(vec![first], Some(second));
+    if let Edit::Apply { preset, .. } = &mut changed_link {
+        preset.amount = Some("5".into());
+    }
+    let declined = selection_result(&mut h, 209, changed_link);
+    assert_eq!((declined.count, declined.failed), (0, 1));
+    assert!(declined.ticket.is_none());
+    assert!(
+        selection_change(&mut h, 210, add(vec![first], Some(second)))
+            .ticket
+            .is_none()
+    );
+    let applied = selection_change(&mut h, 211, add(vec![first, third, first], None));
+    assert_eq!(applied.count, 2);
+    let mut remove = add(vec![first, third], None);
+    if let Edit::Apply { remove, .. } = &mut remove {
+        *remove = true;
+    }
+    let removed = selection_change(&mut h, 212, remove);
+    assert_eq!(removed.count, 2);
+    assert_eq!(
+        selection_change(&mut h, 213, Edit::Replay(removed.ticket.unwrap())).count,
+        2
+    );
+    assert_eq!(
+        selection_change(&mut h, 214, inspect())
+            .links
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
 #[test]
 fn titles_and_bodies_are_saved_as_document_updates_with_both_receipts() {
     let mut h = Harness::new();

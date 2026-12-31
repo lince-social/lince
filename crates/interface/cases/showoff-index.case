@@ -10,10 +10,9 @@ wait for group "Edit panel"
 click button "Sand store"
 click field "Filter Sand store"
 type "Showoff.sandbox"
-wait for button "Review Showoff.sandbox"
-click button "Review Showoff.sandbox"
-wait for button "Create private copy"
-click button "Create private copy"
+wait for button "Preview Showoff"
+wait for button "Add Showoff to my workspaces"
+click button "Add Showoff to my workspaces"
 wait for group "Practice bench"
 edit off
 settle 0.5

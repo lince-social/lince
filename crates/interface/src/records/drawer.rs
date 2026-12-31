@@ -239,8 +239,13 @@ pub(super) fn pick(w: &mut World, area: ItemId, record: u64) {
         .unwrap_or_else(PoisonError::into_inner)
         .source(record)
         .is_some();
+    let follow = Areas::def(w, area)
+        .and_then(|sig| w.peek(sig))
+        .is_some_and(|def| def.listen_record_selection);
     let Some(panel) = panel.filter(|_| !remote) else {
-        travel(w, area, record);
+        if follow {
+            travel(w, area, record);
+        }
         return add(w, RECORD_VIEW, record, view::SIZE, "Record");
     };
     show(w, ws, true);
@@ -248,7 +253,9 @@ pub(super) fn pick(w: &mut World, area: ItemId, record: u64) {
         w.set(panel.origin, Some((area, record)));
         let state = i.records.views().record(w, record);
         w.set(state.title_only, false);
-        travel(w, area, record);
+        if follow {
+            travel(w, area, record);
+        }
     }
 }
 
@@ -314,7 +321,12 @@ mod tests {
             let saved = d.c.w.peek(Areas::def(&d.c.w, 1).unwrap()).unwrap();
             assert_eq!(&*saved.query, query.to_string());
         }
-        assert!(Areas::edit(d.w(), 1, |def| def.listen_record_selection = true));
+        assert!(
+            d.c.w
+                .peek(Areas::def(&d.c.w, 1).unwrap())
+                .unwrap()
+                .listen_record_selection
+        );
         d.pump();
         let event = d.w().rt.event_name(RECORD_SELECTED);
         let scope = d.w().kept_scope(3);
@@ -322,6 +334,15 @@ mod tests {
         d.pump();
         let live: serde_json::Value = serde_json::from_str(&d.c.w.store.subs[&sub].query).unwrap();
         assert_eq!(live["include"]["trail_root"], "r_first");
+        assert!(Areas::edit(d.w(), 1, |def| def.listen_record_selection = false));
+        d.pump();
+        let before = d.c.w.store.subs[&sub].query.clone();
+        lince_components::protein::pick_record(d.w(), 1, first);
+        d.pump();
+        assert_eq!(i.records.views().def(3).unwrap().record, first);
+        assert_eq!(d.c.w.store.subs[&sub].query, before);
+        lince_components::protein::pick_record(d.w(), 1, next);
+        d.pump();
         d.click(Role::Button, "Hide Record").unwrap();
         d.pump();
         assert_eq!(i.records.views().def(3).unwrap().record, next);

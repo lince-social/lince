@@ -126,6 +126,10 @@ struct Shared {
     declared: RefCell<Vec<(Kind, ItemId, u8)>>,
 }
 
+pub type RecordDeleteHandler = dyn Fn(&mut World, &[ItemId], &Rc<model::Model>) -> bool;
+
+pub struct RecordDelete(pub Rc<RecordDeleteHandler>);
+
 #[derive(Clone)]
 pub struct Workspace {
     shared: Rc<Shared>,
@@ -273,6 +277,13 @@ impl Workspace {
         windows: Vec<lince_content::vocab::WindowId>,
     ) {
         let m = &self.shared.model;
+        if !self.edit_mode(w)
+            && windows.is_empty()
+            && w.ext::<RecordDelete>()
+                .is_some_and(|handler| (handler.0)(w, &items, m))
+        {
+            return;
+        }
         if windows.is_empty() && m.store_selection(w, &items) {
             m.push(model::Op::DeleteItems(items));
             return;

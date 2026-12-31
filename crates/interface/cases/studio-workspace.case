@@ -10,10 +10,9 @@ wait for group "Edit panel"
 click button "Sand store"
 click field "Filter Sand store"
 type "Studio.sandbox"
-wait for button "Review Studio.sandbox"
-click button "Review Studio.sandbox"
-wait for button "Create private copy"
-click button "Create private copy"
+wait for button "Preview Studio"
+wait for button "Add Studio to my workspaces"
+click button "Add Studio to my workspaces"
 wait for group "Practice bench"
 edit off
 camera 0 0 zoom 1.25

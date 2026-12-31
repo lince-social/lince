@@ -803,6 +803,71 @@ fn the_general_tab_keeps_an_unsubmitted_radius_across_tab_changes() {
 }
 
 #[test]
+fn em_store_wheel_reaches_workspace_actions_and_returns_to_sands() {
+    use lince_component_hosts::WorkspacePresets;
+    use edit::PresetAction;
+    use std::rc::Rc;
+    let preview = "Preview Scale";
+    let add = "Add Scale to my workspaces";
+    let (mut rig, ws, _) = start([1024., 720.], 1.);
+    rig.w().set_ext(Rc::new(WorkspacePresets(|w, root, _| {
+        let working = w.signal(false);
+        edit::preset_row(w, root, "Scale", "Explore the Universe", working, |w, action| {
+            w.set_ext(Rc::new(action));
+        });
+    })));
+    rig.w().set(
+        ws.model().store,
+        (0..16)
+            .map(|i| StoreKind {
+                kind: format!("sand-{i}").into(),
+                name: format!("Sand {i}").into(),
+                description: "A sample Sand".into(),
+                size: [250., 180.],
+                group: StoreGroup::Sands,
+            })
+            .collect(),
+    );
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Sand store");
+    let filter = rect(&rig, Role::TextInput, "Filter Sand store");
+    let first = rig.find(Role::Button, "Sand 0");
+    let last = rig.find(Role::Button, add);
+    assert!(rig.d.visible(first) && !rig.d.visible(last));
+    let [x, y, width, height] = rect(&rig, Role::Button, "Sand 0");
+    let at = [x + width * 0.5, y + height * 0.5];
+    for delta in [64., -64.] {
+        for _ in 0..60 {
+            rig.d.wheel(at, delta);
+            rig.pump();
+        }
+        assert_eq!(rect(&rig, Role::TextInput, "Filter Sand store"), filter);
+        assert_eq!(rig.d.visible(last), delta > 0.);
+        assert_eq!(rig.d.visible(first), delta < 0.);
+    }
+    rig.click(Role::Button, "All sands");
+    assert!(!rig.has(Role::Button, "Sand 0"));
+    assert!(rig.d.visible(last));
+    let label = rect(&rig, Role::Label, "Scale");
+    let eye = rect(&rig, Role::Button, preview);
+    let copy = rect(&rig, Role::Button, add);
+    assert!(label[0] + label[2] <= eye[0] && eye[0] + eye[2] <= copy[0]);
+    assert_eq!(eye[1], copy[1]);
+    assert!(label[1] >= eye[1] && label[1] + label[3] <= eye[1] + eye[3]);
+    for (button, action) in [(preview, PresetAction::Preview), (add, PresetAction::Add)] {
+        rig.click(Role::Button, button);
+        assert_eq!(rig.w().ext::<PresetAction>().as_deref(), Some(&action));
+    }
+    rig.click(Role::Button, "All workspaces");
+    assert!(!rig.has(Role::Button, preview) && !rig.has(Role::Button, add));
+    rig.click(Role::Button, "All workspaces");
+    assert!(rig.has(Role::Button, preview) && rig.has(Role::Button, add));
+    assert!(!rig.has(Role::Button, "Sand 0"));
+    rig.click(Role::Button, "All sands");
+    assert!(rig.has(Role::Button, "Sand 0"));
+}
+
+#[test]
 fn em_the_store_filters_adds_and_keeps_its_filter_across_tabs() {
     let (mut rig, ws, _) = start([1280.0, 900.0], 1.0);
     let m = ws.model();

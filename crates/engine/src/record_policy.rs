@@ -28,6 +28,9 @@ pub(crate) enum ScalarChange<'a> {
         expected: Option<&'a serde_json::Value>,
     },
     Delete,
+    Restore {
+        deletion: &'a str,
+    },
 }
 
 impl Checkpoint {
@@ -322,6 +325,24 @@ async fn workspace_selectors_on(
 }
 
 impl Engine {
+    pub async fn undo_local_record_deletion(
+        &self,
+        record: &str,
+        deletion: &str,
+    ) -> Result<(), EngineError> {
+        self.access_scope(
+            true,
+            self.change_record_scalar_as(
+                record,
+                ScalarChange::Restore { deletion },
+                None,
+                nucleus::execution::now(),
+            ),
+        )
+        .await
+        .map(|_| ())
+    }
+
     pub(crate) async fn change_record_scalar_as(
         &self,
         uid: &str,
@@ -332,10 +353,10 @@ impl Engine {
         let signer = self.signer.lock().await.clone();
         let serial = self.import_lock.lock().await;
         let mut tx = store::write_tx(&self.store.pool).await?;
-        let operation = if matches!(change, ScalarChange::Delete) {
-            Operation::Delete
-        } else {
-            Operation::Update
+        let operation = match change {
+            ScalarChange::Delete => Operation::Delete,
+            ScalarChange::Restore { .. } => Operation::Restore,
+            _ => Operation::Update,
         };
         if operation == Operation::Delete {
             if let Err(error) = self
@@ -414,6 +435,21 @@ impl Engine {
                 }
                 store::records::set_extension_on(&mut tx, uid, namespace, value).await?;
                 serde_json::json!({"extension":namespace})
+            }
+            ScalarChange::Restore { deletion } => {
+                let latest = store::sqlx::query_as::<_, (String, Option<String>)>(
+                    "SELECT uid,payload FROM fact WHERE record_uid=? ORDER BY rowid DESC LIMIT 1",
+                )
+                .bind(uid)
+                .fetch_optional(&mut *tx)
+                .await?;
+                let payload = latest
+                    .filter(|(id, _)| id == deletion)
+                    .and_then(|(_, raw)| serde_json::from_str::<serde_json::Value>(&raw?).ok())
+                    .filter(|payload| payload["deleted"] == true && payload.get("slug").is_some())
+                    .ok_or_else(|| denied("This Record has changed since deletion"))?;
+                store::records::restore_on(&mut tx, uid, payload["slug"].as_str()).await?;
+                serde_json::json!({"restored":deletion})
             }
             ScalarChange::Delete => {
                 let slug: Option<String> = store::sqlx::query_scalar(

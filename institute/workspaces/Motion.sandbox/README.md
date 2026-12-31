@@ -2,7 +2,7 @@
 
 Scrub a jump using the winter lynx’s own skeleton. Compare the four paw trajectories with the log and save a frame to revisit.
 
-In **Sand store**, search for **Motion.sandbox** and choose **Review Motion.sandbox → Create private copy**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
+In **Sand store**, search for **Motion.sandbox** and choose the **copy with a plus** icon beside **Motion**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
 
 ![Motion in Lince](Preview.png)
 

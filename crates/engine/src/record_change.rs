@@ -5,6 +5,20 @@ use store::sqlx::{Row, Sqlite, Transaction};
 
 use crate::{Engine, EngineError, actions::ActionOutcome};
 
+#[derive(Default, Clone, Copy)]
+pub enum Expect<'a> {
+    #[default]
+    Any,
+    Quantity(&'a str),
+    NewAssertion,
+    Assertion {
+        predicate: &'a str,
+        object: Option<&'a str>,
+        quantity: Option<&'a str>,
+        unit: Option<&'a str>,
+    },
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -546,9 +560,32 @@ impl Engine {
         request: Request,
         actor: Option<&str>,
     ) -> Result<ActionOutcome, EngineError> {
+        self.change_record_if(request, actor, Expect::Any).await
+    }
+
+    pub async fn change_record_if(
+        &self,
+        request: Request,
+        actor: Option<&str>,
+        expected: Expect<'_>,
+    ) -> Result<ActionOutcome, EngineError> {
+        if !matches!(
+            (&request.mutation, expected),
+            (_, Expect::Any)
+                | (Mutation::Quantity { .. }, Expect::Quantity(_))
+                | (Mutation::Assertion { .. }, Expect::NewAssertion)
+                | (Mutation::RetractAssertion { .. }, Expect::Assertion { .. })
+        ) {
+            return Err(invalid(
+                "The expected property does not match the Record edit",
+            ));
+        }
         crate::performance::add("record-canonical-changes", 1);
-        self.access_scope(true, self.change_record_inner(request, actor, None))
-            .await
+        self.access_scope(
+            true,
+            self.change_record_inner(request, actor, None, expected),
+        )
+        .await
     }
 
     pub(crate) async fn change_location_binding(
@@ -559,7 +596,7 @@ impl Engine {
     ) -> Result<ActionOutcome, EngineError> {
         self.access_scope(
             true,
-            self.change_record_inner(request, actor, Some(expected_revision)),
+            self.change_record_inner(request, actor, Some(expected_revision), Expect::Any),
         )
         .await
     }
@@ -569,6 +606,7 @@ impl Engine {
         request: Request,
         actor: Option<&str>,
         location_revision: Option<i64>,
+        expected: Expect<'_>,
     ) -> Result<ActionOutcome, EngineError> {
         crate::performance::Operation::new(&request.id).mark("record-edit-access-granted");
         if !nucleus::valid_uid(&request.id, "op") || !nucleus::valid_uid(&request.record_uid, "r") {
@@ -672,7 +710,7 @@ impl Engine {
                 | Mutation::RetractAssertion { .. }
         ) {
             return self
-                .change_assertion(&request, actor, &payload, location_revision)
+                .change_assertion(&request, actor, &payload, location_revision, expected)
                 .await;
         }
         let identity = store::cells::local(&self.store.pool)
@@ -735,6 +773,11 @@ impl Engine {
             Mutation::Quantity { value } => {
                 let target = decimal(value.trim())?;
                 let current = store::exact::read_decimal(&row, "quantity")?;
+                if let Expect::Quantity(value) = expected
+                    && current.canonical() != value
+                {
+                    return Err(invalid("The selected quantity has changed"));
+                }
                 let previous = current_register(&mut tx, uid, "quantity").await?;
                 let offset = previous
                     .as_ref()
@@ -895,6 +938,7 @@ impl Engine {
         actor: Option<&str>,
         payload: &str,
         location_revision: Option<i64>,
+        expected: Expect<'_>,
     ) -> Result<ActionOutcome, EngineError> {
         let uid = &request.record_uid;
         let numbering = matches!(request.mutation, Mutation::NumberAssertion { .. });
@@ -1164,12 +1208,35 @@ impl Engine {
             });
         }
         let (assertion, changed) = if let Some(assertion) = &retract {
+            if let Expect::Assertion {
+                predicate,
+                object,
+                quantity,
+                unit,
+            } = expected
+            {
+                let row = store::sqlx::query(
+                    "SELECT quantity_mantissa, quantity_scale FROM record_assertion WHERE uid=? AND subject_uid=? AND predicate_uid=? AND coalesce(object_uid,object_uri) IS ? AND unit_uid IS ? AND role='ordinary' AND retracted_at IS NULL",
+                ).bind(assertion).bind(uid).bind(predicate).bind(object).bind(unit)
+                    .fetch_optional(&mut *tx).await?
+                    .ok_or_else(|| invalid("The assertion changed since selection"))?;
+                let amount = row
+                    .get::<Option<String>, _>("quantity_mantissa")
+                    .map(|_| store::exact::read_decimal(&row, "quantity").map(|q| q.canonical()))
+                    .transpose()?;
+                if amount.as_deref() != quantity {
+                    return Err(invalid("The assertion changed since selection"));
+                }
+            }
             (
                 assertion.clone(),
                 store::assertions::retract_tx(&mut tx, assertion, actor).await?,
             )
         } else {
             let existing: Vec<String> = store::sqlx::query_scalar("SELECT uid FROM record_assertion WHERE subject_uid = ? AND predicate_uid = ? AND object_uid IS ? AND object_uri IS ? AND retracted_at IS NULL ORDER BY uid").bind(uid).bind(&predicate).bind(&object).bind(&object_uri).fetch_all(&mut *tx).await?;
+            if matches!(expected, Expect::NewAssertion) && !existing.is_empty() {
+                return Err(invalid("This Record already has that assertion"));
+            }
             if numbering && existing.len() > 1 {
                 return Err(invalid("Resolve duplicate assertions before numbering"));
             }

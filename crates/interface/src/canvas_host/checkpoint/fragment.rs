@@ -5,7 +5,7 @@ use crate::{
     sands,
 };
 use lince_components::castles::{MAX_ITEMS, check_name};
-use lince_scene::{Content, Pid, Scene, Workspace};
+use lince_scene::{Content, Pid, Scene, SceneOp, Workspace};
 
 fn check(definition: &Definition) -> Result<(), String> {
     definition.check_transfer()?;
@@ -87,18 +87,34 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Castle, String> {
     check(&definition)?;
     let name = check_name(&definition.name).map_err(String::from)?;
     let mut scene = Scene::new();
+    let (ops, ids) = workspace_plan(&mut scene, &definition)?;
+    for op in ops {
+        scene.apply(&op).map_err(|e| e.to_string())?;
+    }
+    if ids.len() != definition.layout.items.len() {
+        return Err("Castle contents changed.".into());
+    }
+    let scene = castles::capture(&scene, &ids, &name)?.scene;
+    scene.check().map_err(|e| e.to_string())?;
+    Ok(Castle { name, scene })
+}
+
+pub(crate) fn workspace_plan(
+    scene: &mut Scene,
+    definition: &Definition,
+) -> Result<(Vec<SceneOp>, Vec<Pid>), String> {
     let home = Pid::generate();
     scene
         .workspaces
         .insert(home, Workspace::new(home, "Library", 0));
-    let mut index = snapshot::Index::new(&scene)?;
+    let mut index = snapshot::Index::new(scene)?;
     let view = View {
         output: 0,
         active: Some(home),
         selected: Default::default(),
         locked: false,
     };
-    let initial = snapshot::capture(&scene, &index, &view)?;
+    let initial = snapshot::capture(scene, &index, &view)?;
     let mut state = api::State::new(initial.clone(), factories::registry())?;
     let request_id = nucleus::new_uid("request");
     let mutation = definition.copy(&request_id)?;
@@ -107,22 +123,14 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Castle, String> {
         expected_revision: 0,
         mutation,
     })?;
-    let changes = apply::plan(&scene, &mut index, &initial, &state.snapshot)?;
-    for op in changes.ops {
-        scene.apply(&op).map_err(|e| e.to_string())?;
-    }
+    let changes = apply::plan(scene, &mut index, &initial, &state.snapshot)?;
     let ids = state
         .snapshot
         .placements
         .iter()
         .map(|p| index.items[&p.id])
         .collect::<Vec<_>>();
-    if ids.len() != definition.layout.items.len() {
-        return Err("Castle contents changed.".into());
-    }
-    let scene = castles::capture(&scene, &ids, &name)?.scene;
-    scene.check().map_err(|e| e.to_string())?;
-    Ok(Castle { name, scene })
+    Ok((changes.ops, ids))
 }
 
 #[cfg(test)]

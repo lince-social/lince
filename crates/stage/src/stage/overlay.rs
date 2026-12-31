@@ -146,7 +146,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    fn overlay_wake(&mut self, wsi: usize) {
+    pub(super) fn overlay_wake(&mut self, wsi: usize) {
         for k in 0..self.shell.workspaces[wsi].shown_by.len() {
             let v = self.shell.workspaces[wsi].shown_by[k] as usize;
             let o = self.shell.views[v].output as usize;
@@ -239,6 +239,7 @@ impl<H: Host> Stage<H> {
             .filter(&mut points, zoom.unwrap_or(1.), overlay.dirty);
         overlay::visible_labels(&mut points, window);
         self.area_watch_lines(wsi, &mut segments);
+        segments.extend_from_slice(&self.shell.workspaces[wsi].overlay.gesture);
         let print =
             overlay::fingerprint(&segments, &points) ^ (overlay::volumes_fingerprint(&boxes) << 1);
         let (dirty, encoded, labels, volumes) = {

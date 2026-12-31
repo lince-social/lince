@@ -15,6 +15,7 @@ use lince_content::{
     vocab::{FileMode, FileScope, ItemId},
 };
 use lince_controls::look;
+use lince_workspace::edit::{PresetAction, preset_row};
 use nucleus::canvas::declaration::{Definition, Input, Template};
 use std::collections::BTreeMap;
 
@@ -70,6 +71,7 @@ enum Step {
     Revisit(Arc<revisit::Revisit>),
     Setup(Arc<Selection>),
     Review(Arc<Proposal>),
+    Preview(Vec<SceneOp>),
     Done(&'static str),
 }
 
@@ -281,6 +283,7 @@ impl Panel {
                 match result {
                     Ok(Step::Done(message)) => w.notices.push(message.into()),
                     _ if self.active(w) != Some(active) => (),
+                    Ok(Step::Preview(ops)) => crate::workspace::temporary::preview(w, ops),
                     Ok(next) => w.set_always(self.prompt, Some(Arc::new(next))),
                     Err(error) => w.notices.push(error.into()),
                 }
@@ -439,28 +442,44 @@ fn panel(w: &mut World, parent: lince_sync::Node) -> Panel {
     }
 }
 
+async fn open_preset(
+    engine: &engine::Engine,
+    raw: &'static str,
+    active: u64,
+    action: PresetAction,
+) -> Result<Step, String> {
+    let next = review(engine, Origin::Bundled(raw), active, None).await?;
+    let Step::Review(proposal) = next else {
+        return Ok(next);
+    };
+    if action == PresetAction::Add {
+        return proposal.create(engine).await;
+    }
+    proposal.check(engine).await?;
+    let definition = proposal.selection.template.bind(&BTreeMap::new())?;
+    let (ops, _) = tokio::task::spawn_blocking(move || {
+        crate::canvas_host::checkpoint::fragment::workspace_plan(&mut Scene::new(), &definition)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(Step::Preview(ops))
+}
+
 fn bundled(w: &mut World, parent: lince_sync::Node, panel: Panel, query: Option<&str>) -> bool {
     let mut found = false;
     for &(name, raw) in PRESETS {
-        if let Some(query) = query {
-            let description = raw.lines().nth(1).unwrap_or_default().trim();
-            if !format!("workspace {name}.sandbox {description}")
+        let description = raw.lines().nth(1).unwrap_or_default().trim();
+        if let Some(query) = query
+            && !format!("workspace {name}.sandbox {description}")
                 .to_lowercase()
                 .contains(query)
-            {
-                continue;
-            }
-            if !found {
-                look::section_heading(w, parent, "Workspaces");
-            }
-            if let Some(sentence) = description.split_inclusive('.').next() {
-                look::paragraph(w, parent, look::SMALL, look::MUTED, sentence);
-            }
+        {
+            continue;
         }
         found = true;
-        look::button(w, parent, &format!("Review {name}.sandbox"), move |w| {
+        preset_row(w, parent, name, description, panel.working, move |w, action| {
             panel.run(w, None, move |engine, active| async move {
-                review(&engine, Origin::Bundled(raw), active, None).await
+                open_preset(&engine, raw, active, action).await
             });
         });
     }
@@ -577,7 +596,7 @@ fn prompt(w: &mut World, parent: lince_sync::Node, panel: Panel) {
             Step::Revisit(existing) => existing.controls(panel, w, parent, step.clone()),
             Step::Setup(selection) => panel.form(w, parent, step.clone(), selection.clone()),
             Step::Review(proposal) => panel.review(w, parent, step.clone(), proposal.clone()),
-            Step::Done(_) => (),
+            Step::Preview(_) | Step::Done(_) => (),
         }
         look::button(w, parent, "Cancel", move |w| w.set_always(panel.prompt, None));
     });

@@ -10,10 +10,9 @@ wait for group "Edit panel"
 click button "Sand store"
 click field "Filter Sand store"
 type "Village.sandbox"
-wait for button "Review Village.sandbox"
-click button "Review Village.sandbox"
-wait for button "Create private copy"
-click button "Create private copy"
+wait for button "Preview Village"
+wait for button "Add Village to my workspaces"
+click button "Add Village to my workspaces"
 wait for group "Practice bench"
 edit off
 camera 0 0 zoom 1.25

@@ -96,6 +96,7 @@ pub struct Overlay {
     pub shadow_radius: u32,
     pub shadow_extent: f32,
     pub forces: Vec<(Row, [f32; 2])>,
+    pub gesture: Vec<Segment>,
     pub segments: Vec<Segment>,
     pub points: Vec<LabelAt>,
     pub orbit: OrbitTitles,
@@ -163,6 +164,7 @@ impl Overlay {
     pub fn is_empty(&self) -> bool {
         self.sets.is_empty()
             && self.forces.is_empty()
+            && self.gesture.is_empty()
             && self.labels.is_empty()
             && self.volumes.is_empty()
             && self.under.range.is_empty()

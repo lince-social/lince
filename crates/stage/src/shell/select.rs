@@ -49,26 +49,28 @@ impl Selection {
     }
 
     pub fn set(&mut self, rows: &[Row]) -> bool {
-        let mut new: Vec<Row> = Vec::with_capacity(rows.len());
-        for &r in rows {
-            if !new.contains(&r) {
-                new.push(r);
-            }
-        }
-        if new == self.rows {
+        if rows == self.rows {
             return false;
         }
+        let mut new = Vec::with_capacity(rows.len());
         for &r in &self.rows {
             if let Some(w) = self.bits.get_mut((r >> 6) as usize) {
                 *w &= !(1u64 << (r & 63));
             }
         }
-        for &r in &new {
+        for &r in rows {
+            if self.contains(r) {
+                continue;
+            }
+            new.push(r);
             let w = (r >> 6) as usize;
             if self.bits.len() <= w {
                 self.bits.resize(w + 1, 0);
             }
             self.bits[w] |= 1u64 << (r & 63);
+        }
+        if self.rows == new {
+            return false;
         }
         self.rows = new;
         true
@@ -382,6 +384,7 @@ impl<H: Host> Stage<H> {
             return true;
         }
         match cmd {
+            command::RECORD_QUANTITY..=command::RECORD_REDO => self.record_command(cmd),
             command::DELETE_SELECTION => self.delete_selection(),
             command::CLOSE_FOCUSED_WINDOW => self.send_ui(focused_close(self.seat.router.focus())),
             command::GROUP => self.group_selection(),
@@ -544,6 +547,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
+        if self.record_key(keysym, pressed, mods) {
+            return true;
+        }
         if pressed && keysym == KEY_ESCAPE && self.cancel_screenshot() {
             return true;
         }
@@ -564,9 +570,22 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let focus = self.seat.router.focus();
+        if self
+            .seat
+            .bindings
+            .command(mods, keysym)
+            .is_some_and(|cmd| (command::RECORD_QUANTITY..=command::RECORD_CUT).contains(&cmd))
+        {
+            return false;
+        }
         if focus != Target::None
             && !crate::input::bindings::desktop_chord(mods, keysym)
             && !self.camera_key_passes(focus, mods, keysym)
+            && !(matches!(focus,Target::Native(item) if self.cards.is_card(item))
+                && self.seat.ime.is_none()
+                && !self.seat.selection.is_empty()
+                && (keysym == KEY_ESCAPE
+                    || self.seat.bindings.command(mods, keysym) == Some(command::DELETE_SELECTION)))
             && !(matches!(focus, Target::Native(_)) && self.seat.bindings.global(mods, keysym))
         {
             return false;

@@ -10,10 +10,9 @@ wait for group "Edit panel"
 click button "Sand store"
 click field "Filter Sand store"
 type "Motion.sandbox"
-wait for button "Review Motion.sandbox"
-click button "Review Motion.sandbox"
-wait for button "Create private copy"
-click button "Create private copy"
+wait for button "Preview Motion"
+wait for button "Add Motion to my workspaces"
+click button "Add Motion to my workspaces"
 wait for group "Practice bench"
 edit off
 camera 0 0 zoom 1.25

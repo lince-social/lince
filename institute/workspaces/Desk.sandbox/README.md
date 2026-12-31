@@ -2,7 +2,7 @@
 
 One repair task links to one porch fixture. Change its Assertion and follow the same Record through a graph, a Protein result, a weekly calendar and a backup.
 
-In **Sand store**, search for **Desk.sandbox** and choose **Review Desk.sandbox → Create private copy**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
+In **Sand store**, search for **Desk.sandbox** and choose the **copy with a plus** icon beside **Desk**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
 
 ![Desk in Lince](Preview.png)
 

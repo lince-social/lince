@@ -10,90 +10,114 @@ wait for group "Square"
 edit on
 wait for group "Edit panel"
 click button "Sand store"
+wait for button "All sands" expanded
+expect button "All sands" showing 1
+wheel group "Edit panel" at 200 440 16
+expect button "All sands" showing 0
+expect field "Filter Sand store" showing 1
+wheel group "Edit panel" at 200 440 -20
+expect button "All sands" showing 1
+click button "All sands"
+expect button "All sands" collapsed
+expect button "All workspaces" showing 1
+expect button "All workspaces" expanded
+click button "All workspaces"
+expect button "Preview Scale" count 0
+expect button "Add Scale to my workspaces" count 0
+click button "All workspaces"
+expect button "Preview Scale" count 1
+expect button "Add Scale to my workspaces" count 1
+expect button "All sands" collapsed
+click button "All sands"
+wait for button "Preview Scale"
+expect button "Preview Scale" showing 1
+expect button "Add Scale to my workspaces" showing 1
+wheel group "Edit panel" at 200 440 -20
+expect button "Preview Scale" showing 0
+expect button "Preview Scale" count 1
+expect field "Filter Sand store" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "Milky Way"
-wait for button "Review Scale.sandbox"
-click button "Review Scale.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Scale.sandbox"
+wait for label "Scale"
+expect button "Preview Scale" showing 1
+expect button "Add Scale to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "pendulum"
-wait for button "Review Geist.sandbox"
-click button "Review Geist.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Geist.sandbox"
+wait for label "Geist"
+expect button "Preview Geist" showing 1
+expect button "Add Geist to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "two-wheel rover"
-wait for button "Review Ailuros.sandbox"
-click button "Review Ailuros.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Ailuros.sandbox"
+wait for label "Ailuros"
+expect button "Preview Ailuros" showing 1
+expect button "Add Ailuros to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "mill house"
-wait for button "Review Village.sandbox"
-click button "Review Village.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Village.sandbox"
+wait for label "Village"
+expect button "Preview Village" showing 1
+expect button "Add Village to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "deflection"
-wait for button "Review Matter.sandbox"
-click button "Review Matter.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Matter.sandbox"
+wait for label "Matter"
+expect button "Preview Matter" showing 1
+expect button "Add Matter to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "winter lynx"
-wait for button "Review Motion.sandbox"
-click button "Review Motion.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Motion.sandbox"
+wait for label "Motion"
+expect button "Preview Motion" showing 1
+expect button "Add Motion to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "independent copies"
-wait for button "Review Studio.sandbox"
-click button "Review Studio.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Studio.sandbox"
+wait for label "Studio"
+expect button "Preview Studio" showing 1
+expect button "Add Studio to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "Protein query"
-wait for button "Review Desk.sandbox"
-click button "Review Desk.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Desk.sandbox"
+wait for label "Desk"
+expect button "Preview Desk" showing 1
+expect button "Add Desk to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "streetlights"
-wait for button "Review Commons.sandbox"
-click button "Review Commons.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Commons.sandbox"
+wait for label "Commons"
+expect button "Preview Commons" showing 1
+expect button "Add Commons to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "porch light"
-wait for button "Review Showoff.sandbox"
-click button "Review Showoff.sandbox"
-wait for button "Create private copy"
-click button "Cancel"
-wait for button "Review Showoff.sandbox"
+wait for label "Showoff"
+expect button "Preview Showoff" showing 1
+expect button "Add Showoff to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "Square"
 wait for label "In this workspace"
+edit off
+wait for group "Square"
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+key Ctrl+A
+type "Scale.sandbox"
+wait for button "Preview Scale"
+expect button "Add Scale to my workspaces" showing 1
+click button "Preview Scale"
+wait gone group "Edit panel"
+wait for label "Spatial position" value "01 / 31*Observable Universe*"
+click button "Next"
+wait for label "Spatial position" value "02 / 31*Cosmic web*"
+edit on
+click button "Workspaces"
+click button "Discard temporary workspace"
 edit off
 wait for group "Square"
 tree

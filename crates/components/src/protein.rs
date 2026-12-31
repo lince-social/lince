@@ -486,6 +486,13 @@ impl Areas {
         w.ext::<Areas>()?.bound.get(w, item).map(|b| b.def)
     }
 
+    pub fn hidden(
+        w: &World,
+        item: ItemId,
+    ) -> Option<Signal<Arc<std::collections::BTreeSet<RecordId>>>> {
+        w.ext::<Areas>()?.bound.get(w, item).map(|b| b.hidden)
+    }
+
     pub fn sub(w: &World, item: ItemId) -> Option<SubId> {
         w.ext::<Areas>()?.bound.get(w, item).map(|b| b.sub)
     }
@@ -826,6 +833,7 @@ fn area_controls(w: &mut World, item: ItemId, col: NodeIdx, def: &ProteinDef, ed
 }
 
 struct Bound {
+    hidden: Signal<Arc<std::collections::BTreeSet<RecordId>>>,
     notice: Signal<Arc<str>>,
     def: Signal<ProteinDef>,
     sub: SubId,
@@ -845,6 +853,7 @@ fn bind(
     let notice = w.signal(Arc::<str>::from(""));
     let live = w.signal(def.clone());
     let undoable = w.signal(0u32);
+    let hidden = w.signal(Arc::new(std::collections::BTreeSet::new()));
     let placed = Rc::new(RefCell::new(Placed::default()));
     let p = placed.clone();
     let layout = w.memo(move |w| {
@@ -879,10 +888,19 @@ fn bind(
                 }
                 return;
             }
-            run(w, item, &def, notice, today, views.clone(), p.clone());
+            run(
+                w,
+                item,
+                &def,
+                (notice, hidden),
+                today,
+                views.clone(),
+                p.clone(),
+            );
         });
     });
     Bound {
+        hidden,
         notice,
         def: live,
         sub,
@@ -1052,7 +1070,10 @@ fn run(
     w: &mut World,
     item: ItemId,
     def: &ProteinDef,
-    notice: Signal<Arc<str>>,
+    (notice, hidden): (
+        Signal<Arc<str>>,
+        Signal<Arc<std::collections::BTreeSet<RecordId>>>,
+    ),
     today: Signal<i32>,
     views: Option<Rc<card::ViewStore>>,
     placed: Rc<RefCell<Placed>>,
@@ -1256,7 +1277,7 @@ fn run(
         [width, height + card::CARD_GAP + ACTIONS_H]
     };
     w.effect(move |w| {
-        let keys = w.sub_keys(sub);
+        let mut keys = w.sub_keys(sub);
         let records: FxHashMap<RowKey, RecordId> = w
             .store
             .subs
@@ -1274,6 +1295,10 @@ fn run(
                 .filter(|_| rooted)
                 .map(|k| records.get(k).copied().unwrap_or(*k));
             w.set(active, root);
+        }
+        let hidden = w.get(hidden);
+        if !hidden.is_empty() {
+            keys.retain(|k| !hidden.contains(records.get(k).unwrap_or(k)));
         }
         let keys = match due {
             Some(f) if !rooted && def2.view != View::MatchOnly => {

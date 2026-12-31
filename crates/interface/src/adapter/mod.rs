@@ -19,6 +19,7 @@ mod reconcile;
 mod records;
 pub mod rows;
 pub mod runs;
+pub(crate) mod selection;
 pub mod spaces;
 pub(crate) mod sync;
 pub mod terminal;
@@ -247,6 +248,7 @@ struct Adapter {
     subs: HashMap<SubId, b::Mirror>,
     interner: Arc<Mutex<Interner>>,
     seen: HashMap<(RecordId, FieldId), (u64, Value)>,
+    selection_history: selection::History,
     docs: HashMap<RecordId, text::Doc>,
     clock: u64,
     cursor_check: Option<Instant>,
@@ -872,6 +874,10 @@ impl Adapter {
             }
             Request::Action { id, record, action } => {
                 count(&self.stats.actions, 1);
+                if let Some(request) = selection::Request::parse(&action) {
+                    self.selection_action(id, request).await;
+                    return;
+                }
                 if let Some(mapped) = actions::parse(&action) {
                     let result = match mapped {
                         Ok(actions::Mapped::Engine(action)) => self.act(action).await,
@@ -1719,6 +1725,7 @@ pub(crate) fn start_with_journal(
         subs: HashMap::new(),
         interner,
         seen: HashMap::new(),
+        selection_history: selection::History::default(),
         docs: HashMap::new(),
         clock: 0,
         cursor_check: None,

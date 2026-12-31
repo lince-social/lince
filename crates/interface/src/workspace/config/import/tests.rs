@@ -324,7 +324,16 @@ async fn bundled_workspace_review_creates_a_private_scene_and_a_note() {
     };
     assert!(plan.summary.contains("Millimetre"));
     assert_eq!(state.lock().await.snapshot.workspaces.len(), 1);
-    plan.create(&engine).await.unwrap();
+    let Step::Preview(ops) = open_preset(&engine, raw, 1, PresetAction::Preview).await.unwrap() else {
+        panic!("Preview should prepare an interactive workspace")
+    };
+    let preview = crate::workspace::Feed::load_of(&ops).unwrap();
+    assert_eq!(preview.restored.len(), 1);
+    assert_eq!(state.lock().await.snapshot.workspaces.len(), 1);
+    assert!(matches!(
+        open_preset(&engine, raw, 1, PresetAction::Add).await.unwrap(),
+        Step::Done(_)
+    ));
     let state = state.lock().await;
     let created = state
         .snapshot

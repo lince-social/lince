@@ -2,7 +2,7 @@
 
 A target passes the sensor. The switch responds, but the lamp stays dark. Fix the circuit, route the board, fit its cover and use the same signal to stop a two-wheel rover.
 
-In **Sand store**, search for **Ailuros.sandbox** and choose **Review Ailuros.sandbox → Create private copy**. If you already have the folder, open **Sync Castle → Review a workspace folder**, select this directory and choose **Open → Create private copy**. Leave edit mode to use the bench. The guide and editable repair log sit to its right.
+In **Sand store**, search for **Ailuros.sandbox** and choose the **copy with a plus** icon beside **Ailuros**. If you already have the folder, open **Sync Castle → Review a workspace folder**, select this directory and choose **Open → Create private copy**. Leave edit mode to use the bench. The guide and editable repair log sit to its right.
 
 ![A repaired sensor lamp and the measured pulse in Lince](Preview.png)
 

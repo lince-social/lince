@@ -9,6 +9,9 @@ struct Controller {
 }
 
 pub(crate) fn install(w: &mut World, writer: Sender) {
+    w.set_ext(Rc::new(lince_component_hosts::TemporaryWorkspaceControls(
+        |w, parent| mount(w, parent, true),
+    )));
     w.set_ext(Rc::new(Controller {
         writer: Arc::new(Mutex::new(writer)),
         saving: Default::default(),
@@ -51,6 +54,39 @@ fn open(w: &mut World, sh: &Shared) {
             .push("No more workspaces fit on this desktop.".into());
         return;
     };
+    show(w, sh, pid, ops, false);
+}
+
+fn add_preset(feed: &mut Feed, ops: &mut [SceneOp]) -> Result<Pid, String> {
+    if feed.workspaces.len() >= crate::spaces::MAX_PLACED {
+        return Err("No more workspaces fit on this desktop.".into());
+    }
+    let Some(SceneOp::AddWorkspace(new)) = ops.first_mut() else {
+        return Err("Missing workspace in the selected example.".into());
+    };
+    let pid = new.workspace.pid;
+    new.workspace.order = feed.workspaces.len() as i32;
+    new.settings.retain(|(key, _)| &**key != "canvas.workspace-id");
+    new.settings.push((KEY.into(), Value::Bool(true)));
+    let mut scene = Scene::new();
+    for op in ops {
+        scene.apply(op).map_err(|e| e.to_string())?;
+    }
+    let saved = Saved::of(&scene, &scene.workspaces[&pid]);
+    feed.workspaces.push(saved);
+    Ok(pid)
+}
+
+pub(super) fn preview(w: &mut World, mut ops: Vec<SceneOp>) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let result = add_preset(&mut sh.feed.borrow_mut(), &mut ops);
+    match result {
+        Ok(pid) => show(w, &sh, pid, ops, true),
+        Err(error) => w.notices.push(error.into()),
+    }
+}
+
+fn show(w: &mut World, sh: &Shared, pid: Pid, ops: Vec<SceneOp>, preview: bool) {
     let adder = sh.adder.clone();
     let output = w.location.output;
     place_created(
@@ -60,6 +96,9 @@ fn open(w: &mut World, sh: &Shared) {
         Box::new(move |w, stage| {
             if stage.is_some() {
                 adder.show(pid, None, Some(output));
+                if preview {
+                    w.set_edit_mode(false);
+                }
                 w.notices.push("Temporary workspace. Closing discards the layout. Record edits, files and app changes still persist.".into());
             }
         }),
@@ -150,6 +189,10 @@ fn discard_current(w: &mut World, sh: &Shared, pid: Pid) {
 }
 
 pub(super) fn controls(w: &mut World, parent: lince_sync::Node) {
+    mount(w, parent, false);
+}
+
+fn mount(w: &mut World, parent: lince_sync::Node, preview_only: bool) {
     let Some(sh) = w.ext::<Shared>() else { return };
     let item = w.rows.item[parent as usize];
     let settings = sh.components.model().settings;
@@ -160,8 +203,12 @@ pub(super) fn controls(w: &mut World, parent: lince_sync::Node) {
         w.with(settings, |s| s.workspace_sync.clone());
         let Some(pid) = active(w) else { return };
         if crate::lesson::temporary_workspace(w, pid) { return; }
+        let temporary = is(w, pid);
+        if preview_only && !temporary {
+            return;
+        }
         let row = look::wrap_row(w, parent);
-        if is(w, pid) {
+        if temporary {
             look::button(w, row, "Keep workspace", move |w| {
                 if available(w) && active(w) == Some(pid) && is(w, pid) { keep(w, pid); }
             });
@@ -171,6 +218,10 @@ pub(super) fn controls(w: &mut World, parent: lince_sync::Node) {
                     discard_current(w, &shared, pid);
                 }
             });
+            if preview_only {
+                lince_sync::note(w, parent, "Closing discards this layout. File and Record edits still persist.");
+                return;
+            }
             look::button(w, row, "Allow one Record change", move |w| {
                 if available(w) && active(w) == Some(pid) && is(w, pid) {
                     w.allow_temporary_crossing();
@@ -193,6 +244,38 @@ mod tests {
     use super::*;
     use lince_journal::{Config, DirStorage, JournalCore, recover};
     use lince_scene::Batch;
+
+    #[test]
+    fn scale_previews_have_separate_cameras_and_stay_out_of_the_saved_scene() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = DirStorage::open(dir.path()).unwrap();
+        let (mut journal, _) = JournalCore::open(storage, Config::default(), 0).unwrap();
+        let mut feed = Feed::from_scene(
+            journal.scene(),
+            Pid::NIL,
+            crate::commands::table(),
+            dir.path().join("test.lingua"),
+        );
+        let definition = nucleus::canvas::declaration::Definition::parse(include_str!(
+            "../../../../institute/workspaces/Scale.sandbox/Workspace.lingua"
+        ))
+        .unwrap();
+        for group in 1..=2 {
+            let (mut ops, _) = crate::canvas_host::checkpoint::fragment::workspace_plan(
+                &mut Scene::new(), &definition,
+            ).unwrap();
+            let pid = add_preset(&mut feed, &mut ops).unwrap();
+            let (pushed, result) = journal.push(group, group, &Batch { group, ops });
+            result.unwrap();
+            assert!(pushed.rejected.is_empty(), "{:?}", pushed.rejected);
+            assert_eq!(pushed.persisted, 0);
+            assert!(lince_journal::temporary::is(journal.scene(), pid));
+            assert!(feed.workspaces.last().unwrap().space.is_some());
+        }
+        assert_ne!(feed.workspaces[0].canvas_id, feed.workspaces[1].canvas_id);
+        assert_ne!(feed.workspaces[0].space, feed.workspaces[1].space);
+        assert!(journal.persistent_scene().workspaces.is_empty());
+    }
 
     #[test]
     fn seeded_temporary_workspaces_skip_desktop_history_recovery_and_trash() {

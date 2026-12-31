@@ -376,6 +376,7 @@ pub type ShellFn = Rc<dyn Fn(&mut World, &ShellEvent)>;
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ShellEvent {
+    RecordInput(lince_wire::event::RecordInput),
     WindowUnmounted { window: lince_wire::WindowId },
     AreaCrossing {
         item: ItemId,

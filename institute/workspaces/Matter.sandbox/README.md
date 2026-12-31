@@ -2,7 +2,7 @@
 
 Rotate a crystal under a fixed load, then find out which difference comes from the orientation and which comes from the test setup.
 
-In **Sand store**, search for **Matter.sandbox** and choose **Review Matter.sandbox → Create private copy**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
+In **Sand store**, search for **Matter.sandbox** and choose the **copy with a plus** icon beside **Matter**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
 
 ![Matter in Lince](Preview.png)
 

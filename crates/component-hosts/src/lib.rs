@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 pub struct SaveCastle(pub fn(&mut World, NodeIdx));
 pub struct WorkspacePresets(pub fn(&mut World, NodeIdx, &str));
+pub struct TemporaryWorkspaceControls(pub fn(&mut World, NodeIdx));
 
 pub type ForRecord = dyn Fn(&mut World, NodeIdx, RecordId);
 

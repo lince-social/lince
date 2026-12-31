@@ -48,10 +48,9 @@ def independent_copies(name):
         'click field "Filter Sand store"',
         "key Ctrl+A",
         f'type "{name}.sandbox"',
-        f'wait for button "Review {name}.sandbox"',
-        f'click button "Review {name}.sandbox"',
-        'wait for button "Create private copy"',
-        'click button "Create private copy"',
+        f'wait for button "Preview {name}"',
+        f'wait for button "Add {name} to my workspaces"',
+        f'click button "Add {name} to my workspaces"',
         *leave,
         read(original),
     ]

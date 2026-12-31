@@ -28,6 +28,14 @@ pub const GROUPS: [(&str, &[Entry]); 6] = [
         &[
             ("Drag the background", "Move the camera"),
             ("Right-drag an item", "Move the item"),
+            (
+                "Click a relation node",
+                "Select the Record and follow it when Follow selection is on",
+            ),
+            (
+                "Shift+click a relation node",
+                "Add it to the selection or remove it",
+            ),
             ("Ctrl+right-click an item", "Select it, in either mode"),
             (
                 "Ctrl+right-drag",

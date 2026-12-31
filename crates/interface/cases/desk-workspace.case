@@ -10,10 +10,9 @@ wait for group "Edit panel"
 click button "Sand store"
 click field "Filter Sand store"
 type "Desk.sandbox"
-wait for button "Review Desk.sandbox"
-click button "Review Desk.sandbox"
-wait for button "Create private copy"
-click button "Create private copy"
+wait for button "Preview Desk"
+wait for button "Add Desk to my workspaces"
+click button "Add Desk to my workspaces"
 wait for group "Practice bench"
 edit off
 camera 0 0 zoom 1.25

@@ -1,3 +1,5 @@
+mod records;
+
 use super::Stage;
 use crate::host::Host;
 use crate::host::{CursorImage, CursorUpdate, HostConstraint, HostEvent, OutputDesc};
@@ -316,6 +318,7 @@ pub(crate) struct ModeTrial {
 
 #[derive(Debug)]
 pub(crate) struct Seat {
+    records: records::Gestures,
     pub router: Router<RoutedEv>,
     pub mode: Mode,
     pub mods: Mods,
@@ -491,6 +494,7 @@ impl Seat {
 impl Default for Seat {
     fn default() -> Self {
         Seat {
+            records: Default::default(),
             keyboard: Keyboard::new(),
             constraints: std::collections::HashMap::new(),
             touches: Vec::new(),
@@ -2998,6 +3002,9 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) {
+        if self.record_motion(pos) {
+            return;
+        }
         if let Grab::PendingClick {
             hit,
             movable,
@@ -3421,6 +3428,9 @@ impl<H: Host> Stage<H> {
             self.counters.inputs_dropped += 1;
             return;
         }
+        if self.record_press(hit, btn, pos) {
+            return;
+        }
         let pick = match hit {
             Hit::Item {
                 item,
@@ -3696,6 +3706,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn pointer_release(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
+        if self.record_release(o, pos, btn) {
+            return;
+        }
         if btn != 0
             && self.seat.drag_button != 0
             && btn != self.seat.drag_button
@@ -3735,6 +3748,9 @@ impl<H: Host> Stage<H> {
                     && self.shell.placements.flags[row as usize] & pl_flags::ORBIT != 0
                     && self.gate_allows(&current, Gesture::Content)
                 {
+                    if self.record_click(row) {
+                        return;
+                    }
                     self.links.ui_tx.send(UiEvent::PickRecord { item });
                     return;
                 }
@@ -3762,6 +3778,12 @@ impl<H: Host> Stage<H> {
                     && self.gate_allows(&current, Gesture::Content)
                 {
                     if pressed == button::LEFT {
+                        if self.cards.is_card(item)
+                            && let Hit::Item { row, .. } = hit
+                            && self.record_click(row)
+                        {
+                            return;
+                        }
                         self.set_focus(Target::Native(item), false);
                         self.pick_released(item, node, true);
                         self.send_pointer(
@@ -4017,6 +4039,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn cancel_manipulation(&mut self) {
+        self.cancel_record_input();
         self.cancel_kanban_drag();
         self.seat.hand_cursor = None;
         self.seat.hand_owner = None;
@@ -4129,6 +4152,9 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_axis(&mut self, o: usize, pos: [f64; 2], frame: AxisFrame, t_dev: Ns) {
+        if self.record_wheel(o, pos, &frame) {
+            return;
+        }
         let now = now_ns();
         let confined = self.confined_hit(o, pos);
         let kept = self
@@ -4704,6 +4730,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn host_keyboard_left(&mut self, t_dev: Ns) {
+        self.cancel_record_input();
         self.cancel_hand();
         self.cancel_live_rect();
         self.switcher_end(false);
@@ -5429,6 +5456,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn set_mode(&mut self, mode: Mode) {
+        if self.seat.mode != mode {
+            self.cancel_record_input();
+        }
         self.seat.mode = mode;
     }
 

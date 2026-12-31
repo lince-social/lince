@@ -1,4 +1,4 @@
-pub(crate) const COUNT: usize = 49;
+pub(crate) const COUNT: usize = 51;
 
 pub(crate) fn source(index: usize) -> &'static str {
     match index {
@@ -55,8 +55,18 @@ pub(crate) fn source(index: usize) -> &'static str {
         48 => {
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>"##
         }
+        49 => eye(),
+        50 => copy_plus(),
         _ => panic!("unknown icon index {index}"),
     }
+}
+
+fn eye() -> &'static str {
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 12Q6 5 12 5T22 12Q18 19 12 19T2 12Z"/><circle cx="12" cy="12" r="3"/></svg>"##
+}
+
+fn copy_plus() -> &'static str {
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="14" height="14" rx="2"/><path d="M16 3H5Q3 3 3 5V16M11 14h6M14 11v6"/></svg>"##
 }
 
 fn sidebar() -> &'static str {

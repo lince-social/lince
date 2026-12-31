@@ -1,10 +1,10 @@
 # Workspaces
 
-Open **Sand store**, search for **Showoff.sandbox**, choose **Review Showoff.sandbox → Create private copy** and leave edit mode. Start with the dark porch light. Try the first action at each stop, then choose **Next stop**. The first visit should fail. The last one should light the porch.
+Open **Sand store**, search for **Showoff.sandbox**, choose the **copy with a plus** icon beside **Showoff** and leave edit mode. Start with the dark porch light. Try the first action at each stop, then choose **Next stop**. The first visit should fail. The last one should light the porch.
 
 [![The visitor passes the sensor after the lamp repair](Showoff.sandbox/previews/visitor.png)](Showoff.sandbox/README.md)
 
-**Take over** remembers your stop. Use **Index** to find a different one, or choose **Load earlier steps** to start from a worked example. **Resume tour** goes back to the stop you saved. Review a specialist workspace when you want a separate copy for a longer experiment. **Laboratory → Showoff workspace** also includes this tour and the original playground.
+**Take over** remembers your stop. Use **Index** to find a different one, or choose **Load earlier steps** to start from a worked example. **Resume tour** goes back to the stop you saved. Use the **copy with a plus** icon at a stop to save a specialist workspace for a longer experiment. **Laboratory → Showoff workspace** also includes this tour and the original playground.
 
 ## Choose a longer experiment
 
@@ -19,6 +19,12 @@ Open **Sand store**, search for **Showoff.sandbox**, choose **Review Showoff.san
 | [Studio](Studio.sandbox/README.md) | Bind a switch and give two copies independent lamp targets. | Test a recorded Fiote change with and without access. |
 | [Desk](Desk.sandbox/README.md) | Give a task a repair identity and watch the Protein result. | Complete the visit and replay the same event the next day. |
 | [Commons](Commons.sandbox/README.md) | Delay a ship and trace the idle factory shift back to a missing part. | Buy 40 or 80 boards locally, halve testing capacity and trace lamp L057. |
+
+## Open an example
+
+Press **Alt + E** to open the edit panel and choose **Sand store**. **Sands** and **Workspaces** both start expanded. Scroll down or collapse **Sands** to reach the workspaces. The filter stays at the top.
+
+The **eye** next to a workspace name opens an interactive temporary visit. Closing it discards the layout. File and Record edits can still persist. Choose **Keep workspace** under **Workspaces** to save it. The **copy with a plus** icon adds a private copy to your workspace list and opens it.
 
 ## Keep a private version
 
@@ -54,10 +60,10 @@ nix develop .#interface -c python3 crates/interface/verification/workspaces/veri
 
 The runner creates a scratch home and writes its report, driver log, screenshots and generated cases under `target/workspace-checks.*`. It runs 35 checks.
 
-- Search for all ten activities and cancel each review. Find the original Square again.
+- Scroll the store, toggle both sections and check preview and add for all ten activities. Find the original Square again.
 - Import each preset and use it. Relaunch Lince and check the saved result.
 - Import each preset twice. Change one copy and switch between them. On the seven Practice benches, also undo, redo and reset the second copy.
-- Find Commons through the Showoff index at 1280 × 800. Open all nine specialist reviews from Laboratory.
+- Find Commons through the Showoff index at 1280 × 800. Check the preview and add buttons at all nine specialist stops in Laboratory.
 - Import Commons from Showoff. Delay the ship, return to the tour, replay its receipt and restart Lince. Reset Showoff and check the ship is still late in Commons.
 
 To check folder portability, copy a `.sandbox` directory to a temporary location and import it through **Sync Castle**. Make an edit, move the temporary folder away and relaunch Lince. The private copy should retain the edit.

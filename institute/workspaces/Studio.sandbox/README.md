@@ -2,7 +2,7 @@
 
 Make a reusable lamp control, give the two copies independent outputs and take the same selection through a surface rehearsal.
 
-In **Sand store**, search for **Studio.sandbox** and choose **Review Studio.sandbox → Create private copy**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
+In **Sand store**, search for **Studio.sandbox** and choose the **copy with a plus** icon beside **Studio**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
 
 ![Studio in Lince](Preview.png)
 

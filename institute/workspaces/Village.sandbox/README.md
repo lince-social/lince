@@ -2,7 +2,7 @@
 
 Test the same entrance in plan and from eye level. A visitor who reaches the room starts the clock.
 
-In **Sand store**, search for **Village.sandbox** and choose **Review Village.sandbox → Create private copy**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
+In **Sand store**, search for **Village.sandbox** and choose the **copy with a plus** icon beside **Village**. To import the directory, choose **Sync Castle → Review a workspace folder**. Leave edit mode to use the bench.
 
 ![Village in Lince](Preview.png)
 

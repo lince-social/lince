@@ -305,7 +305,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
             if t == Tab::Customization {
                 w.get(s.customization_visit);
             }
-            let fixed = t == Tab::Shortcuts && w.read(tall);
+            let fixed = t == Tab::Store || (t == Tab::Shortcuts && w.read(tall));
             let text_of = w.get(s.text_of);
             w.untrack(|w| {
                 if let Some(old) = mounted.take() {
@@ -1237,6 +1237,9 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
 }
 
 fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, workspace: u8) {
+    if let Some(temporary) = w.ext::<lince_component_hosts::TemporaryWorkspaceControls>() {
+        (temporary.0)(w, page);
+    }
     let m1 = m.clone();
     look::button(w, page, look::tr(look::Tr::NewWorkspace), move |w| {
         m1.push_on(Op::CreateWorkspace, w.location)
@@ -1374,6 +1377,79 @@ pub fn show_item(w: &mut World, item: ItemId) {
     w.activate(lince_content::vocab::Placed::Item(item));
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresetAction {
+    Preview,
+    Add,
+}
+
+pub fn preset_row(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    description: &str,
+    working: Signal<bool>,
+    run: impl Fn(&mut World, PresetAction) + Copy + 'static,
+) {
+    let row = look::row(w, parent, 6.);
+    let label = look::paragraph(w, row, BODY, INK, name);
+    look::tip(w, label, description, false);
+    for (action, glyph, title, tip) in [
+        (
+            PresetAction::Preview,
+            Icon::Eye,
+            format!("Preview {name}"),
+            format!("Open {name} temporarily. Closing it discards the layout."),
+        ),
+        (
+            PresetAction::Add,
+            Icon::CopyPlus,
+            format!("Add {name} to my workspaces"),
+            format!("Add a private copy of {name} to my workspaces and open it."),
+        ),
+    ] {
+        let button = icon::light_button(w, row, glyph, &title, move |w| {
+            if w.peek(working) == Some(false) {
+                run(w, action);
+            }
+        });
+        look::tip(w, button, &tip, false);
+        w.effect(move |w| {
+            let busy = w.get(working);
+            if let Some(sem) = w.rows.semantics.get_mut(&button) {
+                sem.disabled = busy;
+                w.sem_dirty.insert(button);
+            }
+        });
+    }
+}
+
+fn store_heading(w: &mut World, parent: NodeIdx, title: &str, name: &str) -> Signal<bool> {
+    let open = w.signal(true);
+    let row = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .pad(7.0)
+            .gap(6.0)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    icon::disclosure(w, row, open, ACCENT);
+    look::label(w, row, GROUP_HEADING, INK, title);
+    look::flat_button(w, row, look::SUBTLE);
+    look::make_button(w, row, Some(name.into()), move |w| {
+        let expanded = w.get(open);
+        w.set(open, !expanded);
+    });
+    w.effect(move |w| {
+        let expanded = w.get(open);
+        lince_controls::dropdown::set_expanded(w, row, expanded);
+    });
+    open
+}
+
 fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, workspace: u8) {
     m.ask_gallery();
     let start = st.filter.borrow().clone();
@@ -1404,22 +1480,50 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, works
         *s.filter.borrow_mut() = t.to_string();
         t.trim().to_lowercase()
     });
-    if let Some(presets) = w.ext::<lince_component_hosts::WorkspacePresets>() {
-        let section = look::column(w, page, 6.);
+    let scroll = w.node(
+        page,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .scroll_y(),
+        Visual::NONE,
+    );
+    let list = look::column(w, scroll, 6.);
+    let sands_open = store_heading(w, list, "Sands", "All sands");
+    let sands = look::column(w, list, 6.);
+    let workspaces_open = w.ext::<lince_component_hosts::WorkspacePresets>().map(|presets| {
+        let open = store_heading(w, list, "Workspaces", "All workspaces");
+        let section = look::column(w, list, 6.);
         w.effect(move |w| {
+            if !w.get(open) {
+                return;
+            }
             let query = w.read(filter);
             w.untrack(|w| (presets.0)(w, section, &query));
         });
-    }
+        open
+    });
+    w.effect(move |w| {
+        if !w.read(filter).is_empty() {
+            w.set(sands_open, true);
+            if let Some(open) = workspaces_open {
+                w.set(open, true);
+            }
+        }
+    });
     for (group, title) in [
         (Some(StoreGroup::Sands), "Sands"),
         (Some(StoreGroup::Castles), "Castles"),
         (None, look::tr(look::Tr::InWorkspace)),
     ] {
-        let section = look::column(w, page, 6.0);
+        let section = look::column(w, if group.is_some() { sands } else { list }, 6.0);
         let m1 = m.clone();
         let st1 = st.clone();
         w.effect(move |w| {
+            if group.is_some() && !w.get(sands_open) {
+                return;
+            }
             let q = w.read(filter);
             let hit = |texts: &[&str]| {
                 q.is_empty() || texts.iter().any(|t| t.to_lowercase().contains(&q))
@@ -1436,7 +1540,9 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>, works
                     if kinds.is_empty() {
                         return;
                     }
-                    look::section_heading(w, section, title);
+                    if g == StoreGroup::Castles {
+                        look::section_heading(w, section, title);
+                    }
                     let gallery = w.get(m1.gallery);
                     for (key, k) in kinds {
                         let card = w.node(

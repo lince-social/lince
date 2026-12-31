@@ -10,10 +10,9 @@ wait for group "Edit panel"
 click button "Sand store"
 click field "Filter Sand store"
 type "Matter.sandbox"
-wait for button "Review Matter.sandbox"
-click button "Review Matter.sandbox"
-wait for button "Create private copy"
-click button "Create private copy"
+wait for button "Preview Matter"
+wait for button "Add Matter to my workspaces"
+click button "Add Matter to my workspaces"
 wait for group "Practice bench"
 edit off
 camera 0 0 zoom 1.25

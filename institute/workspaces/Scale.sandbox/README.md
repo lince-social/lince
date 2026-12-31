@@ -1,6 +1,6 @@
 # Scale
 
-Search for **Scale** in **Sand Store → Workspaces** and choose **Review Scale.sandbox**. You can also use **Review a workspace folder** in Lince’s workspace controls and select this directory. Review the scene and choose **Create private copy**. Open Scale from Workspaces and leave canvas edit mode.
+Press **Alt + E**, open **Sand store** and search for **Scale.sandbox**. Next to **Scale**, choose the **eye** for a temporary visit. The **copy with a plus** icon adds a private copy to your workspace list and opens it. Leave edit mode to move around. To start from the directory, use **Review a workspace folder** and choose **Create private copy**.
 
 ![Nine views of the same scene from the cosmic web down to the ball](Preview.png)
 

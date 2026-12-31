@@ -143,9 +143,21 @@ impl Registry {
 
     fn checked(doc: &Map<String, Value>, data: &Path) -> Result<(Self, Vec<CommandDef>), String> {
         let registry = Self::parse(doc)?;
-        let table = registry.table()?;
+        let mut table = registry.table()?;
         if !registry.0.is_empty() {
             let bindings = commands::read(&table, &commands::bindings_path(data))?;
+            for ids in bindings.conflicts(&table) {
+                if ids.iter().any(|id| custom(id)) {
+                    for cmd in &mut table {
+                        if cmd.id.starts_with("record.")
+                            && ids.contains(&cmd.id)
+                            && !bindings.set.contains_key(&cmd.id)
+                        {
+                            cmd.default = None;
+                        }
+                    }
+                }
+            }
             check_shortcuts(&table, &bindings)?;
         }
         Ok((registry, table))
@@ -271,6 +283,16 @@ mod tests {
     fn named_commands_follow_park_shortcuts_and_operation() {
         let dir = tempfile::tempdir().unwrap();
         let (registry, table) = Registry::checked(&example(), dir.path()).unwrap();
+        assert!(
+            table
+                .iter()
+                .any(|cmd| &*cmd.id == "record.undo" && cmd.default.is_none())
+        );
+        assert!(
+            table
+                .iter()
+                .any(|cmd| &*cmd.id == "park.next" && cmd.default.is_some())
+        );
         let first = commands::table().len();
         let bindings = Bindings::default();
         let fetch = commands::program_command(first, "park.fetch", Scope::Park, true).unwrap();

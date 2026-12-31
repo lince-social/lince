@@ -193,6 +193,7 @@ impl Content {
             UiEvent::Key { .. }
                 | UiEvent::Ime { .. }
                 | UiEvent::Pointer { .. }
+                | UiEvent::RecordInput(_)
                 | UiEvent::PickRecord { .. }
                 | UiEvent::Paste { .. }
                 | UiEvent::Access { .. }
@@ -604,6 +605,9 @@ impl Content {
             UiEvent::AreaMembership { item, change } => self
                 .w
                 .shell_event(&crate::world::ShellEvent::AreaMembership { item, change }),
+            UiEvent::RecordInput(input) => self
+                .w
+                .shell_event(&crate::world::ShellEvent::RecordInput(input)),
             UiEvent::PickRecord { item } => {
                 if let Some((owner, record)) = self
                     .w

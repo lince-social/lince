@@ -122,9 +122,27 @@ impl Lod {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum RecordInput {
+    Quantity {
+        items: Vec<ItemId>,
+        value: String,
+        commit: bool,
+    },
+    Cancel,
+    Link {
+        items: Vec<ItemId>,
+        target: Option<ItemId>,
+    },
+    Cut {
+        pairs: Vec<(ItemId, ItemId)>,
+    },
+}
+
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum UiEvent {
+    RecordInput(RecordInput),
     MountedWindow {
         window: WindowId,
         workspace: Option<u8>,

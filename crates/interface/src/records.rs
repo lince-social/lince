@@ -1,4 +1,5 @@
 pub(crate) mod drawer;
+mod selection;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -180,6 +181,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         placed: RefCell::default(),
     });
     w.set_ext(installed.clone());
+    selection::install(w);
     w.set_ext(Rc::new(lince_component_hosts::AreaControls(Rc::new(
         |w: &mut World, parent: lince_content::rows::NodeIdx, area: ItemId, arrows: bool| {
             let relation = lince_components::protein::Areas::def(w, area)
@@ -779,6 +781,7 @@ pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
     if let Some(saved) = text(settings, AREA_COLUMNS) {
         columns::restore(w, item, saved);
     }
+    selection::restore(w, item, settings);
     follow_area(w, item, false);
 }
 
@@ -1443,6 +1446,7 @@ pub fn placed_records(w: &mut World) -> Vec<String> {
 }
 
 pub fn forget(w: &mut World, items: &[ItemId]) {
+    selection::forget(w, items);
     let Some(i) = w.ext::<Installed>() else {
         return;
     };

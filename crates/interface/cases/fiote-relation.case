@@ -7,6 +7,8 @@ limit 480
 provider scripted
 data "fiote-relation"
 
+record rule "Fiote graph match"
+record plain "Fiote unrelated record"
 place "Protein Castle"
 wait for field "Name" in "Protein Castle"
 click field "Name" in "Protein Castle"
@@ -20,7 +22,8 @@ wait for combo "Condition" in "Protein Castle"
 choose combo "Condition" in "Protein Castle" "Kind"
 wait for field "Record kind" in "Protein Castle"
 click field "Record kind" in "Protein Castle"
-type "rule"
+wait for button "Rule" in "Protein Castle"
+click button "Rule" in "Protein Castle"
 click button "Save this query as a named Protein*" in "Protein Castle"
 wait for label "status" in "Protein Castle" value "Saved*"
 click button "Remove this Castle from the workspace" in "Protein Castle"
@@ -85,6 +88,8 @@ wait for label "Updated the existing graph." in "Fiote Castle"
 wait gone button "Stop" in "Fiote Castle"
 wait rest
 expect group "Relation Castle" count 1
+wait for button "Fiote graph match"
+expect button "Fiote unrelated record" absent
 emit "edit-query" item "Relation Castle"
-wait for field "Record kind" in "Protein Castle" value "rule"
+wait for button "Remove Rule" in "Protein Castle"
 tree

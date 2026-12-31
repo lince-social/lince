@@ -547,7 +547,7 @@ fn compact_icon(
     name: &str,
     action: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    let b = lince_controls::icon::icon_button_sized(w, parent, icon, name, 14., 7., action);
+    let b = lince_controls::icon::light_button(w, parent, icon, name, action);
     look::flat_button(w, b, 0);
     b
 }
@@ -598,13 +598,13 @@ fn build(
     w.set_layout(title, LayoutStyle::default().w(Sizing::Fill(1.)).min_w(80.));
     w.rows.handlers.entry(title).or_default().drag = true;
     let s = st.clone();
-    let saved_button =
-        look::named_button(w, header, "Library", SAVED, move |w| library(w, &s, saved));
+    let saved_button = compact_icon(w, header, Icon::Store, SAVED, move |w| {
+        library(w, &s, saved)
+    });
     let library_open = st.library;
     look::flat_choice(w, saved_button, move |w| w.get(library_open));
     let s = st.clone();
-    let save_button = look::named_button(w, header, "Save", SAVE, move |w| save(w, &s));
-    look::tip(w, save_button, SAVE, false);
+    let save_button = compact_icon(w, header, Icon::Save, SAVE, move |w| save(w, &s));
     look::flat_button(w, save_button, look::TINT);
     let stop_slot = w.node(header, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     let s = st.clone();
@@ -616,25 +616,15 @@ fn build(
     });
     use lince_controls::theme::Token;
     let fill = look::mixed(Token::Accent, Token::Surface, 3);
-    let b = w.node(
-        header,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .pad_xy(16., 7.)
-            .min_h(32.)
-            .align(Align::Centre, Align::Centre),
+    let ink = w.theme_of(item).readable_text_on(look::INK, fill);
+    let b = lince_controls::icon::light_trigger(w, header, Icon::Play, ink);
+    w.set_visual(
+        b,
         Visual {
             fill,
             radius: look::RADIUS,
             ..Visual::NONE
         },
-    );
-    let ink = w.theme_of(item).readable_text_on(look::INK, fill);
-    w.label(
-        b,
-        LayoutStyle::default(),
-        kit::text(look::BODY, ink),
-        "Run query",
     );
     let s = st.clone();
     look::make_button(w, b, Some(RUN.into()), move |w| run(w, &s, item, false));

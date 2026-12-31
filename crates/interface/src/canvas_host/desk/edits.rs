@@ -445,10 +445,9 @@ pub(super) fn store_entry(request: &Value) -> Result<crate::store::Entry, &'stat
         return Err("This item needs its own setup. Place it from the Store.");
     }
     if request.get("protein").is_some() != request.get("resolved_query").is_some()
-        || (request.get("protein").is_some()
-            && !matches!(entry.kind, crate::records::ORBIT | crate::records::RELATION))
+        || (request.get("protein").is_some() && entry.kind != crate::records::RELATION)
     {
-        return Err("Choose Relation Orbit or Relation Castle with a saved Protein.");
+        return Err("Choose Relation Sand with a saved Protein.");
     }
     Ok(entry)
 }

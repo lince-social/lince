@@ -123,7 +123,7 @@ pub(super) fn saved_key<'a>(kind: &str, key: &'a str) -> &'a str {
         ("records.protein-castle", "name") => "protein.name",
         ("records.protein-castle", "slug") => "protein.slug",
         ("records.protein-castle", "query") => "protein.query",
-        (crate::records::RELATION | crate::records::ORBIT, "query") => crate::records::AREA_PROTEIN,
+        (crate::records::RELATION, "query") => crate::records::AREA_PROTEIN,
         _ => key,
     }
 }
@@ -344,14 +344,7 @@ fn capture_base(s: &Scene, p: &Placement) -> Result<api::Component, String> {
             if crate::store::store_relation(s, p.pid)
                 && setting(s, p.pid, "area.layout") == Some("relation") =>
         {
-            let kind = if s
-                .settings
-                .contains_key(&(p.pid, crate::areas::ORBIT.into()))
-            {
-                crate::records::ORBIT
-            } else {
-                crate::records::RELATION
-            };
+            let kind = crate::records::RELATION;
             let Some(raw) = setting(s, p.pid, crate::records::AREA_PROTEIN)
                 .filter(|raw| !raw.trim().is_empty())
             else {
@@ -511,7 +504,7 @@ pub(super) fn build(
                 .iter()
                 .find(|e| slug(e.kind) == *kind)
                 .ok_or("This component has no native factory.")?;
-            if matches!(e.kind, crate::records::RELATION | crate::records::ORBIT) {
+            if e.kind == crate::records::RELATION {
                 let mut item = crate::store::single_item(e);
                 let mut graph = item.area.take().ok_or("Missing relation area.")?;
                 graph.pid = pid;

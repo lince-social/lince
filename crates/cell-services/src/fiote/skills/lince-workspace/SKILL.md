@@ -6,4 +6,4 @@ Use lince_workspace for a canvas request. Inspect the relevant area and preserve
 
 Use `place` with a built-in Store name. Choose `side` from `left`, `right`, `above` and `below` for a free spot beside the sending Fiote. With no sending Fiote the reference point is the view centre. For an exact position, omit `side` and give both `x` and `y` as absolute workspace centre coordinates. Negative values are valid. Positive y points down.
 
-For a Relation Orbit or Relation Castle, pass the saved Protein slug or Record UID in `protein`. This copies the query into the graph. Use `add` to place a saved Custom Castle. Coordinates inside `edit` pieces are relative to the inspected origin.
+For a Relation Sand, pass the saved Protein slug or Record UID in `protein`. This copies the query into the graph. Use `add` to place a saved Custom Castle. Coordinates inside `edit` pieces are relative to the inspected origin.

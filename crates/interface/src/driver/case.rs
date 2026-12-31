@@ -18,7 +18,7 @@ mod tests {
     fn a_case_reads_its_head_and_its_steps() {
         let case = parse(
             "cases/sample.case",
-            "# A sample.\ncase sample\ncovers one two\noutput 360x640 scale 1.25\nrecord plain \"A \\\"quoted\\\" title\"\n\nclick button \"Add a condition\"\nwait for combo \"Condition\" #2 in \"Protein Castle\" value \"Kind\"\nexpect group \"Edit panel\" above group \"Controls\" gap 8 within 0.1\nkey Shift+Tab\nemit \"edit-query\" item \"Relation Castle\"\nwait gone button \"Kind\"\n",
+            "# A sample.\ncase sample\ncovers one two\noutput 360x640 scale 1.25\nrecord plain \"A \\\"quoted\\\" title\"\n\nclick button \"Add a condition\"\nwait for combo \"Condition\" #2 in \"Protein Castle\" value \"Kind\"\nexpect group \"Edit panel\" above group \"Controls\" gap 8 within 0.1\nkey Shift+Tab\nemit \"edit-query\" item \"Relation Sand\"\nwait gone button \"Kind\"\n",
         )
         .expect("the case reads");
         assert_eq!(
@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(case.steps[3].step, Step::Key("Shift+Tab".into()));
         assert_eq!(
             case.steps[4].step,
-            Step::Emit("edit-query".into(), Payload::Item("Relation Castle".into()))
+            Step::Emit("edit-query".into(), Payload::Item("Relation Sand".into()))
         );
         assert_eq!(case.steps[5].step, Step::Gone(button("Kind")));
         let renamed = parse(

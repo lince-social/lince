@@ -1297,7 +1297,7 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
             frame,
             Semantics {
                 role: Role::Group,
-                name: Some("Relation Castle".into()),
+                name: Some("Relation appearance".into()),
                 ..Default::default()
             },
         );
@@ -1312,7 +1312,7 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
             title,
             Semantics {
                 role: Role::Label,
-                name: Some("Relation Castle".into()),
+                name: Some("Relation appearance".into()),
                 ..Default::default()
             },
         );

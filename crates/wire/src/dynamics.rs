@@ -209,7 +209,7 @@ impl Default for OrbitForces {
             charge: -500.0,
             link_distance: 195.0,
             collision_spacing: 20.0,
-            center_force: 0.01,
+            center_force: 0.04,
             cooling_rate: 0.08,
             wake_reach: 100.0,
             velocity_decay: 0.30,

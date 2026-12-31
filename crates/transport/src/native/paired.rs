@@ -342,7 +342,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let ask = tools.run("lince_workspace", json!({"op":"place","name":"Relation Orbit","side":"left","protein":"workspace-lince","revision":"rev"}));
+        let ask = tools.run("lince_workspace", json!({"op":"place","name":"Relation Sand","side":"left","protein":"workspace-lince","revision":"rev"}));
         tokio::pin!(ask);
         let call = tokio::select! {
             call = desktop.recv() => call.unwrap(),

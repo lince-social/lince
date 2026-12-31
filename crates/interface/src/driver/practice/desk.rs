@@ -235,7 +235,7 @@ impl Desk {
         u.group("Workspace tools");
         for n in [
             "Record Castle",
-            "Relation Castle",
+            "Relation Sand",
             "Protein Castle",
             "Todo",
             "Kanban",

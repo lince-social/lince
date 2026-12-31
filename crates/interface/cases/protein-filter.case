@@ -8,11 +8,11 @@ record plain "Visible filter fixture"
 record rule "Unmatched filter fixture"
 
 # The fixture: a Protein Area over the Cell's two Records, with its query's editor open.
-place "Relation Castle"
-wait for group "Relation Castle"
+place "Relation Sand"
+wait for group "Relation Sand"
 # Let the initial record cards finish placing before opening their query editor.
 settle 3
-emit "edit-query" item "Relation Castle"
+emit "edit-query" item "Relation Sand"
 
 # 1. The button is laid out.
 wait for button "Add a condition" in "Protein Castle"

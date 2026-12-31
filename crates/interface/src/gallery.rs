@@ -105,7 +105,7 @@ fn look(kind: &str) -> lince_content::world::Builder {
                 shadow: None,
             },
         );
-        look::label(w, circle, 22.0, look::INK, "Relation Castle · No force");
+        look::label(w, circle, 22.0, look::INK, "Relation Sand");
     })
 }
 
@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(
             kinds.iter().filter(|e| pictured(e)).count(),
             2,
-            "the Kanban and the Relation Castle"
+            "the Kanban and the Relation Sand"
         );
         let parts: Vec<[f32; 4]> = kinds
             .iter()

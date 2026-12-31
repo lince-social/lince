@@ -103,15 +103,20 @@ fn rasterise(svg: &str) -> Arc<[u8]> {
     }
 }
 
-struct Keys(RefCell<[Option<ImageKey>; COUNT]>);
+struct Keys(RefCell<[Option<ImageKey>; COUNT * 2]>);
 
 impl Default for Keys {
     fn default() -> Self {
-        Keys(RefCell::new([None; COUNT]))
+        Keys(RefCell::new([None; COUNT * 2]))
     }
 }
 
 pub fn key(w: &mut World, icon: Icon) -> ImageKey {
+    glyph_key(w, icon, false)
+}
+
+fn glyph_key(w: &mut World, icon: Icon, light: bool) -> ImageKey {
+    let index = icon as usize + usize::from(light) * COUNT;
     let keys = match w.ext::<Keys>() {
         Some(k) => k,
         None => {
@@ -120,12 +125,52 @@ pub fn key(w: &mut World, icon: Icon) -> ImageKey {
             k
         }
     };
-    if let Some(k) = keys.0.borrow()[icon as usize] {
+    if let Some(k) = keys.0.borrow()[index] {
         return k;
     }
-    let k = w.image_from_bytes(png(icon));
-    keys.0.borrow_mut()[icon as usize] = Some(k);
+    let bytes = if light {
+        static LIGHT: [OnceLock<Arc<[u8]>>; COUNT] = [const { OnceLock::new() }; COUNT];
+        LIGHT[icon as usize]
+            .get_or_init(|| {
+                let svg = crate::icon_art::source(icon as usize)
+                    .replace(r#"stroke-width="2""#, r#"stroke-width="1.5""#)
+                    .replace(r#"stroke-width="2.4""#, r#"stroke-width="1.5""#);
+                rasterise(&svg)
+            })
+            .clone()
+    } else {
+        png(icon)
+    };
+    let k = w.image_from_bytes(bytes);
+    keys.0.borrow_mut()[index] = Some(k);
     k
+}
+
+pub fn light_trigger(w: &mut World, parent: NodeIdx, icon: Icon, ink: u32) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(32., 32.)
+            .align(Align::Centre, Align::Centre),
+        icon_button_visual(),
+    );
+    let k = glyph_key(w, icon, true);
+    w.glyph_image(b, LayoutStyle::default().fixed(17., 17.), k, ink);
+    b
+}
+
+pub fn light_button(
+    w: &mut World,
+    parent: NodeIdx,
+    icon: Icon,
+    name: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = light_trigger(w, parent, icon, INK);
+    look::make_button(w, b, Some(name.into()), f);
+    look::tip(w, b, name, false);
+    b
 }
 
 pub fn glyph(w: &mut World, parent: NodeIdx, icon: Icon, side: f32, colour: u32) -> NodeIdx {

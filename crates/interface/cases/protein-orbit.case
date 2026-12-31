@@ -5,7 +5,7 @@ record plain "A title that demonstrates truncation in the Orbit graph"
 record rule "Rule"
 record decision "Decision"
 record plain "Another record"
-place "Relation Orbit"
+place "Relation Sand"
 settle 5
 expect button "Configure Protein" absent
 expect button "Physics" absent
@@ -14,7 +14,7 @@ expect button "Another record" absent
 snapshot "empty"
 edit on
 wait for button "Physics"
-wait for label "status" in "Relation Orbit" value "No Protein selected"
+wait for label "status" in "Relation Sand" value "No Protein selected"
 expect button "Configure Protein" shown
 expect button "Area settings…" shown
 snapshot "editing"
@@ -64,7 +64,7 @@ expect button "Configure Protein" absent
 settle 5
 snapshot "orbit"
 edit on
-wait for label "status" in "Relation Orbit" value "Live · 3 results"
+wait for label "status" in "Relation Sand" value "Live · 3 results"
 click button "Physics"
 wait for field "Charge value" value "-483.5"
 edit off

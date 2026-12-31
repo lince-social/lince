@@ -267,7 +267,7 @@ fn a_reviewed_orbit_without_a_sender_preserves_its_position_and_query() {
         "limit":1000
     });
     let request = json!({
-        "op":"place","name":"Relation Orbit","x":-2400.5,"y":-125.25,
+        "op":"place","name":"Relation Sand","x":-2400.5,"y":-125.25,
         "protein":"workspace-lince","resolved_query":query,
         "request_id":"orbit","revision":s.revision(&d.scene)
     });

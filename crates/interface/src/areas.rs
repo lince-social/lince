@@ -464,15 +464,16 @@ pub fn from_saved(
         spec.background = Some([r, g, b, a]);
     }
     spec.hole = matches!(setting(settings, HOLE), Some(Value::Bool(true)));
-    if text(settings, "area.layout") == Some("relation")
-        && let Some(value) = setting(settings, ORBIT)
-    {
+    if plain_relation(settings) {
         spec.graph = Some(GraphLayout {
-            orbit: Some(read_orbit(value).unwrap_or_default()),
+            orbit: Some(
+                setting(settings, ORBIT)
+                    .and_then(read_orbit)
+                    .unwrap_or_default(),
+            ),
             ..Default::default()
         });
-    } else if !plain_relation(settings)
-        && let Some(Value::List(l)) = setting(settings, GRAPH)
+    } else if let Some(Value::List(l)) = setting(settings, GRAPH)
         && let [c, r, l, k, q] = &l[..]
         && let (Value::Float(c), Value::Float(r), Value::Float(l), Value::Float(k), Value::Float(q)) =
             (c, r, l, k, q)
@@ -1249,7 +1250,7 @@ mod tests {
 
     #[test]
     fn orbit_saves_its_own_forces_and_uses_only_the_card_owners_graph() {
-        let item = crate::records::orbit_area();
+        let item = crate::records::relation_area();
         let p = &item.placement;
         let cards = crate::components::protein_def_of(
             &p.summary.title,
@@ -1264,7 +1265,7 @@ mod tests {
         };
         let mut spec = read(&item.settings);
         let cfg = spec.graph.as_mut().unwrap().orbit.as_mut().unwrap();
-        assert_eq!(cfg.values(), [-500., 195., 20., 0.01, 0.08, 100., 0.30]);
+        assert_eq!(cfg.values(), [-500., 195., 20., 0.04, 0.08, 100., 0.30]);
         cfg.charge = -400.;
         cfg.cooling_rate = 0.12;
         cfg.wake_reach = 37.;
@@ -1282,10 +1283,11 @@ mod tests {
                 .graph
                 .is_none()
         );
-        assert!(
-            read(&crate::records::relation_area().settings)
-                .graph
-                .is_none()
+        let mut defaults = item.settings;
+        defaults.retain(|(name, _)| name.as_ref() != ORBIT);
+        assert_eq!(
+            read(&defaults).graph.unwrap().orbit,
+            Some(OrbitForces::default())
         );
     }
 

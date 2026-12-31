@@ -160,17 +160,10 @@ pub const KINDS: &[Entry] = &[
     },
     Entry {
         kind: crate::records::RELATION,
-        name: "Relation Castle",
-        description: "Choose a Protein in edit mode to see connected Records pull toward each other and settle around the center.",
-        size: crate::records::RELATION_SIZE,
-        group: StoreGroup::Castles,
-    },
-    Entry {
-        kind: crate::records::ORBIT,
-        name: "Relation Orbit",
+        name: "Relation Sand",
         description: "Choose a Protein and tune the forces in edit mode. Drag a Record to set the graph in motion.",
         size: crate::records::RELATION_SIZE,
-        group: StoreGroup::Castles,
+        group: StoreGroup::Sands,
     },
     crate::media::RECORDER_ENTRY,
     Entry {
@@ -894,7 +887,6 @@ pub(crate) fn store_relation(scene: &Scene, pid: Pid) -> bool {
 pub(crate) fn single_item(e: &Entry) -> NewItem {
     let mut graph = match e.kind {
         crate::records::RELATION => crate::records::relation_area(),
-        crate::records::ORBIT => crate::records::orbit_area(),
         _ => return native_item(e),
     };
     graph

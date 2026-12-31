@@ -250,9 +250,7 @@ fn panel_at(
     setup: impl Fn(&mut World, ItemId) + 'static,
     build: Builder,
 ) -> NodeIdx {
-    use crate::{icon, look};
-    use lince_content::rows::{NodeKind, Role, Semantics};
-    use lince_content::style::{LayoutStyle, Sizing};
+    use crate::look;
     let trigger = w.label(
         parent,
         look::button_layout(),
@@ -260,6 +258,33 @@ fn panel_at(
         title,
     );
     w.set_visual(trigger, look::control_visual());
+    panel_on(w, trigger, title, size, side, setup, build)
+}
+
+pub fn side_panel_icon(
+    w: &mut World,
+    parent: NodeIdx,
+    icon: crate::icon::Icon,
+    title: &str,
+    size: [f32; 2],
+    build: Builder,
+) -> NodeIdx {
+    let trigger = crate::icon::light_trigger(w, parent, icon, crate::look::INK);
+    panel_on(w, trigger, title, size, PopupSide::Beside, |_, _| {}, build)
+}
+
+fn panel_on(
+    w: &mut World,
+    trigger: NodeIdx,
+    title: &str,
+    size: [f32; 2],
+    side: PopupSide,
+    setup: impl Fn(&mut World, ItemId) + 'static,
+    build: Builder,
+) -> NodeIdx {
+    use crate::{icon, look};
+    use lince_content::rows::{NodeKind, Role, Semantics};
+    use lince_content::style::{LayoutStyle, Sizing};
     let title = title.to_owned();
     let content: Builder = {
         let title = title.clone();

@@ -27,8 +27,7 @@ pub const EXTENSIONS: &str = "records.extensions";
 pub const DROPDOWN: &str = "records.dropdown";
 pub const CASTLE: &str = "records.record-castle";
 pub const PROTEIN: &str = "records.protein-castle";
-pub const ORBIT: &str = "records.relation-orbit";
-pub const RELATION: &str = "records.relation-castle";
+pub const RELATION: &str = "records.relation-sand";
 pub const RULES: &str = "records.relation-rules";
 pub const WINDOW: &str = "records.window-record";
 pub const RELATION_SIZE: [f32; 2] = [1_200.0, 1_200.0];
@@ -324,17 +323,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
 }
 
 pub fn relation_area() -> NewItem {
-    relation_named("Relation Castle")
-}
-
-pub fn orbit_area() -> NewItem {
-    let mut item = relation_named("Relation Orbit");
-    item.settings
-        .push(crate::areas::orbit_setting(Default::default()));
-    item
-}
-
-fn relation_named(name: &str) -> NewItem {
+    let name = "Relation Sand";
     let placement = crate::adding::new_placement(Content::Area, [0.0, 0.0], RELATION_SIZE, name);
     let mut area = lince_scene::Area::new(placement.pid);
     area.shape = lince_scene::Shape::Ellipse;
@@ -344,6 +333,7 @@ fn relation_named(name: &str) -> NewItem {
         settings: vec![
             (Text::from(AREA_PROTEIN), Value::Text(Text::from(""))),
             (Text::from(AREA_LAYOUT), Value::Text(Text::from("relation"))),
+            crate::areas::orbit_setting(Default::default()),
         ],
     }
 }
@@ -741,7 +731,7 @@ fn edit_rules_of(w: &mut World, owner: ItemId) {
         },
         [0.0, 0.0],
         rules::SIZE,
-        "Relation Castle",
+        "Relation appearance",
     );
     i.rule_windows.borrow_mut().insert(placement.pid, owner);
     if !crate::store::add(
@@ -798,21 +788,28 @@ fn relation_controls(
     area: ItemId,
     orbit: bool,
 ) {
-    use lince_content::style::{LayoutStyle, Sizing};
-    use lince_controls::{look, popup};
+    use lince_controls::{
+        icon::{self, Icon},
+        look, popup,
+    };
     let controls = if orbit {
         parent
     } else {
         look::wrap_row(w, parent)
     };
-    let protein = look::named_button(w, controls, "Protein", rules::CONFIGURE_PROTEIN, move |w| {
-        edit_query(w, area);
-    });
-    let mut buttons = vec![protein];
+    let protein = icon::light_button(
+        w,
+        controls,
+        Icon::Search,
+        rules::CONFIGURE_PROTEIN,
+        move |w| edit_query(w, area),
+    );
+    look::flat_button(w, protein, look::SUBTLE);
     if orbit {
-        let physics = popup::side_panel_button(
+        let physics = popup::side_panel_icon(
             w,
             controls,
+            Icon::Attract,
             "Physics",
             [344., 596.],
             Rc::new(move |w, _, parent| {
@@ -821,30 +818,24 @@ fn relation_controls(
                 }
             }),
         );
-        look::tip(w, physics, "Adjust forces, cooling and wake reach", false);
-        buttons.push(physics);
-    }
-    let style = look::named_button(w, controls, "Appearance", rules::AREA_SETTINGS, move |w| {
-        edit_rules_of(w, area);
-    });
-    buttons.push(style);
-    for button in buttons {
-        w.set_layout(
-            button,
-            LayoutStyle::default()
-                .w(Sizing::Fixed(114.))
-                .pad_xy(12., 7.),
-        );
-        look::flat_button(
+        look::tip(
             w,
-            button,
-            if button != protein && button != style {
-                look::TINT
-            } else {
-                look::SUBTLE
-            },
+            physics,
+            "Physics · Forces, cooling and wake reach",
+            false,
         );
+        look::flat_button(w, physics, look::TINT);
     }
+    let style = icon::light_button(w, controls, Icon::Palette, rules::AREA_SETTINGS, move |w| {
+        edit_rules_of(w, area)
+    });
+    look::tip(
+        w,
+        style,
+        "Appearance · Titles, colors and link labels",
+        false,
+    );
+    look::flat_button(w, style, look::SUBTLE);
 }
 
 fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId) {
@@ -1617,7 +1608,7 @@ mod tests {
             Some(lince_scene::Shape::Ellipse)
         ));
         let def = crate::components::protein_def_of(
-            "Relation Castle",
+            "Relation Sand",
             |key| {
                 relation
                     .settings
@@ -1630,7 +1621,7 @@ mod tests {
         )
         .expect("a Protein Area");
         assert_eq!(def.view, lince_components::protein::View::Relation);
-        assert!(def.arrows && def.query.is_empty());
+        assert!(def.orbit && def.arrows && def.query.is_empty());
         assert!(relation_draft().contains(r#""kinds":["*"]"#));
         let dropdown = Kind::Extensions(ExtensionsDef {
             record: Some(9),

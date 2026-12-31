@@ -36,6 +36,65 @@ fn grant(engine: &engine::Engine, s: &str, scope: Scope) -> Result<Grant, String
         .ok_or_else(|| "File grant expired".into())
 }
 impl Maps {
+    pub(crate) async fn itinerary(
+        &self,
+        stops: &[lince_map::Coordinate],
+    ) -> Result<(Vec<lince_map::Coordinate>, String), String> {
+        if !(2..=66).contains(&stops.len()) {
+            return Err("Choose a disclosed itinerary".into());
+        }
+        let path = self
+            .cache
+            .as_ref()
+            .ok_or("Map storage unavailable")?
+            .join("navigation.json");
+        let mut slot = self.navigation.lock().await;
+        if slot.is_none() {
+            *slot = Some(
+                tokio::task::spawn_blocking(move || load(&path))
+                    .await
+                    .map_err(|e| e.to_string())??,
+            );
+        }
+        let service = slot.as_ref().ok_or("Map navigation unavailable")?;
+        let provider = service.provider.clone();
+        let rev = service.revision;
+        drop(slot);
+        let mut points = vec![];
+        let mut start = 0;
+        let mut credits = String::new();
+        while start + 1 < stops.len() {
+            let end = (start + 32).min(stops.len());
+            let part = provider
+                .route(
+                    &stops[start..end],
+                    lince_map::navigation::Mode::Driving,
+                    chrono::Utc::now().timestamp(),
+                )
+                .await?;
+            part.validate()?;
+            if self
+                .navigation
+                .lock()
+                .await
+                .as_ref()
+                .is_none_or(|s| s.revision != rev)
+            {
+                return Err("Routing settings changed".into());
+            }
+            credits = part.credits;
+            if points.len() + part.points.len() > 50000 {
+                return Err("Route exceeds the map limit".into());
+            }
+            if !points.is_empty() && points.last() != part.points.first() {
+                return Err("Provider returned disconnected legs".into());
+            }
+            points.extend(part.points.into_iter().skip(usize::from(start != 0)));
+            start = end - 1;
+        }
+        Ok((points, credits))
+    }
+
     pub(super) async fn navigate(
         &self,
         engine: Arc<engine::Engine>,

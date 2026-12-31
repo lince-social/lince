@@ -96,6 +96,32 @@ impl Workspace {
             .collect()
     }
 
+    pub fn itineraries(row: &Value) -> Vec<Vec<String>> {
+        array(row, "promises")
+            .iter()
+            .filter_map(|promise| {
+                if promise["disclosed"]["location"] == false {
+                    return None;
+                }
+                let t = &promise["transport"];
+                let via = match &t["via"] {
+                    Value::Null => &[][..],
+                    Value::Array(a) if a.len() <= 64 => a.as_slice(),
+                    _ => return None,
+                };
+                std::iter::once(&t["origin"])
+                    .chain(via)
+                    .chain(std::iter::once(&t["destination"]))
+                    .map(|v| {
+                        v.as_str()
+                            .filter(|r| nucleus::valid_uid(r, "r"))
+                            .map(str::to_owned)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     pub fn records(row: &Value) -> Vec<String> {
         let mut records = vec![text(row, "uid")];
         for promise in array(row, "promises") {
@@ -173,6 +199,22 @@ mod tests {
         restored.scope("organ/other");
         assert_eq!(restored.workflow, Workflow::General);
         assert!(restored.selected.is_empty());
+    }
+
+    #[test]
+    fn itinerary_preserves_visits_and_never_shortcuts_hidden_stops() {
+        let a = nucleus::new_uid("r");
+        let b = nucleus::new_uid("r");
+        let row = json!({"promises":[
+            {"transport":{"origin":a,"via":[b],"destination":a}},
+            {"disclosed":{"location":false},"transport":{"origin":a,"destination":b}},
+            {"transport":{"origin":a,"via":[null],"destination":b}},
+            {"transport":{"origin":b,"destination":a}}
+        ]});
+        assert_eq!(
+            Workspace::itineraries(&row),
+            vec![vec![a.clone(), b.clone(), a.clone()], vec![b, a]]
+        );
     }
 
     #[test]

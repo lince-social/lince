@@ -129,6 +129,15 @@ pub(super) fn mount(
             }
             JourneyPanel::Map => {
                 if let Some(row) = current {
+                    if let Some(map) = w.ext::<lince_component_hosts::JourneyMap>() {
+                        (map.0)(
+                            w,
+                            root,
+                            panel.item,
+                            who.clone(),
+                            Workspace::itineraries(row),
+                        );
+                    }
                     let records = Workspace::records(row);
                     button(w, root, "Open this route", move |w| {
                         if let Some(h) = w.ext::<lince_component_hosts::OpenMap>() {

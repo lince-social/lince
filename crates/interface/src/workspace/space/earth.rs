@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-struct Sources(Maps, tokio::runtime::Handle);
+pub(super) struct Sources(pub Maps, pub tokio::runtime::Handle);
 
 pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle) {
     w.set_ext(Rc::new(Sources(maps, runtime)));

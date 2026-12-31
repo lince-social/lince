@@ -1,6 +1,7 @@
 mod controls;
 mod earth;
 mod ground;
+mod journey;
 pub(crate) use earth::connect;
 mod navigation;
 mod render;
@@ -58,6 +59,7 @@ struct Surface {
     earth: RefCell<earth::Map>,
     terrain: RefCell<lince_world::terrain::Field>,
     brush: Cell<Option<earth::Tool>>,
+    journey: RefCell<Option<(ItemId, journey::Overlay)>>,
     camera: RefCell<View>,
     adder: Adder,
     index: Cell<usize>,
@@ -87,6 +89,7 @@ enum Menu {
 
 pub(super) fn install(w: &mut World, sh: &Shared) {
     w.set_ext(Rc::new(Surfaces::default()));
+    journey::install(w);
     w.set_ext(Rc::new(lince_workspace::toolbar::NavigationControls(
         Rc::new(controls::toolbar),
     )));
@@ -187,6 +190,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 raw: RefCell::new(raw.clone()),
                 earth: RefCell::new(earth::Map::default()),
                 brush: Cell::new(None),
+                journey: RefCell::new(None),
                 terrain: RefCell::new(terrain),
                 data: RefCell::new(data),
                 camera: RefCell::new(view),

@@ -704,6 +704,88 @@ fn earth_mesh(
             ..instances[0].clone()
         });
     }
+    if let Some((_, overlay)) = h.journey.borrow().as_ref() {
+        let path_point = |c: lince_map::Coordinate| {
+            let p = point(c);
+            p + (p - plan.frame.trans).normalize_or_zero() * (0.12 + p.length() * 0.0001)
+        };
+        let mut verts = vec![];
+        let mut faces = vec![];
+        let [r, g, b, _] = map.theme[2].to_le_bytes();
+        let ink = pack(V::new(r as f64, g as f64, b as f64));
+        let mut add = |corners: [V; 4], colour| {
+            let i = verts.len() as u32;
+            if vertices + verts.len() + 4 > 299999 || indices + faces.len() + 12 > MAX_INDICES {
+                return;
+            }
+            verts.extend(corners.map(|p| Vertex {
+                pos: (p / view.metres_per_unit).as_vec3().to_array(),
+                colour,
+                ..Default::default()
+            }));
+            faces.extend_from_slice(&[
+                i,
+                i + 1,
+                i + 2,
+                i,
+                i + 2,
+                i + 3,
+                i + 2,
+                i + 1,
+                i,
+                i + 3,
+                i + 2,
+                i,
+            ]);
+        };
+        for segment in overlay.path.windows(2) {
+            let a = path_point(segment[0]);
+            let b = path_point(segment[1]);
+            if a.length().min(b.length()) > plan.range || a.z.min(b.z) > 0. {
+                continue;
+            }
+            let offset = a.cross(b).normalize_or_zero()
+                * (a.length().min(b.length()) * 2. / focal).max(0.18);
+            add([a - offset, a + offset, b + offset, b - offset], ink);
+        }
+        for (i, c) in overlay
+            .stops
+            .iter()
+            .copied()
+            .chain(
+                overlay
+                    .live
+                    .filter(|(_, until)| *until > std::time::Instant::now())
+                    .map(|x| x.0),
+            )
+            .enumerate()
+        {
+            let p = path_point(c);
+            if p.length() > plan.range || p.z >= 0. {
+                continue;
+            }
+            let u = V::Y * (-p.z * 9. / focal);
+            let v = V::X * (-p.z * 7. / focal);
+            add(
+                [p, p + u + v, p + u * 2., p + u - v],
+                if i == overlay.stops.len() {
+                    pack(rgb(0x38d68c))
+                } else {
+                    ink
+                },
+            );
+        }
+        if !faces.is_empty() {
+            instances.push(ScaleInstance {
+                mesh: Arc::new(ScaleMesh {
+                    vertices: verts.into(),
+                    indices: faces.into(),
+                }),
+                index: u32::MAX,
+                ..instances[0].clone()
+            });
+        }
+    }
     map.labels = labels;
     view.instances = instances.into();
 }

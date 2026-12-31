@@ -1,0 +1,406 @@
+use super::*;
+use lince_content::{
+    image::ImageFit,
+    rows::{NodeIdx, NodeKind},
+    runs::RunState,
+    style::{Dir, LayoutStyle as Layout, Visual, rgba},
+};
+use lince_controls::look;
+use lince_map::{Bounds, Camera, Coordinate};
+use lince_spaces::map::{
+    castle::{Answer, Task, VIEW},
+    feed::{Page, Scope},
+};
+use std::{sync::Arc, time::Instant};
+
+#[derive(Clone, Default, PartialEq)]
+pub(super) struct Overlay {
+    pub stops: Vec<Coordinate>,
+    pub path: Arc<[Coordinate]>,
+    pub live: Option<(Coordinate, Instant)>,
+}
+
+pub(super) fn install(w: &mut World) {
+    w.set_ext(Rc::new(lince_component_hosts::JourneyMap(Rc::new(mount))));
+}
+
+fn earth(w: &World) -> Option<Rc<Surface>> {
+    let all = w.ext::<Surfaces>()?;
+    let active = w.ext::<Shared>()?.feed.borrow().active;
+    let hosts = all.mounted.borrow();
+    let mut available = hosts
+        .iter()
+        .filter(|h| h.data.borrow().nodes.iter().any(|n| !n.land.is_empty()));
+    available
+        .clone()
+        .find(|h| h.pid == active)
+        .or_else(|| available.next())
+        .cloned()
+}
+
+fn project(w: &mut World, item: ItemId, overlay: Option<Overlay>) {
+    if let Some(h) = earth(w) {
+        if overlay.is_none() && h.journey.borrow().as_ref().is_none_or(|j| j.0 != item) {
+            return;
+        }
+        *h.journey.borrow_mut() = overlay.map(|o| (item, o));
+        h.refresh(w);
+    }
+}
+
+fn mount(w: &mut World, root: NodeIdx, item: ItemId, person: String, legs: Vec<Vec<String>>) {
+    if legs.is_empty() {
+        look::label(
+            w,
+            root,
+            14.,
+            rgba(156, 156, 165, 255),
+            "No disclosed itinerary",
+        );
+        return;
+    }
+    let selected = w.signal(0usize);
+    if legs.len() > 1 {
+        for i in 0..legs.len() {
+            look::button(w, root, &format!("Promise {}", i + 1), move |w| {
+                w.set(selected, i)
+            });
+        }
+    }
+    w.effect(move |w| {
+        let records = legs[w.get(selected)].clone();
+        w.untrack(|w| watch(w, root, item, person.clone(), records));
+    });
+}
+
+fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, records: Vec<String>) {
+    let dashboard = w.signal(false);
+    let globe = w.signal(false);
+    let follow = w.signal(false);
+    let row = look::row(w, root, 5.);
+    for (label, sig) in [
+        ("In dashboard", dashboard),
+        ("On Earth", globe),
+        ("Follow", follow),
+    ] {
+        look::button(w, row, label, move |w| {
+            let on = !w.peek(sig).unwrap_or(false);
+            w.set(sig, on);
+            if sig.id == follow.id && on {
+                w.set(globe, true)
+            }
+            if sig.id == globe.id && !on {
+                w.set(follow, false)
+            }
+        });
+    }
+    let request = Task::Feed(Scope {
+        person,
+        records: records.clone(),
+        live: true,
+        saved: true,
+        query: None,
+        after: None,
+        authority: None,
+        invitation: None,
+        bounds: Bounds {
+            west: -180.,
+            south: -90.,
+            east: 180.,
+            north: 90.,
+        },
+    });
+    let Ok(json) = serde_json::to_string(&request) else {
+        return;
+    };
+    let id = w.run(Some(item), None, &format!("{VIEW}{json}"));
+    let page = w.signal(Arc::new(Page::default()));
+    w.on_cleanup(move |w| {
+        w.forget_run(id);
+        project(w, item, None);
+    });
+    w.effect(move |w| {
+        let state = w.run_state(id);
+        let p = state
+            .as_ref()
+            .and_then(|r| {
+                r.reply()
+                    .or_else(|| r.progress().and_then(|p| p.partial.as_ref()))
+            })
+            .and_then(|r| r.get::<Arc<Page>>())
+            .cloned()
+            .unwrap_or_default();
+        w.set(page, p);
+    });
+    let saved = w.memo(move |w| {
+        let p = w.get(page);
+        records
+            .iter()
+            .map(|uid| {
+                let mut matches = p.markers.iter().filter(|m| !m.live && m.record == *uid);
+                let m = matches.next()?;
+                (m.radius.is_none() && matches.next().is_none()).then_some(m.point)
+            })
+            .collect::<Vec<_>>()
+    });
+    let live = w.signal(None::<(Coordinate, Instant)>);
+    w.effect(move |w| {
+        let p = w.get(page);
+        let fix = p.markers.iter().find_map(|m| {
+            let until = m.until?;
+            (m.live && m.radius.is_none() && until > Instant::now()).then_some((m.point, until))
+        });
+        w.set(live, fix);
+        if let Some((_, until)) = fix {
+            let delay = until.saturating_duration_since(Instant::now()).as_nanos() as u64;
+            w.after(delay, move |w| {
+                if w.peek(live) == Some(fix) {
+                    w.set(live, None);
+                }
+            });
+        }
+    });
+    w.effect(move |w| {
+        let stops = w.read(saved);
+        let complete = stops.iter().copied().collect::<Option<Vec<_>>>();
+        let coords = stops.into_iter().flatten().collect::<Vec<_>>();
+        let status = w.signal(String::new());
+        let path = w.signal(Arc::<[Coordinate]>::default());
+        let ink = w.theme_of(item).colours[1];
+        if let Some(stops) = complete {
+            let job = Rc::new(RefCell::new(None::<tokio::task::JoinHandle<()>>));
+            let abort = job.clone();
+            w.on_cleanup(move |_| {
+                if let Some(j) = abort.borrow_mut().take() {
+                    j.abort()
+                }
+            });
+            look::button(w, root, "Route via configured provider", move |w| {
+                let Some(src) = w.ext::<earth::Sources>() else {
+                    return;
+                };
+                if job.borrow().as_ref().is_some_and(|j| !j.is_finished()) {
+                    return;
+                }
+                let maps = src.0.clone();
+                let poster = w.poster();
+                let stops = stops.clone();
+                w.set(status, "Routing…".into());
+                *job.borrow_mut() = Some(src.1.spawn(async move {
+                    let result = maps.itinerary(&stops).await;
+                    poster.post(move |w| {
+                        if w.peek(path).is_none() {
+                            return;
+                        }
+                        match result {
+                            Ok((points, credits)) => {
+                                w.set(path, points.into());
+                                w.set(status, credits);
+                            }
+                            Err(e) => {
+                                w.set(status, e);
+                                w.set(path, Arc::default());
+                            }
+                        }
+                    });
+                }));
+            });
+        } else {
+            look::label(
+                w,
+                root,
+                13.,
+                ink,
+                "Missing or approximate stop · road routing unavailable",
+            );
+        }
+        look::value_label(
+            w,
+            root,
+            Layout::default(),
+            13.,
+            ink,
+            "Itinerary",
+            move |w| Arc::from(w.get(status)),
+        );
+        if let Some(c) = coords.first().copied() {
+            look::button(w, root, "Locate on Earth", move |w| {
+                w.set(globe, true);
+                if let Some(h) = earth(w) {
+                    h.goto(w, c.latitude, c.longitude, 1700., Travel::Orbit);
+                    h.adder.show(h.pid, None, None);
+                } else {
+                    w.set(status, "Open a Scale workspace first".into())
+                }
+            });
+        }
+        let last = Cell::new(None::<Coordinate>);
+        w.effect(move |w| {
+            let overlay = Overlay {
+                stops: coords.clone(),
+                path: w.get(path),
+                live: w.get(live),
+            };
+            let on = w.get(globe);
+            let track = w.get(follow);
+            let shown = w.get(dashboard);
+            let state = format!(
+                "{} stops · Dashboard {} · Earth {}",
+                overlay.stops.len(),
+                if shown { "on" } else { "off" },
+                if on { "on" } else { "off" }
+            );
+            look::label(w, root, 13., ink, &state);
+            if on && earth(w).is_none() {
+                look::label(w, root, 13., ink, "Open a Scale workspace first");
+            }
+            if track
+                && let Some((fix, _)) = overlay.live
+                && last.replace(Some(fix)) != Some(fix)
+                && let Some(h) = earth(w)
+            {
+                h.goto(w, fix.latitude, fix.longitude, 600., Travel::Orbit);
+            }
+            project(w, item, on.then(|| overlay.clone()));
+            if shown {
+                dashboard_map(w, root, item, &overlay);
+            }
+        });
+    });
+}
+
+fn frame(points: &[Coordinate]) -> Camera {
+    let mut lo = [0.5, 1.];
+    let mut hi = [-0.5, 0.];
+    let x = points[0].normalized()[0];
+    for c in points {
+        let [a, b] = c.normalized();
+        for (i, v) in [((a - x + 0.5).rem_euclid(1.) - 0.5), b]
+            .into_iter()
+            .enumerate()
+        {
+            lo[i] = v.min(lo[i]);
+            hi[i] = v.max(hi[i]);
+        }
+    }
+    Camera {
+        center: Coordinate::from_normalized(x + (lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5),
+        zoom: (1.1 / (hi[0] - lo[0]).max(1.7 * (hi[1] - lo[1])).max(1e-7))
+            .log2()
+            .clamp(0., 17.),
+    }
+}
+
+fn dashboard_map(w: &mut World, root: NodeIdx, item: ItemId, o: &Overlay) {
+    let mut points = o.stops.clone();
+    if let Some((p, _)) = o.live {
+        points.push(p)
+    }
+    if points.is_empty() {
+        return;
+    }
+    let count = points.len();
+    points.extend(o.path.iter().copied());
+    let camera = frame(&points);
+    let size = [360, 218];
+    let colours = w.theme_of(item).colours;
+    let task = Task::Paint {
+        camera,
+        size,
+        colours: [colours[0], colours[1], colours[2]],
+        route: o.path.to_vec(),
+    };
+    let Ok(json) = serde_json::to_string(&task) else {
+        return;
+    };
+    let id = w.run(Some(item), None, &format!("{VIEW}{json}"));
+    w.on_cleanup(move |w| w.forget_run(id));
+    let live = o.live.is_some();
+    w.effect(move |w| {
+        let Some(state) = w.run_state(id) else { return };
+        if let RunState::Failed(e) = &state {
+            look::label(w, root, 13., colours[1], e);
+            return;
+        }
+        let Some(Answer::Picture(picture)) = state
+            .reply()
+            .or_else(|| state.progress().and_then(|p| p.partial.as_ref()))
+            .and_then(|r| r.get::<Answer>())
+        else {
+            return;
+        };
+        let pane = w.node(
+            root,
+            NodeKind::Box,
+            Layout {
+                dir: Dir::Free,
+                ..Layout::default()
+            }
+            .fixed(360., 218.)
+            .clip(),
+            Visual::NONE,
+        );
+        let key = w.image_from_bytes(picture.png.clone());
+        w.image(
+            pane,
+            Layout::default().fixed(360., 218.),
+            Visual::NONE,
+            key,
+            ImageFit::Fill,
+        );
+        for (i, p) in points.iter().take(count).enumerate() {
+            let [x, y] = camera.screen(*p, [360., 218.]);
+            let tag = w.node(
+                pane,
+                NodeKind::Box,
+                Layout {
+                    free_pos: [x as f32 - 8., y as f32 - 8.],
+                    ..Layout::column()
+                }
+                .pad(4.),
+                Visual {
+                    fill: colours[2],
+                    radius: 10.,
+                    ..Visual::NONE
+                },
+            );
+            look::label(
+                w,
+                tag,
+                12.,
+                colours[0],
+                &if live && i + 1 == count {
+                    "●".into()
+                } else {
+                    (i + 1).to_string()
+                },
+            );
+        }
+        look::label(
+            w,
+            root,
+            11.,
+            colours[1],
+            "© OpenStreetMap contributors · VersaTiles",
+        );
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn dashboard_frames_both_sides_of_the_dateline() {
+        let points = [179.98, -179.98].map(|longitude| Coordinate {
+            latitude: 12.,
+            longitude,
+        });
+        let cam = frame(&points);
+        assert!(cam.valid() && cam.zoom > 10.);
+        assert!(
+            points
+                .iter()
+                .all(|p| (0.0..360.).contains(&cam.screen(*p, [360., 218.])[0]))
+        );
+    }
+}

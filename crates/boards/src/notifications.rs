@@ -767,15 +767,17 @@ pub(crate) fn toasts(
     if let Some(it) = w.items.get_mut(&item) {
         it.body = BodyHit::None;
     }
-    let stack = w.node(
+    w.set_layout(
         root,
-        NodeKind::Scroll,
         LayoutStyle::column()
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0))
-            .scroll_y()
-            .align(Align::Start, Align::End)
-            .gap(8.0),
+            .align(Align::Start, Align::End),
+    );
+    let stack = w.node(
+        root,
+        NodeKind::Scroll,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y().gap(8.0),
         Visual::NONE,
     );
     w.scroll_stick_end(stack, true);

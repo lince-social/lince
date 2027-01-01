@@ -19,6 +19,19 @@ expect group "Edit panel" above button "Done editing" gap 8 within 0.1
 expect group "Edit panel" inside
 expect button "Done editing" painted
 expect button "General" painted
+expect button "Save workspace now" showing 1
+wheel group "Edit panel" 14
+expect button "Save workspace now" showing 0
+expect button "General" showing 1
+wheel group "Edit panel" -14
+expect button "Save workspace now" showing 1
+click button "Sand store"
+expect button "All sands" showing 1
+wheel group "Edit panel" 8
+expect button "All sands" showing 0
+expect field "Filter Sand store" showing 1
+wheel group "Edit panel" -8
+expect button "All sands" showing 1
 click button "Done editing"
 wait for button "Edit mode"
 wait gone group "Edit panel"

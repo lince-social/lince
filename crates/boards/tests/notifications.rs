@@ -209,6 +209,39 @@ fn an_empty_log_says_so() {
 }
 
 #[test]
+fn only_the_visible_toast_stack_takes_the_wheel() {
+    let (mut d, b) = common::setup();
+    place_all(&mut d, &b);
+    snapshot(&mut d, SUB, 1, vec![]);
+    d.pump();
+    let above = [200., 540.];
+    assert!(!d.wheel(above, 24.));
+    let add = |d: &mut StageDouble, base, end| {
+        let rows = (base..end)
+            .map(|at| {
+                let key = u64::from(at) + 1001;
+                ListOp::Insert {
+                    at,
+                    key,
+                    row: Some(Box::new(notice(key, "test", &format!("Notice {at}"), 1))),
+                }
+            })
+            .collect();
+        ops(d, SUB, u64::from(base) + 1, u64::from(end) + 1, end, rows);
+        d.pump();
+    };
+    add(&mut d, 0, 1);
+    assert!(!d.wheel(above, 24.));
+    assert!(d.wheel([200., 990.], 24.));
+    add(&mut d, 1, 16);
+    let before = top(&d, Role::Group, "Notice 0");
+    assert!(before < 368.);
+    assert!(d.wheel(above, -48.));
+    d.pump();
+    assert_eq!(top(&d, Role::Group, "Notice 0"), before + 48.);
+}
+
+#[test]
 fn new_notices_and_repeats_toast_and_a_closed_toast_returns_only_on_its_repeat() {
     let (mut d, b) = common::setup();
     place_all(&mut d, &b);

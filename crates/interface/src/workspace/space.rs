@@ -34,6 +34,14 @@ use std::{
 
 pub(crate) const FRAME: &str = "workspace.spatial-frame";
 
+pub(super) fn square_clock(workspace:Pid) -> SceneOp {
+    use lince_scene::{Placement, Content, NewPlacement, WorldPos, ZAt};
+    let kind=crate::life::TIME_CASTLE;
+    let mut placement=Placement::new(Pid::generate(),workspace,Content::Native{kind:kind.into()},WorldPos::ORIGIN,[400.,400.]);
+    placement.summary.title="Time Castle".into();
+    SceneOp::AddPlacement(Box::new(NewPlacement{placement,at:ZAt::Top,area:None,settings:crate::life::starting_settings(kind)}))
+}
+
 pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
     let definition = nucleus::canvas::declaration::Definition::parse(include_str!(
         "../../workspaces/Earth.sandbox/Workspace.lingua"
@@ -69,6 +77,7 @@ pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
             workspace: lince_scene::Workspace::new(square, "Square", 1),
             settings: Vec::new(),
         })),
+        square_clock(square),
     ])
 }
 

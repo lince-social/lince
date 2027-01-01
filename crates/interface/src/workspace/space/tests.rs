@@ -369,6 +369,8 @@ fn fresh_desktop_starts_facing_a_named_square_with_a_stable_link() {
     assert_eq!(spaces.len(), 2);
     assert_eq!(&*spaces[0].name, "Earth");
     assert_eq!(&*spaces[1].name, "Square");
+    assert!(scene.placements.values().any(|p|p.workspace==spaces[1].pid &&
+        matches!(&p.content,lince_scene::Content::Native { kind } if &**kind==crate::life::TIME_CASTLE)));
     let data = Space::decode(&source(&scene, spaces[0].pid).unwrap()).unwrap();
     assert!(data.diorama(data.destinations[21].view.node));
     assert!(!data.diorama(data.camera.as_ref().unwrap().node));

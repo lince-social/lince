@@ -16,15 +16,19 @@ edit off
 click button "Earth settings"
 wait for label "Spatial position" value "32 / 32*Stonehenge*Walk*"
 wait for button "Enter Square  ·  F"
-settle 0.8
+click button "Close"
+settle 1.2
+snapshot "earth-to-square"
 click button "Enter Square  ·  F"
 wait for button "↩  Return to Earth"
-settle 0.4
+settle 1.2
 snapshot "square"
 click button "↩  Return to Earth"
 click button "Earth settings"
 wait for label "Spatial position" value "*Walk*"
 wait for button "Enter Square  ·  F"
+click button "Close"
+settle 1.0
 snapshot "arrival"
 hover button "Show controls"
 click button "Fly"

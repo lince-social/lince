@@ -5,6 +5,7 @@ use rustc_hash::FxHashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Rec {
+    interactive: bool,
     node: NodeIdx,
     ver: u32,
     workspace: u8,
@@ -30,14 +31,25 @@ impl Previews {
 
 impl World {
     pub fn preview(&mut self, n: NodeIdx, key: u32, workspace: Option<u8>) {
-        self.preview_of(n, key, workspace, None);
+        self.preview_of(n, key, workspace, None, false);
     }
 
     pub fn preview_part(&mut self, n: NodeIdx, key: u32, workspace: u8, part: [f32; 4]) {
-        self.preview_of(n, key, Some(workspace), Some(part));
+        self.preview_of(n, key, Some(workspace), Some(part), false);
     }
 
-    fn preview_of(&mut self, n: NodeIdx, key: u32, workspace: Option<u8>, part: Option<[f32; 4]>) {
+    pub fn portal_part(&mut self, n: NodeIdx, key: u32, workspace: u8, part: [f32; 4]) {
+        self.preview_of(n, key, Some(workspace), Some(part), true);
+    }
+
+    fn preview_of(
+        &mut self,
+        n: NodeIdx,
+        key: u32,
+        workspace: Option<u8>,
+        part: Option<[f32; 4]>,
+        interactive: bool,
+    ) {
         if !self.rows.is_live(n) {
             return;
         }
@@ -46,6 +58,7 @@ impl World {
             Some(ws) => {
                 let ver = self.rows.ver[n as usize];
                 let fresh = Rec {
+                    interactive,
                     node: n,
                     ver,
                     workspace: ws,
@@ -54,7 +67,9 @@ impl World {
                     held: false,
                 };
                 let rec = self.previews.list.entry((item, key)).or_insert(fresh);
-                if (rec.node, rec.ver, rec.workspace, rec.part) != (n, ver, ws, part) {
+                if rec.interactive != interactive
+                    || (rec.node, rec.ver, rec.workspace, rec.part) != (n, ver, ws, part)
+                {
                     let held = rec.held || rec.sent.is_some();
                     *rec = Rec { held, ..fresh };
                 }
@@ -137,8 +152,12 @@ impl World {
                 workspace: Some(ws),
             });
             if let Some(part) = part {
-                self.shell
-                    .push(ShellRequest::PreviewPart { item, key, part });
+                self.shell.push(ShellRequest::PreviewPart {
+                    item,
+                    key,
+                    part,
+                    interactive: self.previews.list[&(item, key)].interactive,
+                });
             }
         }
     }

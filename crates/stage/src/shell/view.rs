@@ -151,6 +151,7 @@ pub struct View {
     pub live_bias: f32,
     pub ladder_key: Option<i32>,
     pub preview: bool,
+    pub(crate) portal: bool,
     pub builds: bool,
     pub(crate) split: Option<(Row, bool)>,
 }
@@ -189,6 +190,7 @@ impl View {
             live_bias: 1.0,
             ladder_key: None,
             preview: false,
+            portal: false,
             builds: false,
             split: None,
         }

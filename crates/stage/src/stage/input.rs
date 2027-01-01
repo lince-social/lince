@@ -659,7 +659,7 @@ impl<H: Host> Stage<H> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
         self.outputs.get(o)?.views.iter().rev().copied().find(|&v| {
             self.shell.views[v as usize].workspace == ws
-                && (!self.shell.views[v as usize].preview || self.shell.views[v as usize].is_hole())
+                && (!self.shell.views[v as usize].preview || self.shell.views[v as usize].is_hole() || self.shell.views[v as usize].portal)
         })
     }
 
@@ -759,7 +759,7 @@ impl<H: Host> Stage<H> {
         }
         for &v in out.views.iter().rev() {
             let view = &self.shell.views[v as usize];
-            if !view_contains(view, pos) || view.preview {
+            if !view_contains(view, pos) || (view.preview && !(view.portal && self.output_mode(o)==Mode::Normal)) {
                 continue;
             }
             if held.is_some_and(|h| h.get(HeldKey::ViewWorkspace(v)).is_some()) {

@@ -466,6 +466,7 @@ pub enum ShellRequest {
         workspace: Option<u8>,
     },
     PreviewPart {
+        interactive: bool,
         item: ItemId,
         key: u32,
         part: [f32; 4],

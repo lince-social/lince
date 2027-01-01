@@ -68,6 +68,7 @@ jobs:
           source .github/scripts/design-home.sh
           cargo test --locked -p lince-map --features software
           cargo test --locked -p lince-stage --lib -- shell::screen::tests::a_floor_leaves surface_ray_and_support edge_on_items_get_a_plan a_one_way_entry input::camera3d::tap_tests a_fallback_tile_shared
+          cargo test --locked -p lince-stage --test previews_null
           cargo test --locked -p engine --test workspace_sync -p transport --test workspace_live
           cargo test --locked -p lince-sync --lib -- workspace::participants
           cargo test --locked -p lince-workspace --test edit_panel -- cc_on_a_narrow_output

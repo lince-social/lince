@@ -1,4 +1,6 @@
+mod opening;
 mod window;
+pub(super) use opening::{mounted, views};
 
 use super::*;
 use lince_sync::{Page, Panel, Request, workspace::Command};
@@ -18,6 +20,10 @@ pub(super) struct Doors {
     pub frames: RefCell<Vec<Frame>>,
     pub approved: RefCell<Option<Entrance>>,
     pending: Cell<bool>,
+    preparing: Cell<bool>,
+    queued: Cell<bool>,
+    pub colours: Cell<[u32; 3]>,
+    pub lenses: RefCell<std::collections::HashMap<usize, f64>>,
     rearm: Cell<bool>,
     preview: RefCell<Option<(Entrance, Vec<[f64; 4]>)>>,
     epoch: Cell<u64>,
@@ -27,9 +33,10 @@ pub(super) struct Frame {
     pub site: Rel,
     pub shapes: Option<Vec<[f64; 4]>>,
     pub window: Option<window::Window>,
+    pub local: Option<(Pid, u8)>,
 }
 
-fn host(w: &World, pid: Pid) -> Option<Rc<Surface>> {
+pub(super) fn host(w: &World, pid: Pid) -> Option<Rc<Surface>> {
     w.ext::<Surfaces>()?
         .mounted
         .try_borrow()
@@ -93,6 +100,8 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
         let [x, y, _] = door.arrival;
         let exit = door.clone();
         let landing = host(w, source).and_then(|h| h.return_pose(&door));
+        let size = opening::RETURN_SIZE;
+        let model = sh.components.model();
         w.within(w.rt.root(), |w| {
             w.declare(
                 item,
@@ -114,22 +123,17 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
                                 position,
                             ));
                         area.navigation.rotation = Some([door.heading, 0., 0.]);
-                        w.areas(item, vec![crate::areas::def(&area, [188., 58.], None)]);
+                        w.areas(item, vec![crate::areas::def(&area, size, None)]);
                     }
-                    lince_controls::look::button(w, root, "↩  Return to Earth", move |w| {
-                        if let Some(h) = host(w, source) {
-                            if h.arrive(w, &door) {
-                                crate::workspace::show(w, source);
-                            } else {
-                                w.notices.push("The return point is blocked.".into());
-                            }
-                        }
-                    });
+                    opening::return_view(w, root, item, source, stage, door, model.workspaces);
                 }),
                 DeclareAt {
                     workspace: stage,
-                    pose: Pose::flat(if globe { 0. } else { x }, if globe { 0. } else { y }),
-                    size: [188., 58.],
+                    pose: Pose::flat(
+                        if globe { 0. } else { x + 426. },
+                        if globe { 0. } else { y },
+                    ),
+                    size,
                     layer: 1,
                 },
             );
@@ -322,6 +326,9 @@ impl Surface {
             return;
         };
         if self.doors.pending.get() {
+            if e.target == "square" && self.doors.preparing.get() {
+                self.doors.queued.set(true);
+            }
             return;
         }
         self.stop();
@@ -338,7 +345,7 @@ impl Surface {
             .iter()
             .find(|ws| local(ws, &e, !self.temporary.get()))
             .map(|ws| ws.pid);
-        if let Some(dest) = dest.filter(|pid| *pid != self.pid) {
+        if let Some(dest) = dest {
             if e.target == "square" {
                 self.edit(w, |s| s.globe.entrances[i].target = dest.ulid());
             }
@@ -352,7 +359,13 @@ impl Surface {
             let target = host(w, dest);
             if let Some(target) = &target {
                 let [lat, lon, z] = e.arrival;
-                let travel = if z > 1.68 { Travel::Fly } else { Travel::Walk };
+                let travel = if z >= 100. {
+                    Travel::Orbit
+                } else if z > 1.68 {
+                    Travel::Fly
+                } else {
+                    Travel::Walk
+                };
                 if !target
                     .destination(lat, lon, z.max(1.68), travel)
                     .is_some_and(|v| target.land(w, v))
@@ -362,7 +375,9 @@ impl Surface {
                 }
             }
             self.remember();
-            if target.is_some() {
+            if dest == self.pid {
+                self.refresh(w);
+            } else if target.is_some() {
                 crate::workspace::show(w, dest);
             } else if !sh
                 .adder
@@ -371,37 +386,50 @@ impl Surface {
                 w.set(self.message, "Cannot reach this workspace.".into());
             }
         } else if e.target == "square" {
-            let source = self.pid;
-            self.doors.pending.set(true);
-            if crate::workspace::create_scoped(
-                w,
-                "Square",
-                self.temporary.get(),
-                Box::new(move |w, stage| {
-                    if let Some(h) = host(w, source) {
-                        if !h.doors.pending.replace(false) {
-                            return;
-                        }
-                        if let Some(pid) = stage.and_then(|t| crate::workspace::pid_of_stage(w, t))
-                            && h.data.borrow().globe.entrances.get(i) == Some(&e)
-                        {
-                            h.edit(w, |s| s.globe.entrances[i].target = pid.ulid());
-                            if h.data.borrow().globe.entrances[i].target == pid.ulid() {
-                                h.enter(w, i)
-                            }
-                        }
-                    }
-                }),
-            )
-            .is_none()
-            {
-                self.doors.pending.set(false);
-            }
+            self.prepare_square(w, i, e, true);
         } else {
             w.set(
                 self.message,
                 "This portal has no accessible destination".into(),
             );
+        }
+    }
+
+    fn prepare_square(&self, w: &mut World, i: usize, e: Entrance, enter: bool) {
+        let source = self.pid;
+        if self.doors.pending.replace(true) {
+            return;
+        }
+        self.doors.preparing.set(true);
+        self.doors.queued.set(enter);
+        if crate::workspace::create_scoped(
+            w,
+            "Square",
+            self.temporary.get(),
+            true,
+            Box::new(move |w, stage| {
+                if let Some(h) = host(w, source) {
+                    h.doors.preparing.set(false);
+                    if !h.doors.pending.replace(false) {
+                        return;
+                    }
+                    if let Some(pid) = stage.and_then(|t| crate::workspace::pid_of_stage(w, t))
+                        && h.data.borrow().globe.entrances.get(i) == Some(&e)
+                    {
+                        h.edit(w, |s| s.globe.entrances[i].target = pid.ulid());
+                        if h.doors.queued.replace(false)
+                            && h.data.borrow().globe.entrances[i].target == pid.ulid()
+                        {
+                            h.enter(w, i);
+                        }
+                    }
+                }
+            }),
+        )
+        .is_none()
+        {
+            self.doors.pending.set(false);
+            self.doors.preparing.set(false);
         }
     }
 
@@ -420,6 +448,19 @@ impl Surface {
             return;
         };
         let s = self.data.borrow();
+        let theme = w.theme_of(self.item);
+        use lince_controls::theme::Token;
+        self.doors.colours.set(
+            [
+                Token::SandBackground,
+                Token::ControlEdge,
+                Token::CanvasBackground,
+            ]
+            .map(|t| {
+                let [r, g, b, _] = theme.colours[t as usize].to_le_bytes();
+                u32::from_be_bytes([0, r, g, b])
+            }),
+        );
         let mut frames = Vec::new();
         let half = (camera.fov.to_radians() * 0.5).tan();
         let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
@@ -445,6 +486,7 @@ impl Surface {
             }) {
                 continue;
             }
+            let mut local_target = None;
             let mut shapes = None;
             let mut window = None;
             let area =
@@ -463,9 +505,12 @@ impl Surface {
                         if let Some(ws) = feed
                             .workspaces
                             .iter()
-                            .find(|ws| ws.pid != self.pid && local(ws, e, !self.temporary.get()))
+                            .find(|ws| local(ws, e, !self.temporary.get()))
                         {
-                            if let Some(child) = host(w, ws.pid) {
+                            local_target = ws.stage.map(|stage| (ws.pid, stage));
+                            if let Some(child) = host(w, ws.pid)
+                                && ws.pid != self.pid
+                            {
                                 window = window::preview(
                                     &child,
                                     self.pid,
@@ -491,6 +536,31 @@ impl Surface {
                                     .collect()
                             });
                         } else if e.target == "square" {
+                            if primary
+                                && !self.doors.pending.get()
+                                && !self.doors.preparing.replace(true)
+                            {
+                                let weak = Rc::downgrade(self);
+                                let door = e.clone();
+                                w.within(w.rt.root(), |w| {
+                                    w.after(1, move |w| {
+                                        if let Some(h) = weak.upgrade() {
+                                            h.doors.preparing.set(false);
+                                            if h.data.borrow().globe.entrances.get(index)
+                                                == Some(&door)
+                                                && !h.doors.pending.get()
+                                                && h.doors.frames.borrow().iter().any(|f| {
+                                                    f.index == index
+                                                        && f.shapes.is_some()
+                                                        && f.local.is_none()
+                                                })
+                                            {
+                                                h.prepare_square(w, index, door, false);
+                                            }
+                                        }
+                                    })
+                                });
+                            }
                             shapes = Some(Vec::new())
                         }
                     }
@@ -508,6 +578,7 @@ impl Surface {
                 site,
                 shapes,
                 window,
+                local: local_target,
             });
         }
         drop(s);

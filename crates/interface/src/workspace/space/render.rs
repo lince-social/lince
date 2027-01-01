@@ -516,7 +516,7 @@ impl Random {
 
 #[cfg(test)]
 pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView> {
-    render(s, v, size, moving, None, None)
+    render(s, v, size, moving, None, None, false)
 }
 
 pub(super) fn scene(
@@ -526,7 +526,18 @@ pub(super) fn scene(
     moving: bool,
     plan: Option<&super::earth::Plan>,
 ) -> Arc<ScaleView> {
-    let mut view = render(&h.data.borrow(), camera, size, moving, plan, Some(h));
+    scene_pass(h, camera, size, moving, plan, true)
+}
+
+pub(super) fn scene_pass(
+    h: &super::Surface,
+    camera: &View,
+    size: [u32; 2],
+    moving: bool,
+    plan: Option<&super::earth::Plan>,
+    doors: bool,
+) -> Arc<ScaleView> {
+    let mut view = render(&h.data.borrow(), camera, size, moving, plan, Some(h), doors);
     let mut map = h.earth.borrow_mut();
     if plan.is_none() {
         map.range = 0.;
@@ -551,6 +562,7 @@ fn render(
     moving: bool,
     plan: Option<&super::earth::Plan>,
     surface: Option<&super::Surface>,
+    doors: bool,
 ) -> Arc<ScaleView> {
     let refs = surface.map_or_else(|| navigation::camera(s, v), |h| h.frames(s, v));
     let inv_y = (v.fov.to_radians() * 0.5).tan();
@@ -676,7 +688,7 @@ fn render(
             }
         }
     }
-    let frames = surface.map(|h| h.doors.frames.borrow());
+    let frames = surface.filter(|_| doors).map(|h| h.doors.frames.borrow());
     for portal in frames.iter().flat_map(|frames| frames.iter()) {
         let Some(e) = s.globe.entrances.get(portal.index) else {
             continue;
@@ -686,7 +698,6 @@ fn render(
         if !draw.visible(f.trans, b.max(a)) {
             continue;
         }
-        let focal = draw.focal;
         let mut rect = |left: f64, low: f64, right: f64, top: f64, z: f64, c: u32| {
             draw.quad(
                 [[left, low], [left, top], [right, top], [right, low]]
@@ -694,36 +705,29 @@ fn render(
                 [rgb(c); 4],
             );
         };
-        let trim = if e.organ.is_empty() {
-            0x76e7cc
-        } else {
-            0xb49bf4
-        };
-        rect(-a - 0.045, 0., -a, b, 0., trim);
-        rect(a, 0., a + 0.045, b, 0., trim);
-        rect(-a - 0.045, b, a + 0.045, b + 0.045, 0., trim);
+        let [trim, edge, shade] = surface.unwrap().doors.colours.get();
+        let t = (e.width * 0.035).clamp(0.025, 0.16);
+        rect(-a, 0., a, b, 0., shade);
+        rect(-a - t, 0., -a, b, 0., trim);
+        rect(a, 0., a + t, b, 0., trim);
+        rect(-a - t, b, a + t, b + t, 0., trim);
+        let lip = t * 0.22;
+        rect(-a, 0., -a + lip, b, 0.003, edge);
+        rect(a - lip, 0., a, b, 0.003, edge);
+        rect(-a, b - lip, a, b, 0.003, edge);
+        rect(-a - t, 0., a + t, lip, 0.003, edge);
         if let Some(window) = &portal.window {
-            rect(-a, 0., a, b, 0., 0x85bfda);
+            rect(-a, 0., a, b, 0.0001, 0x85bfda);
             for &(points, colour) in &window.faces {
                 let [p, q, r] = points.map(|p| f.apply(p));
                 draw.quad([p, q, r, r], [rgb(colour); 4]);
             }
-        } else if let Some(shapes) = &portal.shapes {
-            rect(-a, 0., a, b, 0., 0x172132);
+        } else if let Some(shapes) = &portal.shapes
+            && !e.organ.is_empty()
+        {
             let scale = a.min(b * 0.5) / e.radius;
             let viewer = f.inverse().trans;
             let shift = viewer.x.clamp(-a, a) * 0.15;
-            let stroke = (viewer.z.abs() / focal).clamp(0.004, 0.015);
-            for i in -6..=6 {
-                let x = (i as f64 + 0.5) * a / 5. + shift;
-                let y = (i as f64 + 0.5) * b / 10. + b * 0.5;
-                if x.abs() < a - 0.01 {
-                    rect(x, 0., x + stroke, b, 0.002, 0x30435a)
-                }
-                if (0.0..b - 0.01).contains(&y) {
-                    rect(-a, y, a, y + stroke, 0.002, 0x30435a)
-                }
-            }
             for &[x, y, width, height] in shapes {
                 let px = (x - e.arrival[0]) * scale + shift;
                 let py = b * 0.5 - (y - e.arrival[1]) * scale;
@@ -732,7 +736,7 @@ fn render(
                 let top = (py + height * scale * 0.5).min(b);
                 let bottom = (py - height * scale * 0.5).max(0.);
                 if left < right && bottom < top {
-                    rect(left, bottom, right, top, 0.005, 0x8dacc7);
+                    rect(left, bottom, right, top, 0.005, edge);
                 }
             }
         }

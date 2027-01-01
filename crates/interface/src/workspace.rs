@@ -761,10 +761,10 @@ pub fn show(w: &World, pid: Pid) {
 pub type Created = Box<dyn FnOnce(&mut World, Option<u8>) + Send>;
 
 pub fn create(w: &mut World, name: &str, then: Created) -> Option<Pid> {
-    create_scoped(w, name, false, then)
+    create_scoped(w, name, false, false, then)
 }
 
-fn create_scoped(w: &mut World, name: &str, temporary: bool, then: Created) -> Option<Pid> {
+fn create_scoped(w: &mut World, name: &str, temporary: bool, square: bool, then: Created) -> Option<Pid> {
     let sh = w.ext::<Shared>()?;
     let made = if temporary {
         temporary::named(&mut sh.feed.borrow_mut(), name)
@@ -778,6 +778,10 @@ fn create_scoped(w: &mut World, name: &str, temporary: bool, then: Created) -> O
         )));
         return None;
     };
+    let mut ops = ops;
+    if square {
+        ops.push(space::square_clock(pid));
+    }
     place_created(w, &sh.adder, ops, then);
     set_workspaces(w, &sh);
     Some(pid)

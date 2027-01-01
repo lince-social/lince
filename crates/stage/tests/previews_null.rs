@@ -624,6 +624,7 @@ fn a_parts_preview_shows_one_item_fitted_and_builds_only_it() {
             workspace: Some(b),
         });
         t.shell.push(ShellRequest::PreviewPart {
+            interactive: false,
             item: overview,
             key: 1,
             part: [-100.0, -50.0, 200.0, 100.0],

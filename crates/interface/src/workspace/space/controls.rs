@@ -12,9 +12,9 @@ use lince_content::{
 use lince_controls::look;
 use lince_wire::ValuePhase;
 
-const INK: u32 = rgba(237, 245, 253, 255);
-const MINT: u32 = rgba(109, 230, 208, 255);
-const SUB: u32 = rgba(171, 192, 213, 255);
+const INK: u32 = look::INK;
+const MINT: u32 = look::ACCENT;
+const SUB: u32 = look::MUTED;
 const PAGE: usize = 7;
 
 fn block(w: &mut World, parent: NodeIdx, l: Layout) -> NodeIdx {
@@ -23,10 +23,10 @@ fn block(w: &mut World, parent: NodeIdx, l: Layout) -> NodeIdx {
         NodeKind::Box,
         l,
         Visual {
-            fill: rgba(12, 24, 44, 238),
+            fill: look::PANEL,
             radius: 12.,
             border: 1.,
-            border_colour: rgba(106, 148, 186, 118),
+            border_colour: look::BORDER,
             ..Visual::NONE
         },
     )
@@ -51,7 +51,7 @@ fn button(
     w.set_visual(
         n,
         Visual {
-            fill: rgba(36, 58, 82, 255),
+            fill: look::CONTROL_FILL,
             radius: 7.,
             ..Visual::NONE
         },
@@ -665,33 +665,7 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
         let Some(e) = s.globe.entrances.get(f.index) else {
             continue;
         };
-        let p = f.site.apply(V::Y * (e.height + 0.18));
-        if p.z >= -0.05 || p.length() > e.reveal.max(12.) {
-            continue;
-        }
-        let focal = height as f64 * 0.5 / (v.fov.to_radians() * 0.5).tan();
-        let x = width * 0.5 - (p.x * focal / p.z) as f32;
-        let y = height * 0.5 + (p.y * focal / p.z) as f32;
-        let foot = f.site.trans;
-        let bottom = height * 0.5 + (foot.y * focal / foot.z.min(-0.05)) as f32;
-        if !(0.0..=width).contains(&x) || y.min(bottom) > height || y.max(bottom) < 0. {
-            continue;
-        }
-        let left = (x - 65.).clamp(0., (width - 150.).max(0.));
-        let top = y.clamp(12., (height - 68.).max(12.));
-        let tag = block(w, parent, free(left, top).pad(5.));
-        let i = f.index;
-        let [x, y, z] = e.arrival;
-        if f.shapes.is_some() || e.organ.is_empty() {
-            look::label(w, tag, 11., SUB, &format!("{x:.2}  {y:.2}  {z:.2}"));
-        }
-        button(
-            w,
-            tag,
-            &format!("Enter {}  ·  F", e.name),
-            h,
-            move |h, w| h.enter(w, i),
-        );
+        portal::mounted(w, parent, h, &v, f, e, [width, height]);
     }
     let map = h.earth.borrow();
     let focal = 0.5 * height as f64 / (v.fov.to_radians() * 0.5).tan();
@@ -944,12 +918,15 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
                 other.push((*observer, camera, size, view_plan));
             }
         }
-        if other.is_empty() {
+        c.inspect(w, plan.as_ref(), &c.camera.borrow(), size, true);
+        let doors = portal::views(&c);
+        if other.is_empty() && doors.is_empty() {
             c.stream(w, plan.as_ref());
         } else {
             let plans = plan
                 .iter()
                 .chain(other.iter().filter_map(|e| e.3.as_ref()))
+                .chain(doors.iter())
                 .collect::<Vec<_>>();
             let joint = earth::Plan::union(&plans);
             c.stream(w, joint.as_ref());
@@ -970,7 +947,6 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             .borrow_mut()
             .set_mix(&c.data.borrow().globe, plan.as_ref());
         let camera = c.camera.borrow();
-        c.inspect(w, plan.as_ref(), &camera, size, true);
         let view = render::scene(&c, &camera, size, first || c.moving.get(), plan.as_ref());
         if c.flat.get() {
             w.update_scale_view(picture, view.clone());
@@ -1016,11 +992,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     });
     let c = h.clone();
     w.effect(move |w| {
-        if w.get(drawn)
-            && w.get(c.visiting).is_none()
-            && !c.moving.get()
-            && c.placing.get().is_none()
-        {
+        if w.get(drawn) && w.get(c.visiting).is_none() && c.placing.get().is_none() {
             let [x, y] = w.item_size(c.item);
             w.untrack(|w| mounted(w, area, &c, x, y));
         }
@@ -1676,6 +1648,19 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
     });
     let [x, y, z] = door.arrival;
     let at = field(w, panel, "Arrival X Y Z", &format!("{x} {y} {z}"), 90);
+    let links = look::row(w, panel, 4.);
+    button(w, links, "This Earth", h, move |h, w| {
+        w.set_field_text(dest, &h.pid.ulid());
+        w.set_field_text(organ, "");
+        w.set_field_text(name, "Earth");
+    });
+    button(w, links, "Porto Alegre", h, move |h, w| {
+        w.set_field_text(dest, &h.pid.ulid());
+        w.set_field_text(organ, "");
+        w.set_field_text(name, "Porto Alegre");
+        w.set_field_text(at, "-30.03953 -51.17429 650");
+        w.set(modes[2], false);
+    });
     let span = field(
         w,
         panel,
@@ -1728,9 +1713,7 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
         };
         if !e.valid()
             || depth != f64::from(e.depth)
-            || e.organ.is_empty()
-                && e.target != "square"
-                && (Pid::from_ulid(&e.target).is_none() || e.target == h.pid.ulid())
+            || e.organ.is_empty() && e.target != "square" && Pid::from_ulid(&e.target).is_none()
         {
             w.set(
                 h.message,

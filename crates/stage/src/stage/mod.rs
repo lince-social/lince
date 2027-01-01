@@ -2874,8 +2874,8 @@ impl<H: Host> Stage<H> {
                     clip,
                     workspace,
                 } => self.set_preview(item, key, slot, rect, clip, workspace),
-                ShellRequest::PreviewPart { item, key, part } => {
-                    self.set_preview_part(item, key, part)
+                ShellRequest::PreviewPart { item, key, part, interactive } => {
+                    self.set_preview_part(item, key, part, interactive)
                 }
                 ShellRequest::Hole {
                     item,

@@ -20,6 +20,7 @@ pub(crate) struct PreviewRec {
     pub view: Option<(u32, usize)>,
     pub fitted: Option<(FlatCamera, [i32; 2])>,
     pub part: Option<[f32; 4]>,
+    pub interactive: bool,
 }
 
 #[derive(Debug, Default)]
@@ -159,6 +160,8 @@ impl<H: Host> Stage<H> {
                     p.fitted = None;
                 }
                 let p = &mut self.shell.previews.list[k];
+                p.interactive = false;
+                p.part = None;
                 (p.slot, p.rect, p.clip) = (slot, rect, clip);
             }
             None => self.shell.previews.list.push(PreviewRec {
@@ -171,11 +174,12 @@ impl<H: Host> Stage<H> {
                 view: None,
                 fitted: None,
                 part: None,
+                interactive: false,
             }),
         }
     }
 
-    pub fn set_preview_part(&mut self, item: ItemId, key: u32, part: [f32; 4]) {
+    pub fn set_preview_part(&mut self, item: ItemId, key: u32, part: [f32; 4], interactive: bool) {
         let Some(k) = self
             .shell
             .previews
@@ -191,6 +195,7 @@ impl<H: Host> Stage<H> {
             return;
         }
         let p = &mut self.shell.previews.list[k];
+        p.interactive = interactive;
         if p.part == Some(part) {
             return;
         }
@@ -369,9 +374,14 @@ impl<H: Host> Stage<H> {
             return None;
         }
         let o = self.output_of_workspace(self.shell.placements.workspace[row as usize])?;
-        let whole = self.control_on_screen(o, p.item, p.slot, p.rect)?;
+        let whole = if p.interactive && self.row_fill(row) == Some(CoverRect::Output) {
+            p.rect
+        } else {
+            self.control_on_screen(o, p.item, p.slot, p.rect)?
+        };
         let mut shown = meet(whole, self.screen_rect(o, CoverRect::Output)?)?;
-        if p.clip != 0
+        if !p.interactive
+            && p.clip != 0
             && let Some(&(node, rect, _)) = self.seat.clips.get(&p.clip)
         {
             shown = meet(shown, self.control_on_screen(o, p.item, node, rect)?)?;
@@ -399,6 +409,7 @@ impl<H: Host> Stage<H> {
         let camera = camera_for_part(fitted, full, target, ppl);
         let view = &mut self.shell.views[v as usize];
         let builds = p.part.is_some();
+        view.portal = p.interactive;
         if view.builds != builds {
             view.builds = builds;
             view.placements_changed = true;
@@ -483,6 +494,7 @@ impl<H: Host> Stage<H> {
         self.note_unshown(ws);
         let view = &mut self.shell.views[v as usize];
         view.builds = false;
+        view.portal = false;
         let asked = view.reset();
         self.withdraw_demand(&asked);
         let pack = std::mem::replace(&mut self.packs[v as usize], lince_wire::ArenaRange::EMPTY);

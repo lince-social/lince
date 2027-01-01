@@ -4,8 +4,8 @@ mod frame;
 mod ground;
 pub(crate) use frame::cameras;
 mod journey;
-pub(crate) use journey::pin_key;
 pub(crate) use earth::connect;
+pub(crate) use journey::pin_key;
 mod navigation;
 mod objects;
 mod portal;
@@ -115,7 +115,7 @@ struct Surface {
     doors: portal::Doors,
     rig: RefCell<Option<objects::Island>>,
     visiting: Signal<Option<portal::Entrance>>,
-    journey: RefCell<Option<(ItemId, journey::Overlay)>>,
+    journey: RefCell<Option<journey::Projection>>,
     pin: Signal<Option<journey::Pin>>,
     pinned: RefCell<Option<journey::Overlay>>,
     camera: RefCell<View>,
@@ -389,7 +389,8 @@ impl Surface {
                 pid: self.pid,
                 key: FRAME.into(),
                 value: Some(Value::Text(json.into())),
-            }]) {
+            }])
+        {
             self.saved_context.set(Some(context));
         }
     }
@@ -557,6 +558,9 @@ impl Surface {
             return;
         }
         if let Some([lat, lon, alt]) = self.contact(ray) {
+            if journey::select_stop(w, self, ray, height, [lat, lon, alt]) {
+                return;
+            }
             let Some(g) = ground::Ground::at(&self.data.borrow(), &self.camera.borrow()) else {
                 return;
             };

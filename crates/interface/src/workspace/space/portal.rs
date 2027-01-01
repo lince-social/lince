@@ -427,7 +427,7 @@ impl Surface {
         let half = (self.camera.borrow().fov.to_radians() * 0.5).tan();
         let aspect = f64::from(width / height.max(1.));
         let mut request = None;
-        let mut openings = 0;
+        let mut budget = window::Budget::default();
         let sh = w.ext::<Shared>();
         for (index, e) in s.globe.entrances.iter().enumerate() {
             let site = plan.frame.compose(&self.site(e, plan.body));
@@ -450,7 +450,13 @@ impl Surface {
             }
             let mut shapes = None;
             let mut window = None;
-            if e.depth > 0 && distance <= e.reveal && openings < 4 {
+            let area =
+                e.width * e.height / (4. * half * half * aspect * distance.powi(2)).max(0.001);
+            if e.depth > 0
+                && distance <= e.reveal
+                && (e.organ.is_empty() || self.doors.approved.borrow().as_ref() == Some(e))
+                && let Some(steps) = budget.admit(area)
+            {
                 if e.organ.is_empty() {
                     if let Some(sh) = &sh
                         && let Ok(feed) = sh.feed.try_borrow()
@@ -469,7 +475,12 @@ impl Surface {
                                     e,
                                     site.inverse().trans,
                                     &feed,
-                                    self.moving.get(),
+                                    if self.moving.get() {
+                                        steps.min(8)
+                                    } else {
+                                        steps
+                                    },
+                                    &mut budget,
                                 );
                             }
                             shapes = Some(if window.is_some() {
@@ -494,9 +505,6 @@ impl Surface {
                         shapes = Some(items.clone());
                     }
                 }
-            }
-            if shapes.is_some() {
-                openings += 1;
             }
             frames.push(Frame {
                 index,

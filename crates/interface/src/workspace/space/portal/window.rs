@@ -110,13 +110,33 @@ impl Window {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Budget {
+    openings: u8,
+    fraction: f64,
+}
+
+impl Budget {
+    pub(super) fn admit(&mut self, area: f64) -> Option<usize> {
+        if self.openings == 4 || !area.is_finite() || area <= 0. {
+            return None;
+        }
+        let available = (0.25 - self.fraction).max(0.);
+        let cost = area.min(available);
+        self.openings += 1;
+        self.fraction += cost;
+        Some((32. * cost.sqrt()).ceil().clamp(3., 16.) as usize)
+    }
+}
+
 pub(super) fn preview(
     child: &Surface,
     source: Pid,
     e: &Entrance,
     eye: V,
     feed: &Feed,
-    moving: bool,
+    steps: usize,
+    budget: &mut Budget,
 ) -> Option<Window> {
     let scene = child.data.try_borrow().ok()?;
     let i = scene.nodes.iter().position(|n| !n.land.is_empty())?;
@@ -152,7 +172,6 @@ pub(super) fn preview(
             map.sample_colour(&scene.globe, at),
         )
     };
-    let steps = if moving { 8 } else { 16 };
     let mut row = Vec::new();
     for j in 0..=steps {
         let d = (j as f64 / steps as f64).powi(3) * e.radius * 0.99;
@@ -194,6 +213,10 @@ pub(super) fn preview(
             if viewer.z <= 0. || viewer.length() > link.reveal || site.trans.length() > e.radius {
                 continue;
             }
+            let area = link.width * link.height / viewer.length_squared().max(0.001);
+            if budget.admit(area).is_none() {
+                break;
+            }
             let quad = |x: f64, y: f64, w: f64, h: f64, z: f64| {
                 [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]]
                     .map(|[a, b]| site.apply(V::new(x + a * w * 0.5, y + b * h * 0.5, z)))
@@ -211,6 +234,18 @@ pub(super) fn preview(
         }
     }
     Some(window)
+}
+
+#[test]
+fn the_whole_preview_tree_shares_one_budget() {
+    let mut budget = Budget::default();
+    assert_eq!(budget.admit(f64::NAN), None);
+    assert_eq!(budget.admit(1.), Some(16));
+    for _ in 0..3 {
+        assert_eq!(budget.admit(0.25), Some(3));
+    }
+    assert_eq!(budget.admit(0.1), None);
+    assert_eq!(budget.fraction, 0.25);
 }
 
 #[test]

@@ -242,7 +242,7 @@ impl Patch {
             y: self.y >> k,
         }
     }
-    fn containing(c: Coordinate, z: u8) -> (Self, [f64; 2]) {
+    pub(super) fn containing(c: Coordinate, z: u8) -> (Self, [f64; 2]) {
         let n = f64::from(1u32 << z);
         let [x, y] = c.normalized();
         let (x, y) = (x.rem_euclid(1.) * n, (y * n).clamp(0., n - 1e-9));

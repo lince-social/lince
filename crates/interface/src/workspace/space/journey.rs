@@ -16,6 +16,7 @@ use std::{sync::Arc, time::Instant};
 
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Overlay {
+    pub selected: Option<usize>,
     pub stops: Vec<Coordinate>,
     pub path: Arc<[Coordinate]>,
     pub live: Option<(Coordinate, Instant)>,
@@ -113,15 +114,72 @@ fn earth(w: &World) -> Option<Rc<Surface>> {
         .cloned()
 }
 
-fn project(w: &mut World, item: ItemId, overlay: Option<Overlay>) {
+pub(super) struct Projection {
+    item: ItemId,
+    select: Signal<Option<usize>>,
+    pub geometry: Overlay,
+}
+
+pub(super) fn select_stop(
+    w: &mut World,
+    h: &Surface,
+    ray: V,
+    height: f32,
+    ground: [f64; 3],
+) -> bool {
+    let journey = h.journey.borrow();
+    let Some(j) = journey.as_ref() else {
+        return false;
+    };
+    let s = h.data.borrow();
+    let view = h.camera.borrow();
+    let Some(g) = ground::Ground::at(&s, &view) else {
+        return false;
+    };
+    let distance = (g.frame.apply(g.body.site(ground).trans) - navigation::eye(&view)).length();
+    let focal = 0.5 * f64::from(height) / (view.fov.to_radians() * 0.5).tan();
+    let hits = j.geometry.stops.iter().enumerate().filter_map(|(i, p)| {
+        let z = h.height(p.latitude, p.longitude);
+        let point = g
+            .frame
+            .apply(g.body.site([p.latitude, p.longitude, z]).trans);
+        let local = navigation::rotation(&view)
+            .conjugate()
+            .rotate(point - navigation::eye(&view));
+        let depth = local.dot(ray);
+        let error = (local - ray * depth).length();
+        let tolerance = (depth * 12. / focal).max(0.45);
+        (depth > 0.
+            && depth < distance + tolerance
+            && error <= tolerance
+            && depth <= h.earth.borrow().range
+            && !h.doors.obscures(&s, local))
+        .then_some((i, error))
+    });
+    let Some((index, _)) = hits.min_by(|a, b| a.1.total_cmp(&b.1)) else {
+        return false;
+    };
+    if w.peek(j.select).is_none() {
+        return false;
+    }
+    w.set(j.select, Some(index));
+    true
+}
+
+type Selection = Signal<Option<usize>>;
+fn project(w: &mut World, item: ItemId, overlay: Option<(Overlay, Selection)>) {
     let Some(all) = w.ext::<Surfaces>() else {
         return;
     };
     let target = overlay.as_ref().and_then(|_| earth(w));
     for h in all.mounted.borrow().iter() {
         if target.as_ref().is_some_and(|t| t.pid == h.pid) {
-            *h.journey.borrow_mut() = overlay.clone().map(|o| (item, o));
-        } else if h.journey.borrow().as_ref().is_some_and(|j| j.0 == item) {
+            *h.journey.borrow_mut() = overlay.clone().map(|(geometry, select)| Projection {
+                item,
+                geometry,
+                select,
+            });
+        } else if h.journey.borrow().as_ref().is_some_and(|j| j.item == item) {
             h.journey.borrow_mut().take();
         } else {
             continue;
@@ -263,6 +321,7 @@ pub(super) fn pins(w: &mut World, h: &Rc<Surface>) {
                 Arc::default()
             };
             *h.pinned.borrow_mut() = (!stops.is_empty()).then_some(Overlay {
+                selected: None,
                 stops,
                 path,
                 live: None,
@@ -345,6 +404,7 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
         let stops = w.read(saved);
         let complete = stops.iter().copied().collect::<Option<Vec<_>>>();
         let coords = stops.into_iter().flatten().collect::<Vec<_>>();
+        let selected = w.signal(None::<usize>);
         let status = w.signal(String::new());
         let path = w.signal(Arc::<[Coordinate]>::default());
         let ink = w.theme_of(item).colours[1];
@@ -430,9 +490,11 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
                 w.set(status, "Pinned in Earth · remove under Layers".into());
             });
         }
-        if let Some(c) = coords.first().copied() {
+        if !coords.is_empty() {
+            let stops = coords.clone();
             look::button(w, root, "Locate on Earth", move |w| {
                 w.set(globe, true);
+                let c = stops[w.peek(selected).flatten().unwrap_or(0)];
                 if let Some(h) = earth(w) {
                     h.goto(w, c.latitude, c.longitude, 1700., Travel::Orbit);
                     h.adder.show(h.pid, None, None);
@@ -445,6 +507,7 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
         w.effect(move |w| {
             w.track_theme();
             let overlay = Overlay {
+                selected: None,
                 stops: coords.clone(),
                 path: w.get(path),
                 live: w.get(live),
@@ -484,10 +547,28 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
             {
                 h.goto(w, fix.latitude, fix.longitude, 600., Travel::Orbit);
             }
-            project(w, item, on.then(|| overlay.clone()));
             if shown {
-                dashboard_map(w, root, item, &overlay);
+                dashboard_map(w, root, item, &overlay, selected);
             }
+            w.effect(move |w| {
+                let choice = w.get(selected);
+                if let Some(index) = choice {
+                    look::label(w, root, 13., ink, &format!("Selected stop {}", index + 1));
+                }
+                project(
+                    w,
+                    item,
+                    on.then(|| {
+                        (
+                            Overlay {
+                                selected: choice,
+                                ..overlay.clone()
+                            },
+                            selected,
+                        )
+                    }),
+                );
+            });
         });
     });
 }
@@ -514,7 +595,13 @@ fn frame(points: &[Coordinate]) -> Camera {
     }
 }
 
-fn dashboard_map(w: &mut World, root: NodeIdx, item: ItemId, o: &Overlay) {
+fn dashboard_map(
+    w: &mut World,
+    root: NodeIdx,
+    item: ItemId,
+    o: &Overlay,
+    selected: Signal<Option<usize>>,
+) {
     let mut points = o.stops.clone();
     if let Some((p, _)) = o.live {
         points.push(p)
@@ -571,6 +658,7 @@ fn dashboard_map(w: &mut World, root: NodeIdx, item: ItemId, o: &Overlay) {
             key,
             ImageFit::Fill,
         );
+        let choice = w.get(selected);
         for (i, p) in points.iter().take(count).enumerate() {
             let [x, y] = camera.screen(*p, [360., 218.]);
             let tag = w.node(
@@ -582,11 +670,23 @@ fn dashboard_map(w: &mut World, root: NodeIdx, item: ItemId, o: &Overlay) {
                 }
                 .pad(4.),
                 Visual {
-                    fill: colours[2],
+                    fill: if choice == Some(i) {
+                        colours[1]
+                    } else {
+                        colours[2]
+                    },
                     radius: 10.,
                     ..Visual::NONE
                 },
             );
+            if !live || i + 1 < count {
+                look::make_button(
+                    w,
+                    tag,
+                    Some(format!("Select stop {}", i + 1).into()),
+                    move |w| w.set(selected, Some(i)),
+                );
+            }
             look::label(
                 w,
                 tag,

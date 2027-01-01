@@ -1229,10 +1229,16 @@ mod tests {
     fn pending_earth_mesh_tracks_the_latest_camera_until_streaming_catches_up() {
         use lince_wire::scale::SurfacePose;
         let mut view = band_view(1);
+        view.atoms = None;
+        view.cell = [0; 3];
         view.off = [0.; 3];
         view.metres_per_unit = 0.5;
-        view.projection[1][1] = -1.;
-        view.projection[2][3] = -1.;
+        view.projection = [
+            [1., 0., 0., 0.],
+            [0., -1., 0., 0.],
+            [0., 0., 0., -1.],
+            [0., 0., view.near, 0.],
+        ];
         let mut camera =
             Camera::from_yaw_pitch(DVec3::new(-2.3e8, 9.1e8, 155.), 0.35, -0.6, 1., 1., 1.6);
         let pose = SurfacePose {

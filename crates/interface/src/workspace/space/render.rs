@@ -672,6 +672,25 @@ fn render(
     })
 }
 
+fn on_patch(points: &[Vertex], columns: &[f64], rows: &[f64], [u, v]: [f64; 2]) -> V {
+    let span = |axis: &[f64], t: f64| {
+        let j = axis.partition_point(|&a| a < t).clamp(1, axis.len() - 1);
+        let f = ((t - axis[j - 1]) / (axis[j] - axis[j - 1])).clamp(0., 1.);
+        (j - 1, f)
+    };
+    let (x, tx) = span(columns, u);
+    let (y, ty) = span(rows, v);
+    let index = x + y * columns.len();
+    let at = |i: usize| V::from_array(points[i].pos.map(f64::from));
+    let a = at(index);
+    let d = at(index + columns.len() + 1);
+    if tx >= ty {
+        a * (1. - tx) + at(index + 1) * (tx - ty) + d * ty
+    } else {
+        a * (1. - ty) + at(index + columns.len()) * (ty - tx) + d * tx
+    }
+}
+
 fn earth_mesh(
     h: &super::Surface,
     map: &mut super::earth::Map,
@@ -914,10 +933,8 @@ fn earth_mesh(
                         layer = (layer + 0.0002_f64).min(0.004);
                         previous = Some(colour)
                     }
-                    let p = point(patch.at(
-                        (x as f64 / 256.).clamp(0., 1.),
-                        (y as f64 / 256.).clamp(0., 1.),
-                    ));
+                    let p = on_patch(&points, &columns, &rows, [x as f64 / 256., y as f64 / 256.])
+                        * view.metres_per_unit;
                     let p = p + (p - plan.frame.trans).normalize_or_zero() * (offset + layer);
                     details.push(Vertex {
                         pos: (p / view.metres_per_unit).as_vec3().to_array(),
@@ -960,11 +977,15 @@ fn earth_mesh(
                 }
                 let (sin, cos) = (l.angle as f64).sin_cos();
                 let length = l.name.chars().count() as f64 * 0.3 * size / metre;
-                let site = |dx: f64, dy: f64| {
-                    parent.at(
+                let uv = |dx: f64, dy: f64| {
+                    [
                         (l.at[0] as f64 + cos * dx - sin * dy) / 256.,
                         (l.at[1] as f64 + sin * dx + cos * dy) / 256.,
-                    )
+                    ]
+                };
+                let site = |dx: f64, dy: f64| {
+                    let [u, v] = uv(dx, dy);
+                    parent.at(u, v)
                 };
                 let mut rect = [
                     f64::INFINITY,
@@ -1019,13 +1040,23 @@ fn earth_mesh(
                 };
                 let start = details.len() as u32;
                 let colour = if l.symbol { map.theme[2] } else { map.theme[1] } | 0xff000000;
-                let lift = (p.length() * 0.00004).clamp(0.045, 0.8);
-                let axes = [point(site(1., 0.)) - p, point(site(0., 1.)) - p];
+                let lift = (p.length() * 0.00001).clamp(0.036, 0.18);
+                let mut strips = std::collections::HashMap::new();
                 for &([u, v], _) in &text.vertices {
-                    let q = p
-                        + axes[0] * (u as f64 * size / metre)
-                        + axes[1] * (v as f64 * size / metre)
-                        + up * lift;
+                    let xy = uv(u as f64 * size / metre, v as f64 * size / metre);
+                    let q = if patch == parent && xy.iter().all(|x| (0.0..=1.).contains(x)) {
+                        on_patch(&points, &columns, &rows, xy) * view.metres_per_unit
+                    } else {
+                        let cell = (u as f64 * 4.).floor() as i32;
+                        let mut edge = |k: i32| {
+                            let (a, b) = *strips.entry(k).or_insert_with(|| {
+                                let x = f64::from(k) * 0.25 * size / metre;
+                                (point(site(x, 0.)), point(site(x, size / metre)))
+                            });
+                            a.lerp(b, v as f64)
+                        };
+                        edge(cell).lerp(edge(cell + 1), u as f64 * 4. - f64::from(cell))
+                    } + up * lift;
                     details.push(Vertex {
                         pos: (q / view.metres_per_unit).as_vec3().to_array(),
                         colour,
@@ -1215,4 +1246,19 @@ fn earth_mesh(
         }
     }
     view.instances = instances.into();
+}
+
+#[test]
+fn street_detail_follows_both_triangles_of_a_sculpted_cell() {
+    let axis = [0., 1.];
+    let points = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [1., 1., 4.]].map(|pos| Vertex {
+        pos,
+        ..Default::default()
+    });
+    for [u, v] in [[0., 0.], [1., 1.], [0.125, 0.5], [0.5, 0.125]] {
+        assert_eq!(
+            on_patch(&points, &axis, &axis, [u, v]),
+            V::new(u, v, 4. * u.min(v))
+        );
+    }
 }

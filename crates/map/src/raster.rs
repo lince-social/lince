@@ -344,7 +344,8 @@ impl Frame {
         if bytes.is_empty() {
             return Ok(());
         }
-        let _work = Work::new(&self.stats.processors);
+        let stats = self.stats.clone();
+        let _work = Work::new(&stats.processors);
         self.stats
             .decoded_bytes
             .fetch_add(bytes.len() as u64, Ordering::Relaxed);

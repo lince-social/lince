@@ -1,0 +1,37 @@
+case earth_taps
+tags workspace scale
+output 1600x1000
+timeout 155
+patience 20
+data "earth-taps-workspace"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Earth.sandbox"
+wait for button "Add Earth to my workspaces"
+click button "Add Earth to my workspaces"
+edit off
+click button "Earth settings"
+wait for label "Spatial position" value "*Walk*"
+click button "Close"
+settle 1.0
+key Space
+key Space
+settle 0.3
+click button "Earth settings"
+wait for label "Spatial position" value "*Fly*"
+snapshot "fly"
+click button "Close"
+press Space
+settle 0.7
+release Space
+settle 0.4
+key Space
+key Space
+settle 1.7
+click button "Earth settings"
+wait for label "Spatial position" value "*Walk*"
+snapshot "walk"
+tree

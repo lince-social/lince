@@ -685,6 +685,9 @@ impl<H: Host> Stage<H> {
                     self.attach_pin(row, ScreenPin::at([0.0, 0.0]));
                 } else {
                     self.unpin_from_window(row);
+                    if rect == CoverRect::Workspace && self.screen_canvas(ws).is_some() {
+                        self.unpin_row(row);
+                    }
                 }
                 self.screen.fills.insert(row, (rect, output));
                 self.place_pinned(row);
@@ -2556,6 +2559,29 @@ mod tests {
             assert_eq!(s.wanted_size(row), [500., 360.]);
         })
         .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_floor_leaves_the_screen_and_returns_behind_world_items_in_plan_view() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            s.add_item(ws, Pose::flat(0.,0.), [100.,50.,0.],0,Authority::Authored).unwrap();
+            let base = s.add_item(ws, Pose::flat(0.,0.), [400.,240.,0.],0,Authority::Authored).unwrap();
+            let row = s.item_row(base).unwrap();
+            for _ in 0..3 {
+                s.fill_row(row, Some(CoverRect::Output));
+                assert_ne!(s.shell.placements.workspace[row as usize], ws);
+                s.fill_row(row, Some(CoverRect::Workspace));
+                assert_eq!(s.shell.placements.workspace[row as usize], ws);
+                assert!(s.row_pin(row).is_none());
+                assert_eq!(s.shell.workspaces[ws as usize].z_list[0],row);
+            }
+        }).unwrap();
         stage.stop().unwrap();
     }
 

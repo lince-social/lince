@@ -2684,6 +2684,9 @@ pub fn new_placement(
         },
         natural,
     );
+    if matches!(&p.content, Content::Native { kind } if kind.as_ref() == crate::life::TIME_CASTLE) {
+        p.depth = 0.;
+    }
     p.summary.title = Text::from(title);
     p
 }

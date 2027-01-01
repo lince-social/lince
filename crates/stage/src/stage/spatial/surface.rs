@@ -180,7 +180,7 @@ impl<H: Host> Stage<H> {
         } else {
             [
                 f64::from(target.x0) + f64::from(target.width()) * 0.5,
-                f64::from(target.y0) + f64::from(target.height()) * 0.72,
+                f64::from(target.y0) + f64::from(target.height()) * 0.61,
             ]
         };
         let p = self.surface_hit(view, Some(aim))?;

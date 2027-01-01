@@ -1,0 +1,40 @@
+case earth_placement
+tags workspace scale
+output 1600x1000
+timeout 155
+patience 20
+data "earth-placement-workspace"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Earth.sandbox"
+wait for button "Add Earth to my workspaces"
+click button "Add Earth to my workspaces"
+edit off
+click button "Earth settings"
+wait for label "Spatial position" value "*Walk*"
+click button "Close"
+settle 1.4
+snapshot "approach"
+hover button "Show controls"
+wait for button "Fly"
+place "Time Castle"
+wait for group "Time Castle"
+settle 0.6
+snapshot "clock"
+click button "Fly"
+settle 0.5
+press Space
+settle 0.9
+release Space
+settle 0.4
+snapshot "clock-from-above"
+click button "2D / 3D"
+settle 1.0
+snapshot "clock-plan"
+click button "2D / 3D"
+settle 1.0
+snapshot "clock-return"
+tree

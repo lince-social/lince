@@ -8,9 +8,15 @@ A fresh interactive desktop starts on foot at the Stonehenge coordinates in Eart
 2. Walk through the doorway or click its label. In Square, select **Return to Earth**. The return control sits at the arrival point. The initial link uses workspace IDs. A separately imported copy resolves the name Square on first entry and can create it if missing.
 3. Reveal the bottom-left controls to switch between **Walk**, **Fly** and **Orbit** in 3D. Double-tap Space to switch between walking and flying. Space jumps on foot and climbs in flight. Q descends. Double-tap and hold forward to sprint, or hold Shift.
 4. Open **Earth settings → Layers** for **Adaptive**, **Terrain** or **City**, elevation, map features, fog and view distance. Go to **Porto Alegre**, **Stonehenge**, **Alps** or a latitude and longitude.
-5. Choose **Street** to raise the display limit to z18. City detail above z14 comes from drawing smaller areas of the same vector tiles. Imagery and heights have a z12 ceiling. **Enable visible downloads** permits requests for this visit, subject to Map settings. Providers can infer the region being viewed. **Use local data only** stops new network requests. Offline coverage is limited to the [samples](../../../map/data/earth/README.md) and local data.
+5. Choose **Street** to raise the display limit to z18. City detail above z14 comes from drawing smaller areas of the same vector tiles. Imagery and heights have a z12 ceiling. **Enable visible downloads** sets the shared Map network preference. **Use local data only** turns it off. The panel lists cache limits and the tile hosts that can learn which region you are viewing. Providers can infer the region being viewed. **Use local data only** stops new network requests. Offline coverage is limited to the [samples](../../../map/data/earth/README.md) and local data.
 6. In **Layers**, choose **Streets** or **Photo** and click the ground to change a patch. **Raise** and **Dig** change height. **Undo last stroke** removes the last brush action. **Floor · Topology editor** opens the existing floor tools. Their origin is the workspace’s `floor_origin`, in latitude and longitude. One hundred floor units correspond to one metre.
 7. In **Earth → Edit**, select **Room** and click the ground. Move into the hinged door or click the door or ball up close. Walls stay fixed. **Reset motion** resets the active simulation. **Add box**, **Add ball** and **Add counter** also use ground placement when the local grid is off.
+
+## Place a Sand
+
+Open **Earth settings** to choose the alignment for new Sands. **Upright** faces a standing panel toward the viewer. **Ground** follows the contact normal and later height changes. **Free** preserves the authored rotation. The working plane supplies an additional height in workspace units. Aim at the ground before placing a Sand. A ray into the sky has no landing point.
+
+The same placement is editable in both views. **2D / 3D** switches to a plan around the ground in front of you. New Sands laid on the plan follow the surface by default. Switch back for the perspective view.
 
 ## Make a portal
 
@@ -22,13 +28,13 @@ In a regular 3D workspace, use a Position Area's **Destination** field. Enter `w
 
 ## Show a delivery
 
-In a Transfer with transport promises, choose a promise and enable **In dashboard**, **On Earth** or both. **Locate on Earth** takes you to the first available stop. **Follow** requests a current precise fix for the selected promise’s record, falling back to its party or the transfer when a record ID is missing. Turn it off to end that subscription. Stop addresses stay separate. **Route via configured provider** shares the ordered coordinates with the configured router. The command requires one unambiguous precise point per stop. The projection belongs to the open panel.
+In a Transfer with transport promises, choose a promise and enable **In dashboard**, **On Earth** or both. **Locate on Earth** takes you to the first available stop. **Follow** requests a current precise fix for the selected promise’s record, falling back to its party or the transfer when a record ID is missing. Turn it off to end that subscription. Stop addresses stay separate. **Route via configured provider** shares the ordered coordinates with the configured router. The command requires one unambiguous precise point per stop. **Pin this journey** keeps it on Earth after you close the panel. The local desktop saves the source and up to 64 ordered record references. Reopening checks permission again and displays the stops that are still precise and available. Request a new road route explicitly. Live fixes and provider paths stay in memory. Choose **Layers → Remove pinned journey** to clear the pin.
 
 ## Tour and saved views
 
 ![Tour from the cosmic web to a ball](Preview.png)
 
-The older [Universe](previews/universe.png) and [millimetre](previews/reopened.png) captures show the authored tour. Open **Earth → Destinations** to browse it, use **[** and **]** to step, or **Home** for the Universe. **Stop** interrupts a transition. The studio and table are illustrative. Click an object and press **Enter** to focus. Use **Earth → Edit → Save destination** to bookmark the view. The [round trip](../../cases/scale-workspace.case) and [reopen](../../cases/scale-workspace-reopen.case) replays cover saving and reopening.
+The older [Universe](previews/universe.png) and [millimetre](previews/reopened.png) captures show the authored tour. Open **Earth settings → Destinations** to browse it. **Home** returns to Stonehenge. **Back** revisits a previous view and **Stop** interrupts a transition. The studio and table are illustrative. Use **Earth → Edit → Save destination** to bookmark the view. The [round trip](../../cases/scale-workspace.case) and [reopen](../../cases/scale-workspace-reopen.case) replays cover saving and reopening.
 
 ## Authoring
 
@@ -37,7 +43,8 @@ The authored scene lives in [Workspace.lingua](Workspace.lingua). Import copies 
 - Positions, full dimensions, offsets and camera distances are in metres. Angles are degrees in pitch, yaw, roll order. Positive pitch looks down. Every node is a reference frame. Parent, destination, selection and note references are zero-based indexes. Append children after their parents. Frame zero is the root.
 - A surface position gives geodetic latitude, east longitude and height. Its axes point east, up and south. The ellipsoid’s local Y axis passes through its poles. Size values are diameters. A local offset is applied in the surface frame.
 - Terrain and block fields store rows of height samples along local Z. Columns follow X. A value of 0 is the base elevation and 255 reaches the full Y dimension. Terrain connects neighbouring samples with triangles. A block field uses one solid column per nonzero sample.
-- Colours are decimal RGB integers. The inline land texture stores scan lines from north to south, with pairs of longitude boundaries from 0 to 65535 spanning −180° to +180°. The model uses analytic solids and deterministic particle distributions. The tilt, colours, light, atmosphere and orbital phases are editable.
+- Add up to eight measured height grids in `globe.surveys`. Each grid declares `source`, `licence`, `acquired`, `centre` in latitude and longitude, `pitch_m` from 0.05 to 100 metres and `size` as width and height from 3 to 257. Supply `msl_m` in metres above mean sea level with one sample per point. Rows run north to south and columns west to east. The outer cell blends into the surrounding surface.
+- Colours are decimal RGB integers. The ellipsoid uses the bundled [Blue Marble mosaic](../../../map/data/earth/README.md) as its global fallback. The model uses analytic solids and deterministic particle distributions. The tilt, colours, light, atmosphere and orbital phases are editable.
 - The scene is a distance comparison. Stars, galaxy structure and the cosmic web are illustrative samples. Planet positions use representative orbital distances at invented phases, without ephemerides. The Sun, planets, Moon and local ellipsoid use approximate physical sizes.
 
 ## Credits and coverage

@@ -1645,52 +1645,67 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         });
     });
     let tools = look::column(w, nav, look::COLUMN_GAP);
-    let (state, page, drawer) = (p.general, p.page, p.drawer);
+    let panel = p.clone();
     w.effect(move |w| {
-        if w.get(page) != Page::Settings(Section::General) {
-            return;
-        }
-        let add = state.add_label(w);
+        let state = panel.general;
+        let roles = panel.settings.roles;
+        let (name, filter, add) = match w.get(panel.page) {
+            Page::Settings(Section::General) => {
+                let add = state.add_label(w);
+                if add == Some("Add Organ") {
+                    ("Search Organs", state.search, add)
+                } else if state.actors_open(w) {
+                    ("Search Actors", state.actor_search, add)
+                } else {
+                    return;
+                }
+            }
+            Page::Settings(Section::Roles) => (
+                "Search Roles",
+                roles.search,
+                w.get(roles.create).then_some("New Role"),
+            ),
+            Page::Settings(Section::Providers | Section::Voice) => {
+                ("Search AI", panel.settings.filter, None)
+            }
+            Page::Settings(Section::Threads) => ("Search settings", panel.settings.filter, None),
+            Page::Settings(Section::Advanced) => ("Search Advanced", panel.settings.filter, None),
+            _ => return,
+        };
         w.untrack(|w| {
-            let line = look::row(w, tools, look::COLUMN_GAP);
-            if add == Some("Add Organ") {
-                let initial = w.peek(state.search).unwrap_or_default();
-                let slot = holder(w, line);
-                let layout = settings::parts::field_layout(w, slot);
-                let search = look::input(
-                    w,
-                    slot,
-                    layout,
-                    look::tr_text("Search Organs"),
-                    &initial,
-                    2048,
-                );
-                follow_height(w, search, layout);
-                w.set_visual(search, Visual::NONE);
-                w.set_visual(slot, field_look());
-                placeholder(
-                    w,
-                    slot,
-                    search,
-                    look::tr_text("Search Organs"),
-                    look::input_text(),
-                    FIELD_PAD,
-                );
-                w.effect(move |w| {
-                    if let Some((query, _)) = w.field_value(search) {
-                        w.set(state.search, query.to_string())
-                    }
-                });
-            }
+            let line = look::field_row(w, tools);
+            lince_controls::icon::glyph(w, line, Icon::Search, 14., SECONDARY);
+            let initial = w.peek(filter).unwrap_or_default();
+            let search = search_input(w, line, name, &initial);
+            clear_search(w, line, search);
+            w.effect(move |w| {
+                if let Some((query, _)) = w.field_value(search) {
+                    w.set(filter, query.to_string());
+                }
+            });
             if let Some(label) = add {
-                let label = look::tr_text(label);
-                let button = icon_plain(w, line, Icon::Plus, label, move |w| {
-                    state.add(w);
-                    w.set(drawer, false)
+                let panel = panel.clone();
+                let anchor = Rc::new(Cell::new(line));
+                let button = anchor.clone();
+                let b = icon_plain(w, line, Icon::Plus, look::tr_text(label), move |w| {
+                    if label == "Add Actor" {
+                        settings::actor_menu(&panel, w, button.get());
+                        return;
+                    }
+                    if label == "New Role" {
+                        roles.new_role(w);
+                    } else {
+                        state.add(w);
+                    }
+                    w.set(panel.drawer, false);
                 });
-                look::tip(w, button, label, false);
+                look::field_action(w, b);
+                anchor.set(b);
+                if label == "Add Actor" {
+                    lince_controls::popup::picker_trigger(w, b);
+                }
             }
-        });
+        })
     });
     let mut buttons = vec![back];
     for (section, name) in settings::SECTIONS {

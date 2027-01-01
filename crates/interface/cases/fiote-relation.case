@@ -48,7 +48,7 @@ wait gone button "Connect endpoint" in "Xeno"
 key Ctrl+N
 wait for field "Thread title" in "Xeno"
 wait for field "Message" in "Xeno" focused
-expect button "To" in "Xeno" value "Automatic"
+expect button "Participants" in "Xeno" value "Automatic"
 type "Can we work here?"
 key Enter
 wait for field "Thread title" in "Xeno" value "Can we work here?"

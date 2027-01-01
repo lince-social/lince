@@ -9,6 +9,20 @@ wait for button "Inspect context" in "Xeno"
 wait for list "Threads" in "Xeno" value "1 thread"
 wait rest
 snapshot "draft"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+wait for button "Lince Fiote" in "Xeno" unchecked
+click button "Lince Fiote" in "Xeno"
+wait for button "Lince Fiote" in "Xeno" checked
+click button "Always · Lince Fiote" in "Xeno"
+wait for button "When mentioned · Lince Fiote" in "Xeno"
+wait rest
+snapshot "participants"
+click button "Lince Fiote" in "Xeno"
+wait for button "Lince Fiote" in "Xeno" unchecked
+click button "Automatic" in "Xeno"
+key Escape
+wait gone button "Close participants" in "Xeno"
 click field "Message" in "Xeno"
 type "Keep this unsent"
 click button "Inspect context" in "Xeno"
@@ -22,7 +36,7 @@ click button "Clear grouping" in "Group threads"
 click button "+ Organ" in "Group threads"
 click button "+ Actor" in "Group threads"
 click button "+ State" in "Group threads"
-wait for button "3. State*" in "Group threads"
+wait for button "Remove State" in "Group threads"
 snapshot "groups"
 key Escape
 click button "Settings" in "Xeno"
@@ -35,9 +49,10 @@ wait for button "Add Actor" in "Xeno"
 wait rest
 snapshot "lince"
 click button "Add Actor" in "Xeno"
-wait for button "New user" in "Xeno"
-wait for button "New Fiote" in "Xeno"
+wait for button "New user" in "Add Actor"
+wait for button "New Fiote" in "Add Actor"
 snapshot "new-actor"
+key Escape
 click button "AI" in "Xeno"
 wait for button "Add" in "Xeno"
 wait rest
@@ -46,6 +61,14 @@ click button "Roles" in "Xeno"
 wait for button "New Role" in "Xeno"
 wait rest
 snapshot "roles"
+click button "Record policy" in "Xeno"
+wait for field "Policy" in "Xeno"
+wait rest
+snapshot "policy"
+click button "Threads" in "Xeno"
+wait for button "Customize status bar" in "Xeno"
+wait rest
+snapshot "status"
 click button "← New thread" in "Xeno"
 wait for field "Message" in "Xeno" value "Keep this unsent"
 expect list "Threads" in "Xeno" value "1 thread"

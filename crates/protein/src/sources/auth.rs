@@ -19,14 +19,22 @@ pub(crate) async fn execute_auth(
         Some(uid) => principal(pool, uid).await?,
         None => None,
     };
-    let can = |key| subject.is_none() || actor.as_ref().is_some_and(|user| user.permits(key));
+    let can = |key: &str| subject.is_none() || actor.as_ref().is_some_and(|user| user.permits(key));
     let permissions_visible = can("permission:read");
     let mut out = Vec::new();
     if can("role:read") {
         for role in roles::catalog(pool, permissions_visible).await? {
             let policy = role_policies::get(pool, role.id).await?;
+            let manageable = subject.is_none()
+                || (permissions_visible && role.permissions.iter().all(|key| can(key)));
             out.push(json!({
                 "kind": "role",
+                "create":can("role:create"),
+                "update":can("role:update") && manageable,
+                "delete":can("role:delete") && manageable,
+                "assign":can("permission:assign") && manageable,
+                "users_visible":can("user:read"),
+                "local":subject.is_none(),
                 "id": role.id.to_string(),
                 "name": role.name,
                 "revision": role.revision,
@@ -114,7 +122,16 @@ pub(crate) async fn execute_auth(
         }
     }
     if permissions_visible {
-        out.push(json!({ "kind": "permission_catalog", "keys": all_permission_keys() }));
+        let keys = all_permission_keys();
+        let assignable = keys
+            .iter()
+            .filter(|key| can("permission:assign") && can(key))
+            .collect::<Vec<_>>();
+        out.push(
+            json!({ "kind":"permission_catalog", "keys":keys, "assignable":assignable,
+            "role_read":can("role:read"),"role_create":can("role:create"),"local":subject.is_none(),
+            "user_create":can("user:create") && can("user:assign_role") }),
+        );
     }
     Ok(out)
 }

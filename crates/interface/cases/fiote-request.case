@@ -25,7 +25,7 @@ click combo "When I choose Automatic" in "Xeno"
 wait for button "A local model decides"
 click button "A local model decides"
 click button "←*" in "Xeno"
-wait for button "To" in "Xeno" value "Automatic"
+wait for button "Participants" in "Xeno" value "Automatic"
 wait for field "Assistant request" in "Xeno"
 wait for button "Send assistant request" in "Xeno"
 # The page asks for its last request when built; nothing is sent while that is out, so the

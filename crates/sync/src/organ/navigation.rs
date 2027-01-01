@@ -15,7 +15,6 @@ pub(super) enum Detail {
 pub(super) enum Route {
     Home,
     Add,
-    AddActor,
     NewUser,
     User(String),
     Remove(String),
@@ -48,14 +47,13 @@ impl Route {
     fn title(&self) -> &'static str {
         match self {
             Self::Add => "Add Organ",
-            Self::AddActor => "Add Actor",
             Self::NewUser => "New user",
             Self::User(_) => "User profile",
             Self::Remove(_) => "Remove Organ",
             Self::Peer(_) => "Nearby Cell",
             Self::Home => "Organ overview",
             Self::Nearby => "Nearby Cells",
-            Self::Pair => "Add contact",
+            Self::Pair => "Pair Organ",
             Self::Register => "Register Organ",
             Self::Settings => "Local settings",
             Self::Devices => "My devices",
@@ -67,7 +65,7 @@ impl Route {
             Self::Copies => "Outgoing copies",
             Self::Invitations => "Carrying requests",
             Self::Posts => "My announcements",
-            Self::Searches => "Ask contacts and saved searches",
+            Self::Searches => "Ask Organs and saved searches",
             Self::Conversations => "Requests and private conversations",
             Self::Announce => "New announcement",
             Self::Privacy => "Server and privacy",
@@ -97,6 +95,7 @@ impl Detail {
 pub struct Nav {
     pub(super) defaults: Signal<Value>,
     pub search: Signal<String>,
+    pub actor_search: Signal<String>,
     pub(super) local: Signal<String>,
     pub(super) nearby: Signal<Option<bool>>,
     path: Signal<Vec<Route>>,
@@ -106,7 +105,6 @@ pub struct Nav {
 #[derive(Clone, Default)]
 pub struct Actors {
     pub fiotes: Option<Rc<dyn Fn(&mut W, Node, &str, bool, &[Value])>>,
-    pub create: Option<Rc<dyn Fn(&mut W)>>,
     pub profile: Option<Rc<dyn Fn(&mut W, Node, &str, &str, bool)>>,
 }
 
@@ -115,6 +113,7 @@ impl Nav {
         Self {
             defaults,
             search: w.signal(String::new()),
+            actor_search: w.signal(String::new()),
             local: w.signal(String::new()),
             nearby: w.signal(None),
             path: w.signal(vec![Route::Home]),
@@ -124,6 +123,7 @@ impl Nav {
     pub fn reset(self, w: &mut W) {
         self.home(w);
         w.set(self.search, String::new());
+        w.set(self.actor_search, String::new());
         w.set(self.nearby, None);
         w.set(self.local, String::new());
     }
@@ -132,6 +132,10 @@ impl Nav {
     }
     pub fn pairing(self, w: &mut W) {
         self.open(w, Route::Pair)
+    }
+    pub fn details(self, w: &mut W, id: &str) {
+        self.home(w);
+        self.open(w, Route::Organ(id.to_owned(), Detail::Summary));
     }
     pub fn user(self, w: &mut W, id: &str) {
         self.open(w, Route::User(id.into()))
@@ -145,11 +149,20 @@ impl Nav {
             _ => None,
         }
     }
+    pub fn actors_open(self, w: &mut W) -> bool {
+        matches!(
+            w.get(self.path).last(),
+            Some(Route::Organ(_, Detail::Summary))
+        )
+    }
+    pub fn new_user(self, w: &mut W) {
+        if self.add_label(w) == Some("Add Actor") {
+            self.open(w, Route::NewUser);
+        }
+    }
     pub fn add(self, w: &mut W) {
-        match self.add_label(w) {
-            Some("Add Actor") => self.open(w, Route::AddActor),
-            Some(_) => self.open(w, Route::Add),
-            None => (),
+        if self.add_label(w) == Some("Add Organ") {
+            self.open(w, Route::Add);
         }
     }
     pub fn escape(self, w: &mut W) -> bool {
@@ -162,6 +175,9 @@ impl Nav {
     }
     pub(super) fn open(self, w: &mut W, route: Route) {
         w.set(self.camera, None);
+        if matches!(route, Route::Organ(_, Detail::Summary)) {
+            w.set(self.actor_search, String::new());
+        }
         let mut path = w.get(self.path);
         if let Some(i) = path.iter().position(|p| *p == route) {
             path.truncate(i + 1);
@@ -230,37 +246,39 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
         look::tr_text(route.title()),
         (*route != Route::Home).then_some(move |w: &mut W| nav.back(w)),
     );
-    let mut pages = vec![
-        Route::Pair,
-        Route::Register,
-        Route::Connect,
-        Route::Settings,
-        Route::Devices,
-        Route::Mail,
-        Route::Discovery,
-        Route::Profile,
-        Route::Credits,
-    ];
-    pages.retain(|p| p != route);
-    crate::castle::menu(
-        w,
-        bar,
-        look::tr_text("Pages"),
-        look::tr_text("Organ pages"),
-        pages
-            .iter()
-            .map(|page| look::tr_text(page.title()))
-            .collect(),
-        move |w, index| nav.open(w, pages[index].clone()),
-    );
-    if matches!(route, Route::Home | Route::Add) {
+    if matches!(route, Route::Home | Route::Organ(..)) {
+        let pages = vec![
+            Route::Nearby,
+            Route::Pair,
+            Route::Register,
+            Route::Connect,
+            Route::Settings,
+            Route::Devices,
+            Route::Mail,
+            Route::Discovery,
+            Route::Profile,
+            Route::Credits,
+        ];
+        crate::castle::menu(
+            w,
+            bar,
+            "…",
+            look::tr_text("Organ tools"),
+            pages
+                .iter()
+                .map(|page| look::tr_text(page.title()))
+                .collect(),
+            move |w, index| nav.open(w, pages[index].clone()),
+        );
+    }
+    if !matches!(route, Route::Pair | Route::Nearby) {
         return;
     }
     let shortcuts = look::wrap_row(w, root);
     for (key, name, page) in [
         (1, "Organs", Route::Home),
         (2, "Nearby", Route::Nearby),
-        (3, "Add contact", Route::Pair),
+        (3, "Pair Organ", Route::Pair),
     ] {
         let current = *route == page || (key == 1 && matches!(route, Route::Organ(..)));
         let n = look::button(w, shortcuts, look::tr_text(name), move |w| {
@@ -334,7 +352,6 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                     | Route::Connect
                     | Route::User(..)
                     | Route::NewUser
-                    | Route::AddActor
                     | Route::Remove(..)
                     | Route::Peer(..)
             )
@@ -410,7 +427,7 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                     }
                 });
             });
-            let body = if *route == Route::Settings {
+            let body = if matches!(route, Route::Settings | Route::Home) {
                 w.node(
                     page,
                     NodeKind::Box,
@@ -432,23 +449,11 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
             };
             match route {
                 Route::Home => overview::organs(w, body, snap, nav),
-                Route::Add => {
-                    nav.destinations(w, body, &[Route::Register, Route::Pair, Route::Connect])
-                }
-                Route::AddActor => {
-                    if let Some(create) = actors.create.clone() {
-                        button(w, body, look::tr_text("New Fiote"), move |w| {
-                            if !w.get(nav.local).is_empty() {
-                                create(w)
-                            }
-                        });
-                    }
-                    button(w, body, look::tr_text("New user"), move |w| {
-                        if !w.get(nav.local).is_empty() {
-                            nav.open(w, Route::NewUser)
-                        }
-                    });
-                }
+                Route::Add => nav.destinations(
+                    w,
+                    body,
+                    &[Route::Register, Route::Pair, Route::Connect, Route::Nearby],
+                ),
                 Route::NewUser | Route::User(_) => {
                     let id = if let Route::User(id) = route {
                         Some(id.clone())
@@ -501,17 +506,32 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                                     build(w, roster, &uid, local, &all)
                                 }
                                 section(w, roster, look::tr_text("Users"));
-                                for row in all.iter().filter(|r| {
-                                    r["kind"] == "user" && r["fiote"] != true && r["organ"] == uid
-                                }) {
-                                    let id = string(row, "id").to_owned();
-                                    let name = string(row, "name");
-                                    if let Some(build) = &hooks.profile {
-                                        build(w, roster, &id, name, true)
-                                    } else {
-                                        button(w, roster, name, move |w| nav.user(w, &id));
-                                    }
-                                }
+                                let (hooks, uid) = (hooks.clone(), uid.clone());
+                                w.effect(move |w| {
+                                    let query = w.get(nav.actor_search).trim().to_lowercase();
+                                    w.untrack(|w| {
+                                        for row in all.iter().filter(|r| {
+                                            r["kind"] == "user"
+                                                && r["fiote"] != true
+                                                && r["organ"] == uid
+                                                && ["name", "username", "id"].into_iter().any(
+                                                    |field| {
+                                                        string(r, field)
+                                                            .to_lowercase()
+                                                            .contains(&query)
+                                                    },
+                                                )
+                                        }) {
+                                            let id = string(row, "id").to_owned();
+                                            let name = string(row, "name");
+                                            if let Some(build) = &hooks.profile {
+                                                build(w, roster, &id, name, true)
+                                            } else {
+                                                button(w, roster, name, move |w| nav.user(w, &id));
+                                            }
+                                        }
+                                    })
+                                });
                             })
                         });
                     }

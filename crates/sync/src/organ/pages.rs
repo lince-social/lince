@@ -145,7 +145,7 @@ pub(super) fn contact_settings(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Val
         json!({"action":"forget-organ-contact","target":uid}),
         vec![],
         Some(
-            "Forget this contact locally? Their original Record will not be deleted on their Organ.",
+            "Forget this Organ locally? Their original Record will not be deleted on their Organ.",
         ),
     );
 }
@@ -320,14 +320,14 @@ pub(super) fn delivery(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
         p,
         w,
         parent,
-        "Synchronize all contacts",
+        "Synchronize all Organs",
         json!({"action":"sync-now"}),
     );
     request(
         p,
         w,
         parent,
-        "Audit contact's roster",
+        "Audit Organ roster",
         json!({"action":"audit-contact","contact":uid}),
     );
 }
@@ -402,7 +402,7 @@ pub(super) fn sharing(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
                     &format!("Unhide {name}"),
                     json!({"action":"hide-record-from-contact","target":uid,"record":hidden["uid"],"hidden":false}),
                     vec![],
-                    Some("Send this Record and its earlier changes to this contact?"),
+                    Some("Send this Record and its earlier changes to this Organ?"),
                 );
             }
         }
@@ -699,7 +699,7 @@ pub(super) fn peer(
                     nav.open(w, Route::Settings)
                 });
             } else {
-                note(w, root, "Compare fingerprints before adding a contact.");
+                note(w, root, "Compare fingerprints before pairing an Organ.");
             }
             for row in cells {
                 let part = look::stack(w, root);
@@ -725,7 +725,7 @@ pub(super) fn peer(
                     .find(|o| o["contact"]["node_id"] == row["node_id"]);
                 if let Some(contact) = contact {
                     let uid = string(contact, "uid").to_owned();
-                    button(w, part, "Open saved contact", move |w| {
+                    button(w, part, "Open saved Organ", move |w| {
                         nav.open(w, Route::Organ(uid.clone(), Detail::Summary));
                     });
                 }
@@ -755,7 +755,7 @@ pub(super) fn peer(
                         part,
                         "Add known",
                         &node,
-                        "Local contact name",
+                        "Local Organ name",
                         name,
                         true,
                     );
@@ -1394,7 +1394,7 @@ mod tests {
         assert!(d.find(Role::TextInput, "Camera number").is_none());
         d.click(Role::Button, "Scan with camera").unwrap();
         d.pump();
-        for caption in ["Pairing code", "Local contact name", "Camera number"] {
+        for caption in ["Pairing code", "Local Organ name", "Camera number"] {
             for role in [Role::Label, Role::TextInput] {
                 let count =
                     d.c.w

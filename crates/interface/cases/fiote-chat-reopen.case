@@ -10,7 +10,7 @@ data "fiote-chat"
 relaunch
 wait for group "Xeno"
 wait for field "Thread title" in "Xeno" value "Our project is Orion*"
-wait for button "To" in "Xeno" value "Lince Fiote · Chat only"
+wait for button "Participants" in "Xeno" value "Lince Fiote · Chat only"
 wait for field "Editable text in Sand" value "Madrid"
 click button "Hotel"
 wait for label "Text in Sand" showing 3
@@ -25,14 +25,14 @@ wait for check "Chat only for Lince Fiote" in "Xeno" checked
 key Escape
 wait for field "Message" in "Xeno"
 click button "Thread 1*" in "Xeno"
-wait for button "To" in "Xeno" value "Development Fiote"
+wait for button "Participants" in "Xeno" value "Development Fiote"
 click button "Our project is Orion*" in "Xeno"
-wait for button "To" in "Xeno" value "Lince Fiote · Chat only"
+wait for button "Participants" in "Xeno" value "Lince Fiote · Chat only"
 wait rest
 snapshot "returned"
 key Ctrl+N
 wait for field "Thread title" in "Xeno"
-wait for button "To" in "Xeno" value "Lince Fiote"
+wait for button "Participants" in "Xeno" value "Lince Fiote"
 wait for check "Chat only for Lince Fiote" in "Xeno" unchecked
 
 # Place the saved card on the other side of Fiote. The two destinations

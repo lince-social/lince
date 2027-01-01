@@ -60,10 +60,10 @@ expect list "Threads" in "Xeno" value "1 thread"
 
 click button "Group threads" in "Xeno"
 click button "+ Actor" in "Group threads"
-wait for button "2. Actor*" in "Group threads"
+wait for button "Remove Actor" in "Group threads"
 expect button "+ Organ" in "Group threads" absent
 expect button "Thread 1*" in "Xeno" shown
-click button "2. Actor*" in "Group threads"
+click button "Remove Actor" in "Group threads"
 wait for button "+ Organ" in "Group threads"
 key Escape
 click field "Search" in "Xeno"
@@ -115,13 +115,16 @@ expect button "Rename" in "Thread menu" width 190 within 2
 key Escape
 wait gone button "Thread details" in "Thread menu"
 wait for button "Tokens per second" in "Xeno"
-click button "Customize status bar" in "Xeno"
-wait for check "Tokens per second" in "Status bar" checked
-expect check "Keep plan history locally" in "Status bar" unchecked
-click check "Tokens per second" in "Status bar"
-wait for check "Tokens per second" in "Status bar" unchecked
-key Escape
-wait gone check "Tokens per second" in "Status bar"
+expect button "Customize status bar" in "Xeno" absent
+click button "Settings" in "Xeno"
+click button "Threads" in "Xeno"
+wait for button "Customize status bar" in "Xeno"
+wait for check "Tokens per second" in "Xeno" checked
+expect check "Keep plan history locally" in "Xeno" unchecked
+click check "Tokens per second" in "Xeno"
+wait for check "Tokens per second" in "Xeno" unchecked
+click button "← *" in "Xeno"
+wait gone check "Tokens per second" in "Xeno"
 expect button "Tokens per second" in "Xeno" absent
 click button "Thread activity" in "Xeno"
 wait for button "Thread details" in "Thread activity"

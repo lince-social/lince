@@ -69,7 +69,20 @@ fn loaded() -> (StageDouble, Calls) {
 }
 
 fn click(d: &mut StageDouble, label: &str) {
-    if matches!(label, "Register Organ" | "Add contact") && d.find(Role::Button, label).is_none() {
+    if label == "Organs" && d.find(Role::Button, label).is_none() {
+        for _ in 0..8 {
+            if d.find(Role::Button, "Back").is_none() {
+                break;
+            }
+            click(d, "Back");
+        }
+        return;
+    }
+    if label == "Nearby" && d.find(Role::Button, label).is_none() {
+        open_page(d, "Nearby Cells");
+        return;
+    }
+    if matches!(label, "Register Organ" | "Pair Organ") && d.find(Role::Button, label).is_none() {
         open_page(d, label);
         return;
     }
@@ -311,8 +324,8 @@ fn registered_address_fits_at_default_width_and_stacks_without_losing_edits() {
 #[test]
 fn pairing_preserves_the_draft_and_only_submits_on_explicit_commit() {
     let (mut d, calls) = loaded();
-    click(&mut d, "Add contact");
-    let name = d.find(Role::TextInput, "Local contact name").unwrap();
+    click(&mut d, "Pair Organ");
+    let name = d.find(Role::TextInput, "Local Organ name").unwrap();
     d.w().set_field_text(name, "Luna");
     for width in [364., 363., 364., 520.] {
         d.resize(1, [width, 540.]);
@@ -320,8 +333,8 @@ fn pairing_preserves_the_draft_and_only_submits_on_explicit_commit() {
         for label in [
             "Scan with camera",
             "Read QR image",
-            "Add known contact",
-            "Organ pages",
+            "Confirm pairing",
+            "Back",
         ] {
             let n = d.find(Role::Button, label).unwrap();
             let [x, y, a, b] = d.node_rect(n).unwrap();
@@ -332,7 +345,7 @@ fn pairing_preserves_the_draft_and_only_submits_on_explicit_commit() {
         }
     }
     click(&mut d, "Nearby");
-    click(&mut d, "Add contact");
+    click(&mut d, "Pair Organ");
     assert_eq!(d.c.w.field_text(name), Some("Luna"));
     click(&mut d, "Scan with camera");
     click(&mut d, "Cancel");
@@ -354,7 +367,7 @@ fn pairing_preserves_the_draft_and_only_submits_on_explicit_commit() {
     d.press(keysym::RETURN);
     d.pump();
     assert_eq!(calls.borrow().len(), 2);
-    click(&mut d, "Add known contact");
+    click(&mut d, "Confirm pairing");
     assert!(
         matches!(&calls.borrow().last().unwrap().1,Request::Organ(Command::Act(v)) if v["name"]=="Luna" && v["invite"]=="lince1|fixture")
     );
@@ -363,7 +376,7 @@ fn pairing_preserves_the_draft_and_only_submits_on_explicit_commit() {
 #[test]
 fn listing_cameras_keeps_manual_entry_and_requires_a_separate_scan() {
     let (mut d, calls) = loaded();
-    click(&mut d, "Add contact");
+    click(&mut d, "Pair Organ");
     click(&mut d, "Scan with camera");
     let camera = d.find(Role::TextInput, "Camera number").unwrap();
     d.w().set_field_text(camera, "2");
@@ -398,7 +411,7 @@ fn listing_cameras_keeps_manual_entry_and_requires_a_separate_scan() {
 #[test]
 fn late_camera_result_cannot_replace_a_typed_code() {
     let (mut d, calls) = loaded();
-    click(&mut d, "Add contact");
+    click(&mut d, "Pair Organ");
     click(&mut d, "Scan with camera");
     click(&mut d, "Scan");
     let code = d.find(Role::TextInput, "Pairing code").unwrap();
@@ -410,7 +423,7 @@ fn late_camera_result_cannot_replace_a_typed_code() {
 #[test]
 fn escape_and_navigation_close_camera_options_without_losing_the_draft() {
     let (mut d, calls) = loaded();
-    click(&mut d, "Add contact");
+    click(&mut d, "Pair Organ");
     click(&mut d, "Scan with camera");
     d.press(keysym::ESCAPE);
     d.pump();
@@ -423,13 +436,13 @@ fn escape_and_navigation_close_camera_options_without_losing_the_draft() {
     click(&mut d, "Nearby");
     assert!(matches!(d.w().run_state(scan), Some(RunState::Stopping(_))));
     finish(&mut d, &calls, json!({"scanned":"cancelled"}));
-    click(&mut d, "Add contact");
+    click(&mut d, "Pair Organ");
     let code = d.find(Role::TextInput, "Pairing code").unwrap();
     assert_eq!(d.c.w.field_text(code), Some(""));
 }
 
 fn open_page(d: &mut StageDouble, title: &str) {
-    click(d, "Organ pages");
+    click(d, "Organ tools");
     let id = *lince_controls::popup::open_popups().last().unwrap();
     d.place(
         id,
@@ -465,7 +478,7 @@ fn selected_page_and_commit_stay_readable_across_presets() {
     use lince_controls::theme::{self, ColorScheme, ThemeSettings, Token, TokenValue};
     let (mut d, _) = loaded();
     let themes = theme::themes(d.w());
-    click(&mut d, "Add contact");
+    click(&mut d, "Pair Organ");
     d.resize(1, [363., 540.]);
     for scheme in ColorScheme::ALL {
         themes.set(
@@ -477,10 +490,10 @@ fn selected_page_and_commit_stay_readable_across_presets() {
         );
         d.pump();
         for label in [
-            "Add contact",
+            "Pair Organ",
             "Scan with camera",
             "Read QR image",
-            "Add known contact",
+            "Confirm pairing",
         ] {
             let node = d.find(Role::Button, label).unwrap();
             let reading = d.readable(node);
@@ -497,7 +510,7 @@ fn selected_page_and_commit_stay_readable_across_presets() {
             .set(Token::Accent, TokenValue::Color([249, 249, 249, 255]));
     });
     d.pump();
-    let node = d.find(Role::Button, "Add known contact").unwrap();
+    let node = d.find(Role::Button, "Confirm pairing").unwrap();
     assert_eq!(d.readable(node).verdict, Ok(()));
 }
 
@@ -595,7 +608,7 @@ fn discovery_keeps_search_terms_and_the_selected_kind_across_independent_tools()
     let words = d.find(Role::TextInput, "Words to find").unwrap();
     d.w().set_field_text(words, "tools");
     click(&mut d, "Needs");
-    click(&mut d, "Ask contacts and saved searches");
+    click(&mut d, "Ask Organs and saved searches");
     assert!(
         matches!(&calls.borrow().last().unwrap().1, Request::Organ(Command::Act(v))
         if v["request"]["command"] == "overview")

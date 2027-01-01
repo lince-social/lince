@@ -31,9 +31,9 @@ expect field "Search" in "Xeno" shown
 expect button "New thread" in "Xeno" shown
 expect button "Settings" in "Xeno" shown
 expect label "New thread" in "Xeno" shown
-expect combo "In" in "Xeno" value "*'s own threads"
-expect button "To" in "Xeno" value "Automatic"
-expect any "Lince picks who answers" in "Xeno" shown
+expect combo "In" in "Xeno" absent
+expect button "Participants" in "Xeno" value "Automatic"
+expect any "Lince picks who answers" in "Xeno" absent
 expect field "Message" in "Xeno" focused
 expect button "Send" in "Xeno" shown
 
@@ -58,13 +58,13 @@ expect tabs "*" in "Xeno" absent
 expect any "* · its model · *" in "Xeno" absent
 expect any "Model for *" in "Xeno" absent
 # To's picker: Automatic on, each Fiote off; Escape gives the keyboard back to To.
-click button "To" in "Xeno"
-wait for button "Automatic" in "To" checked
-expect button "Lince Fiote" in "To" unchecked
-expect button "Development Fiote" in "To" unchecked
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+expect button "Lince Fiote" in "Xeno" unchecked
+expect button "Development Fiote" in "Xeno" unchecked
 key Escape
-wait gone button "Automatic" in "To"
-expect button "To" in "Xeno" focused
+wait gone button "Automatic" in "Xeno"
+expect button "Participants" in "Xeno" focused
 
 # 4. What the plan moved away by name (Where everything goes): no management, roster,
 #    diagnostics or assistant form at rest.
@@ -97,7 +97,7 @@ expect button "Thread 1*" in "Xeno" selected
 expect button "Settings" in "Xeno" shown
 expect button "Development Fiote" in "Xeno" shown
 expect button "Thread menu" in "Xeno" collapsed
-expect button "To" in "Xeno" shown
+expect button "Participants" in "Xeno" shown
 expect field "Message" in "Xeno" shown
 expect button "Add to message" in "Xeno" collapsed
 expect button "Send message" in "Xeno" shown
@@ -117,7 +117,7 @@ expect button "Thread model" in "Xeno" shown
 expect button "Reasoning effort" in "Xeno" shown
 expect button "Thread activity" in "Xeno" shown
 expect button "Tokens per second" in "Xeno" shown
-expect button "Customize status bar" in "Xeno" shown
+expect button "Customize status bar" in "Xeno" absent
 expect button "*" in "Xeno" showing 21
 expect field "*" in "Xeno" showing 3
 expect combo "*" in "Xeno" absent

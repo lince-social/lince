@@ -1212,7 +1212,7 @@ fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
     let make = json!({"op":"edit","request_id":"make","pieces":[
         {"kind":"note","id":"first","text":"Two routes","x":0,"y":-180},
         {"kind":"note","id":"second","text":"Label the next step","x":0,"y":-40},
-        {"kind":"text","id":"title","text":"Add contact","x":0,"y":80,"tone":"paper","group":"entry"},
+        {"kind":"text","id":"title","text":"Pair Organ","x":0,"y":80,"tone":"paper","group":"entry"},
         {"kind":"square","id":"scan","text":"Scan","x":0,"y":144,"target":"camera","tone":"accent","group":"entry"},
         {"kind":"text","id":"camera","text":"Camera number","x":0,"y":216,"group":"entry"}]});
     let r = change(&mut d, &mut s, &library, make).unwrap();
@@ -1412,23 +1412,23 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
         !crate::geist::control::list(stage.w(), 1)
             .unwrap()
             .to_string()
-            .contains("Add contact")
+            .contains("Pair Organ")
     );
     assert!(
         tabs.iter()
             .all(|t| t["persistent"] == true && t["canvas_part"].is_string())
     );
-    for unsafe_action in ["Reconnect", "Add known contact", "Scan"] {
+    for unsafe_action in ["Reconnect", "Confirm pairing", "Scan"] {
         assert!(workspace_controls(stage.w(), 1, Some(unsafe_action)).is_err());
     }
-    workspace_controls(stage.w(), 1, Some("Add contact")).unwrap();
+    workspace_controls(stage.w(), 1, Some("Pair Organ")).unwrap();
     stage.pump();
     let w = stage.w();
     let name = *w
         .fields
         .keys()
         .find(|n| {
-            w.rows.semantics.get(*n).and_then(|s| s.name.as_deref()) == Some("Local contact name")
+            w.rows.semantics.get(*n).and_then(|s| s.name.as_deref()) == Some("Local Organ name")
         })
         .unwrap();
     w.set_field_text(name, "Luna");
@@ -1439,7 +1439,7 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
         .find_map(|(&n, k)| (&**k == "organ-pairing-code").then_some(n))
         .unwrap();
     w.set_field_text(code, "lince1|private");
-    for page in ["Nearby", "Add contact"] {
+    for page in ["Nearby", "Pair Organ"] {
         workspace_controls(stage.w(), 1, Some(page)).unwrap();
         stage.pump();
     }
@@ -1452,7 +1452,7 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
         list.as_array()
             .unwrap()
             .iter()
-            .any(|v| v["name"] == "Local contact name" && v["value"] == "Luna")
+            .any(|v| v["name"] == "Local Organ name" && v["value"] == "Luna")
     );
 }
 

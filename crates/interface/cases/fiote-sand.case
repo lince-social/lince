@@ -27,7 +27,7 @@ expect group "Xeno" height 520 within 1
 expect field "Thread title" in "Xeno" value "Thread 1"
 expect button "Thread menu" in "Xeno" collapsed
 expect list "Messages" in "Xeno" shown
-expect button "To" in "Xeno" shown
+expect button "Participants" in "Xeno" shown
 expect field "Message" in "Xeno" shown
 expect button "Add to message" in "Xeno" shown
 expect button "Send message" in "Xeno" shown

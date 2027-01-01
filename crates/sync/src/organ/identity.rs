@@ -8,7 +8,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     button(w, targets, "Connect to Organ", move |w| {
         let host = value(w, host);
         if host.is_empty() {
-            w.set(p.feedback(), "Enter the contact Organ UID".into());
+            w.set(p.feedback(), "Enter the Organ UID".into());
             return;
         }
         p.send(
@@ -44,7 +44,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         let password = value(w, pass);
         w.set_field_text(pass, "");
         if host.is_empty() {
-            w.set(p.feedback(), "Enter the contact Organ UID".into());
+            w.set(p.feedback(), "Enter the Organ UID".into());
             return;
         }
         p.send(

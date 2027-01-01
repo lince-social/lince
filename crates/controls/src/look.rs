@@ -1247,6 +1247,99 @@ pub fn say(w: &mut World, s: lince_content::reactive::Signal<Arc<str>>, msg: &st
     w.set(s, Arc::from(msg));
 }
 
+pub fn switch_as(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    words: Option<&str>,
+    on: impl FnMut(&mut World) -> bool + 'static,
+    flip: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .gap(8.)
+            .min_h(BUTTON_MIN_H)
+            .pad_xy(if words.is_some() { 8. } else { 4. }, 0.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    hover_visual(
+        w,
+        b,
+        Visual::NONE,
+        Visual {
+            fill: HOVER,
+            radius: RADIUS,
+            ..Visual::NONE
+        },
+    );
+    let track = w.node(
+        b,
+        NodeKind::Box,
+        LayoutStyle::row().fixed(34., 20.).pad(3.),
+        Visual::NONE,
+    );
+    w.node(
+        track,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(14., 14.),
+        Visual {
+            fill: SURFACE,
+            radius: 7.,
+            ..Visual::NONE
+        },
+    );
+    let on = w.memo(on);
+    match words {
+        Some(words) => {
+            w.label(b, LayoutStyle::default(), text(BODY, INK), words);
+        }
+        None => {
+            w.bound_label(b, LayoutStyle::default(), text(BODY, INK), move |w| {
+                Arc::from(if w.read(on) { "On" } else { "Off" })
+            });
+        }
+    }
+    make_button(w, b, Some(name.into()), flip);
+    let name: Arc<str> = name.into();
+    w.effect(move |w| {
+        let checked = w.read(on);
+        w.untrack(|w| {
+            w.set_layout(
+                track,
+                LayoutStyle::row().fixed(34., 20.).pad(3.).align(
+                    if checked { Align::End } else { Align::Start },
+                    Align::Centre,
+                ),
+            );
+            w.set_visual(
+                track,
+                Visual {
+                    fill: if checked {
+                        mixed(Token::SandBackground, Token::Ink, 13)
+                    } else {
+                        mixed(Token::SandBackground, Token::Ink, 9)
+                    },
+                    radius: 10.,
+                    ..Visual::NONE
+                },
+            );
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::CheckBox,
+                    name: Some(name.clone()),
+                    checked: Some(checked),
+                    ..Default::default()
+                },
+            );
+        });
+    });
+    b
+}
+
 pub fn toggle(
     w: &mut World,
     parent: NodeIdx,

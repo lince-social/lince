@@ -22,12 +22,12 @@ wait for button "Settings" in "Xeno"
 click button "Settings" in "Xeno"
 wait for button "Lince" in "Xeno"
 click button "Add Organ"
-click button "Add contact" in "Xeno"
+click button "Pair Organ" in "Xeno"
 wait for field "Pairing code"
 click field "Pairing code"
 type "disposable-secret"
-wait for field "Local contact name"
-click field "Local contact name"
+wait for field "Local Organ name"
+click field "Local Organ name"
 key Ctrl+A
 type "Luna"
 camera -665 0
@@ -53,13 +53,13 @@ wait for field "Message" in "Xeno" focused
 key Enter
 wait for button "Allow here*Xeno*" in "Xeno"
 expect field "Editable text in Sand" count 1
-expect field "Local contact name" value "Luna"
+expect field "Local Organ name" value "Luna"
 expect field "Pairing code" value "disposable-secret"
 snapshot "approval"
 click button "Allow here*Xeno*" in "Xeno"
 wait for button "Scan example"
 wait gone button "Stop" in "Xeno"
-expect field "Local contact name" value "Luna"
+expect field "Local Organ name" value "Luna"
 expect field "Pairing code" value "disposable-secret"
 expect field "Editable text in Sand" #1 value "Unrelated draft"
 expect field "Editable text in Sand" #2 value "Explain the code"
@@ -95,7 +95,7 @@ wait for label "Text in Sand" showing 2
 click button "Scan example" #1
 click button "Scan example" #2
 wait for label "Text in Sand" showing 4
-expect field "Local contact name" value "Luna"
+expect field "Local Organ name" value "Luna"
 expect field "Pairing code" value "disposable-secret"
 expect field "Editable text in Sand" #1 value "Unrelated draft"
 expect button "Ask Lince Fiote again" in "Xeno" absent

@@ -99,6 +99,12 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let body = scroll(w, page);
     title(w, body, "Threads");
     let s = section(w, body, "New threads");
+    super::filter(
+        p,
+        w,
+        s,
+        "new threads include default automatic routing model reuse fiotes participants replies",
+    );
     note(w, s, "These fill in New thread. Open threads never change.");
     let include = choice(
         p,
@@ -175,6 +181,12 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         w.untrack(|w| crate::session::voice::decision(&panel, w, local));
     });
     let s = section(w, body, "Status bar");
+    super::filter(
+        p,
+        w,
+        s,
+        "status bar customize context model directory activity speed tokens git branch usage effort plan history",
+    );
     let configure = w.signal(true);
     let configure_button = crate::session::plain(w, s, "Customize status bar", move |w| {
         let next = !w.peek(configure).unwrap_or(true);
@@ -204,6 +216,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         }
     });
     let s = section(w, body, "What others see");
+    super::filter(p, w, s, "what others see typing visibility indicators");
     let (on, off) = (p.defaults, p.defaults);
     toggle(
         w,

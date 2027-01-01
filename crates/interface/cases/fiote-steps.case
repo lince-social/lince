@@ -31,18 +31,18 @@ wait for field "Message" in "Xeno" focused
 settle 2
 expect label "New thread" in "Xeno" shown
 expect combo "In" in "Xeno" value "Organ redesign"
-expect button "To" in "Xeno" value "Automatic"
+expect button "Participants" in "Xeno" value "Automatic"
 expect field "Title" in "Record Castle" value "Organ redesign"
 
 # 2. Type → Enter. With no provider no Fiote answers, so the thread is for people: To without
 #    Automatic says so before sending.
-click button "To" in "Xeno"
-wait for button "Automatic" in "To" checked
-click button "Automatic" in "To"
-wait for button "Automatic" in "To" unchecked
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+click button "Automatic" in "Xeno"
+wait for button "Automatic" in "Xeno" unchecked
 key Escape
-wait gone button "Automatic" in "To"
-expect button "To" in "Xeno" value "No Fiote will answer"
+wait gone button "Automatic" in "Xeno"
+expect button "Participants" in "Xeno" value "No Fiote will answer"
 click field "Message" in "Xeno"
 type "Where does adding a contact get confusing?"
 key Enter

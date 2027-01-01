@@ -302,7 +302,11 @@ pub(super) fn menu_for(
             root,
             NodeKind::Scroll,
             layout(true).scroll_y().pad(look::COLUMN_GAP),
-            look::panel_visual(),
+            Visual {
+                fill: look::POPOVER,
+                radius: look::RADIUS,
+                ..Visual::NONE
+            },
         );
         for (index, label) in options.iter().enumerate() {
             let select = select.clone();
@@ -313,6 +317,7 @@ pub(super) fn menu_for(
                 }
             });
             w.set_layout(n, look::button_layout().w(Sizing::Fill(1.)));
+            look::menu_option(w, n, true);
         }
         popup::escape_closes(w, frame, Rc::new(move |w| popup::close(w, item)));
     });

@@ -3,8 +3,8 @@ use super::{Answer, Duration, Value, json};
 fn draft(controls: &[Value]) -> bool {
     controls
         .iter()
-        .any(|c| c["name"] == "Local contact name" && c["value"] == "Luna")
-        && ["Nearby", "Add contact"].iter().all(|page| {
+        .any(|c| c["name"] == "Local Organ name" && c["value"] == "Luna")
+        && ["Nearby", "Pair Organ"].iter().all(|page| {
             controls.iter().any(|c| {
                 c["navigate"] == *page
                     && c["canvas_part"].is_string()
@@ -69,11 +69,11 @@ pub(super) fn answer(body: &Value, revise: bool) -> Answer {
         (false, 2) if result["controls"]["visited"] == "Nearby" => inspect(),
         (false, 3)
             if !controls.is_empty()
-                && !controls.iter().any(|c| c["name"] == "Local contact name") =>
+                && !controls.iter().any(|c| c["name"] == "Local Organ name") =>
         {
-            visit("Add contact")
+            visit("Pair Organ")
         }
-        (false, 4) if result["controls"]["visited"] == "Add contact" => inspect(),
+        (false, 4) if result["controls"]["visited"] == "Pair Organ" => inspect(),
         (false, 5) if draft(controls) => Answer::Workspace(
             "sketch",
             json!({

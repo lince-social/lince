@@ -194,7 +194,7 @@ pub(super) fn details(p: &Rc<Panel>, w: &mut W, out: Node, route: &Route, v: &Va
                 manage,
             );
             if let Some(asks) = v.get("asks").filter(|a| a.is_object()) {
-                look::section_heading(w, out, look::tr_text("Ask contacts"));
+                look::section_heading(w, out, look::tr_text("Ask Organs"));
                 ask(p, w, out, asks, manage);
             }
         }
@@ -928,7 +928,7 @@ fn operator(w: &mut W, out: Node, h: &Value) {
         w,
         out,
         &format!(
-            "Work: pending publications {} · retained message preparation {} · queued gossip {} · current contact queries {}",
+            "Work: pending publications {} · retained message preparation {} · queued gossip {} · current Organ queries {}",
             q["publication"], q["messages"], q["gossip"], q["queries"]
         ),
     );
@@ -1095,17 +1095,17 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
     line(
         w,
         out,
-        "Ask contacts searches their public caches. They can read your question. Their separate onward consent may disclose it to more contacts within the same thirty-second deadline and shared work budget.",
+        "Ask Organs searches their public caches. They can read your question. Their separate onward consent may disclose it to more Organs within the same thirty-second deadline and shared work budget.",
     );
     gated(
         p,
         w,
         out,
-        "Save this device's contact search participation",
+        "Save this device's Organ search participation",
         action(json!({"command":"configure-ask","enabled":asks["enabled"]})),
         vec![field(
             "/request/enabled",
-            "Allow contact queries on this device",
+            "Allow Organ queries on this device",
             boolean(),
             asks["enabled"].clone(),
         )],
@@ -1116,13 +1116,13 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
         p,
         w,
         out,
-        "Refresh contact query progress",
+        "Refresh Organ query progress",
         action(json!({"command":"ask-status"})),
         vec![],
         None,
     );
     for contact in rows(asks, "contacts") {
-        let name = contact["name"].as_str().unwrap_or("Contact");
+        let name = contact["name"].as_str().unwrap_or("Organ");
         let choice = &contact["choice"];
         line(w, out, &format!("Contact search with {name}"));
         if contact["retired"] == true {
@@ -1130,13 +1130,13 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
                 p,
                 w,
                 out,
-                "Clear removed or blocked contact's query consent",
+                "Clear removed or blocked Organ's query consent",
                 action(
                     json!({"command":"set-ask-contact","choice":{"organ":choice["organ"],"ask":false,"answer":false,"forward":false}}),
                 ),
                 vec![],
                 Some(
-                    "Clear this retained consent? Query sharing with this contact is already paused.",
+                    "Clear this retained consent? Query sharing with this Organ is already paused.",
                 ),
                 can_edit,
             );
@@ -1146,30 +1146,30 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
             p,
             w,
             out,
-            "Save this contact's separate query permissions",
+            "Save this Organ's separate query permissions",
             action(json!({"command":"set-ask-contact","choice":choice})),
             vec![
                 field(
                     "/request/choice/ask",
-                    "Let me ask this contact",
+                    "Let me ask this Organ",
                     boolean(),
                     choice["ask"].clone(),
                 ),
                 field(
                     "/request/choice/answer",
-                    "Answer this contact from permitted public announcements",
+                    "Answer this Organ from permitted public announcements",
                     boolean(),
                     choice["answer"].clone(),
                 ),
                 field(
                     "/request/choice/forward",
-                    "Let questions received from this contact continue onward",
+                    "Let questions received from this Organ continue onward",
                     boolean(),
                     choice["forward"].clone(),
                 ),
             ],
             Some(
-                "Change query disclosure with this contact? These choices grant no private conversation history or general sync.",
+                "Change query disclosure with this Organ? These choices grant no private conversation history or general sync.",
             ),
             can_edit,
         );
@@ -1236,7 +1236,7 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
                     ),
                 ],
                 Some(
-                    "Send these words and filters to this contact? They can read the question and may pass it onward under separate consent. Cancel stops local work but cannot undo disclosure.",
+                    "Send these words and filters to this Organ? They can read the question and may pass it onward under separate consent. Cancel stops local work but cannot undo disclosure.",
                 ),
                 can_edit,
             );
@@ -1262,7 +1262,7 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
                 p,
                 w,
                 out,
-                "Cancel this contact query",
+                "Cancel this Organ query",
                 action(json!({"command":"cancel-ask","id":query["id"]})),
                 vec![],
                 None,
@@ -1340,10 +1340,10 @@ fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
             out,
             &format!(
                 "Gossip with {} · {}",
-                contact["name"].as_str().unwrap_or("Contact"),
+                contact["name"].as_str().unwrap_or("Organ"),
                 contact["endpoint"]
                     .as_str()
-                    .unwrap_or("Set and verify this contact's endpoint in contact settings first")
+                    .unwrap_or("Set and verify this Organ's endpoint in contact settings first")
             ),
         );
         if contact["unreachable"] == true {
@@ -1380,19 +1380,19 @@ fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
             vec![
                 field(
                     "/request/choice/send",
-                    "Send permitted public announcements to this contact",
+                    "Send permitted public announcements to this Organ",
                     boolean(),
                     choice["send"].clone(),
                 ),
                 field(
                     "/request/choice/receive",
-                    "Receive permitted public announcements from this contact",
+                    "Receive permitted public announcements from this Organ",
                     boolean(),
                     choice["receive"].clone(),
                 ),
             ],
             Some(
-                "Change public announcement sharing with this contact? Previously shared public text cannot be recalled. This grants no private data or general sync.",
+                "Change public announcement sharing with this Organ? Previously shared public text cannot be recalled. This grants no private data or general sync.",
             ),
             can_edit,
         );

@@ -28,7 +28,7 @@ wait gone button "Connect endpoint" in "Xeno"
 key Ctrl+N
 wait for field "Thread title" in "Xeno"
 wait for field "Message" in "Xeno" focused
-expect button "To" in "Xeno" value "Automatic"
+expect button "Participants" in "Xeno" value "Automatic"
 type "Can we work here?"
 key Enter
 wait for field "Thread title" in "Xeno" value "Can we work here?"
@@ -104,21 +104,21 @@ expect combo "Model" in "Xeno" value "Scripted Careful*"
 key Ctrl+N
 wait for field "Thread title" in "Xeno"
 wait for field "Message" in "Xeno" focused
-expect button "To" in "Xeno" value "Automatic"
-click button "To" in "Xeno"
-wait for button "Automatic" in "To" checked
-wait for button "Design" in "To"
-click button "Design" in "To"
-wait for button "Design" in "To" checked
-expect button "Automatic" in "To" unchecked
-click button "Automatic" in "To"
-wait for button "Automatic" in "To" checked
-expect button "Design" in "To" unchecked
-click button "Design" in "To"
-wait for button "Design" in "To" checked
+expect button "Participants" in "Xeno" value "Automatic"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+wait for button "Design" in "Xeno"
+click button "Design" in "Xeno"
+wait for button "Design" in "Xeno" checked
+expect button "Automatic" in "Xeno" unchecked
+click button "Automatic" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+expect button "Design" in "Xeno" unchecked
+click button "Design" in "Xeno"
+wait for button "Design" in "Xeno" checked
 key Escape
-wait gone button "Automatic" in "To"
-wait for combo "In" in "Xeno" value "Design's own threads"
+wait gone button "Automatic" in "Xeno"
+expect combo "In" in "Xeno" absent
 click field "Message" in "Xeno"
 type "Build a project card here with an editable note and a details button."
 key Enter
@@ -282,13 +282,13 @@ wait for field "Message" in "Xeno" focused
 key Ctrl+N
 wait for field "Thread title" in "Xeno"
 wait for field "Message" in "Xeno" focused
-expect button "To" in "Xeno" value "Design"
-click button "To" in "Xeno"
-wait for button "Design" in "To" checked
-click button "Lince Fiote" in "To"
-wait for button "Lince Fiote" in "To" checked
+expect button "Participants" in "Xeno" value "Design"
+click button "Participants" in "Xeno"
+wait for button "Design" in "Xeno" checked
+click button "Lince Fiote" in "Xeno"
+wait for button "Lince Fiote" in "Xeno" checked
 key Escape
-wait gone button "Automatic" in "To"
+wait gone button "Automatic" in "Xeno"
 click field "Message" in "Xeno"
 type "Build a project card for the other team."
 key Enter

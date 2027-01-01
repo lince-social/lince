@@ -38,5 +38,5 @@ tree
 snapshot "draft"
 click button "Save Organ"
 wait for button "Open registered Organ"
-click button "Organs"
+click button "General" in "Xeno"
 wait for button "North test"

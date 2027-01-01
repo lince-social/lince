@@ -238,7 +238,7 @@ pub(crate) fn pairing_controls(
     page: Option<&str>,
 ) -> Result<Value, String> {
     if super::sync::organ_body(w, id).is_none() {
-        return Err("Reopen Add contact or Nearby in the approved Xeno.".into());
+        return Err("Reopen Pair Organ or Nearby in the approved Xeno.".into());
     }
     workspace_controls(w, id, page)
 }
@@ -251,7 +251,7 @@ pub(crate) fn workspace_controls(
     const PAGES: [(&str, &str); 3] = [
         ("Organs", "organ-page-1"),
         ("Nearby", "organ-page-2"),
-        ("Add contact", "organ-page-3"),
+        ("Pair Organ", "organ-page-3"),
     ];
     let organ = super::sync::organ_body(w, id);
     let parts = read_controls(w, id, organ)?;
@@ -292,7 +292,7 @@ pub(crate) fn workspace_controls(
                     for key in ["members", "events", "paste_types"] {
                         object.remove(key);
                     }
-                    if organ.is_some() && object.get("name").and_then(Value::as_str) != Some("Local contact name") {
+                    if organ.is_some() && object.get("name").and_then(Value::as_str) != Some("Local Organ name") {
                         object.remove("value");
                     }
                 }

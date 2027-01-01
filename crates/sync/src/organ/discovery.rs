@@ -245,7 +245,7 @@ pub(super) fn compose(p: &Rc<Panel>, w: &mut W, parent: Node, record: Option<&st
         ),
         field(
             "/request/draft/redistribute",
-            "Allow consenting contacts to spread this post",
+            "Allow consenting Organs to spread this post",
             boolean(),
             draft["redistribute"].clone(),
         ),

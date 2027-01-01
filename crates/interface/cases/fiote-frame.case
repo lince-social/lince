@@ -19,8 +19,8 @@ wait for group "Xeno"
 wait for field "Search" in "Xeno"
 wait for button "New thread" in "Xeno"
 wait for button "Settings" in "Xeno"
-wait for button "To" in "Xeno" value "Automatic"
-wait for combo "In" in "Xeno"
+wait for button "Participants" in "Xeno" value "Automatic"
+expect combo "In" in "Xeno" absent
 wait for field "Message" in "Xeno" focused
 wait for list "Threads" in "Xeno" value "1 thread"
 expect button "Thread 1*" in "Xeno" shown
@@ -54,6 +54,9 @@ expect field "Message" in "Xeno" focused
 expect field "Message" in "Xeno" value "First line\nsecond line"
 
 # 6. A picker opened by the keyboard closes with Escape and gives it back to its control.
+click button "Add to message" in "Xeno"
+click button "Link Record"
+wait for combo "In" in "Xeno"
 click combo "In" in "Xeno"
 key Escape
 expect combo "In" in "Xeno" focused
@@ -95,7 +98,7 @@ click button "← New thread" in "Xeno"
 wait for field "Message" in "Xeno" focused
 expect field "Message" in "Xeno" value "First line\nsecond line"
 expect list "Threads" in "Xeno" value "1 thread"
-expect button "To" in "Xeno" value "Automatic"
+expect button "Participants" in "Xeno" value "Automatic"
 
 # 11. Send takes the same route. Connecting returns to the unsent draft.
 # Only the next Enter starts Automatic in the Fiote's own threads.
@@ -110,7 +113,7 @@ wait gone button "Connect endpoint" in "Xeno"
 wait for field "Message" in "Xeno" focused
 expect field "Message" in "Xeno" value "First line\nsecond line"
 expect list "Threads" in "Xeno" value "1 thread"
-expect button "To" in "Xeno" value "Automatic"
+expect button "Participants" in "Xeno" value "Automatic"
 expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 key Enter
 wait for field "Thread title" in "Xeno" value "First line second line"

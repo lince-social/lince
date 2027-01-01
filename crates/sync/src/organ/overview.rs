@@ -310,7 +310,7 @@ pub(super) fn details(
                         address::editor(p, w, body, row, snap, &drafts);
                     }
                 }
-                _ => note(w, body, look::tr_text("This Organ is no longer a contact.")),
+                _ => note(w, body, look::tr_text("This Organ is no longer paired.")),
             }
         });
     });
@@ -351,29 +351,31 @@ fn identity_page(w: &mut W, body: Node, snap: Signal<Value>, uid: &str) {
 
 const CARD_HEIGHT: f32 = 112.;
 
-fn grid(w: &mut W, root: Node, capped: bool) -> Node {
-    let mut layout = look::column_layout().gap(look::PANEL_GAP);
-    if capped {
-        layout = layout.scroll_y();
-        layout.max[1] = CARD_HEIGHT * 3. + look::PANEL_GAP * 2.;
-    }
+fn grid(w: &mut W, root: Node, nearby: Option<usize>) -> Node {
     let grid = w.node(
         root,
-        if capped {
-            NodeKind::Scroll
-        } else {
-            NodeKind::Box
-        },
-        layout,
+        NodeKind::Scroll,
+        look::column_layout().scroll_y(),
         Visual::NONE,
     );
     let item = w.rows.item[root as usize];
     w.effect(move |w| {
-        let width = w.item_size(item)[0];
+        let [width, height] = w.item_size(item);
         let available = if width > 720. { width - 260. } else { width };
-        let cols = (available / (210. * w.theme_of(item).spacing()))
-            .floor()
-            .clamp(1., 6.) as u16;
+        let spacing = w.theme_of(item).spacing();
+        let cols = (available / (210. * spacing)).floor().clamp(1., 6.) as u16;
+        let size = match nearby {
+            None => Sizing::Fill(1.),
+            Some(count) => {
+                let rows = count.div_ceil(cols as usize).clamp(1, 3) as f32;
+                let wanted = rows * CARD_HEIGHT + (rows - 1.) * look::PANEL_GAP;
+                Sizing::Fixed(wanted.min((height / spacing - 252.).max(48.)))
+            }
+        };
+        let layout = look::column_layout()
+            .scroll_y()
+            .h(size)
+            .gap(look::PANEL_GAP);
         w.set_layout(
             grid,
             LayoutStyle {
@@ -442,8 +444,9 @@ fn public<'a>(data: &'a Value, uid: &str, topic: &str, key: &str) -> &'a str {
 }
 
 pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
-    let saved = grid(w, root, false);
+    let saved = grid(w, root, None);
     let nearby = look::column(w, root, look::PANEL_GAP);
+    let disclosure = look::row(w, root, 0.);
     w.effect(move |w| {
         let data = w.get(snap);
         let query = w.get(nav.search).trim().to_lowercase();
@@ -527,7 +530,7 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                 let (tile, top) = card(w, saved, name, &sub, &state, ink, move |w| {
                     nav.open(w, Route::Organ(target.clone(), Detail::Summary))
                 });
-                let mut actions = vec![if pin { "Unpin" } else { "Pin" }];
+                let mut actions = vec!["Edit Organ", if pin { "Unpin" } else { "Pin" }];
                 if !key.is_empty() {
                     actions.push("Copy public key")
                 }
@@ -547,6 +550,7 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                     &format!("Options for {name}"),
                     actions.iter().map(|s| look::tr_text(*s)).collect(),
                     move |w, i| match actions[i] {
+                        "Edit Organ" => nav.open(w, Route::Organ(uid.clone(), Detail::Summary)),
                         "Pin" | "Unpin" => {
                             let mut prefs = w.peek(nav.defaults).unwrap_or_default();
                             prefs["organ_pins"][&uid] = json!(!pin);
@@ -570,6 +574,7 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                         "claimed_name",
                         "node_id",
                         "fingerprint",
+                        "public_key",
                         "uid",
                         "address",
                     ]
@@ -583,20 +588,28 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                 look::tr_text("Nearby"),
                 filtered.len()
             );
-            button(w, nearby, &title, move |w| {
+            button(w, disclosure, &title, move |w| {
                 w.set(nav.nearby, Some(!expanded))
             });
             if !expanded {
                 return;
             }
             if filtered.is_empty() {
-                note(w, nearby, look::tr_text("No nearby Cells found."));
+                note(
+                    w,
+                    nearby,
+                    look::tr_text(if query.is_empty() {
+                        "No nearby Cells found."
+                    } else {
+                        "No matching Organs"
+                    }),
+                );
                 button(w, nearby, "Proximity settings", move |w| {
                     nav.open(w, Route::Settings)
                 });
                 return;
             }
-            let cards = grid(w, nearby, true);
+            let cards = grid(w, nearby, Some(filtered.len()));
             for r in filtered {
                 let node = string(r, "node_id").to_owned();
                 let name = r["name"]

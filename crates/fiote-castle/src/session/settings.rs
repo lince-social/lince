@@ -66,6 +66,9 @@ struct Login {
 }
 
 pub(super) struct State {
+    pub(super) filter: Signal<String>,
+    pub(super) roles: lince_sync::access::RoleNav,
+    prepare: Cell<Option<Section>>,
     providers: Signal<Providers>,
     pub(super) provider_action: Cell<u64>,
     connecting: Cell<bool>,
@@ -109,6 +112,9 @@ impl State {
 
     pub(super) fn reset(&self, w: &mut World) {
         self.drafts.borrow_mut().clear();
+        w.set(self.filter, String::new());
+        self.roles.reset(w);
+        self.prepare.set(None);
         self.provider_action
             .set(self.provider_action.get().wrapping_add(1));
         self.creating.set(false);
@@ -139,6 +145,9 @@ impl State {
     }
     pub(super) fn new(w: &mut World) -> Self {
         Self {
+            filter: w.signal(String::new()),
+            roles: lince_sync::access::RoleNav::new(w),
+            prepare: Cell::new(None),
             providers: w.signal(Providers::List),
             provider_action: Cell::new(0),
             connecting: Cell::new(false),
@@ -206,10 +215,87 @@ fn actor_row(p: &Rc<Panel>, w: &mut World, root: NodeIdx, id: &str, name: &str, 
     p.actor_link(w, row, id, name, fiote);
 }
 
+pub(super) fn actor_menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
+    use lince_controls::icon::{self, Icon};
+    if p.general.add_label(w) != Some("Add Actor") {
+        return;
+    }
+    let p = p.clone();
+    super::popover(
+        w,
+        anchor,
+        look::tr_text("Add Actor"),
+        [182., 96.],
+        move |w, root, close| {
+            let menu = w.node(
+                root,
+                NodeKind::Box,
+                look::column_layout().gap(5.).pad(6.),
+                Visual {
+                    fill: look::POPOVER,
+                    radius: look::RADIUS,
+                    ..Visual::NONE
+                },
+            );
+            for (glyph, label, name, fiote) in [
+                (Icon::Engine, "Fiote", "New Fiote", true),
+                (Icon::Person, "User", "New user", false),
+            ] {
+                let n = w.node(
+                    menu,
+                    NodeKind::Box,
+                    LayoutStyle::row()
+                        .w(Sizing::Fill(1.))
+                        .min_h(36.)
+                        .pad_xy(10., 6.)
+                        .gap(9.)
+                        .align(Align::Start, Align::Centre),
+                    Visual::NONE,
+                );
+                icon::glyph(w, n, glyph, 16., look::INK);
+                look::label(w, n, look::BODY, look::INK, look::tr_text(label));
+                let (p, close) = (p.clone(), close.clone());
+                look::make_button(w, n, Some(look::tr_text(name).into()), move |w| {
+                    close(w);
+                    if w.peek(p.page) != Some(Page::Settings(Section::General))
+                        || p.general.add_label(w) != Some("Add Actor")
+                    {
+                        return;
+                    }
+                    w.set(p.drawer, false);
+                    if fiote {
+                        w.set(p.settings.open, None);
+                        p.settings.creating.set(true);
+                        p.open_page(w, Page::Settings(Section::Fiotes));
+                    } else {
+                        p.general.new_user(w);
+                    }
+                });
+                look::menu_option(w, n, false);
+            }
+            menu
+        },
+        None,
+    );
+}
+
+fn filter(p: &Panel, w: &mut World, n: NodeIdx, words: &'static str) {
+    let query = p.settings.filter;
+    parts::only_when(w, n, move |w| {
+        let query = w.get(query);
+        query
+            .split_whitespace()
+            .all(|s| words.contains(&s.to_lowercase()))
+    });
+}
+
 fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let panel = lince_sync::Panel::new(w, p.item, lince_sync::Page::Organs);
     fiotes::dashboard(p, w);
-    let (agents, profiles, new) = (p.clone(), p.clone(), p.clone());
+    panel
+        .show_preparation
+        .set(p.settings.prepare.take() == Some(Section::General));
+    let (agents, profiles) = (p.clone(), p.clone());
     let actors = lince_sync::organ::Actors {
         fiotes: Some(Rc::new(move |w, root, organ, local, actors| {
             let fiotes = actors
@@ -229,18 +315,22 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             w.effect(move |w| {
                 let data = w.get(p.settings.list);
                 let rows = w.get(p.rows);
+                let query = w.get(p.general.actor_search).trim().to_lowercase();
+                let matches = |id: &str, name: &str| {
+                    name.to_lowercase().contains(&query) || id.to_lowercase().contains(&query)
+                };
                 w.untrack(|w| {
                     let mut shown = std::collections::BTreeSet::new();
                     if local && let Some(data) = data {
                         for f in parts::array(&data.visible["fiotes"]) {
                             let id = text(f, "record");
-                            if shown.insert(id.to_owned()) {
+                            if matches(id, text(f, "title")) && shown.insert(id.to_owned()) {
                                 actor_row(&p, w, list, id, text(f, "title"), true);
                             }
                         }
                     }
                     for (id, name) in &fiotes {
-                        if shown.insert(id.clone()) {
+                        if matches(id, name) && shown.insert(id.clone()) {
                             actor_row(&p, w, list, id, name, local);
                         }
                     }
@@ -249,6 +339,7 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                             .participants
                             .iter()
                             .find(|person| person.fiote() && person.id == row.actor)
+                            && matches(&person.id, &person.name)
                             && shown.insert(person.id.clone())
                         {
                             actor_row(&p, w, list, &person.id, &person.name, local);
@@ -259,11 +350,6 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                     }
                 })
             });
-        })),
-        create: Some(Rc::new(move |w| {
-            w.set(new.settings.open, None);
-            new.settings.creating.set(true);
-            new.open_page(w, Page::Settings(Section::Fiotes))
         })),
         profile: Some(Rc::new(move |w, root, id, name, link| {
             if link {
@@ -380,18 +466,57 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
             }
         });
         p.settings.want.take();
+        w.set(p.settings.filter, String::new());
         match section {
             Section::General => general(p, w, page),
-            Section::Roles => lince_sync::access::roles(w, page, p.item),
+            Section::Roles => {
+                let panel = p.clone();
+                lince_sync::access::roles(
+                    w,
+                    page,
+                    p.item,
+                    p.settings.roles,
+                    p.settings.prepare.take() == Some(Section::Roles),
+                    Rc::new(move |w, id, organ, fiote| {
+                        if organ {
+                            panel.general.details(w, id);
+                            panel.open_page(w, Page::Settings(Section::General));
+                        } else {
+                            panel.open_actor(w, id, fiote);
+                        }
+                    }),
+                );
+            }
             Section::Fiotes => fiotes::show(p, w, page),
             Section::Threads => threads::show(p, w, page),
             Section::Providers | Section::Voice => {
                 let body = parts::scroll(w, page);
                 let providers = look::column(w, body, look::PANEL_GAP);
+                filter(
+                    p,
+                    w,
+                    providers,
+                    "ai providers accounts keys endpoint model connect sign in programs",
+                );
                 providers::show(p, w, providers);
                 #[cfg(unix)]
-                mcp::show(p, w, body);
+                {
+                    let mcp = look::column(w, body, look::PANEL_GAP);
+                    filter(
+                        p,
+                        w,
+                        mcp,
+                        "mcp clients agent server connections pairing tools",
+                    );
+                    mcp::show(p, w, mcp);
+                }
                 let voice = look::column(w, body, look::PANEL_GAP);
+                filter(
+                    p,
+                    w,
+                    voice,
+                    "voice microphone audio speech dictation wake sound downloads spoken replies",
+                );
                 let top = parts::head(w, voice);
                 parts::title(w, top, "Voice");
                 super::voice::mount(p, w, top, voice);
@@ -402,6 +527,12 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
             Section::Advanced => {
                 let body = parts::scroll(w, page);
                 let grants = look::column(w, body, look::PANEL_GAP);
+                filter(
+                    p,
+                    w,
+                    grants,
+                    "permissions approvals grants revoke access tools commands connections",
+                );
                 permissions::show(p, w, grants);
                 advanced::show(p, w, body);
             }

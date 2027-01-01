@@ -62,7 +62,7 @@ wait gone field "Ollama server" in "Xeno"
 wait for field "Message" in "Xeno" value "Build a project card here with a note and a button for details."
 expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 wait for field "Message" in "Xeno" focused
-expect button "To" in "Xeno" value "Automatic"
+expect button "Participants" in "Xeno" value "Automatic"
 wait for button "Inspect context" in "Xeno" value "Estimated context · * · <1% · draft ≈21 tokens · inspect"
 wait rest
 snapshot "ready"

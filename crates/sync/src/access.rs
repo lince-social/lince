@@ -7,7 +7,6 @@ fn send(p: &Rc<Panel>, w: &mut W, v: Value) {
     p.send(w, Request::Access(Command(v)));
 }
 
-const PAGE: usize = 8;
 const TITLE: f32 = 22.;
 const HEADING: f32 = 18.;
 const LINE: f32 = 14.;
@@ -33,40 +32,75 @@ fn names(row: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn roles(w: &mut W, root: Node, item: ItemId) {
+type OpenProfile = Rc<dyn Fn(&mut W, &str, bool, bool)>;
+
+#[derive(Clone, Copy)]
+pub struct RoleNav {
+    pub search: Signal<String>,
+    pub create: Signal<bool>,
+    selected: Signal<Option<String>>,
+    tab: Signal<usize>,
+}
+
+impl RoleNav {
+    pub fn new(w: &mut W) -> Self {
+        Self {
+            search: w.signal(String::new()),
+            create: w.signal(false),
+            selected: w.signal(None),
+            tab: w.signal(0),
+        }
+    }
+    pub fn reset(self, w: &mut W) {
+        w.set(self.search, String::new());
+        w.set(self.create, false);
+        w.set(self.selected, None);
+        w.set(self.tab, 0);
+    }
+    pub fn new_role(self, w: &mut W) {
+        if w.peek(self.create) == Some(true) {
+            self.choose(w, String::new())
+        }
+    }
+    fn choose(self, w: &mut W, id: String) {
+        w.set(self.tab, 0);
+        w.set(self.selected, Some(id));
+    }
+}
+
+pub fn roles(
+    w: &mut W,
+    root: Node,
+    item: ItemId,
+    nav: RoleNav,
+    prepare: bool,
+    profile: OpenProfile,
+) {
     let p = Panel::new(w, item, Page::Access);
-    let scroll = w.node(
-        root,
-        NodeKind::Scroll,
-        look::column_layout()
-            .h(Sizing::Fill(1.))
-            .scroll_y()
-            .gap(look::PANEL_GAP)
-            .pad(look::PANEL_PAD),
-        Visual::NONE,
-    );
-    let root = scroll;
-    let p = &p;
+    p.show_preparation.set(prepare);
     let catalog = w.signal(Rc::new(Vec::<Value>::new()));
-    let ready = w.signal(false);
     let generation = w.signal(0u32);
+    let ready = w.signal(false);
     let panel = p.clone();
     w.effect(move |w| {
         w.get(generation);
         w.untrack(|w| {
             panel.watch(w, Page::Access, move |w, data| {
-                let entries = data.as_array().cloned().unwrap_or_default();
-                w.set(catalog, Rc::new(entries));
-                w.set(ready, true);
+                w.set(
+                    catalog,
+                    Rc::new(data.as_array().cloned().unwrap_or_default()),
+                );
+                w.set(ready, data.is_array());
             })
         });
     });
-    build(p, w, root, catalog, ready, generation);
+    build(&p, w, root, catalog, ready, generation, nav, profile);
     if let Some(bridge) = w.ext::<Behaviors>() {
-        (bridge.mount)(w, p, scroll, false);
+        (bridge.mount)(w, &p, root, false);
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build(
     p: &Rc<Panel>,
     w: &mut W,
@@ -74,121 +108,177 @@ fn build(
     catalog: Signal<Rc<Vec<Value>>>,
     ready: Signal<bool>,
     generation: Signal<u32>,
+    nav: RoleNav,
+    profile: OpenProfile,
 ) {
-    look::label(w, root, TITLE, look::INK, look::tr(look::Tr::Roles));
-    let page = w.signal(0usize);
-    let selected = w.signal(None::<String>);
-    let tabs = look::wrap_row(w, root);
-    button(w, tabs, look::tr(look::Tr::Refresh), move |w| {
+    let header = look::row(w, root, look::COLUMN_GAP);
+    let title = look::label(w, header, TITLE, look::INK, look::tr(look::Tr::Roles));
+    w.set_layout(title, LayoutStyle::default().w(Sizing::Fill(1.)));
+    button(w, header, look::tr(look::Tr::Refresh), move |w| {
         let n = w.peek(generation).unwrap_or(0);
         w.set(generation, n.wrapping_add(1));
     });
-    let status = p.status;
-    let n = w.bound_label(
-        root,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        look::text(LINE, look::INK),
-        move |w| {
-            let s = w.get(status);
-            if s.is_empty() {
-                "Select an entry or create one.".into()
-            } else {
-                s
-            }
-        },
-    );
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Label,
-            name: Some("Status".into()),
-            live: Some(lince_content::rows::Live::Polite),
-            ..Default::default()
-        },
-    );
-    let list = look::stack(w, root);
+    let (status, busy) = (p.status, p.busy);
+    let notice = look::column(w, root, 0.);
     w.effect(move |w| {
-        let (all, at) = (w.get(catalog), w.get(page));
-        w.untrack(|w| entries(w, list, &all, at, page, selected));
-    });
-    let editor = look::stack(w, root);
-    let p = p.clone();
-    w.effect(move |w| {
-        let (chosen, all, ready) = (w.get(selected), w.get(catalog), w.get(ready));
-        w.untrack(|w| {
-            if !ready {
-                return line(w, editor, "Waiting for Roles. Use Refresh to retry.");
-            }
-            let entry = chosen.as_ref().and_then(|id| {
-                all.iter()
-                    .find(|r| string(r, "kind") == "role" && id_of(r) == *id)
+        let s = if w.get(busy) {
+            Arc::from(look::tr_text("Saving…"))
+        } else {
+            w.get(status)
+        };
+        if !s.is_empty() {
+            w.untrack(|w| {
+                look::report(w, notice, "Status", move |_| s.clone());
             });
-            if chosen.is_some() && entry.is_none() {
-                return line(
-                    w,
-                    editor,
-                    "This entry is no longer available. Refresh or select another.",
-                );
+        }
+    });
+    let list = look::wrap_row(w, root);
+    let page = w.signal(0usize);
+    w.effect(move |w| {
+        w.get(nav.search);
+        w.set(page, 0);
+    });
+    w.effect(move |w| {
+        let all = w.get(catalog);
+        let roles = all
+            .iter()
+            .filter(|r| r["kind"] == "role")
+            .collect::<Vec<_>>();
+        let create = roles.iter().any(|r| r["create"] == true)
+            || all.iter().any(|r| {
+                r["kind"] == "permission_catalog"
+                    && r["role_read"] == true
+                    && r["role_create"] == true
+            });
+        let selected = w.get(nav.selected);
+        let query = w.get(nav.search).trim().to_lowercase();
+        let at = w.get(page);
+        w.untrack(|w| {
+            w.set(nav.create, create);
+            if !w.get(ready) {
+                return;
             }
-            role(&p, w, editor, entry, &all);
+            let available = selected.as_ref().is_some_and(|id| {
+                (id.is_empty() && create) || roles.iter().any(|r| id_of(r) == *id)
+            });
+            if !available {
+                let first = roles
+                    .first()
+                    .map(|r| id_of(r))
+                    .or_else(|| create.then(String::new));
+                if first != selected {
+                    w.set(nav.selected, first);
+                    w.set(nav.tab, 0);
+                }
+            }
+            let matches = roles
+                .iter()
+                .filter(|r| string(r, "name").to_lowercase().contains(&query))
+                .collect::<Vec<_>>();
+            let pages = matches.len().div_ceil(8);
+            let at = at.min(pages.saturating_sub(1));
+            if at > 0 {
+                button(w, list, look::tr(look::Tr::Previous), move |w| {
+                    w.set(page, at - 1)
+                });
+            }
+            for row in matches.iter().skip(at * 8).take(8) {
+                let id = id_of(row);
+                let current = selected.as_ref() == Some(&id);
+                let n = look::button(w, list, string(row, "name"), move |w| {
+                    nav.choose(w, id.clone())
+                });
+                look::bind_button_selection(w, n, move |_| current);
+            }
+            if at + 1 < pages {
+                button(w, list, look::tr(look::Tr::Next), move |w| {
+                    w.set(page, at + 1)
+                });
+            }
+            if matches.is_empty() && !roles.is_empty() {
+                line(w, list, look::tr_text("No matching Roles"));
+            }
         });
     });
-}
-
-#[allow(clippy::too_many_arguments)]
-fn entries(
-    w: &mut W,
-    list: Node,
-    all: &[Value],
-    at: usize,
-    page: Signal<usize>,
-    selected: Signal<Option<String>>,
-) {
-    let shown: Vec<&Value> = all.iter().filter(|r| string(r, "kind") == "role").collect();
-    let count = shown.len();
-    let at = at.min(count.saturating_sub(1) / PAGE);
-    let heading = look::wrap_row(w, list);
-    look::label(
-        w,
-        heading,
-        HEADING,
-        look::INK,
-        &format!("{} ({count})", look::tr(look::Tr::Roles)),
+    let editor = w.node(
+        root,
+        NodeKind::Scroll,
+        look::column_layout()
+            .h(Sizing::Fill(1.))
+            .scroll_y()
+            .gap(look::PANEL_GAP)
+            .pad(look::FOCUS_PAD),
+        Visual::NONE,
     );
-    button(w, heading, "New Role", move |w| w.set(selected, None));
-    for row in shown.iter().skip(at * PAGE).take(PAGE) {
-        let id = id_of(row);
-        let name = string(row, "name");
-        let name = if name.is_empty() {
-            string(row, "head")
-        } else {
-            name
-        };
-        button(w, list, name, move |w| w.set(selected, Some(id.clone())));
-    }
-    if count == 0 {
-        line(w, list, "No entries to show.");
-    }
-    if count > PAGE {
-        let controls = look::wrap_row(w, list);
-        if at > 0 {
-            button(w, controls, look::tr(look::Tr::Previous), move |w| {
-                w.set(page, at - 1)
-            });
-        }
-        look::label(
-            w,
-            controls,
-            LINE,
-            look::INK,
-            &format!("Page {} of {}", at + 1, count.div_ceil(PAGE)),
-        );
-        if (at + 1) * PAGE < count {
-            button(w, controls, look::tr(look::Tr::Next), move |w| {
-                w.set(page, at + 1)
-            });
-        }
-    }
+    let panel = p.clone();
+    let active = w.memo(move |w| {
+        let all = w.get(catalog);
+        let selected = w.get(nav.selected);
+        let current = all
+            .iter()
+            .find(|r| r["kind"] == "role" && Some(id_of(r)) == selected)
+            .cloned();
+        (
+            selected,
+            current,
+            w.get(ready),
+            w.get(nav.create),
+            w.get(nav.tab),
+        )
+    });
+    let drafts = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    w.effect(move |w| {
+        let (id, entry, loaded, create, tab) = w.read(active);
+        w.untrack(|w| {
+            if !loaded {
+                return line(w, editor, look::tr_text("Loading Roles…"));
+            }
+            if let Some(row) = entry {
+                role(
+                    &panel,
+                    w,
+                    editor,
+                    &row,
+                    catalog,
+                    nav,
+                    tab,
+                    profile.clone(),
+                    drafts.clone(),
+                );
+            } else if id.as_deref() == Some("") && create {
+                let name = caption_field(w, editor, "Role name", "", 100);
+                let panel = panel.clone();
+                look::guarded_button(
+                    w,
+                    editor,
+                    look::tr_text("Create Role"),
+                    panel.busy,
+                    move |w| {
+                        let name = value(w, name).trim().to_owned();
+                        if name.is_empty() {
+                            return w.set(panel.status, "Enter a Role name.".into());
+                        }
+                        if w.get(catalog).iter().any(|r| {
+                            r["kind"] == "role" && string(r, "name").eq_ignore_ascii_case(&name)
+                        }) {
+                            return w.set(panel.status, "This Role already exists.".into());
+                        }
+                        panel.call(
+                            w,
+                            Request::Access(Command(json!({"action":"create-role","name":name}))),
+                            move |w, result| {
+                                if let Some(id) = result["created"].as_str() {
+                                    nav.choose(w, id.into());
+                                }
+                            },
+                        );
+                    },
+                );
+            } else {
+                line(w, editor, look::tr_text("Roles unavailable"));
+            }
+        });
+    });
 }
 
 pub(super) fn organ_role(p: &Rc<Panel>, w: &mut W, parent: Node, uid: &str, all: &[Value]) {
@@ -632,117 +722,270 @@ fn standing(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, uid: String) {
     });
 }
 
-fn role(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Value]) {
-    let Some(row) = entry else {
-        look::label(w, parent, HEADING, look::INK, "New Role");
-        let name = caption_field(w, parent, "Role name", "", 100);
-        let panel = p.clone();
-        button(w, parent, "Create Role", move |w| {
-            let name = value(w, name);
-            send(&panel, w, json!({"action":"create-role","name":name}));
-        });
-        line(
-            w,
-            parent,
-            "Create the Role, then select it to set its permissions.",
-        );
-        return;
-    };
-    look::label(w, parent, HEADING, look::INK, "Edit Role");
-    let role = string(row, "name").to_owned();
-    let id = row["id"]
-        .as_str()
-        .and_then(|v| v.parse::<i64>().ok())
-        .or_else(|| row["id"].as_i64())
-        .unwrap_or(0);
-    let rev = row["revision"].as_i64().unwrap_or(0);
-    let name = caption_field(w, parent, "Role name", &role, 100);
-    let controls = look::wrap_row(w, parent);
-    let panel = p.clone();
-    button(w, controls, "Rename Role", move |w| {
-        let name = value(w, name);
-        send(
-            &panel,
-            w,
-            json!({"action":"rename-role","role":id,"name":name,"expected_revision":rev}),
-        );
-    });
-    let asking = w.signal(false);
-    button(w, controls, "Delete Role…", move |w| w.set(asking, true));
-    let question = look::stack(w, parent);
-    let panel = p.clone();
-    w.effect(move |w| {
-        if !w.get(asking) {
-            return;
+type PolicyDrafts = Rc<RefCell<std::collections::BTreeMap<String, (String, i64)>>>;
+
+fn assignments(w: &mut W, parent: Node, row: &Value, all: &[Value], open: OpenProfile) {
+    let role = string(row, "name");
+    let id = id_of(row);
+    let mut count = 0;
+    for entry in all {
+        if entry["kind"] == "organ_role"
+            && entry["role_id"]
+                .as_i64()
+                .is_some_and(|v| v.to_string() == id)
+        {
+            let uid = string(entry, "organ").to_owned();
+            let link = open.clone();
+            button(w, parent, &format!("Organ default · {uid}"), move |w| {
+                link(w, &uid, true, false)
+            });
+            count += 1;
         }
-        let panel = panel.clone();
-        w.untrack(|w| {
-            line(
-                w,
-                question,
-                "Delete this Role? Reassign everyone using it first.",
-            );
-            let row = look::wrap_row(w, question);
-            button(w, row, look::tr(look::Tr::DeleteRole), move |w| {
-                send(
-                    &panel,
-                    w,
-                    json!({"action":"delete-role","role":id,"expected_revision":rev}),
-                )
-            });
-            button(w, row, look::tr(look::Tr::Cancel), move |w| {
-                w.set(asking, false)
-            });
-        });
-    });
-    line(
-        w,
-        parent,
-        "Permissions · changes save immediately for everyone with this Role",
-    );
-    look::paragraph(
-        w,
-        parent,
-        look::STATUS,
-        look::INK,
-        "Managing Record visibility and Concepts requires permission:assign. Workspace editing grants no Record authority. Manual and resumed Rules execute as the person invoking them.",
-    );
-    let controls = look::wrap_row(w, parent);
-    let keys: Vec<&str> = all
-        .iter()
-        .filter(|r| r["kind"] == "permission_catalog")
-        .flat_map(|e| rows(e, "keys").iter().filter_map(Value::as_str))
-        .collect();
-    for permission in &keys {
-        let granted = rows(row, "permissions").iter().any(|v| v == permission);
-        let (panel, permission, r) = (p.clone(), (*permission).to_owned(), role.clone());
+        if entry["kind"] != "user" {
+            continue;
+        }
+        let direct = rows(entry, "direct_roles").iter().any(|r| r == role);
+        let inherited = entry["inherited_role"] == role;
+        let source = match (direct, inherited) {
+            (true, true) => "Direct + Organ",
+            (true, false) => "Direct",
+            (false, true) => "Organ",
+            _ => continue,
+        };
+        let uid = id_of(entry);
+        let fiote = entry["fiote"] == true;
+        let link = open.clone();
+        let name = string(entry, "name");
+        let status = if entry["active"] == false {
+            " · Inactive"
+        } else {
+            ""
+        };
         button(
             w,
+            parent,
+            &format!("{name} · {source}{status}"),
+            move |w| link(w, &uid, false, fiote),
+        );
+        count += 1;
+    }
+    if row["users_visible"] != true {
+        line(w, parent, "Assignments unavailable");
+    } else if count == 0 {
+        line(w, parent, "No visible assignments");
+    }
+}
+
+fn permission_list(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, all: &[Value]) {
+    let Some(catalog) = all
+        .iter()
+        .find(|e| e["kind"] == "permission_catalog" && !rows(e, "keys").is_empty())
+    else {
+        return line(w, parent, look::tr_text("Permission catalog unavailable."));
+    };
+    let keys = names(catalog, "keys");
+    let assignable = names(catalog, "assignable");
+    let granted = names(row, "permissions");
+    let role = string(row, "name").to_owned();
+    let edit = row["assign"] == true;
+    let head = look::row(w, parent, look::COLUMN_GAP);
+    let query = look::input(
+        w,
+        head,
+        LayoutStyle::default()
+            .min_h(look::BUTTON_MIN_H)
+            .pad(look::INPUT_PAD)
+            .w(Sizing::Fill(1.)),
+        look::tr_text("Search permissions"),
+        "",
+        256,
+    );
+    look::label(
+        w,
+        head,
+        look::SMALL,
+        look::MUTED,
+        &format!(
+            "{} / {} {}",
+            granted.len(),
+            keys.len(),
+            look::tr_text("granted")
+        ),
+    );
+    if !edit {
+        line(w, parent, look::tr_text("Read only"));
+    }
+    let list = look::column(w, parent, 4.);
+    let p = p.clone();
+    w.effect(move |w|{
+        let q=w.field_value(query).map_or_else(String::new,|(s,_)|s.trim().to_lowercase());
+        let busy=w.get(p.busy);
+        w.untrack(|w|{
+            let mut groups=std::collections::BTreeMap::<&str,Vec<&str>>::new();
+            for key in &keys {
+                if key.contains(&q)||key.replace([':', '_']," ").contains(&q) {
+                    groups.entry(key.split_once(':').map_or("General",|v|v.0)).or_default().push(key);
+                }
+            }
+            if groups.is_empty(){line(w,list,look::tr_text("No matching permissions"));}
+            for (group,options) in groups {
+                let mut subject=group.replace('_'," ");
+                if let Some(c)=subject.get_mut(0..1){c.make_ascii_uppercase()}
+                look::label(w,list,look::SECTION,look::INK,look::tr_text(&subject));
+                for key in options {
+                    let held=granted.iter().any(|s|s==key);
+                    let writable=edit && assignable.iter().any(|s|s==key);
+                    let mut operation=key.split_once(':').map_or(key,|v|v.1).replace('_'," ");
+                    if let Some(c)=operation.get_mut(0..1){c.make_ascii_uppercase()}
+                    let line=look::row(w,list,look::COLUMN_GAP);
+                    let (panel,role,key)=(p.clone(),role.clone(),key.to_owned());
+                    let change=key.clone();
+                    let control=look::switch_as(w,line,&key,Some(look::tr_text(&operation)),move |_|held,move |w|{
+                        if writable && w.peek(panel.busy)==Some(false) {
+                            send(&panel,w,json!({"action":if held{"revoke-permission"}else{"grant-permission"},"role":role,"permission":change}));
+                        }
+                    });
+                    if !writable||busy{
+                        if let Some(s)=w.rows.semantics.get_mut(&control){s.disabled=true;}
+                        if let Some(h)=w.rows.handlers.get_mut(&control){h.focusable=false;}
+                    }
+                    w.label(line,LayoutStyle::default().w(Sizing::Fill(1.)).clip(),look::text(look::SMALL,look::MUTED),&key);
+                }
+            }
+        })
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn role(
+    p: &Rc<Panel>,
+    w: &mut W,
+    parent: Node,
+    row: &Value,
+    catalog: Signal<Rc<Vec<Value>>>,
+    nav: RoleNav,
+    tab: usize,
+    open: OpenProfile,
+    drafts: PolicyDrafts,
+) {
+    let role = string(row, "name").to_owned();
+    let key = id_of(row);
+    let Ok(id) = key.parse::<i64>() else {
+        return line(w, parent, "Invalid Role ID");
+    };
+    let rev = row["revision"].as_i64().unwrap_or(0);
+    let controls = look::wrap_row(w, parent);
+    if row["update"] == true {
+        let name = caption_field(w, controls, "Role name", &role, 100);
+        let panel = p.clone();
+        look::guarded_button(
+            w,
             controls,
-            &format!("{} {permission}", if granted { "On" } else { "Off" }),
+            look::tr_text("Rename Role"),
+            p.busy,
             move |w| {
+                let name = value(w, name);
                 send(
                     &panel,
                     w,
-                    json!({"action":if granted{"revoke-permission"}else{"grant-permission"},"role":r,"permission":permission}),
-                )
+                    json!({"action":"rename-role","role":id,"name":name,"expected_revision":rev}),
+                );
             },
         );
+    } else {
+        look::label(w, controls, HEADING, look::INK, &role);
     }
-    if keys.is_empty() {
-        line(w, parent, "Permission catalog unavailable.");
+    if row["delete"] == true {
+        let asking = w.signal(false);
+        button(w, controls, "Delete Role…", move |w| w.set(asking, true));
+        let question = look::stack(w, parent);
+        let (panel, entry, link) = (p.clone(), row.clone(), open.clone());
+        w.effect(move |w| {
+            if !w.get(asking) {
+                return;
+            }
+            let all = w.get(catalog);
+            let panel = panel.clone();
+            w.untrack(|w| {
+                line(w, question, &format!("Delete {}?", string(&entry, "name")));
+                assignments(w, question, &entry, &all, link.clone());
+                let actions = look::wrap_row(w, question);
+                look::guarded_button(
+                    w,
+                    actions,
+                    look::tr(look::Tr::DeleteRole),
+                    panel.busy,
+                    move |w| {
+                        panel.call(
+                            w,
+                            Request::Access(Command(
+                                json!({"action":"delete-role","role":id,"expected_revision":rev}),
+                            )),
+                            move |w, _| w.set(nav.selected, None),
+                        );
+                    },
+                );
+                button(w, actions, look::tr(look::Tr::Cancel), move |w| {
+                    w.set(asking, false)
+                });
+            });
+        });
     }
-    look::label(w, parent, HEADING, look::INK, "Record policy");
-    line(
-        w,
-        parent,
-        "Role grants add together. Each grant names its operation, selector, properties and assertion changes.",
-    );
+    let tabs = look::wrap_row(w, parent);
+    for (i, label) in ["Permissions", "Assigned to", "Record policy"]
+        .into_iter()
+        .enumerate()
+    {
+        let n = look::button(w, tabs, look::tr_text(label), move |w| w.set(nav.tab, i));
+        look::bind_button_selection(w, n, move |_| tab == i);
+    }
+    if tab < 2 {
+        let (panel, entry) = (p.clone(), row.clone());
+        w.effect(move |w| {
+            let all = w.get(catalog);
+            w.untrack(|w| {
+                if tab == 0 {
+                    permission_list(&panel, w, parent, &entry, &all)
+                } else {
+                    assignments(w, parent, &entry, &all, open.clone())
+                }
+            });
+        });
+        return;
+    }
+    if !w
+        .get(catalog)
+        .iter()
+        .any(|r| r["kind"] == "permission_catalog")
+    {
+        return line(w, parent, "Record policy unavailable");
+    }
     let existing = row
         .get("policy")
         .filter(|v| v.is_object())
         .cloned()
         .unwrap_or_else(|| json!({"read":{"all":[]},"grants":[]}));
+    if row["assign"] != true || row["update"] != true {
+        line(w, parent, look::tr_text("Read only"));
+        line(w, parent, &pretty(&existing));
+        return;
+    }
+    let revision = row["policy_revision"].as_i64().unwrap_or(0);
+    let original = pretty(&existing);
+    let (content, policy_rev) = drafts
+        .borrow()
+        .get(&key)
+        .cloned()
+        .unwrap_or_else(|| (original.clone(), revision));
+    if revision != policy_rev {
+        line(w, parent, "Policy changed. Reload to discard your draft.");
+        let copy = drafts.clone();
+        let uid = key.clone();
+        button(w, parent, "Reload policy", move |w| {
+            copy.borrow_mut().remove(&uid);
+            w.set(nav.tab, 0);
+        });
+    }
     line(w, parent, "Policy");
     let policy = w.field(
         parent,
@@ -768,21 +1011,30 @@ fn role(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Va
     if let Some(f) = w.fields.get_mut(&policy) {
         f.field.max_chars = 65536;
     }
-    w.set_field_text(policy, &pretty(&existing));
+    w.set_field_text(policy, &content);
+    let (copy, uid) = (drafts.clone(), key.clone());
+    w.effect(move |w| {
+        if let Some((text, _)) = w.field_value(policy) {
+            if text.as_ref() == original {
+                copy.borrow_mut().remove(&uid);
+            } else {
+                copy.borrow_mut()
+                    .insert(uid.clone(), (text.to_string(), policy_rev));
+            }
+        }
+    });
     grants(p, w, parent, policy);
     super::policy::controls(w, parent, policy, false, p.status);
-    let policy_rev = row["policy_revision"].as_i64().unwrap_or(0);
     let panel = p.clone();
     button(
         w,
         parent,
         "Save Record policy",
         move |w| match serde_json::from_str::<Value>(&value(w, policy)) {
-            Ok(v) => send(
-                &panel,
-                w,
-                json!({"action":"set-role-policy","role":role,"policy":v,"expected_revision":policy_rev}),
-            ),
+            Ok(v) => {
+                let (drafts, key) = (drafts.clone(), key.clone());
+                panel.call(w,Request::Access(Command(json!({"action":"set-role-policy","role":role,"policy":v,"expected_revision":policy_rev}))),move |_,_|{drafts.borrow_mut().remove(&key);});
+            }
             Err(e) => w.set(panel.status, e.to_string().into()),
         },
     );
@@ -1013,14 +1265,24 @@ mod tests {
                 w.signal(false),
                 w.signal(0u32),
             );
-            build(&p, w, root, catalog, ready, generation);
+            let nav = RoleNav::new(w);
+            build(
+                &p,
+                w,
+                root,
+                catalog,
+                ready,
+                generation,
+                nav,
+                Rc::new(|_, _, _, _| {}),
+            );
             k.set(Some((catalog, ready)));
         });
         let (catalog, ready) = kept.get().expect("built");
         d.w().set(catalog, Rc::new(vec![
             json!({"kind":"user","id":"u1","name":"Ana","username":"ana","roles":["Owner"],"has_credentials":true,"active":true}),
-            json!({"kind":"role","id":"7","name":"Owner","revision":1,"permissions":["read"],"policy":{"read":{"all":[]},"grants":[{"operation":"update","selector":{"kind_eq":"plain"},"properties":["head"],"assertions_add":[],"assertions_remove":[]}]}}),
-            json!({"kind":"permission_catalog","keys":["read","assign"]}),
+            json!({"kind":"role","id":"7","name":"Owner","revision":1,"assign":true,"update":true,"permissions":["read"],"policy":{"read":{"all":[]},"grants":[{"operation":"update","selector":{"kind_eq":"plain"},"properties":["head"],"assertions_add":[],"assertions_remove":[]}]}}),
+            json!({"kind":"permission_catalog","keys":["read","assign"],"assignable":["read","assign"]}),
         ]));
         d.w().set(ready, true);
         d.pump();
@@ -1046,10 +1308,13 @@ mod tests {
         d.click(Role::Button, "Owner").expect("the Role");
         d.pump();
         assert!(
-            d.find(Role::Button, "On read").is_some()
-                && d.find(Role::Button, "Off assign").is_some(),
-            "the old permission buttons"
+            d.find(Role::CheckBox, "read")
+                .is_some_and(|n| d.c.w.rows.semantics[&n].checked == Some(true))
+                && d.find(Role::CheckBox, "assign")
+                    .is_some_and(|n| d.c.w.rows.semantics[&n].checked == Some(false))
         );
+        d.click(Role::Button, "Record policy").unwrap();
+        d.pump();
         assert!(
             d.find(Role::Label, "Grant 1 · Update").is_some(),
             "the draft's grant"
@@ -1099,14 +1364,26 @@ mod tests {
                 w.signal(false),
                 w.signal(0u32),
             );
-            build(&p, w, root, catalog, ready, generation);
+            let nav = RoleNav::new(w);
+            build(
+                &p,
+                w,
+                root,
+                catalog,
+                ready,
+                generation,
+                nav,
+                Rc::new(|_, _, _, _| {}),
+            );
             k.set(Some((catalog, ready)));
         });
         let (catalog, ready) = kept.get().expect("built");
-        d.w().set(catalog, Rc::new(vec![json!({"kind":"role","id":"7","name":"Owner","revision":1,"permissions":[],"policy":{"read":{"kind_eq":"plain"},"grants":[]}})]));
+        d.w().set(catalog, Rc::new(vec![json!({"kind":"role","id":"7","name":"Owner","revision":1,"assign":true,"update":true,"permissions":[],"policy":{"read":{"kind_eq":"plain"},"grants":[]}}),json!({"kind":"permission_catalog","keys":["read"]})]));
         d.w().set(ready, true);
         d.pump();
         d.click(Role::Button, "Owner").expect("the Role");
+        d.pump();
+        d.click(Role::Button, "Record policy").unwrap();
         d.pump();
         d.click(Role::Button, "Edit read selector with Protein")
             .expect("the old button");

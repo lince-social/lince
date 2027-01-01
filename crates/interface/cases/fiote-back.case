@@ -36,13 +36,13 @@ expect field "Search" in "Xeno" shown
 
 # 2. The draft becomes the thread's first message. To's picker turns Automatic off: no Fiote
 #    answers this thread for people.
-click button "To" in "Xeno"
-wait for button "Automatic" in "To" checked
-click button "Automatic" in "To"
-wait for button "Automatic" in "To" unchecked
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+click button "Automatic" in "Xeno"
+wait for button "Automatic" in "Xeno" unchecked
 key Escape
-wait gone button "Automatic" in "To"
-expect button "To" in "Xeno" value "No Fiote will answer"
+wait gone button "Automatic" in "Xeno"
+expect button "Participants" in "Xeno" value "No Fiote will answer"
 click field "Message" in "Xeno"
 key End
 key Enter

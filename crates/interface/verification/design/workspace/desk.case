@@ -9,8 +9,8 @@ click button "Settings" in "Xeno"
 wait for button "Lince" in "Xeno"
 settle 0.7
 click button "Add Organ"
-click button "Add contact"
-click field "Local contact name"
+click button "Pair Organ"
+click field "Local Organ name"
 key Ctrl+A
 type "Luna"
 camera -138 -432
@@ -53,7 +53,7 @@ settle 0.4
 edit off
 wait gone group "Edit panel"
 settle 0.4
-click field "Local contact name"
+click field "Local Organ name"
 edit on
 wait for group "Edit panel"
 settle 0.5
@@ -99,19 +99,19 @@ camera 0 0
 settle 0.7
 click button "Nearby" in "Xeno"
 settle 0.5
-expect field "Local contact name" absent
-click button "Add contact" in "Xeno"
+expect field "Local Organ name" absent
+click button "Pair Organ" in "Xeno"
 settle 0.5
 click field "Editable text in Sand" #3
 key Ctrl+A
-type "Add contact"
+type "Pair Organ"
 settle 0.7
 expect field "Editable text in Sand" count 4
 expect field "Editable text in Sand" #1 value "11  Reconnect looks like another page."
 expect field "Editable text in Sand" #2 value "12  Keep the current destination in view."
-expect field "Editable text in Sand" #3 value "Add contact"
+expect field "Editable text in Sand" #3 value "Pair Organ"
 expect field "Editable text in Sand" #4 value "Other pages"
-expect field "Local contact name" value "Luna"
+expect field "Local Organ name" value "Luna"
 expect field "Assistant request" in "Xeno" value "Name the current page. Keep my draft. Do not submit."
 tree
 snapshot "together"

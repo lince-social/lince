@@ -9,11 +9,11 @@ click button "Settings" in "Xeno"
 wait for button "Lince" in "Xeno"
 settle 0.6
 click button "Add Organ"
-click button "Add contact"
-click field "Local contact name"
+click button "Pair Organ"
+click field "Local Organ name"
 key Ctrl+A
 type "Luna"
-expect field "Local contact name" value "Luna"
+expect field "Local Organ name" value "Luna"
 camera 60 -160
 settle 0.35
 place "Editable text"
@@ -36,11 +36,11 @@ settle 0.5
 tree
 click button "Nearby"
 settle 0.5
-expect field "Local contact name" absent
-click button "Add contact"
+expect field "Local Organ name" absent
+click button "Pair Organ"
 settle 0.5
 tree
-expect field "Local contact name" value "Luna"
+expect field "Local Organ name" value "Luna"
 expect field "Editable text in Sand" count 2
 expect field "Editable text in Sand" #1 value "11 Pages look like commands"
 expect field "Editable text in Sand" #2 value "12 Mark the current page"

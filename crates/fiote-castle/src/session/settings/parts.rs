@@ -21,8 +21,6 @@ pub(in crate::session) const PLACEHOLDER: u32 = look::mixed(Token::SandBackgroun
 pub(in crate::session) const HAIRLINE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 pub(in crate::session) const EDGE: u32 = look::CONTROL_EDGE;
 const HOVER: u32 = look::HOVER;
-const TRACK_OFF: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
-const TRACK_ON: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
 const CAPTION: f32 = 112.;
 const CAPTION_GAP: f32 = 8.;
 pub(in crate::session) const FIELD_PAD: f32 = 10.;
@@ -890,93 +888,7 @@ pub(in crate::session) fn toggle(
     switch_as(w, row, name, Some(name), on, flip)
 }
 
-pub(in crate::session) fn switch_as(
-    w: &mut World,
-    parent: NodeIdx,
-    name: &str,
-    words: Option<&str>,
-    on: impl FnMut(&mut World) -> bool + 'static,
-    flip: impl Fn(&mut World) + 'static,
-) -> NodeIdx {
-    let b = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .gap(8.)
-            .min_h(look::BUTTON_MIN_H)
-            .pad_xy(if words.is_some() { INSET } else { 4. }, 0.)
-            .align(Align::Start, Align::Centre),
-        REST,
-    );
-    look::hover_visual(w, b, REST, HOVERED);
-    let track = w.node(
-        b,
-        NodeKind::Box,
-        LayoutStyle::row().fixed(34., 20.).pad(3.),
-        Visual::NONE,
-    );
-    w.node(
-        track,
-        NodeKind::Box,
-        LayoutStyle::default().fixed(14., 14.),
-        Visual {
-            fill: look::SURFACE,
-            radius: 7.,
-            ..Visual::NONE
-        },
-    );
-    let on = w.memo(on);
-    match words {
-        Some(words) => {
-            w.label(
-                b,
-                LayoutStyle::default(),
-                look::text(look::BODY, look::INK),
-                words,
-            );
-        }
-        None => {
-            w.bound_label(
-                b,
-                LayoutStyle::default(),
-                look::text(look::BODY, look::INK),
-                move |w| Arc::from(if w.read(on) { "On" } else { "Off" }),
-            );
-        }
-    }
-    look::make_button(w, b, Some(name.into()), flip);
-    let name: Arc<str> = name.into();
-    w.effect(move |w| {
-        let checked = w.read(on);
-        w.untrack(|w| {
-            w.set_layout(
-                track,
-                LayoutStyle::row().fixed(34., 20.).pad(3.).align(
-                    if checked { Align::End } else { Align::Start },
-                    Align::Centre,
-                ),
-            );
-            w.set_visual(
-                track,
-                Visual {
-                    fill: if checked { TRACK_ON } else { TRACK_OFF },
-                    radius: 10.,
-                    ..Visual::NONE
-                },
-            );
-            w.semantics(
-                b,
-                Semantics {
-                    role: Role::CheckBox,
-                    name: Some(name.clone()),
-                    checked: Some(checked),
-                    ..Default::default()
-                },
-            );
-        });
-    });
-    b
-}
+pub(in crate::session) use look::switch_as;
 
 pub(in crate::session) fn field(
     w: &mut World,

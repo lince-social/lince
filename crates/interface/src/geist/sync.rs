@@ -62,7 +62,7 @@ pub(super) fn describe()->Value {
         "subject":"Mounted Sync, Transfer, Location or Xeno configuration panel UID. No part.",
         "direct":"Use sync-<family>/<Command> with its named arguments. Use enabled for Enable, uid for Remove, id for Stop and record for CancelMove. Existing directories use their saved folder. Binding only updates an existing UID.",
         "wrapper":"Use sync-request/<Request> with command and args. Watch takes page. Capture takes selected_only, host and colours. Use true for selected_only to limit capture to the current selection. Prepare CompareSelection privately on the panel.",
-        "private":"For files, camera, private forms or credentials choose Prepare next action on that panel. Confirm there, use null arguments for the prepared command, then review the decision within 60 seconds. Keep private arguments out of behavior drafts.",
+        "private":"For files, camera, private forms or credentials open the target from Advanced → Automation in Xeno, then choose Prepare next action on that panel. Confirm there, use null arguments for the prepared command, then review the decision within 60 seconds. Keep private arguments out of behavior drafts.",
         "stream":"A new reviewed subscription replaces the previous behavior subscription. Stop watching on the panel or release the binding.",
         "pages":["Directory","Files","Offers","Plugins","Workspace","Access","Transfers","Location","Organs"]
     });
@@ -87,6 +87,7 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
     w.part_key(body,"geist-authority");
     let row=look::wrap_row(w,body);
     w.part_key(row, "geist-authority");
+    if full || panel.show_preparation.get() {
     let arm=endpoint.clone();
     look::text_button(w,row,look::tr_text("Prepare next action"),move |w| {
         arm.clear(w);
@@ -102,6 +103,7 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
         })));
         w.set(arm.panel.status,"Choose one action in this panel. It waits for behavior review for up to 60 seconds.".into());
     });
+    }
     let state=endpoint.clone();
     w.effect(move |w| {
         if w.get(state.preparing) {

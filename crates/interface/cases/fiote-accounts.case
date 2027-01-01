@@ -67,14 +67,14 @@ expect combo "Model" in "Xeno" value "Scripted Careful*/v1/blue"
 key Ctrl+N
 wait for field "Thread title" in "Xeno"
 wait for field "Message" in "Xeno" focused
-expect button "To" in "Xeno" value "Automatic"
-click button "To" in "Xeno"
-wait for button "Automatic" in "To" checked
-wait for button "Design" in "To"
-click button "Design" in "To"
+expect button "Participants" in "Xeno" value "Automatic"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+wait for button "Design" in "Xeno"
+click button "Design" in "Xeno"
 key Escape
-wait gone button "Automatic" in "To"
-wait for combo "In" in "Xeno" value "Design's own threads"
+wait gone button "Automatic" in "Xeno"
+expect combo "In" in "Xeno" absent
 wait for combo "Model for Design" in "Xeno" value "Scripted Careful*/v1/blue*"
 click combo "Model for Design" in "Xeno"
 wait for field "Search Model for Design" in "Model for Design choices" focused
@@ -218,7 +218,7 @@ wait for field "Message" in "Xeno"
 key Ctrl+N
 wait for field "Thread title" in "Xeno"
 wait for field "Message" in "Xeno" focused
-expect button "To" in "Xeno" value "Design"
+expect button "Participants" in "Xeno" value "Design"
 click field "Message" in "Xeno"
 type "Which endpoint now?"
 key Enter

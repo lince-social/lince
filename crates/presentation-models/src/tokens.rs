@@ -158,7 +158,7 @@ tokens! {
     Hover, "Hover highlight", Rgba([30, 30, 33, 255]), Rgba([237, 240, 244, 255]), None;
     Selected, "Current selection", Rgba([43, 43, 48, 255]), Rgba([222, 227, 235, 255]), None;
     ControlFill, "Control background", Rgba([25, 25, 28, 255]), Rgba([241, 244, 248, 255]), None;
-    ControlEdge, "Control edge", Rgba([65, 65, 72, 255]), Rgba([169, 177, 191, 255]), None;
+    ControlEdge, "Control edge", Rgba([65, 65, 72, 255]), Rgba([172, 180, 194, 255]), None;
     Divider, "Panel divider", Rgba([40, 40, 45, 255]), Rgba([224, 228, 234, 255]), None;
     Popover, "Popover surface", Rgba([30, 30, 33, 255]), Rgba([237, 240, 244, 255]), None;
     OptionFill, "Menu option", Rgba([43, 43, 48, 255]), Rgba([222, 227, 235, 255]), None;

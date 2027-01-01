@@ -579,7 +579,7 @@ pub fn target(operation: Operation) -> Option<lince_workspace::tutorial::Target>
         O::SendPracticeMessage => (Role::Button, "Send message"),
         O::InspectOrgan => (Role::Button, "Inspect this Organ"),
         O::SwitchOrgan => (Role::Button, "Switch to Organ"),
-        O::PairContact => (Role::Button, "Add known contact"),
+        O::PairContact => (Role::Button, "Confirm pairing"),
         O::InspectAccess => (Role::Button, "Inspect effective authority"),
         O::ShareRecords => (Role::Button, "Sync and inspect shared Record"),
         O::InspectDevices => (Role::Button, "Refresh device status and waiting visitors"),

@@ -309,7 +309,7 @@ fn pairing_candidates(
         })
         .collect::<Vec<_>>();
     if choices.is_empty() {
-        return Err("Open Add contact or Nearby in Xeno to review pairing.".into());
+        return Err("Open Pair Organ or Nearby in Xeno to review pairing.".into());
     }
     Ok(choices)
 }

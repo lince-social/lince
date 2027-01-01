@@ -12,24 +12,24 @@ wait for group "Xeno"
 wait for button "Thread 1*" in "Xeno"
 click button "Thread 1*" in "Xeno"
 wait for field "Thread title" in "Xeno" value "Thread 1"
-wait for button "To" in "Xeno" value "Development Fiote"
-click button "To" in "Xeno"
-wait for button "Always · Automatic"
-click button "To" in "Xeno"
-wait gone button "Always · Automatic"
-click button "To" in "Xeno"
-wait for button "Always · Automatic"
+wait for button "Participants" in "Xeno" value "Development Fiote"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno"
+click button "Participants" in "Xeno"
+wait gone button "Automatic" in "Xeno"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno"
 key Escape
-wait gone button "Always · Automatic"
-click button "To" in "Xeno"
-wait for button "Always · Development Fiote" checked
+wait gone button "Automatic" in "Xeno"
+click button "Participants" in "Xeno"
+wait for button "Development Fiote" in "Xeno" checked
 click button "Always · Development Fiote"
-wait for button "Always · Development Fiote" unchecked
-click button "Always · Automatic"
-wait for button "Always · Automatic" checked
+wait for button "When mentioned · Development Fiote" in "Xeno"
+click button "Automatic" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
 key Escape
-wait gone button "Always · Automatic"
-expect button "To" in "Xeno" value "Automatic"
+wait gone button "Automatic" in "Xeno"
+expect button "Participants" in "Xeno" value "Automatic"
 click field "Message" in "Xeno"
 type "Check this reply"
 key Enter

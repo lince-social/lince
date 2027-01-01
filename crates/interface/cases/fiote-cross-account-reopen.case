@@ -12,7 +12,7 @@ wait for group "Xeno"
 wait for field "Thread title" in "Xeno" value "Which endpoint was used?"
 wait for label "Received at /v1/blue/ with brisk-1." in "Xeno"
 expect label "Which endpoint was used?" in "Xeno" count 1
-expect button "To" in "Xeno" value "Automatic"
+expect button "Participants" in "Xeno" value "Automatic"
 expect button "Ask Lince Fiote again" in "Xeno" absent
 click button "Thread menu" in "Xeno"
 wait for button "Thread details" in "Thread menu"

@@ -2654,6 +2654,7 @@ fn xeno_keeps_a_draft_through_context_and_organ_navigation() {
         let id = calls
             .borrow()
             .iter()
+            .rev()
             .find(|(which, _)| *which == page)
             .unwrap()
             .1;

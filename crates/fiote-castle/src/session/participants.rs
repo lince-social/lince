@@ -76,37 +76,40 @@ pub(super) fn split(
         );
     });
     let panel = p.clone();
+    let directory = p.directory;
     w.effect(move |w| {
         if w.get(open) {
-            w.untrack(|w| sidebar(&panel, w, side, draft))
+            w.untrack(|w| {
+                sidebar(&panel, w, side, draft);
+                let access = lince_sync::Panel::new(w, item, lince_sync::Page::Access);
+                access.watch(w, lince_sync::Page::Access, move |w, data| {
+                    let actors = array(data)
+                        .iter()
+                        .filter(|r| r["kind"] == "user" && r["active"] != false)
+                        .filter_map(|r| {
+                            let id = text(r, "id");
+                            let name =
+                                [text(r, "name"), text(r, "person_head"), text(r, "username")]
+                                    .into_iter()
+                                    .find(|s| !s.is_empty())?;
+                            (!id.is_empty()).then(|| Person {
+                                id: id.into(),
+                                name: name.into(),
+                                organ: text(r, "organ").into(),
+                                kind: if r["fiote"] == true {
+                                    "fiote"
+                                } else {
+                                    "person"
+                                }
+                                .into(),
+                                ..Default::default()
+                            })
+                        })
+                        .collect();
+                    w.set(directory, Rc::new(actors));
+                });
+            });
         }
-    });
-    let directory = p.directory;
-    let access = lince_sync::Panel::new(w, item, lince_sync::Page::Access);
-    access.watch(w, lince_sync::Page::Access, move |w, data| {
-        let actors = array(data)
-            .iter()
-            .filter(|r| r["kind"] == "user" && r["active"] != false)
-            .filter_map(|r| {
-                let id = text(r, "id");
-                let name = [text(r, "name"), text(r, "person_head"), text(r, "username")]
-                    .into_iter()
-                    .find(|s| !s.is_empty())?;
-                (!id.is_empty()).then(|| Person {
-                    id: id.into(),
-                    name: name.into(),
-                    organ: text(r, "organ").into(),
-                    kind: if r["fiote"] == true {
-                        "fiote"
-                    } else {
-                        "person"
-                    }
-                    .into(),
-                    ..Default::default()
-                })
-            })
-            .collect();
-        w.set(directory, Rc::new(actors));
     });
     w.on_cleanup(move |w| {
         if w.rt.signal_alive(open.id) {
@@ -295,15 +298,6 @@ fn update(p: &Rc<Panel>, w: &mut World, draft: Option<Signal<()>>, id: &str, mod
             f.mentioned.clear()
         } else {
             f.automatic = false;
-            if let Some(status) = p.data.borrow().as_ref() {
-                let users = w.peek(p.directory).unwrap_or_default();
-                f.to.retain(|key| {
-                    users.iter().any(|a| a.id == *key)
-                        || array(&status.visible["fiotes"])
-                            .iter()
-                            .any(|r| text(r, "record") == key)
-                });
-            }
             f.mentioned.remove(id);
             match mode {
                 None => f.to.retain(|key| key != id),
@@ -477,6 +471,8 @@ fn sidebar(p: &Rc<Panel>, w: &mut World, side: NodeIdx, draft: Option<Signal<()>
             });
         });
     });
+    let panel = p.clone();
+    lince_controls::popup::escape_closes(w, side, Rc::new(move |w| close(&panel, w)));
     w.focus_field(query);
 }
 

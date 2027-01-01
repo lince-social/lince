@@ -22,7 +22,7 @@ snapshot "new-bottom"
 expect button "Send" in "Xeno" inside
 key Ctrl+Home
 wait rest
-expect button "To" in "Xeno" inside
+expect button "Participants" in "Xeno" inside
 expect button "Inspect context" in "Xeno" above field "Message" in "Xeno" gap 10 within 2
 snapshot "new-start"
 expect button "Send" in "Xeno" inside
@@ -69,7 +69,7 @@ snapshot "existing-bottom"
 expect button "Send message" in "Xeno" inside
 key Ctrl+Home
 wait rest
-expect button "To" in "Xeno" left-of field "Thread title" in "Xeno"
+expect button "Participants" in "Xeno" left-of field "Thread title" in "Xeno"
 snapshot "existing-start"
 expect button "Send message" in "Xeno" inside
 key Ctrl+End

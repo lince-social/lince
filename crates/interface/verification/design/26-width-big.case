@@ -26,8 +26,8 @@ click button "Settings" in "Xeno"
 wait for button "Lince" in "Xeno"
 settle 0.6
 click button "Add Organ"
-click button "Add contact"
-click field "Local contact name"
+click button "Pair Organ"
+click field "Local Organ name"
 key Ctrl+A
 type "Luna"
 settle 0.6

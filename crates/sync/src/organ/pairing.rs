@@ -5,7 +5,7 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node, show: Signal<Opt
     let invite = field(w, root, look::tr_text("Pairing code"), "", 8192);
     w.part_key(invite, "organ-pairing-code");
     scanner(p, w, root, invite, show);
-    let name = field(w, root, look::tr_text("Local contact name"), "", 256);
+    let name = field(w, root, look::tr_text("Local Organ name"), "", 256);
     note(
         w,
         root,
@@ -18,7 +18,7 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node, show: Signal<Opt
     let send = look::action_button(
         w,
         root,
-        look::tr_text("Add known contact"),
+        look::tr_text("Confirm pairing"),
         p.busy,
         look::ActionStyle::Primary,
         move |w| {
@@ -33,7 +33,7 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node, show: Signal<Opt
                 return;
             }
             if label.trim().is_empty() {
-                w.set(status, look::tr_text("Enter a local contact name.").into());
+                w.set(status, look::tr_text("Enter a local Organ name.").into());
                 w.set_focus(Some(name));
                 return;
             }

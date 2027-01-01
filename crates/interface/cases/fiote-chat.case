@@ -35,21 +35,21 @@ expect button "Connect" in "Xeno" inside
 click button "Connect" in "Xeno"
 wait gone field "Ollama server" in "Xeno"
 wait for field "Message" in "Xeno" value "Our project is Orion. What is our project called?"
-wait for button "To" in "Xeno" value "Automatic"
-click button "To" in "Xeno"
-wait for button "Automatic" in "To"
-click button "To" in "Xeno"
-wait gone button "Automatic" in "To"
-click button "To" in "Xeno"
-wait for button "Automatic" in "To"
+wait for button "Participants" in "Xeno" value "Automatic"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno"
+click button "Participants" in "Xeno"
+wait gone button "Automatic" in "Xeno"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno"
 key Escape
-wait gone button "Automatic" in "To"
-click button "To" in "Xeno"
-wait for button "Automatic" in "To" checked
-click button "Lince Fiote" in "To"
-wait for button "Lince Fiote" in "To" checked
+wait gone button "Automatic" in "Xeno"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+click button "Lince Fiote" in "Xeno"
+wait for button "Lince Fiote" in "Xeno" checked
 key Escape
-wait gone button "Automatic" in "To"
+wait gone button "Automatic" in "Xeno"
 wait for check "Chat only for Lince Fiote" in "Xeno" unchecked
 wait for combo "Model for Lince Fiote" in "Xeno" value "workshop:local*"
 expect combo "Model for Lince Fiote" in "Xeno" height 34 within 0.5
@@ -64,7 +64,7 @@ snapshot "choose"
 key Enter
 wait for label "The project is Orion." in "Xeno"
 wait gone button "Stop" in "Xeno"
-wait for button "To" in "Xeno" value "Lince Fiote · Chat only"
+wait for button "Participants" in "Xeno" value "Lince Fiote · Chat only"
 expect button "Allow here" in "Xeno" absent
 expect field "Editable text in Sand" absent
 wait rest
@@ -85,7 +85,7 @@ snapshot "details"
 click check "Chat only for Lince Fiote" in "Xeno"
 wait for check "Chat only for Lince Fiote" in "Xeno" unchecked
 key Escape
-wait for button "To" in "Xeno" value "Lince Fiote"
+wait for button "Participants" in "Xeno" value "Lince Fiote"
 wait for button "No folder" in "Xeno" inside
 click field "Message" in "Xeno"
 type "Make a travel card beside our conversation. Group these five pieces together. Use one editable note saying Lisbon. Give the button called Flight its own label to show or hide, Gate 12. Give a second button called Hotel a separate label to show or hide, Room 4. Use those exact texts."
@@ -129,7 +129,7 @@ wait for check "Chat only for Lince Fiote" in "Xeno" unchecked
 click check "Chat only for Lince Fiote" in "Xeno"
 wait for check "Chat only for Lince Fiote" in "Xeno" checked
 key Escape
-wait for button "To" in "Xeno" value "Lince Fiote · Chat only"
+wait for button "Participants" in "Xeno" value "Lince Fiote · Chat only"
 click field "Message" in "Xeno"
 type "Our project is Orion. What is our project called?"
 key Enter

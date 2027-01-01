@@ -15,7 +15,29 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let top = head(w, body);
     title(w, top, "Advanced");
     status(w, top, "Advanced status", p.settings.note);
+    if w.ext::<lince_sync::Behaviors>().is_some() {
+        let automation = section(w, body, "Automation");
+        super::filter(
+            p,
+            w,
+            automation,
+            "automation prepare next action organ role geist",
+        );
+        let row = main_buttons(w, automation);
+        for (name, target) in [
+            ("Prepare Organ action", super::Section::General),
+            ("Prepare Role action", super::Section::Roles),
+        ] {
+            let panel = p.clone();
+            look::button(w, row, look::tr_text(name), move |w| {
+                super::root(&panel, w, target);
+                panel.settings.prepare.set(Some(target));
+                panel.open_page(w, super::Page::Settings(target));
+            });
+        }
+    }
     let s = look::column(w, body, 8.);
+    super::filter(p, w, s, "stop everything disable fiotes mcp");
     note(
         w,
         s,
@@ -40,10 +62,22 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             },
         );
     });
-    programs(p, w, body);
-    diagnostics(p, w, body);
-    appearance(w, body);
+    let agents = look::column(w, body, 0.);
+    super::filter(
+        p,
+        w,
+        agents,
+        "agent programs installed external connections",
+    );
+    programs(p, w, agents);
+    let reports = look::column(w, body, 0.);
+    super::filter(p, w, reports, "provider diagnostics reports models");
+    diagnostics(p, w, reports);
+    let style = look::column(w, body, 0.);
+    super::filter(p, w, style, "fiote appearance colors theme");
+    appearance(w, style);
     let s = section(w, body, "Licenses and credits");
+    super::filter(p, w, s, "licenses and credits about");
     let s = look::column(w, s, 0.);
     for (name, author, notice) in credits::ENTRIES {
         closed_row(w, s, name, move |w, body| {

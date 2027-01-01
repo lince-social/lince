@@ -87,6 +87,7 @@ pub struct Panel {
     pub servers: RefCell<Vec<Value>>,
     pub shared_host: RefCell<Option<String>>,
     pub open_sources: Cell<bool>,
+    pub show_preparation: Cell<bool>,
     page_status: Cell<Option<Signal<Arc<str>>>>,
 }
 impl Panel {
@@ -102,6 +103,7 @@ impl Panel {
             servers: Default::default(),
             shared_host: Default::default(),
             open_sources: Default::default(),
+            show_preparation: Default::default(),
             page_status: Default::default(),
         })
     }

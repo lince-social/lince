@@ -821,8 +821,13 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     let model = w.ext::<Shared>().map(|sh| sh.components.model());
     w.effect(move |w| {
         let flat = model.as_ref().is_some_and(|m| !m.is_spatial(w, c.stage));
-        if c.flat.replace(flat) != flat && !flat {
-            c.seek.set(false);
+        if c.flat.replace(flat) != flat {
+            if flat {
+                *c.perspective.borrow_mut() = Some(c.camera.borrow().clone());
+            } else if let Some(previous) = c.perspective.borrow_mut().take() {
+                *c.camera.borrow_mut() = previous;
+                c.seek.set(true);
+            }
         }
         w.fill(
             c.item,
@@ -906,10 +911,9 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         c.inspect(w, plan.as_ref());
         let view = render::scene(&c, size, first || c.moving.get(), plan.as_ref());
         if c.flat.get() {
-            w.update_scale_view(picture, view);
-        } else {
-            c.submit(w, view);
+            w.update_scale_view(picture, view.clone());
         }
+        c.submit(w, view);
         w.set_always(drawn, true);
         if first {
             w.watch_presentation(c.item, stamp);

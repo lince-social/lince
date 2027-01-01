@@ -131,18 +131,40 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub fn has_workspace_surface(&self, workspace: u8) -> bool {
+    fn surface_world(&self, workspace: u8) -> Option<usize> {
         self.shell
             .workspaces
-            .get(workspace as usize)
-            .and_then(|ws| ws.spatial)
-            .is_some_and(|s| self.spatial.scale.floors.contains_key(&s.world))
+            .get(workspace as usize)?
+            .spatial
+            .map(|entry| entry.world)
+            .or_else(|| self.records_world(workspace))
+    }
+
+    pub fn has_workspace_surface(&self, workspace: u8) -> bool {
+        self.surface_world(workspace)
+            .is_some_and(|id| self.spatial.scale.floors.contains_key(&id))
     }
 
     pub fn placement_contact(&self, view: u32, at: Option<[f64; 2]>) -> Option<SurfaceContact> {
         let entry = self.shell.views.get(view as usize)?;
-        let sv = self.spatial.view(view)?;
-        let field = self.spatial.scale.floors.get(&sv.world).map(AsRef::as_ref);
+        let id = self.surface_world(entry.workspace)?;
+        let field = self.spatial.scale.floors.get(&id).map(AsRef::as_ref);
+        if !self.is_spatial(view) {
+            let hit = match self.hit(self.seat.output, self.seat.pos) {
+                Some(crate::stage::input::Hit::Background { view: v, world, .. }) if v == view => {
+                    world
+                }
+                _ => entry.camera.centre,
+            };
+            let [x, y] = at
+                .filter(|at| at.iter().all(|p| p.is_finite()))
+                .unwrap_or(hit);
+            let mut surface = contact(field, V::new(x, y, 0.));
+            if surface.alignment == SurfaceAlignment::Upright {
+                surface.alignment = SurfaceAlignment::Ground;
+            }
+            return Some(surface);
+        }
         if field.is_some_and(|f| f.samples.is_empty()) {
             return None;
         }
@@ -189,12 +211,7 @@ impl<H: Host> Stage<H> {
         workspace: u8,
         surface: Option<Arc<WorkspaceSurface>>,
     ) {
-        let Some(entry) = self
-            .shell
-            .workspaces
-            .get(workspace as usize)
-            .and_then(|w| w.spatial)
-        else {
+        let Some(world) = self.surface_world(workspace) else {
             return;
         };
         let views = self.canvases_of(workspace);
@@ -213,16 +230,14 @@ impl<H: Host> Stage<H> {
             {
                 return;
             }
-            if let Some(old) = self.spatial.scale.floors.get(&entry.world).cloned() {
+            if let Some(old) = self.spatial.scale.floors.get(&world).cloned() {
                 self.refine_support(workspace, &old, &frame);
             }
             let seek = frame.seek;
-            let first = self
-                .spatial
-                .scale
-                .floors
-                .insert(entry.world, frame)
-                .is_none();
+            let first = self.spatial.scale.floors.insert(world, frame).is_none();
+            if !views.iter().any(|&v| self.is_spatial(v)) {
+                return;
+            }
             self.gfx.want_world_pipelines();
             let layers = &mut self.spatial.scale;
             if layers.gpu.is_none()
@@ -257,7 +272,7 @@ impl<H: Host> Stage<H> {
                 }
             }
         } else {
-            self.spatial.scale.floors.remove(&entry.world);
+            self.spatial.scale.floors.remove(&world);
         }
         for vi in views {
             if let Some(sv) = self.spatial.view_mut(vi) {

@@ -756,6 +756,7 @@ impl<H: Host> Stage<H> {
 
     pub fn world_remove(&mut self, workspace: u8) {
         if let Some(k) = self.records_world(workspace) {
+            self.spatial.scale.floors.remove(&k);
             self.replace_world(k, World::new(), Meshes::default());
             self.damage_world(k);
         }

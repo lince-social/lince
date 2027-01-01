@@ -173,7 +173,12 @@ impl Surface {
         let v = self.camera.borrow();
         let p = pose(&s, &v, self.speed.get());
         let mut samples = Vec::new();
-        let pitch = (p.position[2].abs() / 256.).clamp(50., 500000.);
+        let height = ground::Ground::at(&s, &v).map_or(0., |g| {
+            self.earth
+                .borrow()
+                .height(&s, &self.terrain.borrow(), g.at[0], g.at[1])
+        });
+        let pitch = ((p.position[2] - 100. * height).abs() / 6.).clamp(50., 500000.);
         if ground::Ground::at(&s, &v).is_some()
             && !self.moving.get()
             && !(s.diorama(v.node) && v.distance < 2000.)

@@ -370,7 +370,11 @@ fn fresh_desktop_starts_facing_a_named_square_with_a_stable_link() {
         .compose(&plan.body.site([door.site[0], door.site[1], 0.]));
     let eye = site.inverse().trans;
     assert!(
-        eye.z > 2. && eye.z < door.reveal && eye.x.abs() < door.width * 0.5 && eye.y < door.height
+        eye.z > 2.
+            && eye.z < door.reveal
+            && eye.x.abs() > door.width * 0.5
+            && eye.x.abs() < eye.z * 0.7
+            && eye.y < door.height
     );
     assert!(site.trans.z < 0.);
     assert!(spaces.iter().all(|ws| ws.pid != Pid::NIL));

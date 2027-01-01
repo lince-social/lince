@@ -425,6 +425,8 @@ pub struct Policy {
     pub ceiling: RolePolicy,
     #[serde(default)]
     pub viewers: Audience,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewers: Option<Audience>,
     #[serde(default)]
     pub editors: Audience,
     #[serde(default)]
@@ -508,6 +510,9 @@ fn component_valid(component: &Component) -> bool {
 impl Policy {
     fn validate(&self) -> Result<(), EngineError> {
         self.viewers.validate()?;
+        if let Some(viewers) = &self.previewers {
+            viewers.validate()?;
+        }
         self.editors.validate()?;
         self.managers.validate()?;
         if self.required_capabilities.len() > 128
@@ -942,7 +947,10 @@ fn visit_policy_records<B>(
             }
         }
     }
-    for audience in [&policy.viewers, &policy.editors, &policy.managers] {
+    for audience in [&policy.viewers, &policy.editors, &policy.managers]
+        .into_iter()
+        .chain(policy.previewers.iter())
+    {
         for actor in &audience.actors {
             visit(actor)?;
         }
@@ -1845,6 +1853,13 @@ impl Engine {
                 self.require_login_on(&mut tx).await?;
                 let hosted = load(&mut tx, &workspace).await?;
                 self.workspace_admission_on(&mut tx, actor, &hosted).await?;
+                if let Some(previewers) = &hosted.policy.previewers
+                    && !previewers.admits_on(&mut tx, actor).await?
+                {
+                    return Err(EngineError::Forbidden(
+                        "Doorway previews are restricted for this workspace".into(),
+                    ));
+                }
                 tx.commit().await?;
                 let layout = &hosted.layout;
                 let shapes: Vec<_> = layout

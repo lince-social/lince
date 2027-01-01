@@ -20,6 +20,14 @@ fn restrict(mut doc: Value, person: Option<&str>, edit: bool) -> Result<Value, &
     Ok(doc)
 }
 
+fn previewers(mut doc: Value, allowed: bool) -> Result<Value, &'static str> {
+    if !doc["ceiling"].is_object() || !doc["required_capabilities"].is_array() {
+        return Err("Load or enter a workspace policy first");
+    }
+    doc["previewers"] = json!({"everyone": allowed, "actors": [], "roles": []});
+    Ok(doc)
+}
+
 pub(super) fn private() -> String {
     restrict(
         json!({"required_capabilities":[],"ceiling":{"read":{"all":[]},"grants":[]}}),
@@ -110,6 +118,24 @@ pub(super) fn choose(
             }
         });
     }
+    let row = look::wrap_row(w, root);
+    for (title, allowed) in [
+        ("Let viewers preview doorways", true),
+        ("Host-only previews", false),
+    ] {
+        button(w, row, title, move |w| {
+            let update = serde_json::from_str(&value(w, policy))
+                .map_err(|_| "Enter valid policy JSON")
+                .and_then(|doc| previewers(doc, allowed));
+            match update {
+                Ok(doc) => {
+                    w.set_field_text(policy, &pretty(&doc));
+                    w.set(status, "Preview draft updated. Submit the policy to apply it.".into());
+                }
+                Err(reason) => w.set(status, reason.into()),
+            }
+        });
+    }
 }
 
 pub(super) fn roster(w: &mut W, root: Node, current: Signal<Value>) {
@@ -131,6 +157,18 @@ pub(super) fn roster(w: &mut W, root: Node, current: Signal<Value>) {
             look::name_tag(w,roster,&name);
         }
     });
+}
+
+#[test]
+fn doorway_preview_changes_preserve_the_workspace_audience() {
+    let uid = nucleus::new_uid("r");
+    let restricted = restrict(serde_json::from_str(&private()).unwrap(), Some(&uid), false).unwrap();
+    for allow in [true, false] {
+        let mut draft = previewers(restricted.clone(), allow).unwrap();
+        assert_eq!(draft["previewers"]["everyone"], allow);
+        draft.as_object_mut().unwrap().remove("previewers");
+        assert_eq!(draft, restricted);
+    }
 }
 
 #[test]

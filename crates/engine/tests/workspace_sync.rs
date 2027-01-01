@@ -524,6 +524,29 @@ async fn portal_preview_checks_host_access_and_returns_only_bounded_geometry() {
     assert!(act(&engine, peek(100.), Some(&outsider)).await.is_err());
     assert!(act(&engine, peek(5001.), Some(&person)).await.is_err());
     assert_eq!(revision(&engine, &workspace).await, before);
+    let mut restricted = policy(false);
+    restricted["previewers"] = json!({"everyone":false,"actors":[],"roles":[]});
+    let change = Change::Policy { policy: restricted };
+    let pending = propose(&engine, &workspace, change, None).await;
+    act(
+        &engine,
+        Command::Review {
+            workspace: workspace.clone(),
+            proposal: pending["proposal"].as_str().unwrap().into(),
+            request_id: nucleus::new_uid("request"),
+            expected_revision: before,
+            approve: true,
+        },
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(act(&engine, peek(100.), Some(&person)).await.is_err());
+    engine
+        .workspace_view(Some(&person), &workspace, &Client::default(), false)
+        .await
+        .unwrap();
+    assert!(act(&engine, peek(100.), None).await.is_ok());
 }
 
 #[tokio::test]

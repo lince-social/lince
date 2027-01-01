@@ -6,7 +6,7 @@ use std::sync::Arc;
 use lince_workspace::keys::{self, Bindings, Chord, CommandDef, ModKey, Scope};
 use lince_workspace::palette::CommandRow;
 
-const TABLE: [(&str, &str, Scope, &str, bool); 173] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 174] = [
     (
         "view.overview",
         "Overview",
@@ -179,6 +179,7 @@ const TABLE: [(&str, &str, Scope, &str, bool); 173] = [
         "Q",
         false,
     ),
+    ("camera.jump", "Jump, climb or double-tap for flight", Scope::Canvas3d, "Space", false),
     ("camera.up", "Move up in 3D", Scope::Canvas3d, "E", false),
     (
         "camera.turn-left",
@@ -1260,6 +1261,7 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "camera.left" => Some(command::CAMERA_LEFT),
         "camera.right" => Some(command::CAMERA_RIGHT),
         "camera.down" => Some(command::CAMERA_DOWN),
+        "camera.jump" => Some(command::CAMERA_JUMP),
         "camera.up" => Some(command::CAMERA_UP),
         "camera.turn-left" => Some(command::CAMERA_TURN_LEFT),
         "camera.turn-right" => Some(command::CAMERA_TURN_RIGHT),
@@ -1725,9 +1727,9 @@ mod tests {
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 173);
+        assert_eq!(t.len(), 174);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 173, "unique ids");
+        assert_eq!(ids.len(), 174, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
         assert_eq!(
             [
@@ -1736,7 +1738,7 @@ mod tests {
                 count(Scope::Desktop),
                 count(Scope::Park)
             ],
-            [11, 12, 109, 41]
+            [11, 13, 109, 41]
         );
         assert!(
             unavailable("effect.edit", Scope::Interface, false).is_none(),

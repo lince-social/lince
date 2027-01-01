@@ -337,6 +337,7 @@ pub enum ShellRequest {
         workspace: u8,
         on: bool,
     },
+    ControlSize { item: ItemId, size: [f32; 2] },
     WorkspaceControl {
         item: ItemId,
         control: crate::screen::WorkspaceControl,

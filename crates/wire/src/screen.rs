@@ -248,11 +248,12 @@ pub mod command {
     pub const CAMERA_TURN_DOWN: u32 = 0x0001_0209;
     pub const CAMERA_ROLL_LEFT: u32 = 0x0001_020a;
     pub const CAMERA_ROLL_RIGHT: u32 = 0x0001_020b;
+    pub const CAMERA_JUMP: u32 = 0x0001_020e;
     pub const ZOOM_IN: u32 = 0x0001_020c;
     pub const ZOOM_OUT: u32 = 0x0001_020d;
 
     pub const fn camera_bit(cmd: u32) -> Option<u16> {
-        if cmd >= CAMERA_FORWARD && cmd <= CAMERA_ROLL_RIGHT {
+        if cmd >= CAMERA_FORWARD && cmd <= CAMERA_ROLL_RIGHT || cmd == CAMERA_JUMP {
             Some(1 << (cmd - CAMERA_FORWARD))
         } else {
             None

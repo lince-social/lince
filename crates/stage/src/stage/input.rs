@@ -5068,6 +5068,9 @@ impl<H: Host> Stage<H> {
             self.seat.keyboard.cancel_repeat();
         }
         if let Some(ime) = &txn.ime {
+            if ime.is_some() {
+                self.camera_keys_released();
+            }
             self.seat.ime = ime.clone();
         }
         let change = txn.focus_change.map(|fc| {

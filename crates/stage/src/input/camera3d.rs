@@ -2,7 +2,29 @@ use crate::host::Host;
 use crate::input::camera::WHEEL_STEP;
 use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
-use lince_wire::Keysym;
+use lince_wire::{Keysym, screen::command};
+
+const TAP_INTERVAL: Ns = 300_000_000;
+
+#[derive(Default, Debug)]
+struct Taps {
+    previous: [Option<Ns>; 2],
+}
+
+impl Taps {
+    fn press(&mut self, action: usize, now: Ns) -> bool {
+        let tap = &mut self.previous[action];
+        if tap
+            .take()
+            .is_some_and(|t| now >= t && now - t <= TAP_INTERVAL)
+        {
+            return true;
+        }
+        *tap = Some(now);
+        false
+    }
+}
+
 use std::sync::mpsc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -31,6 +53,9 @@ pub(crate) struct Camera3dInput {
     pub wheel: f32,
     pub since: Ns,
     pub looking: bool,
+    taps: Taps,
+    pub sprint: bool,
+    pub jump: bool,
 }
 
 fn fold(keysym: Keysym) -> Keysym {
@@ -75,6 +100,9 @@ impl<H: Host> Stage<H> {
         let (_, bit) = c.keys.swap_remove(at);
         if !c.keys.iter().any(|&(_, b)| b == bit) {
             c.held &= !bit;
+            if Some(bit) == command::camera_bit(command::CAMERA_FORWARD) {
+                c.sprint = false;
+            }
         }
         true
     }
@@ -91,10 +119,23 @@ impl<H: Host> Stage<H> {
         if c.held == 0 {
             c.since = now_ns();
         }
-        if !c.keys.contains(&(k, bit)) {
-            c.keys.push((k, bit));
+        if c.keys.iter().any(|&(key, _)| key == k) {
+            return true;
         }
+        let first = c.held & bit == 0;
+        c.keys.push((k, bit));
         c.held |= bit;
+        if first && Some(bit) == command::camera_bit(command::CAMERA_FORWARD) {
+            c.sprint = c.taps.press(0, now_ns());
+        }
+        if first && Some(bit) == command::camera_bit(command::CAMERA_JUMP) {
+            if c.taps.press(1, now_ns()) {
+                c.jump = false;
+                self.toggle_flight(view);
+            } else {
+                c.jump = true;
+            }
+        }
         self.camera_wants_frame(view);
         true
     }
@@ -103,6 +144,9 @@ impl<H: Host> Stage<H> {
         let c = &mut self.seat.camera3d;
         c.keys.clear();
         c.held = 0;
+        c.sprint = false;
+        c.jump = false;
+        c.taps = Taps::default();
     }
 
     pub(crate) fn camera_look(&mut self, view: u32, d: [f64; 2]) {
@@ -175,5 +219,21 @@ impl<H: Host> Stage<H> {
                 let _ = reply.send((self.take_camera_input(view, now_ns()), active));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tap_tests {
+    use super::*;
+
+    #[test]
+    fn independent_actions_consume_disjoint_pairs() {
+        let mut taps = Taps::default();
+        assert!(!taps.press(0, 0));
+        assert!(!taps.press(1, 1));
+        assert!(taps.press(0, TAP_INTERVAL));
+        assert!(taps.press(1, TAP_INTERVAL + 1));
+        assert!(!taps.press(1, TAP_INTERVAL + 2));
+        assert!(!taps.press(1, 2 * TAP_INTERVAL + 3));
     }
 }

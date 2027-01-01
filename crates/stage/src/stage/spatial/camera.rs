@@ -71,6 +71,7 @@ pub(crate) struct Controller {
     linear: DVec3,
     angular: DVec3,
     flight_since: Ns,
+    vertical: f64,
     level_roll: bool,
     samples: Vec<u32>,
     next: usize,
@@ -357,6 +358,19 @@ fn walk_motion(cam: &Camera, input: &CameraInput, dt: f32, speed: f64) -> DVec3 
 }
 
 impl<H: Host> Stage<H> {
+    pub(crate) fn toggle_flight(&mut self, view: u32) {
+        let Some(sv) = self.spatial.view(view) else {
+            return;
+        };
+        let (mode, speed) = sv.ctl.travel.unwrap_or((SpatialTravel::Fly, 1.));
+        let next = match mode {
+            SpatialTravel::Walk => SpatialTravel::Fly,
+            SpatialTravel::Fly => SpatialTravel::Walk,
+            SpatialTravel::Orbit => return,
+        };
+        self.spatial_travel(view, next, speed);
+    }
+
     pub(crate) fn spatial_travel(&mut self, view: u32, mode: SpatialTravel, speed: f64) {
         if !speed.is_finite() {
             return;
@@ -364,7 +378,12 @@ impl<H: Host> Stage<H> {
         let Some(sv) = self.spatial.view_mut(view) else {
             return;
         };
-        sv.ctl.travel = Some((mode, speed.clamp(0.25, 4.)));
+        let speed = speed.clamp(0.25, 4.);
+        let switched = sv.ctl.travel.unwrap_or_default().0 != mode;
+        if switched {
+            sv.ctl.vertical = 0.;
+        }
+        sv.ctl.travel = Some((mode, speed));
         sv.ctl.anchor = None;
         sv.ctl.settle = true;
         sv.ctl.linear = DVec3::ZERO;
@@ -374,6 +393,14 @@ impl<H: Host> Stage<H> {
         sv.last_move = now_ns();
         let o = self.shell.views[view as usize].output as usize;
         self.outputs[o].dirty = true;
+        if switched && self.seat.camera3d.view == Some(view) {
+            self.camera_keys_released();
+        }
+        self.send_ui(UiEvent::TravelChanged {
+            workspace: self.shell.views[view as usize].workspace,
+            mode,
+            speed,
+        });
     }
 
     pub(super) fn camera_frame(
@@ -388,7 +415,14 @@ impl<H: Host> Stage<H> {
         #[cfg(feature = "measure")]
         let t0 = now_ns();
         let aspect = size[0] / size[1].max(1.0);
-        let input = self.take_camera_input(vi, t_present);
+        let mut input = self.take_camera_input(vi, t_present);
+        let local_input = self.seat.camera3d.view == Some(vi);
+        let jump = local_input && std::mem::take(&mut self.seat.camera3d.jump);
+        let fast = local_input
+            && (self.seat.camera3d.sprint || self.seat.mods.0 & lince_wire::Mods::SHIFT != 0);
+        if input.held & bit(command::CAMERA_JUMP) != 0 {
+            input.held |= UP;
+        }
         let workspace = self.shell.views[vi as usize].workspace;
         let edit = self.workspace_mode(workspace) == Mode::Edit;
         let Spatial { views, worlds, .. } = &mut self.spatial;
@@ -398,14 +432,15 @@ impl<H: Host> Stage<H> {
             sv.camera.aspect = aspect;
             sv.last_move = now;
         }
-        let any = input.held != 0 || input.look != [0.0; 2] || input.wheel != 0.0;
+        let any = jump || input.held != 0 || input.look != [0.0; 2] || input.wheel != 0.0;
         let since = if sv.ctl.flight_since == 0 || any {
             input.since.max(sv.ctl.flight_since)
         } else {
             sv.ctl.flight_since
         };
         sv.ctl.flight_since = t_present;
-        let coasting = sv.ctl.linear != DVec3::ZERO || sv.ctl.angular != DVec3::ZERO;
+        let coasting =
+            sv.ctl.vertical != 0. || sv.ctl.linear != DVec3::ZERO || sv.ctl.angular != DVec3::ZERO;
         let settle = std::mem::take(&mut sv.ctl.settle);
         if !any && !coasting && !sv.ctl.level_roll && !settle {
             if sv.ctl.follow.is_some() {
@@ -453,6 +488,11 @@ impl<H: Host> Stage<H> {
         sv.ctl.linear = bounded_velocity(linear * decay, LINEAR_LIMIT);
         sv.ctl.angular = bounded_velocity(spin * decay, ANGULAR_LIMIT);
         let (mode, speed) = sv.ctl.travel.unwrap_or((SpatialTravel::Fly, 1.));
+        let speed = if fast && mode != SpatialTravel::Orbit {
+            speed * 3.
+        } else {
+            speed
+        };
         let mut motion = match mode {
             SpatialTravel::Fly => s.fly * speed,
             SpatialTravel::Walk => walk_motion(&cam, &input, dt, speed),
@@ -484,18 +524,24 @@ impl<H: Host> Stage<H> {
             motion += fwd.as_dvec3() * dolly(ahead, s.dolly);
         }
         if mode == SpatialTravel::Walk && !edit {
-            let z = floor_eye(colliders, cam.pos + motion);
-            let step = z - floor_eye(colliders, cam.pos);
-            if step > (motion.x.hypot(motion.y)).max(0.35 * UNITS_PER_METRE) {
+            let current = floor_eye(colliders, cam.pos);
+            let mut floor = floor_eye(colliders, cam.pos + motion);
+            if floor - current > motion.x.hypot(motion.y).max(0.35 * UNITS_PER_METRE) {
                 motion = DVec3::ZERO;
-            } else if settle {
-                let target = DVec3::new(cam.pos.x, cam.pos.y, floor_eye(colliders, cam.pos));
-                if colliders.is_none_or(|c| c.is_clear(target, CAMERA_RADIUS)) {
-                    cam.pos = target;
-                    sv.ctl.clear_at = None;
-                }
+                floor = current;
+            }
+            let dt = f64::from(dt);
+            if jump && cam.pos.z <= current + 0.01 && sv.ctl.vertical == 0. {
+                sv.ctl.vertical = 4.3 * UNITS_PER_METRE;
+            }
+            let g = 9.81 * UNITS_PER_METRE;
+            let height = cam.pos.z + (sv.ctl.vertical - 0.5 * g * dt) * dt;
+            if height <= floor {
+                sv.ctl.vertical = 0.;
+                motion.z = floor - cam.pos.z;
             } else {
-                motion.z = z - cam.pos.z;
+                sv.ctl.vertical -= g * dt;
+                motion.z = height - cam.pos.z;
             }
         }
         if loading && !edit {

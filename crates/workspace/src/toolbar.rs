@@ -22,7 +22,7 @@ pub type Bell = Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>;
 
 pub struct NavigationControls(pub Rc<dyn Fn(&mut World, NodeIdx, u8) -> bool>);
 
-pub struct VoiceIndicator(pub Rc<dyn Fn(&mut World,NodeIdx)>);
+pub struct VoiceIndicator(pub Rc<dyn Fn(&mut World, NodeIdx)>);
 
 pub const EDIT_OFF: &str = "Edit mode";
 pub const EDIT_ON: &str = "Done editing";
@@ -166,8 +166,8 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
             }
             was = on;
         });
-        if let Some(indicator)=w.ext::<VoiceIndicator>(){
-            (indicator.0)(w,row);
+        if let Some(indicator) = w.ext::<VoiceIndicator>() {
+            (indicator.0)(w, row);
         }
         let watched = model.clone();
         let grouped = w.memo(move |w| !watched.toolbar_split(w, workspace));
@@ -180,35 +180,67 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
     })
 }
 
-fn spatial_controls(w: &mut World, row: NodeIdx, item: ItemId) {
+fn spatial_controls(w: &mut World, row: NodeIdx, item: ItemId, workspace: u8) {
     use lince_content::vocab::SpatialTravel::{Fly, Orbit, Walk};
     let state = w.signal((Fly, 1_f64));
+    w.on_shell(Rc::new(move |w, event| {
+        if let lince_content::world::ShellEvent::TravelChanged {
+            workspace: stage,
+            mode,
+            speed,
+        } = *event
+            && stage == workspace
+        {
+            w.set(state, (mode, speed));
+        }
+    }));
     for mode in [Walk, Fly, Orbit] {
         let n = look::button(w, row, mode.name(), move |w| {
-            let Some((_, speed)) = w.peek(state) else { return };
+            let Some((_, speed)) = w.peek(state) else {
+                return;
+            };
             w.camera(item, CameraOp::Travel { mode, speed });
             w.set(state, (mode, speed));
         });
         w.effect(move |w| {
             let active = w.get(state).0 == mode;
-            w.set_visual(n, Visual {
-                fill: if active {
-                    lince_content::theme::colour(lince_content::theme::slot::ACCENT)
-                } else { BUTTON.fill },
-                ..BUTTON
-            });
+            w.set_visual(
+                n,
+                Visual {
+                    fill: if active {
+                        lince_content::theme::colour(lince_content::theme::slot::ACCENT)
+                    } else {
+                        BUTTON.fill
+                    },
+                    ..BUTTON
+                },
+            );
         });
     }
-    for (label, multiplier) in [("Slower", 0.5), ("Faster", 2.)] {
-        look::button(w, row, label, move |w| {
-            let Some((mode, speed)) = w.peek(state) else { return };
-            let speed = (speed * multiplier).clamp(0.25, 4.);
-            w.camera(item, CameraOp::Travel { mode, speed });
-            w.set(state, (mode, speed));
-        });
-    }
-    look::value_label(w, row, LayoutStyle::default(), 13., INK, "Movement speed",
-        move |w| Arc::from(format!("{}×", w.get(state).1)));
+    let roomy = w.memo(move |w| w.item_size(item)[0] >= strip_width() + 320.);
+    w.effect(move |w| {
+        if w.read(roomy) {
+            for (label, multiplier) in [("Slower", 0.5), ("Faster", 2.)] {
+                look::button(w, row, label, move |w| {
+                    let Some((mode, speed)) = w.peek(state) else {
+                        return;
+                    };
+                    let speed = (speed * multiplier).clamp(0.25, 4.);
+                    w.camera(item, CameraOp::Travel { mode, speed });
+                    w.set(state, (mode, speed));
+                });
+            }
+            look::value_label(
+                w,
+                row,
+                LayoutStyle::default(),
+                13.,
+                INK,
+                "Movement speed",
+                move |w| Arc::from(format!("{}×", w.get(state).1)),
+            );
+        }
+    });
 }
 
 fn strip(
@@ -234,14 +266,6 @@ fn strip(
     );
     let group = strip_group(item);
     w.follow_scroll(group, strip);
-    if !w.ext::<NavigationControls>().is_some_and(|n| (n.0)(w, strip, workspace)) {
-        let m = model.clone();
-        w.effect(move |w| {
-            if m.is_spatial(w, workspace) {
-                w.untrack(|w| spatial_controls(w, strip, item));
-            }
-        });
-    }
     let wheel: lince_content::rows::WheelHandler =
         Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {
             let x = w.scroll_group_offset(group).map_or(0.0, |o| o[0]);
@@ -255,6 +279,26 @@ fn strip(
         let button = bell(w, strip);
         w.rows.handlers.entry(button).or_default().wheel = Some(wheel);
     }
+    let base = SIZE[0]
+        + if w.ext::<VoiceIndicator>().is_some() {
+            CONTROL_H + GAP
+        } else {
+            0.
+        };
+    let m = model.clone();
+    w.effect(move |w| {
+        let spatial = m.is_spatial(w, workspace);
+        w.untrack(|w| {
+            w.control_size(item, [base + if spatial { 396. } else { 0. }, ROW_H]);
+            if !w
+                .ext::<NavigationControls>()
+                .is_some_and(|n| (n.0)(w, strip, workspace))
+                && spatial
+            {
+                spatial_controls(w, strip, item, workspace);
+            }
+        });
+    });
 }
 
 pub fn standalone(
@@ -365,8 +409,7 @@ fn make_control(
                 LayoutStyle::default(),
                 look::text(CAPTION, INK),
                 move |w| {
-                    zoom_text(w.with(m1.views, |v| v.get(&workspace).map_or(1.0, |v| v.0)))
-                        .into()
+                    zoom_text(w.with(m1.views, |v| v.get(&workspace).map_or(1.0, |v| v.0))).into()
                 },
             );
             look::make_button(

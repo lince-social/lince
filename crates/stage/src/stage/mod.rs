@@ -2738,6 +2738,16 @@ impl<H: Host> Stage<H> {
                 ShellRequest::SetEditMode { workspace, on } => {
                     self.set_workspace_edit_mode(workspace, on)
                 }
+                ShellRequest::ControlSize { item, size } => {
+                    if let Some(row) = self.item_row(item)
+                        && self.workspace_control(row)
+                        && self.row_pin(row).is_some()
+                        && self.wanted_size(row) != size
+                    {
+                        self.resize_item(item, size);
+                        self.place_resized_pin(row);
+                    }
+                }
                 ShellRequest::WorkspaceControl { item, control } => {
                     self.set_workspace_control(item, control);
                 }

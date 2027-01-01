@@ -1038,7 +1038,10 @@ mod tests {
     fn walking_projects_held_input_to_the_ground_and_follows_topology() {
         let camera = cam(0., 1.);
         let motion = walk_motion(&camera, &input(FORWARD | UP, [0.; 2], 0.), 1., 1.);
-        assert!(close(motion, DVec3::new(0., -140., 0.), 1e-4));
+        assert!(close(motion, DVec3::new(0., -345., 0.), 1e-4));
+        let diagonal = walk_motion(&camera, &input(FORWARD | RIGHT, [0.; 2], 0.), 1., 3.);
+        assert!((diagonal.length() - 1035.).abs() < 0.001);
+        assert!(diagonal.x > 0. && diagonal.y < 0. && diagonal.z.abs() < 1e-4);
         let mut ground = lince_world::terrain::Field::default();
         ground.effects.push(lince_world::terrain::Effect::preset(
             lince_world::terrain::Preset::Hill,

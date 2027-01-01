@@ -857,8 +857,7 @@
         font-weight: 400;
         color: var(--quiet);
         gap: 5px;
-        padding: 5px 6px;
-        margin-right: -6px;
+        padding: 5px 0 5px 4px;
       }
       .kind svg {
         width: 15px;
@@ -867,14 +866,42 @@
       .kind:hover {
         color: var(--Ink);
       }
+      .paletteTitle {
+        gap: 5px;
+      }
+      .colorCount {
+        border: 1px solid var(--TableGrid);
+        min-height: 24px;
+        padding: 1px 5px;
+        gap: 2px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .colorCount svg {
+        width: 13px;
+        height: 13px;
+      }
+      #colorsGroup .line {
+        gap: 4px;
+      }
+      @media (min-width: 761px) and (max-width: 1260px) {
+        #colorsGroup .paletteTitle {
+          gap: 2px;
+        }
+        #colorsGroup .kind {
+          font-size: 12px;
+          gap: 2px;
+          padding-inline: 2px 0;
+        }
+      }
       #paintSet {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 4px;
         margin-top: 3px;
       }
       #paintSet .icon {
-        margin-right: -6px;
+        width: 26px;
       }
       #paintSet input {
         flex: 1;
@@ -1191,6 +1218,7 @@
       }
       .spectrum {
         display: flex;
+        max-width: 100%;
         gap: 3px;
         align-items: center;
         justify-content: center;
@@ -2335,7 +2363,13 @@
         <div id="parameters">
           <div class="section" id="colorsGroup">
             <div class="line">
-              <h2>Colors</h2>
+              <div class="row paletteTitle">
+                <h2>Colors</h2>
+                <label class="select colorCount" title="Number of colors"
+                  ><span>4</span><svg><use href="#down" /></svg
+                  ><select id="colorCount" aria-label="Number of colors"></select
+                ></label>
+              </div>
               <label class="select kind"
                 ><span></span><svg><use href="#down" /></svg>
                 <select id="source" aria-label="Color source">
@@ -2476,7 +2510,7 @@
             <button
               class="textButton"
               id="applyColors"
-              title="Keep the current parameters and set these four colors"
+              title="Keep the current parameters and use this palette"
             >
               <svg><use href="#add" /></svg>Use colors
             </button>
@@ -2539,7 +2573,13 @@
             </button>
           </div>
           <div class="group">
-            <h2>Color tokens</h2>
+            <div class="row paletteTitle">
+              <h2>Color tokens</h2>
+              <label class="select colorCount" title="Number of colors"
+                ><span>4</span><svg><use href="#down" /></svg
+                ><select id="personColorCount" aria-label="Number of colors"></select
+              ></label>
+            </div>
             <div id="tokens" class="tokens"></div>
           </div>
           <div class="group">
@@ -2622,7 +2662,7 @@
       }
 
       struct Scene {
-        size: f32, noiseSeed: u32,
+        size: f32, noiseSeed: u32, dyeCount: u32,
         mirror: f32,
         shear: f32,
         gravity: f32,
@@ -2657,7 +2697,7 @@
         brushWidth: f32,
         brushLength: f32,
         waves: array<Wave, WAVE_COUNT>,
-        dyes: array<Dye, 4>
+        dyes: array<Dye, MAX_COLORS>
       }
 
       @group(0) @binding(0) var<storage, read> scenes: array<Scene>;
@@ -2752,7 +2792,8 @@
         let brushSin = scenes[tile].brushSin;
         let brushWidth = scenes[tile].brushWidth;
         let brushLength = scenes[tile].brushLength;
-        var pigment: array<f32, 4>;
+        let dyeCount = scenes[tile].dyeCount;
+        var pigment: array<f32, MAX_COLORS>;
         var weights: array<f32, WAVE_COUNT>;
         let z = sqrt(max(0, 1 - u * u - v * v));
         let viewX = (u - panX) * scaleX + lean * (v - panY);
@@ -2799,7 +2840,7 @@
         var sum = 0.0;
         var biasX = 0.0;
         var biasY = 0.0;
-        for (var j = 0u; j < 4u; j++) {
+        for (var j = 0u; j < dyeCount; j++) {
           let dye = scenes[tile].dyes[j];
           let reach = dye.dx * gx + dye.dy * gy;
           let hue = sin(dye.frequency * (dye.dy * gx - dye.dx * gy) + dye.phase + 0.68 * wind);
@@ -3114,13 +3155,13 @@
         var pressureX = 0.0;
         var pressureY = 0.0;
         var polar = 0.0;
-        for (var j = 0u; j < 4u; j++) {
+        for (var j = 0u; j < dyeCount; j++) {
           let dye = scenes[tile].dyes[j];
           let affinity = px * dye.dx + py * dye.dy + 0.68 * drag * (ca * dye.dx + sa * dye.dy);
           let preference = weights[K_PIGMENT1 + j];
           let pigmentLift = 5.4 * tanh(2.1 * preference) + settling * (0.52 - (0.26 * dye.r + 0.62 * dye.g + 0.12 * dye.b)) + dye.dx * flecks + dye.dy * capillary;
           let phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
-          let resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + f32(j) * 1.5707963268);
+          let resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + f32(j) * 6.283185307 / f32(dyeCount));
           let balance = 1.45 * affinity +
           (1.01 * colorShift + iridescence) * resonance +
           2.6 * polarFilter * dye.polar +
@@ -3249,10 +3290,10 @@
           g = max(0, g + (g - gray) * lift);
           b = max(0, b + (b - gray) * lift);
         }
-        if (weights[K_DUOTONE] != 0) {
+        if (dyeCount >= 2u && weights[K_DUOTONE] != 0) {
           let pair = tanh(3 * weights[K_DUOTONE]);
           let shade = 0.5 + 0.5 * tanh(1.4 * (tone + 0.68));
-          let pairStart = select(2u, 0u, pair > 0);
+          let pairStart = select(dyeCount - 2u, 0u, pair > 0);
           let low = scenes[tile].dyes[pairStart];
           let high = scenes[tile].dyes[pairStart + 1u];
           r += abs(pair) * (low.r + (high.r - low.r) * shade - r);
@@ -3371,7 +3412,7 @@
         return next;
       }
 
-      function waveMix(seed, weights, drift = 0) {
+      function waveMix(seed, weights, drift = 0, colorCount = Infinity) {
         function stream(salt) {
           const whole = Math.floor(drift);
           const t = drift - whole;
@@ -3387,9 +3428,9 @@
         const local = stream(0x91c25a28);
         const waves = [];
         const strengths = {};
-        for (const [key, band, bandGain] of waveBands) {
+        for (const [key, band, bandGain, required] of waveBands) {
           const draw = random(),
-            strength = weights[key] * 0.01 * draw;
+            strength = required > colorCount ? 0 : weights[key] * 0.01 * draw;
           const angle = random() * Math.PI * 2,
             frequency = Math.PI * band * (0.64 + random() * 0.88);
           const direction = local() * Math.PI * 2,
@@ -3417,7 +3458,7 @@
       function prepareScene({ seed, colors, params, drift = 0 }) {
         const { cos, sin, max, PI, pow, exp, tanh } = Math;
         const random = seeded(seed);
-        const { waves } = waveMix(seed, params, drift);
+        const { waves } = waveMix(seed, params, drift, colors.length);
         const field = Object.fromEntries(waves.map((wave) => [wave.key, wave]));
         const symmetry = field.symmetry.strength;
         const mirror = 1 - exp(-3.4 * max(0, symmetry) ** 2);
@@ -3451,7 +3492,7 @@
         const bearing = angle + 1.56 * tanh(1.5 * field.slant.strength);
         const dyes = colors.map((hex, j) => {
           const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-          const direction = tintAngle + (tau * (j + (random() - 0.5) * 0.56)) / 4;
+          const direction = tintAngle + (tau * (j + (random() - 0.5) * 0.56)) / colors.length;
           const [r, g, b] = rgb.map((c) => pow(c / (0.28 + 0.72 * max(...rgb)), 2.1));
           return {
             r,
@@ -3469,7 +3510,7 @@
           waves,
           field,
           dyes,
-          random,
+          random: seeded((seed + 0x8395dcd7) >>> 0),
           constants: {
             mirror,
             shear,
@@ -3585,8 +3626,8 @@
           const a = floor(scaled);
           return (a + 0.5 + 0.5 * tanh((scaled - a - 0.5) * 9)) / facetScale;
         }
-        const pigment = new Float64Array(4);
-        const swatches = [field.pigment1, field.pigment2, field.pigment3, field.pigment4];
+        const pigment = new Float64Array(dyes.length);
+        const swatches = dyes.map((_, i) => field["pigment" + (i + 1)]);
         function sample(u, v, output, k) {
           const z = sqrt(max(0, 1 - u * u - v * v));
           const viewX = (u - panX) * scaleX + lean * (v - panY);
@@ -3634,7 +3675,7 @@
           let sum = 0,
             biasX = 0,
             biasY = 0;
-          for (let j = 0; j < 4; j++) {
+          for (let j = 0; j < dyes.length; j++) {
             const dye = dyes[j];
             const reach = dye.dx * gx + dye.dy * gy;
             const hue = sin(dye.frequency * (dye.dy * gx - dye.dx * gy) + dye.phase + 0.68 * wind);
@@ -3979,7 +4020,7 @@
             pressureX = 0,
             pressureY = 0,
             polar = 0;
-          for (let j = 0; j < 4; j++) {
+          for (let j = 0; j < dyes.length; j++) {
             const dye = dyes[j];
             const affinity = px * dye.dx + py * dye.dy + 0.68 * drag * (ca * dye.dx + sa * dye.dy);
             const preference = swatches[j].here;
@@ -3989,7 +4030,7 @@
               dye.dx * flecks +
               dye.dy * capillary;
             const phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
-            const resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + j * PI * 0.5);
+            const resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + (j * 2 * PI) / dyes.length);
             const balance =
               1.45 * affinity +
               (1.01 * colorShift + iridescence) * resonance +
@@ -4148,11 +4189,12 @@
             g = max(0, g + (g - gray) * lift);
             b = max(0, b + (b - gray) * lift);
           }
-          if (field.duotone.here !== 0) {
+          if (dyes.length >= 2 && field.duotone.here !== 0) {
             const pair = tanh(3 * field.duotone.here);
             const shade = 0.5 + 0.5 * tanh(1.4 * (tone + 0.68));
-            const low = pair > 0 ? dyes[0] : dyes[2];
-            const high = pair > 0 ? dyes[1] : dyes[3];
+            const pairStart = pair > 0 ? 0 : dyes.length - 2;
+            const low = dyes[pairStart];
+            const high = dyes[pairStart + 1];
             r += abs(pair) * (low.r + (high.r - low.r) * shade - r);
             g += abs(pair) * (low.g + (high.g - low.g) * shade - g);
             b += abs(pair) * (low.b + (high.b - low.b) * shade - b);
@@ -4184,7 +4226,7 @@
         function probe(u, v) {
           const rgb = new Uint8ClampedArray(3);
           sample(u, v, rgb, 0);
-          const total = pigment[0] + pigment[1] + pigment[2] + pigment[3];
+          const total = pigment.reduce((sum, value) => sum + value, 0);
           return { rgb, strengths: waves.map((w) => w.here), colors: Array.from(pigment, (m) => m / total) };
         }
         return { sample, probe };
@@ -4213,6 +4255,9 @@
       );
       const label = (key) => key.replace(/([a-z])([A-Z])/g, (s, a, b) => a + " " + b.toLowerCase());
 
+      const maxColors = 8;
+      const pigmentKeys = Array.from({ length: maxColors }, (_, i) => "pigment" + (i + 1));
+      const requiredColors = (key) => (key === "duotone" ? 2 : pigmentKeys.indexOf(key) + 1);
       const minWeight = -100;
       const maxWeight = 100;
       const baseControls = [
@@ -4220,7 +4265,7 @@
           "saturation",
           "Saturation",
           98,
-          "Brings out the four palette colors. Move below zero to drain color from the whole surface, including its reflections.",
+          "Brings out the palette colors. Move below zero to drain color from the whole surface, including its reflections.",
           1.2,
         ],
         [
@@ -4446,30 +4491,14 @@
           "Builds thick ridges of paint that catch the light. Negative values flatten and press in the ridges.",
           4,
         ],
-        [
-          "pigment1",
-          "Color 1",
-          "Gives the first swatch more of the surface where it meets other pigments. Negative values let the other colors take over.",
+        ...pigmentKeys.map((key, i) => [
+          key,
+          "Color " + (i + 1),
+          "Gives swatch " +
+            (i + 1) +
+            " more of the surface where it meets other pigments. Negative values let the other colors take over.",
           1.4,
-        ],
-        [
-          "pigment2",
-          "Color 2",
-          "Gives the second swatch more of the surface where it meets other pigments. Negative values let the other colors take over.",
-          1.4,
-        ],
-        [
-          "pigment3",
-          "Color 3",
-          "Gives the third swatch more of the surface where it meets other pigments. Negative values let the other colors take over.",
-          1.4,
-        ],
-        [
-          "pigment4",
-          "Color 4",
-          "Gives the fourth swatch more of the surface where it meets other pigments. Negative values let the other colors take over.",
-          1.4,
-        ],
+        ]),
         [
           "granules",
           "Granules",
@@ -4785,16 +4814,7 @@
           "dryness",
           "impasto",
         ],
-        Pigment: [
-          "diffusion",
-          "pigment1",
-          "pigment2",
-          "pigment3",
-          "pigment4",
-          "granules",
-          "pooling",
-          "bleed",
-        ],
+        Pigment: ["diffusion", ...pigmentKeys, "granules", "pooling", "bleed"],
         Framing: [
           "symmetry",
           "magnify",
@@ -4884,11 +4904,12 @@
         key,
         band,
         i < baseControls.length ? 1 : 0.08,
+        requiredColors(key),
       ]);
       const explanations = {
         colors: [
           "Colors",
-          "Each color pulls on the surface and tints the light passing through it. Choose Lince tokens to use theme colors or pick a swatch to fix the palette.",
+          "Choose 1–8 colors or Auto for a random count per photo. Each color shapes the surface and tints the light. Choose Lince tokens to use theme colors or pick a swatch to fix the palette.",
         ],
         weights: [
           "Weights",
@@ -4902,6 +4923,7 @@
       };
       const defaults = () => ({
         source: "random",
+        colorCount: 4,
         colors: ["#7662FB", "#5BDFF0", "#FCA6D0", "#FF7D58"],
         ...Object.fromEntries(controls.map(([key, , value]) => [key, value])),
       });
@@ -4932,16 +4954,20 @@
             .toUpperCase()
         );
       }
-      function paletteFor(s) {
+      function paletteFor(s, existing = []) {
         if (s.source === "fixed") return [...s.colors];
+        const count = s.colorCount || 1 + Math.floor(unit() * maxColors);
+        const palette = existing.slice(0, count);
+        if (palette.length === count) return palette;
         if (s.source === "tokens") {
+          const scheme = themes[s.theme] ?? theme;
+          const used = new Set(palette.map((k) => scheme[k] || k));
           const available = keys.filter(
-            (k) => !["ClockMuted", "MapRoad", "MapGreen", "MapWater"].includes(k),
+            (k) => !["ClockMuted", "MapRoad", "MapGreen", "MapWater"].includes(k) && !used.has(scheme[k]),
           );
-          return Array.from(
-            { length: 4 },
-            () => available.splice(Math.floor(unit() * available.length), 1)[0],
-          );
+          while (palette.length < count)
+            palette.push(available.splice(Math.floor(unit() * available.length), 1)[0]);
+          return palette;
         }
         const start = unit() * 360,
           step = (unit() < 0.5 ? -1 : 1) * (22 + unit() * 83);
@@ -4951,9 +4977,12 @@
           start + 2 * step + (unit() - 0.5) * 78,
           start + (unit() < 0.52 ? 3 * step : 180) + unit() * 48,
         ];
-        return hues.map((h, i) =>
-          vibrant(h, 0.65 + unit() * 0.35, [0.47, 0.58, 0.68, 0.5][i] + 0.13 * unit()),
-        );
+        const lightness = [0.47, 0.58, 0.68, 0.5];
+        for (let i = palette.length; i < count; i++) {
+          const hue = hues[i] ?? start + i * step + (unit() - 0.5) * 52;
+          palette.push(vibrant(hue, 0.65 + unit() * 0.35, lightness[i % lightness.length] + 0.13 * unit()));
+        }
+        return palette;
       }
       const parametersOf = (s) => Object.fromEntries(controls.map(([id]) => [id, s[id]]));
       function fresh(name, s = settings, freezeColors = false, params = parametersOf(s)) {
@@ -5010,7 +5039,7 @@
       }
 
       const batchWidth = 5;
-      const sceneStride = 35 + waveBands.length * 8 + 4 * 9;
+      const sceneStride = 36 + waveBands.length * 8 + maxColors * 9;
       const previewSize = 112;
       const thumbnailSize = 288;
       function releaseFrame(image) {
@@ -5066,6 +5095,7 @@
           let offset = slot * sceneStride;
           floats[offset++] = data.size;
           bits[offset++] = random.state();
+          bits[offset++] = dyes.length;
           const values = Object.values(constants);
           floats.set(values, offset);
           offset += values.length;
@@ -5097,6 +5127,7 @@
             code: [
               ...waveBands.map(([key], i) => "const K_" + key.toUpperCase() + " = " + i + "u;"),
               "const WAVE_COUNT = " + waveBands.length + "u;",
+              "const MAX_COLORS = " + maxColors + "u;",
               $("portraitShader").textContent,
             ].join("\n"),
           });
@@ -5646,7 +5677,13 @@
         state.changes.clear();
         const labels = [];
         for (const [id, name] of controls) {
-          if (locks.has(id) || unit() >= 0.01 || $(id + "Value") === document.activeElement) continue;
+          if (
+            requiredColors(id) > state.keys.length ||
+            locks.has(id) ||
+            unit() >= 0.01 ||
+            $(id + "Value") === document.activeElement
+          )
+            continue;
           const from = settings[id];
           let delta = (unit() < 0.5 ? -1 : 1) * (1 + Math.floor(unit() * 10));
           if (from + delta < minWeight || from + delta > maxWeight) delta *= -1;
@@ -5751,8 +5788,16 @@
           state.seed = entropy();
           state.drift = 0;
         }
-        if (mode === "reset" || mode === "colors") {
-          state.keys = paletteFor(settings).map((k) => theme[k] || k);
+        if (
+          mode === "reset" ||
+          mode === "colors" ||
+          mode === "resize" ||
+          (mode === "fresh" && !settings.colorCount)
+        ) {
+          state.keys = paletteFor(
+            { ...settings, theme: $("theme").value },
+            mode === "resize" ? state.keys : [],
+          ).map((k) => theme[k] || k);
         }
         state.changes.clear();
         state.progress = 0;
@@ -5902,7 +5947,9 @@
         let photo;
         if (base) {
           const colors =
-            mode === "colors" ? paletteFor(s).map((key) => themes[s.theme][key] || key) : base.keys;
+            mode === "colors" || mode === "resize"
+              ? paletteFor(s, mode === "resize" ? base.keys : []).map((key) => themes[s.theme][key] || key)
+              : base.keys;
           photo = { name: "", seed: base.seed, keys: [...colors], params: step.params };
         } else {
           photo = fresh("", s, true, step.params);
@@ -5927,7 +5974,9 @@
       function sampleCanvas(button, photo) {
         if (!button.firstChild) {
           button.innerHTML =
-            '<canvas width="1" height="1"></canvas><span class="spectrum"><i></i><i></i><i></i><i></i></span>';
+            '<canvas width="1" height="1"></canvas><span class="spectrum">' +
+            "<i></i>".repeat(photo.keys.length) +
+            "</span>";
           button.querySelectorAll("i").forEach((dot, j) => (dot.style.background = photo.keys[j]));
         }
         return button.firstChild;
@@ -6005,7 +6054,7 @@
         while (step.next < end) addSample(step, step.next++);
         showProgress(step);
       }
-      const sourceNames = { random: "Random colors", tokens: "Lince tokens", fixed: "Fixed set" };
+      const sourceNames = { random: "Random", tokens: "Lince tokens", fixed: "Fixed set" };
       const pad = (n) => String(n).padStart(2, "0");
 
       const tip = $("help");
@@ -6086,6 +6135,7 @@
               : key === "dispersion"
                 ? ["#FF6744", "#3ECEEC", "#7339EA", "#FFCD2B"]
                 : ["#6655FF", "#2BDCE4", "#EDB3FF", "#FF6255"];
+          if (requiredColors(key) > keys.length) keys.push("#FFD43B", "#80DE48", "#AE68FE", "#0E84FF");
           const examples = {
             dispersion: { gloss: 84, curvature: 54, ripples: 52 },
             dust: { detail: 63, turbulence: 37 },
@@ -6186,6 +6236,16 @@
         line.append(name, infoButton(key));
         parent.appendChild(line);
       }
+      function activeColors() {
+        return motion?.keys.length ?? (settings.colorCount || maxColors);
+      }
+      function updateRandomize() {
+        const count = activeColors();
+        $("roll").disabled = !controls.some(([id]) => requiredColors(id) <= count && !locks.has(id));
+        $("roll").title = $("roll").disabled
+          ? "Unlock a slider to randomize"
+          : "Randomize all unlocked sliders, including filtered ones";
+      }
       function sliderLock(id, name) {
         const button = document.createElement("button");
         button.className = "lock";
@@ -6198,10 +6258,6 @@
             ? "Unlock " + name + " for randomization"
             : "Keep " + name + " when randomizing";
           button.querySelector("use").setAttribute("href", locked ? "#locked" : "#unlocked");
-          $("roll").disabled = locks.size === controls.length;
-          $("roll").title = $("roll").disabled
-            ? "Unlock a slider to randomize"
-            : "Randomize all unlocked sliders, including hidden ones";
         };
         button.onclick = () => {
           if (locks.has(id)) locks.delete(id);
@@ -6210,6 +6266,7 @@
             if (motion?.changes.delete(id)) motion.params[id] = settings[id];
           }
           update();
+          updateRandomize();
         };
         update();
         return button;
@@ -6221,13 +6278,20 @@
       function filterWeights() {
         const query = $("filterWeights").value.toLowerCase().trim().split(/\s+/);
         const group = $("weightGroup");
+        const colors = activeColors();
+        group.options[0].textContent =
+          "All " + controls.filter(([id]) => requiredColors(id) <= colors).length;
+        updateRandomize();
         group.parentElement.querySelector("span").textContent = group.selectedOptions[0].textContent;
         let found = 0;
         for (const section of $("weightList").children) {
           let count = 0;
           const included = !group.value || section.dataset.group === group.value;
           for (const line of section.querySelectorAll(".slider")) {
-            line.hidden = !included || !query.every((term) => line.dataset.search.includes(term));
+            line.hidden =
+              line.dataset.colors > colors ||
+              !included ||
+              !query.every((term) => line.dataset.search.includes(term));
             if (!line.hidden) count++;
           }
           section.hidden = !count;
@@ -6337,6 +6401,7 @@
           for (const id of ids) {
             const [name, help] = explanations[id];
             const line = document.createElement("div");
+            line.dataset.colors = requiredColors(id);
             line.dataset.search = [name, id, group, help].join(" ").toLowerCase();
             line.className = "slider";
             const title = document.createElement("div");
@@ -6411,12 +6476,13 @@
         }).observe(document.querySelector(".controlHead"));
       }
       function displayMix(p) {
-        const mix = waveMix(p.seed, p.params);
+        const mix = waveMix(p.seed, p.params, p.drift, p.keys.length);
         const body = $("strengths");
         body.replaceChildren();
         for (const [index, { key, draw, strength }] of mix.waves.entries()) {
           const row = document.createElement("div");
           row.className = "strengthRow";
+          row.hidden = requiredColors(key) > p.keys.length;
           propertyLabel(row, key, controls[index][1]);
           const weight = document.createElement("span");
           const chance = document.createElement("span");
@@ -6429,18 +6495,47 @@
         }
       }
 
-      function updateControls() {
-        $("source").value = settings.source;
+      function setupColorCount(select, allowAuto) {
+        for (let n = 1; n <= maxColors; n++) select.add(new Option(n, n));
+        if (allowAuto) select.add(new Option("Auto", 0));
+      }
+      function selectFixedColors() {
+        settings.colors = Array.from($("paintSet").querySelectorAll("input"), (input) =>
+          input.value.toUpperCase(),
+        );
+        settings.source = "fixed";
+        settings.colorCount = settings.colors.length;
+      }
+      function updateColors() {
         const fixed = settings.source === "fixed";
         const swatches = fixed
           ? settings.colors
           : motion?.keys || selection.batch?.photos[0].keys || settings.colors;
-        $("paintSet")
-          .querySelectorAll("input")
-          .forEach((input, i) => {
-            input.value = swatches[i];
-            input.title = "Set color " + (i + 1) + " · " + swatches[i];
-          });
+        $("colorCount").value = settings.colorCount;
+        $("colorCount").querySelector('[value="0"]').disabled = fixed;
+        const set = $("paintSet");
+        if (set.childElementCount !== swatches.length + 1) {
+          set.replaceChildren($("recolor"));
+          for (let i = 0; i < swatches.length; i++) {
+            const input = document.createElement("input");
+            input.type = "color";
+            input.setAttribute("aria-label", "Set color " + (i + 1));
+            $("recolor").before(input);
+          }
+        }
+        set.querySelectorAll("input").forEach((input, i) => {
+          input.value = swatches[i];
+          input.title = "Set color " + (i + 1) + " · " + swatches[i];
+        });
+        const count = String(activeColors());
+        if ($("weightList").dataset.colors !== count) {
+          $("weightList").dataset.colors = count;
+          filterWeights();
+        }
+      }
+      function updateControls() {
+        $("source").value = settings.source;
+        updateColors();
         for (const [key] of controls) updateWeight(key);
         for (const select of document.querySelectorAll("#parameters select")) {
           select.parentElement.querySelector("span").textContent = select.selectedOptions[0].textContent;
@@ -6461,37 +6556,34 @@
         $("decrease").onclick = () => setCount(count.valueAsNumber - 1);
         $("increase").onclick = () => setCount(count.valueAsNumber + 1);
         $("loop").onclick = () => toggleLoop(!looping);
-        for (let i = 0; i < 4; i++) {
-          const input = document.createElement("input");
-          input.type = "color";
-          input.setAttribute("aria-label", "Set color " + (i + 1));
-          const apply = () => {
-            settings.colors = Array.from($("paintSet").querySelectorAll("input"), (c) =>
-              c.value.toUpperCase(),
+        setupColorCount($("colorCount"), true);
+        $("colorCount").onchange = () => {
+          settings.colorCount = Number($("colorCount").value);
+          if (settings.source === "fixed") {
+            settings.colors = paletteFor(
+              { source: "random", colorCount: settings.colorCount },
+              settings.colors,
             );
-            settings.source = "fixed";
-            updateControls();
-          };
-          input.oninput = () => {
-            apply();
-            adjust("colors");
-          };
-          input.onchange = () => {
-            apply();
-            commit("colors");
-          };
-          $("recolor").before(input);
-        }
+          }
+          generate("resize");
+        };
+        $("paintSet").oninput = () => {
+          selectFixedColors();
+          updateControls();
+          adjust("colors");
+        };
+        $("paintSet").onchange = () => {
+          selectFixedColors();
+          commit("colors");
+        };
         $("source").onchange = () => {
           settings.source = $("source").value;
-          if (settings.source === "fixed")
-            settings.colors = Array.from($("paintSet").querySelectorAll("input"), (c) =>
-              c.value.toUpperCase(),
-            );
+          if (settings.source === "fixed") selectFixedColors();
           generate("colors");
         };
         $("recolor").onclick = () => {
-          if (settings.source === "fixed") settings.colors = paletteFor({ source: "random" });
+          if (settings.source === "fixed")
+            settings.colors = paletteFor({ source: "random", colorCount: settings.colorCount });
           generate("colors");
         };
         setupWeights();
@@ -6536,7 +6628,7 @@
         });
         $("roll").onclick = () => {
           for (const [index, [id, , initial]] of controls.entries()) {
-            if (locks.has(id)) continue;
+            if (requiredColors(id) > activeColors() || locks.has(id)) continue;
             const direction = 2 * unit() - 1;
             const distance = Math.abs(direction);
             const amount =
@@ -6560,6 +6652,9 @@
       function summarize(s, row, origin, before = selection.batch?.settings) {
         const changes = controls.filter(([key]) => before && before[key] !== s[key]);
         let summary = origin ? "From batch " + pad(origin.number) : sourceNames[s.source];
+        summary += s.colorCount
+          ? " · " + s.colorCount + (s.colorCount === 1 ? " color" : " colors")
+          : " · Auto";
         if (changes.length === 1) {
           const [key, name] = changes[0];
           summary += " · " + name + " " + before[key] + " → " + s[key];
@@ -6569,6 +6664,7 @@
       function showParameters(s, box) {
         if (box.children.length) return;
         for (const [key, name] of controls) {
+          if (requiredColors(key) > (s.colorCount || maxColors)) continue;
           const pair = document.createElement("div");
           pair.className = "setting";
           propertyLabel(pair, key, name);
@@ -6612,7 +6708,7 @@
       }
       function makeBatch(mode) {
         const origin = mode === "fresh" ? null : selection.origin;
-        const reuse = origin || (mode === "weights" && $("hold").checked);
+        const reuse = origin || mode === "resize" || (mode === "weights" && $("hold").checked);
         const source = reuse && selection.batch ? steps.get(selection.batch) : null;
         const batch = {
           number: batches.length + 1,
@@ -6985,13 +7081,19 @@
       };
       $("applyColors").onclick = () => {
         settings.colors = [...inspecting.photos[photoIndex].keys];
+        settings.colorCount = settings.colors.length;
         settings.source = "fixed";
         $("photo").close();
         generate();
       };
       $("applyPhoto").onclick = () => {
         const chosen = inspecting.photos[photoIndex];
-        settings = { ...chosen.params, colors: [...chosen.keys], source: "fixed" };
+        settings = {
+          ...chosen.params,
+          colorCount: chosen.keys.length,
+          colors: [...chosen.keys],
+          source: "fixed",
+        };
         $("photo").close();
         generate();
         toast("Used photo settings and colors");
@@ -7016,6 +7118,27 @@
       }
       $("switch").onclick = () => viewPeople($("peopleView").hidden);
 
+      function updateTokenCount(count) {
+        $("personColorCount").value = count;
+        $("personColorCount").parentElement.querySelector("span").textContent = count;
+        if ($("tokens").childElementCount === count) return;
+        $("tokens").replaceChildren();
+        for (let i = 0; i < count; i++) {
+          const tile = document.createElement("label");
+          tile.className = "select token";
+          tile.innerHTML =
+            '<i></i><span></span><svg><use href="#down"/></svg><select aria-label="Color token ' +
+            (i + 1) +
+            '"></select>';
+          const select = tile.querySelector("select");
+          for (const key of keys) select.add(new Option(label(key), key));
+          select.onchange = () => {
+            people[selected].keys[i] = select.value;
+            repaint();
+          };
+          $("tokens").appendChild(tile);
+        }
+      }
       function repaint() {
         const p = people[selected];
         $("name").textContent = p.name;
@@ -7023,11 +7146,14 @@
         $("count").textContent = people.length;
         $("portrait").setAttribute("aria-label", p.name + "’s iridescent photo");
         document.documentElement.style.setProperty("--glow", paletteOf(p)[0]);
+        updateTokenCount(p.keys.length);
         Array.from($("tokens").children).forEach((tile, i) => {
           const key = p.keys[i];
           tile.querySelector("span").textContent = theme[key] ? label(key) : key;
           tile.querySelector("i").style.background = theme[key] || key;
           const select = tile.querySelector("select");
+          if (select.options[0].value.startsWith("#")) select.remove(0);
+          if (!theme[key]) select.add(new Option(key, key), 0);
           select.value = key;
           select.title = theme[key] ? key + "  " + theme[key] : key;
           for (const option of select.options)
@@ -7082,21 +7208,12 @@
           setTheme();
           if (settings.source === "tokens" && !$("studio").hidden) generate("colors");
         };
-        for (let i = 0; i < 4; i++) {
-          const tile = document.createElement("label");
-          tile.className = "select token";
-          tile.innerHTML =
-            '<i></i><span></span><svg><use href="#down"/></svg><select aria-label="Color token ' +
-            (i + 1) +
-            '"></select>';
-          const select = tile.querySelector("select");
-          for (const key of keys) select.add(new Option(label(key), key));
-          select.onchange = () => {
-            people[selected].keys[i] = select.value;
-            repaint();
-          };
-          $("tokens").appendChild(tile);
-        }
+        setupColorCount($("personColorCount"), false);
+        $("personColorCount").onchange = () => {
+          const p = people[selected];
+          p.keys = paletteFor({ source: "tokens", colorCount: Number($("personColorCount").value) }, p.keys);
+          repaint();
+        };
         for (const size of [64, 40, 28, 20]) {
           const item = document.createElement("div");
           item.className = "size";

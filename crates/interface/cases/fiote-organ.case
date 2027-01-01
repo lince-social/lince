@@ -39,6 +39,8 @@ wait rest
 click field "Message" in "Xeno"
 type "Review the Xeno draft. Visit Nearby and come back. Add two notes and a separate Scan example with a pretend camera preview."
 key Enter
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for field "Search providers" in "Xeno"
 click field "Search providers" in "Xeno"
 type "ollama"

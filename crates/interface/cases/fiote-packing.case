@@ -15,6 +15,8 @@ wait for group "Xeno"
 wait for field "Message" in "Xeno" focused
 type "Make a packing list called Road trip with two boxes for Passports and Chargers."
 key Enter
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for button "More ways" in "Xeno"
 click button "More ways" in "Xeno"
 wait for field "Endpoint" in "Xeno"

@@ -525,7 +525,7 @@ fn bar(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, tools: Tools) -> (NodeIdx,
             );
             let face = faces::of(w, button, actor, 19.);
             w.rows.handlers.remove(&face);
-            look::label(w, button, look::SMALL, SECONDARY, &concise(&actor.name, 16));
+            look::label(w, button, look::SMALL, SECONDARY, &concise(&actor.name, 22));
             picker_marker(w, button);
             let name = actor.name.clone();
             let (actors, actor, tools) = (actors.clone(), actor.clone(), tools.clone());

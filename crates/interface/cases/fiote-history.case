@@ -61,7 +61,7 @@ expect list "Threads" in "Xeno" value "1 thread"
 click button "Group threads" in "Xeno"
 click button "+ Actor" in "Group threads"
 wait for button "Remove Actor" in "Group threads"
-expect button "+ Organ" in "Group threads" absent
+expect button "+ Organ" in "Group threads" disabled
 expect button "Thread 1*" in "Xeno" shown
 click button "Remove Actor" in "Group threads"
 wait for button "+ Organ" in "Group threads"

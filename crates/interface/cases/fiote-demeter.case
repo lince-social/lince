@@ -16,6 +16,8 @@ wait for field "Message" in "Xeno" focused
 expect group "Xeno" count 2
 type "Put on the right of this Fiote sand the Demeter sand. Use the built-in Demeter Castle exactly once."
 key Enter
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for field "Search providers" in "Xeno"
 click field "Search providers" in "Xeno"
 type "ollama"

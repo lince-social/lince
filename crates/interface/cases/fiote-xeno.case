@@ -131,6 +131,16 @@ click button "Configure Lince Fiote" in "Fiote settings"
 wait for button "Fiote settings" in "Xeno" value "Lince Fiote"
 wait for button "Participants" in "Xeno" value "Development Fiote, Lince Fiote"
 wait for field "Message" in "Xeno" value "Keep this reply"
+expect button "Connect a provider for Development Fiote" in "Xeno" absent
+click field "Message" in "Xeno"
+key Enter
+wait for button "Connect a provider for Development Fiote" in "Xeno"
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
+expect field "Message" in "Xeno" value "Keep this reply"
+wait rest
+snapshot "provider"
+click button "Dismiss provider setup" in "Xeno"
+wait gone button "Dismiss provider setup" in "Xeno"
 click button "Settings" in "Xeno"
 click button "← Thread 1" in "Xeno"
 wait for button "Participants" in "Xeno" value "Development Fiote, Lince Fiote"

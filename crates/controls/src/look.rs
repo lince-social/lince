@@ -244,7 +244,7 @@ pub fn send_arrow(w: &mut World, b: NodeIdx, ready: impl Fn(&mut World) -> bool 
                 b,
                 crate::icon::Icon::ArrowUp,
                 18.,
-                if on { MUTED } else { CONTROL_EDGE },
+                if on { MUTED } else { faded(MUTED, 104) },
             );
             if let Some(sem) = w.rows.semantics.get_mut(&b) {
                 sem.disabled = !on;

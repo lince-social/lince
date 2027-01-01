@@ -35,6 +35,8 @@ expect button "Send" in "Xeno" inside
 # Setup leaves this draft unsent. Returning with the pointer must show
 # the insertion point even before the first key is pressed.
 key Enter
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for field "Search providers" in "Xeno"
 click button "← New thread" in "Xeno"
 wait for field "Message" in "Xeno" focused

@@ -216,10 +216,10 @@ fn roster(
     (people, chosen)
 }
 
-pub(super) fn automatic_id(s: &Value) -> &str {
+fn automatic_id(s: &Value) -> &str {
     [
-        text(&s["session"]["context"], "fiote"),
         text(&s["intake"], "record"),
+        text(&s["session"]["context"], "fiote"),
     ]
     .into_iter()
     .find(|id| !id.is_empty())

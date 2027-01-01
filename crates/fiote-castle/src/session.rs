@@ -1791,15 +1791,20 @@ impl Panel {
                 .as_ref()
                 .is_none_or(|old| old != &snapshot);
         if !self.thread.borrow().is_empty()
-            && let Some(selected) = w.peek(self.inspected_fiote).filter(|s| !s.is_empty())
             && let Some(recipients) = snapshot.visible["recipients"].as_array()
         {
-            if !recipients.iter().any(|r| {
-                text(r, "id") == selected
-                    || (r["id"] == "automatic"
-                        && participants::automatic_id(&snapshot.visible) == selected)
-            }) {
-                w.set(self.inspected_fiote, String::new());
+            let selected = w.peek(self.inspected_fiote).unwrap_or_default();
+            let intake = text(&snapshot.visible["intake"], "record");
+            let target = if recipients.iter().any(|r| r["id"] == "automatic") && !intake.is_empty()
+            {
+                intake
+            } else if recipients.iter().any(|r| text(r, "id") == selected) {
+                &selected
+            } else {
+                ""
+            };
+            if target != selected {
+                w.set(self.inspected_fiote, target.to_owned());
                 w.set(self.blocked, None);
             }
         }

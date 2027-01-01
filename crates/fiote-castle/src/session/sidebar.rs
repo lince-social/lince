@@ -273,7 +273,7 @@ fn level_button(
         if enabled {
             look::MUTED
         } else {
-            look::CONTROL_EDGE
+            look::faded(look::MUTED, 104)
         },
     );
     if let Some(next) = next {
@@ -516,7 +516,7 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
                                     base,
                                 );
                                 let colour = if disabled {
-                                    look::CONTROL_EDGE
+                                    look::faded(look::MUTED, 104)
                                 } else {
                                     SECONDARY
                                 };

@@ -51,6 +51,7 @@ snapshot "inlay"
 click button "Earth settings"
 click button "Edit"
 click field "Destination name"
+settle 0.6
 type "Ball return"
 wait for field "Destination name" value "Ball return"
 click button "Save destination"

@@ -444,9 +444,13 @@ impl Spaces {
                     if let Some(view)=stage.shell().views.iter().position(|v|v.workspace==ws)
                         && let Some(hit)=stage.surface_hit(view as u32,None) {
                         centre=[hit[0],hit[1]];
-                        let height=stage.shell().views[view].target.height() as f32;
-                        let depth=(cam.pos-lince_world::math::DVec3::from_array(hit)).length();
-                        zoom=(cam.focal_px(height) as f64/depth.max(0.01)).clamp(0.00001,1000.);
+                        let target = stage.shell().views[view].target;
+                        let height = f64::from(target.height());
+                        let width = f64::from(target.width());
+                        let delta = cam.pos - lince_world::math::DVec3::from_array(hit);
+                        let focused = f64::from(cam.focal_px(height as f32)) / delta.length().max(0.01);
+                        let fit = 0.42 * (width / delta.x.abs().max(1.)).min(height / delta.y.abs().max(1.));
+                        zoom = focused.min(fit).clamp(0.00001, 1000.);
                     }
                     s.cameras.flat.centre=WorldPos::from_units([centre[0],centre[1],0.]);
                     s.cameras.flat.zoom=zoom;

@@ -234,6 +234,10 @@ fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
     d.click(Role::Button, "Save destination").unwrap();
     let saved = Space::decode(&surface.raw.borrow()).unwrap();
     assert_eq!(saved.destinations.len(), count + 1);
+    assert_eq!(saved.camera, data.camera);
+    let active = surface.camera.borrow().clone();
+    let visitor = preserve_view(d.w(), pid, Some(surface.raw.borrow().clone())).unwrap();
+    assert_eq!(Space::decode(&visitor).unwrap().camera, Some(active));
     assert_eq!(saved.destinations.last().unwrap().view, frozen);
     let sh = d.w().ext::<Shared>().unwrap();
     d.click(Role::Button, "Earth settings").unwrap();

@@ -1040,17 +1040,14 @@ fn earth_mesh(
             if cosine * pixels < 7. || details.len() > 42000 {
                 continue;
             }
-            let (sin, cos) = (l.angle as f64).sin_cos();
-            let length = l.name.chars().count() as f64 * 0.3 * size / metre;
-            let uv = |dx: f64, dy: f64| {
-                [
-                    (l.at[0] as f64 + cos * dx - sin * dy) / 256.,
-                    (l.at[1] as f64 + sin * dx + cos * dy) / 256.,
-                ]
-            };
+            let em = size / metre;
+            let length = l.name.chars().count() as f64 * 0.28 * em;
+            if !l.road.fits((length * 0.85) as f32) {
+                continue;
+            }
             let site = |dx: f64, dy: f64| {
-                let [u, v] = uv(dx, dy);
-                parent.at(u, v)
+                let [u, v] = l.offset(dx, dy, em);
+                parent.at(u / 256., v / 256.)
             };
             let mut rect = [
                 f64::INFINITY,
@@ -1063,6 +1060,10 @@ fn earth_mesh(
                 [0., 0.],
                 [-length, -half],
                 [-length, half],
+                [-length * 0.5, -half],
+                [-length * 0.5, half],
+                [length * 0.5, -half],
+                [length * 0.5, half],
                 [length, half],
                 [length, -half],
             ]

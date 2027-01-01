@@ -66,7 +66,12 @@ impl Surface {
         let floor = self.support(lat, lon, alt);
         let height = match v.travel {
             Travel::Walk => floor + 1.68,
-            Travel::Fly => alt.max(floor + 1.68),
+            Travel::Fly => self
+                .arrival
+                .get()
+                .filter(|[a, b, _]| (lat - a).abs() < 1e-7 && (lon - b).abs() < 1e-7)
+                .map_or(alt, |[_, _, z]| floor + z)
+                .max(floor + 1.68),
             Travel::Orbit if alt >= floor + 0.12 => return,
             Travel::Orbit => floor + 0.12,
         };
@@ -128,6 +133,9 @@ impl Surface {
     ) {
         if let Some(v) = self.destination(lat, lon, distance, travel) {
             self.fly(w, v);
+            if travel == Travel::Fly {
+                self.arrival.set(Some([lat, lon, distance]));
+            }
         }
     }
 
@@ -138,7 +146,10 @@ impl Surface {
         distance: f64,
         travel: Travel,
     ) -> Option<View> {
-        if lat.abs() > 90. || lon.abs() > 180. || !distance.is_finite() {
+        if !(-90.0..=90.0).contains(&lat)
+            || !(-180.0..=180.0).contains(&lon)
+            || !distance.is_finite()
+        {
             return None;
         }
         let mut v = self.camera.borrow().clone();

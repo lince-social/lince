@@ -883,7 +883,7 @@ pub(crate) fn canvas_changed(
                 .find(|entry| entry.pid == update.pid)
             {
                 current.name.clone_from(&update.name);
-                current.space.clone_from(&update.space);
+                current.space = space::preserve_view(w, update.pid, update.space.clone());
                 current.earth_pin.clone_from(&update.earth_pin);
                 current.terrain.clone_from(&update.terrain);
                 current.preview.clone_from(&update.preview);

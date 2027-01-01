@@ -356,7 +356,11 @@ impl Data {
             + size_of_val(&self.mesh.vertices[..])
             + size_of_val(&self.mesh.indices[..])
             + size_of_val(&self.labels[..])
-            + self.labels.iter().map(|s| s.name.len()).sum::<usize>()
+            + self
+                .labels
+                .iter()
+                .map(|s| s.name.len() + s.road.bytes())
+                .sum::<usize>()
             + size_of_val(&self.outlines[..])
             + self
                 .outlines

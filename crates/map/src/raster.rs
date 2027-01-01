@@ -76,6 +76,7 @@ pub struct Label {
     pub name: String,
     pub at: [f32; 2],
     pub angle: f32,
+    pub road: crate::vector::Baseline,
     pub symbol: bool,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -453,6 +454,7 @@ impl Frame {
                                         name: value.to_string().chars().take(100).collect(),
                                         at,
                                         angle: 0.,
+                                        road: Default::default(),
                                         symbol: name == "pois",
                                     });
                                 }
@@ -464,7 +466,7 @@ impl Frame {
                             if let Some(value) = f.properties.get("name") {
                                 for line in lines.contours() {
                                     let points = line.iter_points().map(location);
-                                    let Some((at, angle)) =
+                                    let Some((at, angle, road)) =
                                         crate::vector::label_position(points, size)
                                     else {
                                         continue;
@@ -482,6 +484,7 @@ impl Frame {
                                             name: value.to_string().chars().take(80).collect(),
                                             at,
                                             angle,
+                                            road,
                                             symbol: false,
                                         });
                                         break;

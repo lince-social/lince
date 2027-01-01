@@ -41,30 +41,102 @@ fn clip(mut line: [[f32; 2]; 2], size: [u32; 2]) -> Option<[[f32; 2]; 2]> {
     Some(line)
 }
 
+#[derive(Default, Clone, Debug)]
+pub struct Baseline(Vec<[f32; 3]>);
+
+impl Baseline {
+    pub fn bytes(&self) -> usize {
+        self.0.capacity() * size_of::<[f32; 3]>()
+    }
+
+    fn point(&self, at: f32) -> [f32; 2] {
+        let i = self
+            .0
+            .partition_point(|p| p[2] < at)
+            .clamp(1, self.0.len() - 1);
+        let [a, b, s] = self.0[i - 1];
+        let [x, y, end] = self.0[i];
+        let t = (at - s) / (end - s);
+        [a + t * (x - a), b + t * (y - b)]
+    }
+
+    pub fn fits(&self, half: f32) -> bool {
+        self.0.is_empty() || self.0[0][2] <= -half && self.0.last().unwrap()[2] >= half
+    }
+}
+
+impl Label {
+    pub fn offset(&self, along: f64, across: f64, em: f64) -> [f64; 2] {
+        if self.road.0.is_empty() {
+            return [
+                f64::from(self.at[0]) + along,
+                f64::from(self.at[1]) + across,
+            ];
+        }
+        let [u, v] = self.road.point(along as f32);
+        let [a, b] = self.road.point((along - em * 0.45) as f32);
+        let [x, y] = self.road.point((along + em * 0.45) as f32);
+        let (dx, dy) = (f64::from(x - a), f64::from(y - b));
+        let k = across / dx.hypot(dy).max(1e-8);
+        [f64::from(u) - dy * k, f64::from(v) + dx * k]
+    }
+}
+
 pub fn label_position(
-    mut points: impl Iterator<Item = [f32; 2]>,
+    points: impl Iterator<Item = [f32; 2]>,
     size: [u32; 2],
-) -> Option<([f32; 2], f32)> {
-    let mut previous = points.next()?;
+) -> Option<([f32; 2], f32, Baseline)> {
+    let mut path = Vec::<[f32; 3]>::new();
     let mut longest = 2.;
     let mut result = None;
-    for p in points {
-        let start = std::mem::replace(&mut previous, p);
-        let Some([[a, b], [x, y]]) = clip([start, p], size) else {
+    for [x, y] in points.take(4096) {
+        let Some(&[a, b, s]) = path.last() else {
+            path.push([x, y, 0.]);
             continue;
         };
         let length = (x - a).hypot(y - b);
-        if length > longest {
-            longest = length;
-            let angle = if a <= x {
-                (y - b).atan2(x - a)
-            } else {
-                (b - y).atan2(a - x)
-            };
-            result = Some(([(a + x) * 0.5, (b + y) * 0.5], angle));
+        if length < 0.001 {
+            continue;
+        }
+        path.push([x, y, s + length]);
+        let Some([[u, v], [i, j]]) = clip([[a, b], [x, y]], size) else {
+            continue;
+        };
+        let visible = (i - u).hypot(j - v);
+        if visible > longest {
+            longest = visible;
+            result = Some((path.len() - 1, s + (u - a).hypot(v - b) + visible * 0.5));
         }
     }
-    result
+    let (index, origin) = result?;
+    let [x, y, _] = path[index];
+    let [a, b, _] = path[index - 1];
+    let angle = (y - b).atan2(x - a);
+    let (sin, cos) = angle.sin_cos();
+    let straight = |i: usize| {
+        let [x, y, s] = path[i];
+        let [a, b, d] = path[i - 1];
+        (x - a) * cos + (y - b) * sin > 0.77 * (s - d)
+    };
+    let mut start = index - 1;
+    let mut end = index;
+    while start > 0 && index - start < 32 && straight(start) {
+        start -= 1;
+    }
+    while end + 1 < path.len() && end - index < 32 && straight(end + 1) {
+        end += 1;
+    }
+    let forward = a <= x;
+    let mut line: Vec<_> = path[start..=end]
+        .iter()
+        .map(|&[u, v, d]| [u, v, if forward { d - origin } else { origin - d }])
+        .collect();
+    if !forward {
+        line.reverse();
+    }
+    let road = Baseline(line);
+    let heading = if forward { angle } else { (b - y).atan2(a - x) };
+    Some((road.point(0.), heading, road))
 }
 
 impl Mesh {
@@ -296,9 +368,41 @@ mod tests {
     }
 
     #[test]
+    fn lettering_follows_curves_in_either_direction_and_stops_before_a_corner() {
+        let points = [
+            [5., 90.],
+            [50., 70.],
+            [150., 70.],
+            [190., 80.],
+            [190., 220.],
+        ];
+        for reverse in [false, true] {
+            let mut path = points;
+            if reverse {
+                path.reverse()
+            }
+            let (at, angle, road) = label_position(path.into_iter(), [180, 256]).unwrap();
+            let label = Label {
+                name: "Bend".into(),
+                at,
+                road,
+                angle,
+                symbol: false,
+            };
+            assert!((at[0] - 100.).abs() < 0.001 && (at[1] - 70.).abs() < 0.001);
+            assert!(label.road.fits(75.));
+            assert!(!label.road.fits(96.));
+            assert!(label.offset(-70., 0., 10.)[1] > 76.);
+            assert!(label.offset(70., 0., 10.)[1] > 74.);
+            let [x, y] = label.offset(0., 3., 10.);
+            assert!((x - 100.).abs() < 0.001 && (y - 73.).abs() < 0.001);
+        }
+    }
+
+    #[test]
     fn labels_follow_the_visible_piece_of_a_road() {
         let pts = [[-10., -10.], [300., 300.]];
-        let (at, angle) = label_position(pts.into_iter(), [256; 2]).unwrap();
+        let (at, angle, _) = label_position(pts.into_iter(), [256; 2]).unwrap();
         assert_eq!(at, [128., 128.]);
         assert!((angle - std::f32::consts::FRAC_PI_4).abs() < 1e-5);
         let text = lettering("Avenida Ipiranga");

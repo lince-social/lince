@@ -101,6 +101,7 @@ struct Surfaces {
 struct Surface {
     history: RefCell<std::collections::VecDeque<View>>,
     saved_context: Cell<Option<frame::Context>>,
+    arrival: Cell<Option<[f64; 3]>>,
     temporary: Cell<bool>,
     pid: Pid,
     stage: u8,
@@ -275,6 +276,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
             let host = Rc::new(Surface {
                 history: RefCell::default(),
                 saved_context: Cell::new(None),
+                arrival: Cell::new(None),
                 temporary: Cell::new(ws.temporary),
                 pid: ws.pid,
                 stage,
@@ -339,9 +341,8 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
     portal::returns(w, &surfaces, sh);
 }
 
-pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
-    let Some(sh) = w.ext::<Shared>() else { return };
-    let raw = raw.map(|raw| {
+pub(super) fn preserve_view(w: &World, pid: Pid, raw: Option<Text>) -> Option<Text> {
+    raw.map(|raw| {
         if let Some(surfaces) = w.ext::<Surfaces>()
             && let Some(host) = surfaces.mounted.borrow().iter().find(|m| m.pid == pid)
             && let Ok(mut space) = Space::decode(&raw)
@@ -356,7 +357,12 @@ pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
             }
         }
         raw
-    });
+    })
+}
+
+pub(crate) fn restore(w: &mut World, pid: Pid, raw: Option<Text>) {
+    let Some(sh) = w.ext::<Shared>() else { return };
+    let raw = preserve_view(w, pid, raw);
     if let Some(ws) = sh
         .feed
         .borrow_mut()
@@ -403,6 +409,7 @@ impl Surface {
     }
 
     fn interrupt(&self) -> u64 {
+        self.arrival.set(None);
         self.moving.set(false);
         let serial = self.motion.get().wrapping_add(1);
         self.motion.set(serial);
@@ -430,7 +437,6 @@ impl Surface {
     fn edit(&self, w: &mut World, change: impl FnOnce(&mut Space)) {
         self.stop();
         let mut next = self.data.borrow().clone();
-        next.camera = Some(self.camera.borrow().clone());
         change(&mut next);
         if let Err(e) = next.validate() {
             w.set(self.message, e);

@@ -104,6 +104,7 @@ struct Surfaces {
 }
 
 struct Surface {
+    tour_saved: Cell<bool>,
     temporary: Cell<bool>,
     pid: Pid,
     stage: u8,
@@ -272,6 +273,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
             .unwrap_or(0);
         let surface = w.within(w.rt.root(), |w| {
             let host = Rc::new(Surface {
+                tour_saved: Cell::new(ground::Ground::at(&data, &view).is_none()),
                 temporary: Cell::new(ws.temporary),
                 pid: ws.pid,
                 stage,
@@ -374,8 +376,16 @@ impl Surface {
 
     fn remember(&self) {
         if ground::Ground::at(&self.data.borrow(), &self.camera.borrow()).is_some() {
+            if self.tour_saved.replace(false) {
+                self.adder.record(vec![SceneOp::Setting {
+                    pid: self.pid,
+                    key: CAMERA.into(),
+                    value: None,
+                }]);
+            }
             return;
         }
+        self.tour_saved.set(true);
         if let Ok(json) = serde_json::to_string(&*self.camera.borrow()) {
             self.adder.record(vec![SceneOp::Setting {
                 pid: self.pid,

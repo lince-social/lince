@@ -202,6 +202,12 @@ pub struct Entrance {
     #[serde(default)]
     pub organ: String,
     pub arrival: [f64; 3],
+    #[serde(default)]
+    pub manual_only: bool,
+    #[serde(default)]
+    pub two_sided: bool,
+    #[serde(default)]
+    pub one_way: bool,
     pub reveal: f64,
     pub radius: f64,
     pub depth: u8,

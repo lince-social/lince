@@ -61,25 +61,40 @@ fn all_stops_render_within_stage_limits() {
     for d in &s.destinations {
         for size in [[960, 540], [1024, 1300]] {
             let draw = render::draw(&s, &d.view, size, false);
-            let mesh = &draw.instances[0].mesh;
+            let vertices = draw
+                .instances
+                .iter()
+                .map(|i| i.mesh.vertices.len() + i.texels.len().div_ceil(7))
+                .sum::<usize>();
+            let indices = draw
+                .instances
+                .iter()
+                .map(|i| i.mesh.indices.len())
+                .sum::<usize>();
             assert!(
-                mesh.vertices.len() > 400 && mesh.vertices.len() <= 300000,
-                "{}",
+                (401..=300000).contains(&vertices),
+                "{} · {vertices}",
                 d.name
             );
-            assert!(mesh.indices.len() <= 1048576, "{}", d.name);
-            assert!(
-                mesh.vertices
-                    .iter()
-                    .all(|v| v.pos.iter().all(|x| x.is_finite())),
-                "{}",
-                d.name
-            );
-            assert!(
-                mesh.indices
-                    .iter()
-                    .all(|i| (*i as usize) < mesh.vertices.len())
-            );
+            assert!((3..=1048576).contains(&indices), "{} · {indices}", d.name);
+            for instance in draw.instances.iter() {
+                let mesh = &instance.mesh;
+                assert!(
+                    mesh.vertices
+                        .iter()
+                        .all(|v| v.pos.iter().all(|x| x.is_finite())),
+                    "{}",
+                    d.name
+                );
+                assert!(
+                    mesh.indices
+                        .iter()
+                        .all(|i| (*i as usize) < mesh.vertices.len())
+                );
+            }
+            if d.name == "Stonehenge" {
+                assert!(draw.instances.iter().any(|i| i.texels.len() == 1024 * 512));
+            }
         }
     }
 }

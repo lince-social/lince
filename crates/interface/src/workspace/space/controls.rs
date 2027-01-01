@@ -11,7 +11,6 @@ use lince_content::{
 };
 use lince_controls::look;
 use lince_wire::ValuePhase;
-use std::sync::Arc;
 
 const INK: u32 = rgba(237, 245, 253, 255);
 const MINT: u32 = rgba(109, 230, 208, 255);
@@ -629,6 +628,10 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
         }
         let tag = block(w, parent, free(x - 65., y.max(12.)).pad(5.));
         let i = f.index;
+        let [x, y, z] = e.arrival;
+        if f.shapes.is_some() || e.organ.is_empty() {
+            look::label(w, tag, 11., SUB, &format!("{x:.2}  {y:.2}  {z:.2}"));
+        }
         button(
             w,
             tag,
@@ -1240,6 +1243,9 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
     let mut door = doors.get(i).cloned().unwrap_or_else(|| portal::Entrance {
         name: "Square".into(),
         target: "square".into(),
+        two_sided: false,
+        manual_only: false,
+        one_way: false,
         organ: String::new(),
         site: [at[0], at[1]],
         heading: 0.,
@@ -1306,6 +1312,25 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
             );
         }
     }
+    let row = look::row(w, panel, 4.);
+    let modes = [
+        (door.manual_only, "Manual only"),
+        (door.two_sided, "Both sides"),
+        (!door.one_way, "Return"),
+    ]
+    .map(|(on, name)| {
+        let sig = w.signal(on);
+        w.effect(move |w| {
+            let on = w.get(sig);
+            look::button(
+                w,
+                row,
+                &format!("{} {name}", if on { "✓" } else { "○" }),
+                move |w| w.set(sig, !on),
+            );
+        });
+        sig
+    });
     let [x, y, z] = door.arrival;
     let at = field(w, panel, "Arrival X Y Z", &format!("{x} {y} {z}"), 90);
     let span = field(
@@ -1353,6 +1378,9 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
             reveal,
             radius,
             depth: depth as u8,
+            manual_only: w.peek(modes[0]).unwrap_or(false),
+            two_sided: w.peek(modes[1]).unwrap_or(false),
+            one_way: !w.peek(modes[2]).unwrap_or(true),
             ..door.clone()
         };
         if !e.valid()

@@ -956,6 +956,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn failed_requests_back_off_and_release_the_last_decode() {
+        assert!(backoff("429", 0) > backoff("Map request timed out", 0));
+        assert!(backoff("404", 0) > backoff("429", 0));
+        assert!(backoff("Map request timed out", 6) > backoff("Map request timed out", 2));
+        let cache = Tiles::default();
+        let key = Key(Kind::Photo, Patch { z: 8, x: 5, y: 15 });
+        let first = cache.request(key);
+        assert!(Arc::ptr_eq(&first, &cache.request(key)));
+        let weak = Arc::downgrade(&first);
+        drop(first);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
     fn coverage_waits_for_neighbouring_tiles_and_distinguishes_missing_data() {
         let mut space = super::super::tests::sample();
         space.globe.automatic = false;

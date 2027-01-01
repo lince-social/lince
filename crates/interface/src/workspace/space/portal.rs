@@ -56,6 +56,9 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
         let feed = sh.feed.borrow();
         for h in surfaces.mounted.borrow().iter() {
             for e in &h.data.borrow().globe.entrances {
+                if e.one_way {
+                    continue;
+                }
                 if let Some(ws) = feed
                     .workspaces
                     .iter()
@@ -88,12 +91,30 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
         let Some(item) = w.alloc_item() else { break };
         let [x, y, _] = door.arrival;
         let exit = door.clone();
+        let landing = host(w, source).and_then(|h| h.return_pose(&door));
         w.within(w.rt.root(), |w| {
             w.declare(
                 item,
                 "Return through portal",
                 Rc::new(move |w, _, root| {
                     let door = exit.clone();
+                    if !globe
+                        && !door.manual_only
+                        && let Some(position) = landing
+                    {
+                        let mut area = lince_workspace::areas::Spec::new(
+                            lince_workspace::areas::Outline::Square,
+                        );
+                        area.name = "Return to Earth".into();
+                        area.depth = Some((door.height * 100.) as f32);
+                        area.navigation.destination =
+                            Some(lince_wire::cards::AreaDestination::Workspace(
+                                source.ulid().into(),
+                                position,
+                            ));
+                        area.navigation.rotation = Some([door.heading, 0., 0.]);
+                        w.areas(item, vec![crate::areas::def(&area, [188., 58.], None)]);
+                    }
                     lince_controls::look::button(w, root, "↩  Return to Earth", move |w| {
                         if let Some(h) = host(w, source) {
                             crate::workspace::show(w, source);
@@ -120,7 +141,7 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
 }
 
 fn through(e: &Entrance, from: V, to: V) -> bool {
-    if from.z <= 0. || to.z > 0. {
+    if !((from.z > 0. && to.z <= 0.) || (e.two_sided && from.z < 0. && to.z >= 0.)) {
         return false;
     }
     let hit = from.lerp(to, from.z / (from.z - to.z));
@@ -161,6 +182,16 @@ impl Surface {
         })
     }
 
+    fn return_pose(&self, e: &Entrance) -> Option<[f64; 3]> {
+        let data = self.data.borrow();
+        let n = data.nodes.iter().find(|n| !n.land.is_empty())?;
+        let body = Ellipsoid(V::from_array(n.size) * 0.5);
+        let [lat, lon, _] = body.geographic(self.site(e, body).apply(V::new(0., 1.68, 4.)));
+        let [a, b] = data.globe.floor_origin;
+        let [x, y] = earth::metres(lat, lon, a, b);
+        Some([x * 100., y * 100., self.height(lat, lon) * 100. + 168.])
+    }
+
     fn arrive(&self, w: &mut World, e: &Entrance) {
         let s = self.data.borrow();
         let Some((i, n)) = s.nodes.iter().enumerate().find(|(_, n)| !n.land.is_empty()) else {
@@ -198,7 +229,7 @@ impl Surface {
             let now = navigation::eye(&self.camera.borrow());
             s.globe.entrances.iter().position(|e| {
                 let inv = g.frame.compose(&self.site(e, g.body)).inverse();
-                through(e, inv.apply(navigation::eye(before)), inv.apply(now))
+                !e.manual_only && through(e, inv.apply(navigation::eye(before)), inv.apply(now))
             })
         };
         if let Some(i) = crossed {
@@ -341,7 +372,7 @@ impl Surface {
                 || centre.y.abs() > -centre.z * half + e.height
                 || distance > plan.range.min(5000.)
                 || centre.z >= e.width
-                || site.inverse().trans.z < -0.01
+                || (!e.two_sided && site.inverse().trans.z < -0.01)
             {
                 continue;
             }
@@ -460,6 +491,9 @@ mod tests {
         let door = Entrance {
             name: "Square".into(),
             target: "square".into(),
+            two_sided: false,
+            manual_only: false,
+            one_way: false,
             organ: String::new(),
             site: [0.; 2],
             arrival: [0.; 3],
@@ -474,6 +508,12 @@ mod tests {
         assert!(!through(&door, V::new(2., 1., 1.), V::new(2., 1., -1.)));
         assert!(!through(&door, V::new(0., 4., 1.), V::new(0., 4., -1.)));
         assert!(!through(&door, -V::Z, V::Z));
+        let reverse = Entrance {
+            two_sided: true,
+            ..door.clone()
+        };
+        assert!(through(&reverse, -V::Z, V::Z));
+        assert!(!through(&reverse, V::ZERO, V::Z));
         assert!(inside(&door, [2., 2., 3., 3.]));
         assert!(!inside(&door, [8., 0., 5., 5.]));
         assert!(!Entrance { depth: 3, ..door }.valid());

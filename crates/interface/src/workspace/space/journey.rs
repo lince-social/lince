@@ -183,7 +183,7 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
             let page = feed(w, item, scope.clone());
             let record = record.clone();
             w.effect(move |w| {
-                let fix = precise_fix(&w.get(page), &record, Instant::now());
+                let fix = precise_fix(w.get(page).as_ref(), &record, Instant::now());
                 w.set(live, fix);
                 if let Some((_, until)) = fix {
                     let delay = until.saturating_duration_since(Instant::now()).as_nanos() as u64;

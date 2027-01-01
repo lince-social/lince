@@ -316,6 +316,13 @@ pub(in crate::workspace::space) fn mounted(
             let range = e.radius;
             let other = pid != h.pid;
             let owner = h.clone();
+            look::make_button(
+                w,
+                node,
+                Some(format!("Focus {}", e.name).into()),
+                move |w| owner.enter(w, index),
+            );
+            let owner = h.clone();
             let entry = e.clone();
             let readiness = Cell::new(None);
             w.effect(move |w| {
@@ -326,12 +333,16 @@ pub(in crate::workspace::space) fn mounted(
                 let distance = local_lens(&owner, &entry, index);
                 let ready = paint(w, node, &child, [a, b], distance, size, range, other);
                 if readiness.replace(Some(ready)) != Some(ready) {
-                    let suffix = if ready { "" } else { " · limited detail" };
+                    let name = if ready {
+                        format!("Focus {}", entry.name)
+                    } else {
+                        format!("Open {} · limited detail", entry.name)
+                    };
                     w.semantics(
                         node,
                         Semantics {
                             role: Role::Button,
-                            name: Some(format!("Focus {}{suffix}", entry.name).into()),
+                            name: Some(name.into()),
                             ..Default::default()
                         },
                     );
@@ -345,13 +356,6 @@ pub(in crate::workspace::space) fn mounted(
                 drop(lenses);
                 owner.refresh(w);
             }));
-            let owner = h.clone();
-            look::make_button(
-                w,
-                node,
-                Some(format!("Focus {}", e.name).into()),
-                move |w| owner.enter(w, index),
-            );
         } else {
             let aspect = width / height;
             let span = (e.radius as f32 * 2.).min(820.);

@@ -22,7 +22,7 @@ click button "Porto Alegre"
 click button "Save"
 wait for button "Enter Porto Alegre  ·  F"
 wait for button "Focus Porto Alegre"
-settle 2.5
+sleep 2.5
 snapshot "earth-to-earth"
 key F
 settle 1.2

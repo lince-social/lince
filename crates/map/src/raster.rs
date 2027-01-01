@@ -728,44 +728,57 @@ impl Frame {
                             }
                         }
                         MvtGeometry::LineString(lines) if line > 0. => {
+                            let stroke = if street_line {
+                                let metres_per_px = crate::geometry::WORLD_METERS
+                                    * self.camera.center.latitude.to_radians().cos()
+                                    / world;
+                                f.properties
+                                    .get("width")
+                                    .and_then(|v| v.to_string().parse::<f32>().ok())
+                                    .filter(|m| (0.2..=100.).contains(m))
+                                    .map_or_else(
+                                        || {
+                                            (line * weight * road_scale(f, rank) * stroke_scale)
+                                                .max(0.68)
+                                        },
+                                        |m| m / metres_per_px as f32,
+                                    )
+                            } else {
+                                if name == "water_lines" {
+                                    line * stroke_scale.max(0.7)
+                                } else {
+                                    line
+                                }
+                            };
+                            let casing = if bridge {
+                                1.65 * stroke_scale.sqrt()
+                            } else {
+                                0.
+                            };
+                            let pad = stroke + casing + 1.;
+                            let region = [size[0] as f32 + pad, size[1] as f32 + pad];
                             for contour in lines.contours() {
-                                for (i, p) in contour.iter_points().enumerate() {
-                                    let [px, py] = location(p);
-                                    if i == 0 {
-                                        path.move_to(px, py)
+                                let mut points = contour.iter_points().map(location);
+                                let Some(mut a) = points.next() else { continue };
+                                let mut drawing = false;
+                                for b in points {
+                                    if a[0].max(b[0]) < -pad
+                                        || a[1].max(b[1]) < -pad
+                                        || a[0].min(b[0]) > region[0]
+                                        || a[1].min(b[1]) > region[1]
+                                    {
+                                        drawing = false;
                                     } else {
-                                        path.line_to(px, py)
+                                        if !drawing {
+                                            path.move_to(a[0], a[1]);
+                                        }
+                                        path.line_to(b[0], b[1]);
+                                        drawing = true;
                                     }
+                                    a = b;
                                 }
                             }
                             if let Some(path) = path.finish() {
-                                let stroke = if street_line {
-                                    let metres_per_px = crate::geometry::WORLD_METERS
-                                        * self.camera.center.latitude.to_radians().cos()
-                                        / world;
-                                    f.properties
-                                        .get("width")
-                                        .and_then(|v| v.to_string().parse::<f32>().ok())
-                                        .filter(|m| (0.2..=100.).contains(m))
-                                        .map_or_else(
-                                            || {
-                                                (line * weight * road_scale(f, rank) * stroke_scale)
-                                                    .max(0.68)
-                                            },
-                                            |m| m / metres_per_px as f32,
-                                        )
-                                } else {
-                                    if name == "water_lines" {
-                                        line * stroke_scale.max(0.7)
-                                    } else {
-                                        line
-                                    }
-                                };
-                                let casing = if bridge {
-                                    1.65 * stroke_scale.sqrt()
-                                } else {
-                                    0.
-                                };
                                 if outside(&path, stroke + casing) {
                                     continue;
                                 }
@@ -823,6 +836,22 @@ impl Frame {
                                                 self.outlines
                                                     .push(HeightOutline { metres, path: ring });
                                             }
+                                        }
+                                    }
+                                    if self.vector.is_some() {
+                                        let mut sides = 15u8;
+                                        for p in Contour::iter_points(contour) {
+                                            let [x, y] = location(p);
+                                            sides &= u8::from(x < -1.)
+                                                | u8::from(y < -1.) << 1
+                                                | u8::from(x > size[0] as f32 + 1.) << 2
+                                                | u8::from(y > size[1] as f32 + 1.) << 3;
+                                            if sides == 0 {
+                                                break;
+                                            }
+                                        }
+                                        if sides != 0 {
+                                            continue;
                                         }
                                     }
                                     for (i, p) in Contour::iter_points(contour).enumerate() {
@@ -916,6 +945,13 @@ fn a_street_patch_uses_the_same_building_shapes_as_the_whole_tile() {
         tagged_heights: true,
         ..Default::default()
     };
+    for near in [[0, 5], [10, 2]] {
+        let close = Frame::from_ground(tile, 4, near, &source, palette, layers, 2).unwrap();
+        assert!(
+            !close.mesh.indices.is_empty(),
+            "missing ground mesh for {near:?}"
+        );
+    }
     let q = [8, 9];
     let indexed = Frame::from_ground(tile, 4, q, &source, palette, layers, 1).unwrap();
     let n = source

@@ -825,7 +825,22 @@ fn drape(
     points: &mut Vec<Vertex>,
     faces: &mut Vec<u32>,
     budget: usize,
+    frustum: Option<[f32; 2]>,
 ) -> bool {
+    let cols = columns.len();
+    let outside: Vec<u8> = frustum.map_or_else(Vec::new, |[x, y]| {
+        base.iter()
+            .take(cols * rows.len())
+            .map(|v| {
+                let [u, v, z] = v.pos;
+                u8::from(z > 0.)
+                    | (u8::from(u < z * x) << 1)
+                    | (u8::from(u > -z * x) << 2)
+                    | (u8::from(v < z * y) << 3)
+                    | (u8::from(v > -z * y) << 4)
+            })
+            .collect()
+    });
     let mut remaining = 12000usize;
     let mut previous = None;
     let mut bias = MAP_BIAS;
@@ -848,6 +863,16 @@ fn drape(
         };
         for y in cells(rows, lo.y, hi.y) {
             for x in cells(columns, lo.x, hi.x) {
+                let index = x + y * cols;
+                if !outside.is_empty()
+                    && outside[index]
+                        & outside[index + 1]
+                        & outside[index + cols]
+                        & outside[index + cols + 1]
+                        != 0
+                {
+                    continue;
+                }
                 if remaining == 0 {
                     return false;
                 }
@@ -856,7 +881,6 @@ fn drape(
                 let span = V::new(columns[x + 1] - columns[x], rows[y + 1] - rows[y], 1.);
                 let local =
                     uv.map(|p| V::new((p.x - corner.x) / span.x, (p.y - corner.y) / span.y, 1.));
-                let index = x + y * columns.len();
                 let at = |i: usize| V::from_array(base[i].pos.map(f64::from));
                 let a = at(index);
                 let d = at(index + columns.len() + 1);
@@ -1199,7 +1223,7 @@ fn earth_mesh(
                 let first = points.len();
                 let count = faces.len();
                 let room = (299900usize).saturating_sub(vertices + first);
-                let budget = room.saturating_sub(cost).min(38000 - vector_count);
+                let budget = room.min(38000 - vector_count);
                 let mut draped = Vec::new();
                 if drape(
                     &points,
@@ -1209,16 +1233,16 @@ fn earth_mesh(
                     &mut draped,
                     &mut faces,
                     budget,
+                    Some([width, height].map(|s| (0.52 * s / focal) as f32)),
                 ) && indices + faces.len() <= MAX_INDICES
                 {
                     for id in &mut faces[count..] {
                         *id += first as u32;
                     }
 
-                    if !texels.is_empty() {
-                        for v in &mut draped {
-                            v.colour &= 0x00ff_ffff;
-                        }
+                    texels = Arc::default();
+                    for v in &mut points {
+                        v.colour = map.theme[0] | 0xff00_0000;
                     }
                     vector_count += draped.len();
                     points.extend(draped);
@@ -1627,7 +1651,8 @@ fn a_vector_crossing_a_ridge_follows_the_ground_and_falls_back_as_one_patch() {
         &mesh,
         &mut points,
         &mut faces,
-        1
+        1,
+        None,
     ));
     assert!(drape(
         &base,
@@ -1636,8 +1661,25 @@ fn a_vector_crossing_a_ridge_follows_the_ground_and_falls_back_as_one_patch() {
         &mesh,
         &mut points,
         &mut faces,
-        100
+        100,
+        None,
     ));
+    let mut culled = Vec::new();
+    let mut hidden = base.clone();
+    for p in &mut hidden {
+        p.pos[2] = 1.;
+    }
+    assert!(drape(
+        &hidden,
+        &[0., 0.5, 1.],
+        &[0., 1.],
+        &mesh,
+        &mut culled,
+        &mut Vec::new(),
+        1,
+        Some([1., 1.])
+    ));
+    assert!(culled.is_empty());
     assert!(points.iter().any(|v| v.pos[2] > 0.99));
     let mut area = 0.;
     for t in faces.chunks_exact(6) {

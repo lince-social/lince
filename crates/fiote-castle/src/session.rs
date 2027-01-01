@@ -1862,6 +1862,17 @@ impl Panel {
             self.open_page(w, Page::Settings(Section::General));
         }
     }
+    fn actor_name(self: &Rc<Self>, w: &mut World, node: NodeIdx, actor: &Person) {
+        if actor.id.is_empty() || actor.id == "automatic" || actor.kind == "unavailable" {
+            return;
+        }
+        let (p, id, fiote) = (self.clone(), actor.id.clone(), actor.fiote());
+        w.on_click(
+            node,
+            lince_content::rows::Action::Fn(Rc::new(move |w, _| p.open_actor(w, &id, fiote))),
+        );
+    }
+
     fn actor_link(
         self: &Rc<Self>,
         w: &mut World,

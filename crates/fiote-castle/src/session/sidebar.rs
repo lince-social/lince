@@ -1239,8 +1239,12 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     let at = when(&r.last_activity);
     let second = activity_line(r, &at);
     let byline = one_line(w, detail, look::SMALL, SECONDARY, &second);
-    if let Some(person) = shown.iter().find(|actor| actor.name == second) {
-        p.actor_link(w, byline, &person.id, &person.name, person.fiote());
+    if let Some((at, person)) = shown.iter().enumerate().find(|(_, actor)| actor.name == second) {
+        if at < faces::STACK_LIMIT {
+            p.actor_name(w, byline, person);
+        } else {
+            p.actor_link(w, byline, &person.id, &person.name, person.fiote());
+        }
     }
     w.label(
         detail,

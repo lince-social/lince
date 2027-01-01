@@ -527,7 +527,9 @@ pub(super) fn entry(
         icon::glyph(w, row, Icon::Group, 18., SECONDARY);
     } else {
         let face = faces::of(w, row, a, 24.);
-        p.actor_link(w, face, &a.id, &a.name, a.fiote());
+        if a.kind != "unavailable" {
+            p.actor_link(w, face, &a.id, &a.name, a.fiote());
+        }
     }
     let info = look::column(w, row, 2.);
     let label = w.label(
@@ -536,9 +538,7 @@ pub(super) fn entry(
         look::text(look::BODY, look::INK),
         &a.name,
     );
-    if a.kind != "unavailable" {
-        p.actor_link(w, label, &a.id, &a.name, a.fiote())
-    }
+    p.actor_name(w, label, a);
     if let Some(always) = mode
         && a.id != AUTO
         && a.kind != "unavailable"

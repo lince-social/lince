@@ -308,6 +308,8 @@ fn draw(
     n
 }
 
+pub(super) const STACK_LIMIT: usize = 3;
+
 pub(super) fn stack(
     p: &Rc<Panel>,
     w: &mut World,
@@ -317,7 +319,7 @@ pub(super) fn stack(
     step: f32,
     ground: u32,
 ) -> NodeIdx {
-    let shown = people.len().min(3);
+    let shown = people.len().min(STACK_LIMIT);
     let more = people.len() - shown;
     let ring = size + 4.;
     let width = ring + step * shown.saturating_sub(1) as f32 + if more > 0 { 22. } else { 0. };

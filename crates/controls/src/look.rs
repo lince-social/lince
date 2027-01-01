@@ -682,12 +682,7 @@ pub fn hover_group(w: &mut World, root: NodeIdx) -> lince_content::reactive::Sig
         hover: lince_content::reactive::Signal<bool>,
         root: NodeIdx,
     ) {
-        if n == root
-            || w.rows
-                .semantics
-                .get(&n)
-                .is_some_and(|s| s.role == Role::Button)
-        {
+        if n == root || w.rows.handlers.get(&n).is_some_and(|h| h.click.is_some()) {
             w.on_hover(n, move |w, _, over| w.set(hover, over));
         }
         for child in w.rows.children(n).collect::<Vec<_>>() {

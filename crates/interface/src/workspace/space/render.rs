@@ -20,6 +20,38 @@ fn pack(c: Colour) -> u32 {
     u32::from_le_bytes([c.x as u8, c.y as u8, c.z as u8, 255])
 }
 
+fn atmosphere(vertices: &mut [Vertex], textured: bool, range: f64) {
+    let limit = range.max(1e-12).powi(2);
+    for v in vertices {
+        let t = (V::from_array(v.pos.map(f64::from)).length_squared() / limit).min(1.) * 0.7;
+        let [r, g, b, _] = v.colour.to_le_bytes();
+        v.colour = if textured {
+            u32::from_le_bytes([r, g, b, (255. * (1. - t)).round() as u8])
+        } else {
+            let source = V::new(r as f64, g as f64, b as f64);
+            pack(source.lerp(rgb(0xbacada), t))
+        };
+    }
+}
+
+#[test]
+fn fog_keeps_nearby_detail_and_attenuates_every_surface_by_range() {
+    let mut plain = [0., 5., 10., 20.].map(|z| Vertex {
+        pos: [0., 0., z],
+        colour: 0xff000000,
+        ..Default::default()
+    });
+    let mut textured = plain;
+    atmosphere(&mut plain, false, 10.);
+    atmosphere(&mut textured, true, 10.);
+    assert_eq!(plain[0].colour, 0xff000000);
+    assert_eq!(textured[0].colour, 0xff000000);
+    assert!(plain[1].colour < plain[2].colour);
+    assert!(textured[1].colour > textured[2].colour);
+    assert_eq!(plain[2].colour, plain[3].colour);
+    assert_eq!(textured[2].colour, textured[3].colour);
+}
+
 fn planet() -> &'static Arc<[u32]> {
     static PHOTO: std::sync::OnceLock<Arc<[u32]>> = std::sync::OnceLock::new();
     PHOTO.get_or_init(|| {
@@ -972,7 +1004,7 @@ fn earth_mesh(
                 } else {
                     image.map_or([u, v], |(parent, _)| patch.sub(parent, u, v))
                 };
-                let mut col = if textured {
+                let col = if textured {
                     V::new(255., 255., 255.)
                 } else if let Some((_, data)) = image {
                     let [tx, ty] = uv.map(|a| ((a * 256.) as usize).min(255));
@@ -982,12 +1014,6 @@ fn earth_mesh(
                     let c = patch.at(u, v);
                     rgb(marble(c.latitude, c.longitude))
                 };
-                if s.globe.fog {
-                    col = col.lerp(
-                        rgb(0xbacada),
-                        (p.length() / plan.range).clamp(0., 1.).powi(2) * 0.7,
-                    )
-                }
                 points.push(Vertex {
                     pos: (p / view.metres_per_unit).as_vec3().to_array(),
                     colour: pack(col),
@@ -1097,6 +1123,13 @@ fn earth_mesh(
             names.push((parent, tile));
         }
 
+        if s.globe.fog {
+            atmosphere(
+                &mut points,
+                !texels.is_empty(),
+                plan.range / view.metres_per_unit,
+            );
+        }
         vertices += points.len();
         if !texels.is_empty() && pages.insert(texels.as_ptr()) {
             vertices += texels.len().div_ceil(7);

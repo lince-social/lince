@@ -293,13 +293,7 @@ fn readings(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             c.earth.borrow().coverage.clone().into()
         },
     );
-    look::label(
-        w,
-        panel,
-        11.,
-        SUB,
-        "© OpenStreetMap contributors · ODbL\nMapterhorn · NASA Blue Marble · Copernicus\nSentinel-2 imagery adapted under CC BY 4.0",
-    );
+    credits(w, panel);
     let row = look::row(w, panel, 4.);
     for (name, url) in [
         ("OSM", "https://www.openstreetmap.org/copyright"),
@@ -313,6 +307,16 @@ fn readings(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             }
         });
     }
+}
+
+fn credits(w: &mut World, panel: NodeIdx) {
+    look::label(
+        w,
+        panel,
+        12.,
+        SUB,
+        "© OpenStreetMap contributors · ODbL\nMapterhorn · NASA Blue Marble · Copernicus\nSentinel-2 imagery adapted under CC BY 4.0",
+    );
 }
 
 fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
@@ -1022,6 +1026,29 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         }
     });
     corner(w, area, h);
+    let notice = w.signal(true);
+    w.after(6_000_000_000, move |w| w.set(notice, false));
+    let c = h.clone();
+    w.effect(move |w| {
+        if !w.get(notice) {
+            return;
+        }
+        if w.get(c.menu) != Menu::None || w.get(c.visiting).is_some() {
+            w.set(notice, false);
+            return;
+        }
+        let width = w.item_size(c.item)[0];
+        let layout = free((width - 306.).max(4.), 28.)
+            .w(Fixed((width - 36.).clamp(210., 286.)))
+            .h(Fit)
+            .gap(5.)
+            .pad(10.);
+        let card = block(w, area, layout);
+        credits(w, card);
+        button(w, card, "Map credits and licenses", &c, |h, w| {
+            w.set(h.menu, Menu::Navigate)
+        });
+    });
     let c = h.clone();
     w.effect(move |w| {
         let page = w.get(c.menu);

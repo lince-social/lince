@@ -75,4 +75,22 @@ click button "Earth settings"
 wait for label "Spatial position" value "*Fly*-30.02088*-51.29152*"
 settle 1.4
 snapshot "coast"
+click button "Layers"
+click button "Alps"
+click button "Earth settings"
+wait for label "Spatial position" value "*Orbit*"
+click button "Layers"
+click button "25 km"
+settle 1.3
+click button "Fog"
+wait for button "✓ Fog"
+settle 2
+snapshot "fog"
+click button "✓ Fog"
+wait for button "Fog"
+settle 2
+snapshot "clear"
+click button "5 km"
+settle 2
+snapshot "near"
 tree

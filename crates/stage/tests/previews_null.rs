@@ -605,6 +605,15 @@ fn demand_until(
 
 #[test]
 fn a_parts_preview_shows_one_item_fitted_and_builds_only_it() {
+    scoped_part(false)
+}
+
+#[test]
+fn a_local_portal_forwards_pointer_input_only_inside_the_opening() {
+    scoped_part(true)
+}
+
+fn scoped_part(interactive: bool) {
     let (mut stage, mut content, overview, cards, b) = start();
     send(&mut content, 1, |t| {
         t.shell.push(ShellRequest::Pin {
@@ -624,7 +633,7 @@ fn a_parts_preview_shows_one_item_fitted_and_builds_only_it() {
             workspace: Some(b),
         });
         t.shell.push(ShellRequest::PreviewPart {
-            interactive: false,
+            interactive,
             item: overview,
             key: 1,
             part: [-100.0, -50.0, 200.0, 100.0],
@@ -655,6 +664,51 @@ fn a_parts_preview_shows_one_item_fitted_and_builds_only_it() {
             .any(|&(i, l)| i != cards[2] && cards.contains(&i) && l != Lod::Hidden),
         "only the card shown is asked for: {heard:?}"
     );
+    if interactive {
+        for (pos, expected) in [([184., 120.], cards[2]), ([275., 140.], overview)] {
+            let deadline = Instant::now() + PATIENCE;
+            loop {
+                let (tx, rx) = mpsc::channel();
+                stage.send(StageCtl::Redraw { output: 0 });
+                stage.send(StageCtl::HitProbe {
+                    item: overview,
+                    reply: tx,
+                });
+                if rx.recv_timeout(PATIENCE).expect("probe").flipped_turn[0] >= 1 {
+                    break;
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            for kind in [
+                PointerCtl::Press {
+                    button: button::LEFT,
+                },
+                PointerCtl::Release {
+                    button: button::LEFT,
+                },
+            ] {
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos,
+                    kind,
+                });
+            }
+            loop {
+                if let Some(UiEvent::Pointer {
+                    item,
+                    kind: PointerKind::Press { .. },
+                    ..
+                }) = content.ui_rx.recv()
+                {
+                    assert_eq!(item, expected);
+                    break;
+                }
+                assert!(Instant::now() < deadline, "no press at {pos:?}");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
     send(&mut content, 2, |t| {
         t.shell.push(ShellRequest::Preview {
             item: overview,

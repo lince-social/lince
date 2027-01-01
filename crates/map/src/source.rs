@@ -19,6 +19,16 @@ use tokio::sync::{Mutex as AsyncMutex, OnceCell, Semaphore};
 
 use crate::geometry::{MAX_DATA_ZOOM, Tile};
 
+pub const MAX_PHOTO_ZOOM: u8 = 18;
+
+pub fn photo_limit(vector_limit: u8) -> u8 {
+    if vector_limit < MAX_DATA_ZOOM {
+        vector_limit
+    } else {
+        MAX_PHOTO_ZOOM
+    }
+}
+
 pub const MAX_TILE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_DECODED_BYTES: usize = 16 * 1024 * 1024;
 pub const PUBLIC_SERVER: &str = "https://tiles.versatiles.org/tiles/osm/{z}/{x}/{y}";
@@ -389,7 +399,12 @@ impl TileStore {
         elevation: bool,
         allow_network: bool,
     ) -> Result<Bytes, String> {
-        if !tile.valid() || (elevation && tile.z > 12) || tile.z > self.settings.max_zoom {
+        let limit = if elevation {
+            self.settings.max_zoom.min(12)
+        } else {
+            photo_limit(self.settings.max_zoom)
+        };
+        if tile.z > limit || tile.x >= 1u32 << tile.z || tile.y >= 1u32 << tile.z {
             return Err("Invalid relief or imagery tile".into());
         }
         if allow_network && self.settings.online {

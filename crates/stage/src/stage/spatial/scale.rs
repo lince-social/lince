@@ -866,6 +866,9 @@ impl Batch {
                         1365 | 5461 | 21845 | 87381 | 349525 => {
                             (5 << 29) | ((len.ilog2() / 2) << 24)
                         }
+                        598 | 1622 | 5718 | 22102 | 87638 => {
+                            (7 << 29) | ((((len - 256) * 4).ilog2() / 2) << 24)
+                        }
                         n if transparent && n % 384 == 0 && n <= 1016 * 48 => {
                             (6 << 29) | (((n / 384) as u32) << 22)
                         }
@@ -1026,7 +1029,8 @@ pub(super) fn ground(
         indices: wb.indices.handle,
         view: view_off,
         commands,
-        count: b.opaque,
+        opaque: b.opaque,
+        count: b.commands.len() as u32,
     }))
 }
 
@@ -1317,10 +1321,12 @@ mod tests {
         instances[0].texels = vec![0; 349525].into();
         instances[1].texels = vec![0; 48 * 128].into();
         instances[1].tint = 0xfeffffff;
+        instances[2].texels = vec![0; 87638].into();
         view.instances = instances.into();
         assert!(batch.prepare(&view));
         assert_eq!(batch.objects[0].lights >> 24, (5 << 5) | 9);
         assert_eq!(batch.objects.last().unwrap().lights >> 22, (6 << 7) | 16);
+        assert_eq!(batch.objects[1].lights >> 24, (7 << 5) | 9);
         assert_eq!(batch.opaque, 39);
     }
 

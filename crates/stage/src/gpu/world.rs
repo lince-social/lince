@@ -135,7 +135,7 @@ pub fn translate_world() -> GpuResult<WorldShaders> {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum OpaquePass {
-    Surface { set:vk::DescriptorSet, indices:vk::Buffer, view:u32, commands:u32, count:u32 },
+    Surface { set:vk::DescriptorSet, indices:vk::Buffer, view:u32, commands:u32, opaque:u32, count:u32 },
     World,
     Scale,
     Atoms,

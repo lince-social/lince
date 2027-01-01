@@ -2222,6 +2222,7 @@ impl<'a> FrameEncoder<'a> {
                 indices,
                 view,
                 commands,
+                opaque,
                 count,
             } = pass
             {
@@ -2237,7 +2238,11 @@ impl<'a> FrameEncoder<'a> {
                 dev.cmd_bind_index_buffer(self.cb, indices, 0, vk::IndexType::UINT32);
                 let mut done = 0;
                 while done < count {
-                    let n = (count - done)
+                    if done == opaque {
+                        dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.translucent);
+                    }
+                    let end = if done < opaque { opaque } else { count };
+                    let n = (end - done)
                         .min(self.pool.max_draw_count)
                         .min(MULTI_DRAW_RUN);
                     dev.cmd_draw_indexed_indirect(

@@ -348,6 +348,7 @@ pub(super) fn return_view(
         },
     );
     let [lat, lon] = door.site;
+    let (depth, reveal, radius) = (door.depth, door.reveal, door.radius);
     let go = move |w: &mut World| {
         if let Some(h) = host(w, source) {
             if h.arrive(w, &door) {
@@ -385,8 +386,8 @@ pub(super) fn return_view(
         });
         if !active
             || level == lince_wire::Lod::Hidden
-            || door.depth == 0
-            || door.reveal * f64::from(scale) < 3.
+            || depth == 0
+            || reveal * f64::from(scale) < 3.
         {
             return;
         }
@@ -401,7 +402,7 @@ pub(super) fn return_view(
         let node = w.scale_layer(slot, size);
         w.set_layout(node, Layout::default().w(Fill(1.)).h(Fill(1.)));
         let height = w.get(zoom);
-        paint(w, node, &h, [lat, lon], height, size, door.radius, true);
+        paint(w, node, &h, [lat, lon], height, size, radius, true);
         let go = go.clone();
         look::make_button(w, node, Some("Enter Earth".into()), go);
         w.rows.handlers.entry(node).or_default().wheel = Some(Rc::new(move |w, _, [_, dy]| {

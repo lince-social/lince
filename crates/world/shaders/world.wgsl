@@ -346,10 +346,25 @@ fn map_bilinear(start: u32, size: vec2<u32>, uv: vec2<f32>) -> vec4<f32> {
     return mix(lo,hi,f.y);
 }
 
-fn map_mip(start: u32, side: u32, level: u32, uv: vec2<f32>) -> vec3<f32> {
+fn map_indexed(base: u32, offset: u32) -> vec3<f32> {
+    let word = vertices[base + 256u + (offset >> 2u)];
+    let code = (word >> ((offset & 3u)*8u)) & 255u;
+    return unpack4x8unorm(vertices[base + code]).rgb;
+}
+
+fn map_mip(start: u32, side: u32, level: u32, uv: vec2<f32>, indexed: bool) -> vec3<f32> {
     let n = max(1u, side >> level);
     let offset = (side*side - n*n)*4u/3u;
-    return map_bilinear(start+offset, vec2<u32>(n), uv).rgb;
+    if !indexed { return map_bilinear(start+offset, vec2<u32>(n), uv).rgb; }
+    let p = clamp(uv * f32(n) - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(f32(n-1u)));
+    let a = vec2<u32>(p);
+    let b = min(a + vec2<u32>(1u), vec2<u32>(n-1u));
+    let r = offset + a.y * n;
+    let s = offset + b.y * n;
+    let f = fract(p);
+    let lo = mix(map_indexed(start,r+a.x),map_indexed(start,r+b.x),f.x);
+    let hi = mix(map_indexed(start,s+a.x),map_indexed(start,s+b.x),f.x);
+    return mix(lo,hi,f.y);
 }
 
 fn map_colour(in: WorldOut, start: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
@@ -363,7 +378,7 @@ fn map_colour(in: WorldOut, start: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f3
         let c = (map_bilinear(base,size,in.uv+a)+map_bilinear(base,size,in.uv-a)
                + map_bilinear(base,size,in.uv+b)+map_bilinear(base,size,in.uv-b))*0.25;
         return vec4<f32>(srgb_to_linear(c.rgb / max(c.a,0.001))*c.a,c.a);
-    } else if mode == 5u {
+    } else if mode == 5u || mode == 7u {
         if in.colour.a == 0.0 { return vec4<f32>(in.colour.rgb,1.0); }
         let power = (start >> 24u) & 15u;
         let side = 1u << power;
@@ -377,9 +392,9 @@ fn map_colour(in: WorldOut, start: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f3
         var total = vec3<f32>(0.0);
         for (var i=0u; i<count; i++) {
             let uv = in.uv + major*((f32(i)+0.5)/f32(count)-0.5);
-            let low = map_mip(base,side,u32(lod),uv);
+            let low = map_mip(base,side,u32(lod),uv,mode==7u);
             if fract(lod) > 0.01 {
-                total += mix(low,map_mip(base,side,u32(lod)+1u,uv),fract(lod));
+                total += mix(low,map_mip(base,side,u32(lod)+1u,uv,mode==7u),fract(lod));
             } else {
                 total += low;
             }

@@ -40,6 +40,7 @@ click button "Porto Alegre"
 click button "Earth settings"
 wait for label "Spatial position" value "*Porto Alegre*Orbit*"
 wait for label "Map coverage" value "City · z15*"
+click button "Close"
 settle 0.8
 snapshot "porto-alegre"
 hover button "Show controls"
@@ -49,6 +50,7 @@ click button "Terrain"
 click button "Close"
 click button "Earth settings"
 wait for label "Map coverage" value "Terrain · z12*"
+click button "Close"
 settle 0.8
 snapshot "porto-alegre-photo"
 tree

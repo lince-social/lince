@@ -315,7 +315,7 @@ fn credits(w: &mut World, panel: NodeIdx) {
         panel,
         12.,
         SUB,
-        "© OpenStreetMap contributors · ODbL\nMapterhorn · NASA Blue Marble · Copernicus\nSentinel-2 imagery adapted under CC BY 4.0",
+        "© OpenStreetMap contributors · ODbL\nMapterhorn · NASA Blue Marble · Copernicus\nSentinel-2 adapted under CC BY 4.0\nOrthophotos · VersaTiles sources",
     );
 }
 
@@ -1396,7 +1396,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
                 "Cache {} MB · OSM z{} · imagery z{} · {} archives",
                 settings.storage_megabytes,
                 settings.max_zoom.min(14),
-                settings.max_zoom.min(12),
+                lince_map::source::photo_limit(settings.max_zoom).min(g.detail),
                 settings.archives.len()
             ),
         );

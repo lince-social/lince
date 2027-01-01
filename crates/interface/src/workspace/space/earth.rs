@@ -6,7 +6,7 @@ use lince_map::{
     Coordinate, Tile,
     geometry::{MAX_LATITUDE, WORLD_METERS},
     raster::{GroundCache, Label, SurfaceLayers},
-    source::EarthAccess,
+    source::{EarthAccess, MAX_PHOTO_ZOOM, photo_limit},
 };
 use lince_world::{scale::frame::Rel, terrain::Field};
 pub(super) use nucleus::canvas::declaration::space::BrushProfile;
@@ -364,6 +364,66 @@ fn shrink(source: &[u32]) -> Arc<[u32]> {
     result.into()
 }
 
+fn indexed_pages(levels: &[Arc<[u32]>]) -> Vec<Arc<[u32]>> {
+    let bucket =
+        |p: u32| (((p & 0xf8) << 7) | ((p & 0xf800) >> 6) | ((p & 0xf80000) >> 19)) as usize;
+    let mut bins = vec![[0u32; 4]; 32768];
+    let mut used = Vec::new();
+    for &pixel in levels.iter().flat_map(|v| v.iter()) {
+        let k = bucket(pixel);
+        let b = &mut bins[k];
+        if b[3] == 0 {
+            used.push(k);
+        }
+        let [r, g, bv, _] = pixel.to_le_bytes();
+        b[0] += u32::from(r);
+        b[1] += u32::from(g);
+        b[2] += u32::from(bv);
+        b[3] += 1;
+    }
+    used.sort_unstable_by_key(|&i| std::cmp::Reverse(bins[i][3]));
+    let mean = |i: usize| {
+        let [r, g, b, n] = bins[i];
+        [r, g, b].map(|v| ((v + n / 2) / n) as u8)
+    };
+    let mut palette = [0u32; 256];
+    let mut codes = vec![0u8; bins.len()];
+    for (i, &k) in used.iter().take(256).enumerate() {
+        let [r, g, b] = mean(k);
+        palette[i] = u32::from_le_bytes([r, g, b, 255]);
+        codes[k] = i as u8;
+    }
+    for &k in used.iter().skip(256) {
+        let [r, g, b] = mean(k);
+        let d = |a: u8, b: u8| i32::from(a.abs_diff(b)).pow(2);
+        codes[k] = (0..256)
+            .min_by_key(|&i| {
+                let [x, y, z, _] = palette[i].to_le_bytes();
+                d(x, r) + d(y, g) + d(z, b)
+            })
+            .unwrap() as u8;
+    }
+    let mut words = Vec::new();
+    let mut pages = Vec::new();
+    for level in levels.iter().rev() {
+        words.extend(level.rchunks(4).map(|chunk| {
+            let mut bytes = [0; 4];
+            for (dst, &pixel) in bytes.iter_mut().zip(chunk) {
+                *dst = codes[bucket(pixel)];
+            }
+            u32::from_le_bytes(bytes)
+        }));
+        if level.len() >= 1024 {
+            let mut page = Vec::with_capacity(256 + words.len());
+            page.extend_from_slice(&palette);
+            page.extend(words.iter().rev().copied());
+            pages.push(Arc::from(page));
+        }
+    }
+    pages.reverse();
+    pages
+}
+
 const RESIDENT: usize = 64 * 1024 * 1024;
 
 impl Data {
@@ -405,6 +465,10 @@ impl Data {
                     break;
                 }
                 pixels = shrink(&pixels);
+            }
+            if matches!(key.0, Kind::City(_)) {
+                data.pages = indexed_pages(&levels);
+                return Ok(data);
             }
             for (i, base) in levels.iter().enumerate() {
                 if base.len() < 1024 {
@@ -540,10 +604,16 @@ async fn load(
     let store = maps.store().await?;
     let (name, z) = match kind {
         Kind::City(_) => ("osm", 14),
-        Kind::Photo => ("sat", 14),
+        Kind::Photo => ("sat", MAX_PHOTO_ZOOM),
         Kind::Elevation => ("dem", 12),
     };
-    let Patch { z, x, y } = p.parent(z.min(p.z).min(store.settings().max_zoom));
+    let limit = store.settings().max_zoom;
+    let limit = if kind == Kind::Photo {
+        photo_limit(limit)
+    } else {
+        limit
+    };
+    let Patch { z, x, y } = p.parent(z.min(p.z).min(limit));
     let t = Tile { z, x, y };
     if let Some(bytes) = lince_map::samples::earth(name, t) {
         return maps
@@ -960,7 +1030,8 @@ impl Map {
             let mut want = |kind, level: u8| {
                 let max = match kind {
                     Kind::City(_) => self.source_max.map_or(level, |z| z + 4),
-                    _ => self.source_max.unwrap_or(level),
+                    Kind::Photo => self.source_max.map_or(level, photo_limit),
+                    Kind::Elevation => self.source_max.unwrap_or(level),
                 };
                 let k = Key(kind, p.parent(p.z.min(level.min(max))));
                 if seen.insert(k) {
@@ -998,9 +1069,29 @@ impl Map {
                 }
                 want(Kind::Photo, 12);
                 if (!city || both) && p.z > 12 && i < 16 {
-                    want(Kind::Photo, 13);
-                    if p.z > 13 && self.cache.contains_key(&Key(Kind::Photo, p.parent(13))) {
-                        want(Kind::Photo, 14);
+                    let limit =
+                        p.z.min(MAX_PHOTO_ZOOM)
+                            .min(self.source_max.map_or(MAX_PHOTO_ZOOM, photo_limit));
+                    let best = (13..=limit)
+                        .rev()
+                        .find(|&z| self.cache.contains_key(&Key(Kind::Photo, p.parent(z))))
+                        .unwrap_or(12);
+                    if best > 12 {
+                        want(Kind::Photo, best);
+                    }
+                    if best < limit {
+                        want(
+                            Kind::Photo,
+                            if best == 12 { 13 } else { limit.min(best + 2) },
+                        );
+                        if best + 1 < limit
+                            && best > 12
+                            && self
+                                .misses
+                                .contains_key(&Key(Kind::Photo, p.parent(best + 2)))
+                        {
+                            want(Kind::Photo, best + 1);
+                        }
                     }
                 }
             }
@@ -1192,7 +1283,12 @@ impl Surface {
                             }
                         }
                         Err(e) => {
-                            m.status = e.to_string();
+                            if !(key.0 == Kind::Photo
+                                && key.1.z > 12
+                                && (e.contains("404") || e.contains("No local surface coverage")))
+                            {
+                                m.status = e.to_string();
+                            }
                             let attempt = m.attempts.entry(key).or_default();
                             let seconds = backoff(&e, *attempt);
                             *attempt = attempt.saturating_add(1);
@@ -1340,6 +1436,29 @@ mod tests {
         assert_eq!(data.pages[0].len(), 349525);
         assert_eq!(&data.pages[0][512 * 512..], data.pages[1].as_ref());
         assert_eq!(&data.pages[1][..256 * 256], data.pixels.as_ref());
+    }
+
+    #[test]
+    fn technical_pages_keep_colour_edges_and_the_complete_mip_tail() {
+        let mut levels = vec![Arc::<[u32]>::from(
+            (0..512 * 512)
+                .map(|i| [0xff282811, 0xff827456, 0xff1983bb, 0xff4858ff][i % 4])
+                .collect::<Vec<_>>(),
+        )];
+        while levels.last().unwrap().len() > 1 {
+            levels.push(shrink(levels.last().unwrap()));
+        }
+        let pages = indexed_pages(&levels);
+        assert_eq!(
+            pages.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [87638, 22102, 5718, 1622, 598]
+        );
+        for (i, p) in pages.iter().enumerate() {
+            for (n, &rgb) in levels[i..].iter().flat_map(|v| v.iter()).enumerate() {
+                let idx = p[256 + n / 4].to_le_bytes()[n % 4];
+                assert_eq!(p[usize::from(idx)], rgb);
+            }
+        }
     }
 
     #[test]

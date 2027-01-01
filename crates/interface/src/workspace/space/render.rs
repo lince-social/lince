@@ -960,44 +960,58 @@ fn earth_mesh(
             .iter()
             .any(|&p| fine.parent(p.z) == p && map.image(p, false).is_some())
     };
+    let mut upgrades = Vec::new();
+    let mut assigned = std::collections::HashMap::new();
+    let mut available = 202000usize.saturating_sub(vertices);
+    for (i, &patch) in plan.patches.iter().enumerate() {
+        let city = painted(&globe, patch.at(0.5, 0.5)) && map.image(patch, true).is_some();
+        let Some((parent, data)) = map.image(patch, city) else {
+            continue;
+        };
+        let key = data.pixels.as_ptr();
+        if assigned.contains_key(&key) || data.pages.is_empty() {
+            continue;
+        }
+        let coarse = data.pages.len() - 1;
+        let base = data.pages[coarse].len().div_ceil(7);
+        if base > available {
+            continue;
+        }
+        available -= base;
+        assigned.insert(key, coarse);
+        let centre = parent.at(0.5, 0.5);
+        let side = 40_075_017. * centre.latitude.to_radians().cos() / f64::from(1u32 << parent.z);
+        let distance = point(centre).length().max(0.1);
+        let pixels = (side * focal / distance).max(if i < 3 { 256. } else { 0. });
+        for level in (0..coarse).rev() {
+            let next = 32usize << (coarse - level);
+            let priority = pixels / next as f64;
+            if priority < 0.6 {
+                break;
+            }
+            let cost =
+                data.pages[level].len().div_ceil(7) - data.pages[level + 1].len().div_ceil(7);
+            upgrades.push((priority, key, level, cost));
+        }
+    }
+    upgrades.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, key, level, cost) in upgrades {
+        if cost <= available && assigned[&key] == level + 1 {
+            assigned.insert(key, level);
+            available -= cost;
+        }
+    }
     for (i, &patch) in plan.patches.iter().enumerate() {
         let city = painted(&globe, patch.at(0.5, 0.5)) && map.image(patch, true).is_some();
         let image = map.image(patch, city);
         if orbital && image.is_none() {
             continue;
         }
-        let texture = image.and_then(|(parent, data)| {
-            let centre = parent.at(0.5, 0.5);
-            let d = point(centre).length().max(0.1);
-            let projected = 40_075_017. * centre.latitude.to_radians().cos() * focal
-                / (d * f64::from(1u32 << parent.z));
-            let target = if projected > 335. && (!city || i < 3) && !orbital {
-                512
-            } else if projected > 155. || i < 3 {
-                256
-            } else if projected > 72. {
-                128
-            } else if projected > 32. {
-                64
-            } else {
-                32
-            };
-            let allowance = if orbital {
-                192000 + i.min(64) * 1250
-            } else {
-                185000 + i.min(64) * 1100
-            };
-            data.pages
-                .iter()
-                .skip_while(|page| {
-                    page.len() > target * target * 4 / 3 && !pages.contains(&page.as_ptr())
-                })
-                .find(|pixels| {
-                    !pixels.is_empty()
-                        && (pages.contains(&pixels.as_ptr())
-                            || vertices + pixels.len().div_ceil(7) < allowance
-                            || pixels.len() == 1365 && vertices < 264000)
-                })
+        let texture = image.and_then(|(_, data)| {
+            let level = *assigned.get(&data.pixels.as_ptr())?;
+            data.pages[level..].iter().find(|page| {
+                pages.contains(&page.as_ptr()) || vertices + page.len().div_ceil(7) < 261000
+            })
         });
         let shared = texture.is_some_and(|t| pages.contains(&t.as_ptr()));
         let textured = texture.is_some();
@@ -1195,7 +1209,7 @@ fn earth_mesh(
                 let first = points.len();
                 let count = faces.len();
                 let room = (299900usize).saturating_sub(vertices + first);
-                let budget = room.min(38000 - vector_count);
+                let budget = room.saturating_sub(cost).min(38000 - vector_count);
                 let mut draped = Vec::new();
                 if drape(
                     &points,
@@ -1293,13 +1307,13 @@ fn earth_mesh(
         let metre =
             40_075_017. * c.latitude.to_radians().cos() / f64::from(1u32 << parent.z) / 256.;
         let target = if l.symbol {
-            13.
+            14.
         } else if l.road.is_road() {
-            15.
+            16.
         } else {
-            18.
+            19.
         };
-        let pixels = (metre * focal / -p.z * target).clamp(0., target * 1.12);
+        let pixels = (metre * focal / -p.z * target).clamp(0., target);
         if cosine * pixels < 9.0 || pixels < 12.0 {
             continue;
         }

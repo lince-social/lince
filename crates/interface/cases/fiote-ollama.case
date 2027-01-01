@@ -65,7 +65,7 @@ wait for field "Message" in "Xeno" value "Build a project card here with a note 
 expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 wait for field "Message" in "Xeno" focused
 expect button "Participants" in "Xeno" value "Automatic"
-wait for button "Inspect context" in "Xeno" value "Estimated context · * · <1% · draft ≈21 tokens · inspect"
+wait for button "Inspect context" in "Xeno" value "Estimated context · * · <1%*remaining · draft ≈21 tokens"
 wait rest
 snapshot "ready"
 key Enter

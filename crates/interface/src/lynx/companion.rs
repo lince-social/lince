@@ -111,6 +111,7 @@ pub(super) fn open(w: &mut World, item: ItemId, h: &Handle, setup: bool) {
 fn activity(w: &mut World, item: ItemId, body: NodeIdx, who: &Companion) {
     let query = Watch {
         record: who.fiote.clone(),
+        participant: who.fiote.clone(),
         thread: who.thread.clone(),
         full: false,
     };

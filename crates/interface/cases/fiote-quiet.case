@@ -78,7 +78,7 @@ expect field "Search" in "Xeno" shown
 expect button "New thread" in "Xeno" shown
 expect button "Thread 1*" in "Xeno" selected
 expect button "Settings" in "Xeno" shown
-expect button "Development Fiote" in "Xeno" shown
+expect button "Participants" in "Xeno" value "Development Fiote"
 expect button "Thread menu" in "Xeno" collapsed
 expect button "Participants" in "Xeno" shown
 expect field "Message" in "Xeno" shown

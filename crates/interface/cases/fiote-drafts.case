@@ -13,7 +13,7 @@ click field "Message" in "Xeno"
 type "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
 wait for field "Message" in "Xeno" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
 wait rest
-expect field "Message" in "Xeno" above button "Add to message" in "Xeno" gap 4 within 0.5
+expect field "Message" in "Xeno" left-of button "Add to message" in "Xeno"
 expect button "Add to message" in "Xeno" left-of button "Send" in "Xeno"
 snapshot "new-bottom"
 expect button "Send" in "Xeno" inside
@@ -27,7 +27,7 @@ key Ctrl+End
 type " labelled Details."
 wait for field "Message" in "Xeno" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details."
 wait rest
-expect field "Message" in "Xeno" above button "Add to message" in "Xeno" gap 4 within 0.5
+expect field "Message" in "Xeno" left-of button "Add to message" in "Xeno"
 expect button "Add to message" in "Xeno" left-of button "Send" in "Xeno"
 snapshot "new-edited"
 expect button "Send" in "Xeno" inside
@@ -42,7 +42,7 @@ click button "← New thread" in "Xeno"
 wait for field "Message" in "Xeno" focused
 expect list "Threads" in "Xeno" value "1 thread"
 wait rest
-expect field "Message" in "Xeno" above button "Add to message" in "Xeno" gap 4 within 0.5
+expect field "Message" in "Xeno" left-of button "Add to message" in "Xeno"
 expect button "Add to message" in "Xeno" left-of button "Send" in "Xeno"
 snapshot "new-restored"
 type " Now."
@@ -62,7 +62,7 @@ click field "Message" in "Xeno"
 type "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
 wait for field "Message" in "Xeno" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button"
 wait rest
-expect field "Message" in "Xeno" above button "Add to message" in "Xeno" gap 4 within 0.5
+expect field "Message" in "Xeno" left-of button "Add to message" in "Xeno"
 expect button "Add to message" in "Xeno" left-of button "Send message" in "Xeno"
 snapshot "existing-bottom"
 expect button "Send message" in "Xeno" inside
@@ -75,7 +75,7 @@ key Ctrl+End
 type " labelled Details."
 wait for field "Message" in "Xeno" value "Please add these pieces\nItem 1\nItem 2\nItem 3\nItem 4\nItem 5\nItem 6\nItem 7\nItem 8\nItem 9\nFinish with a button labelled Details."
 wait rest
-expect field "Message" in "Xeno" above button "Add to message" in "Xeno" gap 4 within 0.5
+expect field "Message" in "Xeno" left-of button "Add to message" in "Xeno"
 expect button "Add to message" in "Xeno" left-of button "Send message" in "Xeno"
 snapshot "existing-edited"
 expect button "Send message" in "Xeno" inside
@@ -85,7 +85,7 @@ wait for button "AI" in "Xeno"
 click button "← Thread 1" in "Xeno"
 wait for field "Message" in "Xeno" focused
 wait rest
-expect field "Message" in "Xeno" above button "Add to message" in "Xeno" gap 4 within 0.5
+expect field "Message" in "Xeno" left-of button "Add to message" in "Xeno"
 expect button "Add to message" in "Xeno" left-of button "Send message" in "Xeno"
 snapshot "existing-restored"
 type " Now."

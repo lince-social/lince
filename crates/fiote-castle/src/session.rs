@@ -96,6 +96,7 @@ pub const THREADS: &str = "fiote.threads ";
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct Watch {
     pub record: String,
+    pub participant: String,
     pub thread: String,
     pub full: bool,
 }
@@ -2260,13 +2261,10 @@ impl Panel {
             if !w.read(shown) {
                 return;
             }
-            let (mut record, thread) = panel.target();
-            let selected = w.get(panel.inspected_fiote);
-            if !thread.is_empty() {
-                record = selected;
-            }
+            let (record, thread) = panel.target();
             let query = Watch {
                 record: record.clone(),
+                participant: w.get(panel.inspected_fiote),
                 thread: thread.clone(),
                 full,
             };
@@ -2624,6 +2622,8 @@ fn a_missing_saved_thread_recovers_the_panel_without_dropping_a_live_fiote_or_a_
         stage.pump();
         let (id, saved) = query(stage.w());
         assert_eq!(saved.thread, "old-thread");
+        assert_eq!(saved.record, "saved");
+        assert!(saved.participant.is_empty());
         stage.w().apply_envelope(&Envelope {
             stamp: 1,
             body: Body::Receipt(Receipt::Done {

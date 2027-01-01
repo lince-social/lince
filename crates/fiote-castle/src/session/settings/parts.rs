@@ -123,6 +123,7 @@ pub(in crate::session) fn watch(
 ) {
     let query = Watch {
         record: record.into(),
+        participant: String::new(),
         thread: String::new(),
         full,
     };

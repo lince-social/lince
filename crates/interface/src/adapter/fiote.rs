@@ -155,10 +155,10 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
     };
     let restored_record =
         (!query.thread.is_empty() && !query.record.is_empty()).then(|| query.record.clone());
-    let request = if !query.thread.is_empty() && !query.record.is_empty() {
+    let request = if !query.thread.is_empty() && !query.participant.is_empty() {
         cell::FioteRequest::InspectParticipant {
             thread: query.thread,
-            record: query.record,
+            record: query.participant,
         }
     } else if !query.thread.is_empty() {
         cell::FioteRequest::InspectThread {

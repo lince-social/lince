@@ -1121,6 +1121,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         self.spatial.scale.reported.remove(&view);
+        self.spatial.scale.secondary.remove(&view);
         let mut sv = self.spatial.views.remove(i);
         let serial = self.serial;
         if let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx
@@ -2772,7 +2773,7 @@ pub(super) fn record_world(
             ((target.height() as f32 * s).round() as u32).max(1),
         ];
         let mut params = ViewParams::new(sv.camera, [0.0, 0.0, extent[0] as f32, extent[1] as f32]);
-        let surface = scale::ground(enc, scale, sv.world, sv.camera)?;
+        let surface = scale::ground(enc, scale, sv.world, sv.view, sv.camera)?;
         params.ground = surface.is_none();
         params.ground_scale = s;
         params.lights_per_object = lights;

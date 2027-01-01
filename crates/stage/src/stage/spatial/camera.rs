@@ -468,8 +468,9 @@ impl<H: Host> Stage<H> {
         } = &mut self.spatial;
         let sv = &mut views[k];
         let surface = scale
-            .floors
-            .get(&sv.world)
+            .secondary
+            .get(&vi)
+            .or_else(|| scale.floors.get(&sv.world))
             .filter(|s| !s.samples.is_empty());
         if let Some(field) = surface {
             input.look = input.look.map(|p| p * field.sensitivity.clamp(0.25, 3.));

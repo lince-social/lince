@@ -505,6 +505,7 @@ async fn load(
         .await
 }
 
+#[derive(Clone)]
 pub(super) struct Plan {
     pub origin: Coordinate,
     pub clearance: f64,
@@ -515,6 +516,24 @@ pub(super) struct Plan {
 }
 
 impl Plan {
+    pub fn union(plans: &[&Self]) -> Option<Self> {
+        let mut merged = Self::clone(*plans.first()?);
+        merged.patches.clear();
+        let mut seen = HashSet::new();
+        let count = plans.iter().map(|p| p.patches.len()).max().unwrap_or(0);
+        for i in 0..count {
+            for plan in plans {
+                if let Some(&p) = plan.patches.get(i)
+                    && seen.insert(p)
+                {
+                    merged.patches.push(p);
+                }
+                merged.clearance = merged.clearance.min(plan.clearance);
+            }
+        }
+        Some(merged)
+    }
+
     pub fn new(s: &Space, v: &View, aspect: f64) -> Option<Self> {
         Self::above(s, v, aspect, 0., 768.)
     }
@@ -680,6 +699,19 @@ pub(super) fn painted(globe: &Globe, c: Coordinate) -> bool {
 }
 
 impl Map {
+    pub fn set_mix(&mut self, globe: &Globe, plan: Option<&Plan>) {
+        let Some(plan) = plan else {
+            self.range = 0.;
+            return;
+        };
+        self.range = plan.range;
+        if globe.automatic {
+            let edge = if self.city_mix > 0 { 6800. } else { 6500. };
+            self.city_mix = (((edge - plan.clearance) / 2600.).clamp(0., 1.) * 16.).round() as u8;
+        } else {
+            self.city_mix = if globe.city { 16 } else { 0 };
+        }
+    }
     pub fn style_for(&self, globe: &Globe) -> Globe {
         let mut style = globe.clone();
         if style.automatic {
@@ -935,12 +967,7 @@ impl Surface {
         ];
         let declaration = self.data.borrow();
         let globe = &declaration.globe;
-        if globe.automatic {
-            let edge = if map.city_mix > 0 { 6800. } else { 6500. };
-            map.city_mix = (((edge - plan.clearance) / 2600.).clamp(0., 1.) * 16.).round() as u8;
-        } else {
-            map.city_mix = if globe.city { 16 } else { 0 };
-        }
+        map.set_mix(globe, Some(plan));
         let g = &map.style_for(globe);
         map.style = Style {
             base,

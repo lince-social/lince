@@ -213,19 +213,31 @@ impl Surface {
         self.refresh(w);
     }
 
-    pub(super) fn submit(&self, w: &mut World, view: Arc<ScaleView>) {
+    pub(super) fn observer(&self, pose: SurfacePose) -> View {
+        let mut view = self.camera.borrow().clone();
+        apply(&self.data.borrow(), &mut view, pose);
+        view
+    }
+
+    pub(super) fn submit(
+        &self,
+        w: &mut World,
+        view: Arc<ScaleView>,
+        camera: &View,
+        observer: Option<lince_wire::scale::SurfaceObserver>,
+    ) {
         let s = self.data.borrow();
-        let v = self.camera.borrow();
-        let p = pose(&s, &v, self.speed.get());
+        let v = camera;
+        let p = observer.map_or_else(|| pose(&s, v, self.speed.get()), |o| o.pose);
         let mut samples = Vec::new();
-        let height = ground::Ground::at(&s, &v).map_or(0., |g| {
+        let height = ground::Ground::at(&s, v).map_or(0., |g| {
             self.earth
                 .borrow()
                 .height(&s, &self.terrain.borrow(), g.at[0], g.at[1])
         });
         let pitch = ((p.position[2] - 100. * height).abs() / 6.).clamp(50., 500000.);
-        if ground::Ground::at(&s, &v).is_some()
-            && !self.moving.get()
+        if ground::Ground::at(&s, v).is_some()
+            && (observer.is_some() || !self.moving.get())
             && !(s.diorama(v.node) && v.distance < 2000.)
         {
             samples.reserve(1089);
@@ -253,7 +265,8 @@ impl Surface {
                 view,
                 pose: p,
                 alignment: self.alignment.get(),
-                seek: self.seek.replace(false) || self.moving.get(),
+                observer: observer.map(|o| o.view),
+                seek: observer.is_none() && (self.seek.replace(false) || self.moving.get()),
                 revision,
                 pitch,
                 volumes: if samples.is_empty() {

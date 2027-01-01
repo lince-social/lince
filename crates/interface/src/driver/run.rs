@@ -1148,6 +1148,21 @@ impl Run<'_> {
 
     fn type_text(&mut self, text: &str) -> Told {
         self.keys_ready()?;
+        if let Some(item) = find::ask(self.poster()?, |w: &mut World| {
+            w.focus.filter(|(_, node)| w.fields.contains_key(node)).map(|(item, _)| item)
+        })? {
+            self.until(|r| {
+                let (reply, rx) = std::sync::mpsc::channel();
+                r.send(StageCtl::HitProbe { item, reply });
+                let probe = rx.recv_timeout(Duration::from_secs(5))
+                    .map_err(|_| "the Stage did not answer the text focus probe")?;
+                if probe.ime.is_some_and(|ime| ime.item == item) {
+                    Ok(())
+                } else {
+                    Err("the Stage is still routing the keyboard to the previous focus".to_string())
+                }
+            })?;
+        }
         for ch in home_typed(text).chars() {
             match input::typed(ch) {
                 Some(key) => {

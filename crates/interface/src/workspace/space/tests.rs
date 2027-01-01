@@ -506,3 +506,21 @@ fn an_oriented_passage_only_reserves_a_second_surface_locally() {
     s.globe.strokes.clear();
     assert_eq!(map.height(&s, &field, latitude, longitude), 0.);
 }
+
+#[test]
+fn the_active_and_secondary_camera_share_one_visible_request_set() {
+    let s = sample();
+    let view = &s.destinations.last().unwrap().view;
+    let mut left = earth::Plan::new(&s, view, 1.5).unwrap();
+    left.patches.truncate(2);
+    let mut right = left.clone();
+    right.patches[0].x += 5;
+    right.clearance = 0.;
+    let merged = earth::Plan::union(&[&left, &right]).unwrap();
+    assert_eq!(
+        merged.patches,
+        [left.patches[0], right.patches[0], left.patches[1]]
+    );
+    assert_eq!(merged.clearance, 0.);
+    assert!(earth::Plan::union(&[]).is_none());
+}

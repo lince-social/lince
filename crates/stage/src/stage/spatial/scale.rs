@@ -21,6 +21,8 @@ pub(super) const CAP: [u64; 4] = [300000, 1048576, 16384, 2];
 #[derive(Default)]
 pub(crate) struct Layers {
     pub(super) floors: HashMap<usize, Arc<lince_wire::scale::WorkspaceSurface>>,
+    pub(super) observers: HashMap<usize, Arc<[lince_wire::scale::SurfaceObserver]>>,
+    pub(super) secondary: HashMap<u32, Arc<lince_wire::scale::WorkspaceSurface>>,
     pub(super) reported: HashMap<u32, lince_wire::scale::SurfacePose>,
     pub(super) bytes: u64,
     pub(super) allocations: u64,
@@ -938,9 +940,14 @@ pub(super) fn ground(
     enc: &mut FrameEncoder<'_>,
     layers: &mut Layers,
     world: usize,
+    observer: u32,
     camera: Camera,
 ) -> GpuResult<Option<OpaquePass>> {
-    let Some(frame) = layers.floors.get(&world) else {
+    let Some(frame) = layers
+        .secondary
+        .get(&observer)
+        .or_else(|| layers.floors.get(&world))
+    else {
         return Ok(None);
     };
     let Some(wb) = layers.gpu.as_mut() else {

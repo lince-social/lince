@@ -579,6 +579,8 @@ impl Content {
                 tiled,
             }),
             UiEvent::SurfaceAim {workspace,target}=>self.w.shell_event(&crate::world::ShellEvent::SurfaceAim{workspace,target}),
+            UiEvent::SurfaceObservers { workspace, views } => self
+                .w.shell_event(&crate::world::ShellEvent::SurfaceObservers {workspace,views}),
             UiEvent::SurfaceView { workspace,pose,centre,zoom } => self
                 .w.shell_event(&crate::world::ShellEvent::SurfaceView {workspace,pose,centre,zoom}),
             UiEvent::TravelChanged { workspace, mode, speed } => self

@@ -865,6 +865,13 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
                 ShellEvent::SurfaceAim { workspace, target } if workspace == c.stage => {
                     c.aim(w, target)
                 }
+                ShellEvent::SurfaceObservers {
+                    workspace,
+                    ref views,
+                } if workspace == c.stage => {
+                    *c.observers.borrow_mut() = views.clone();
+                    c.refresh(w);
+                }
                 ShellEvent::SurfaceView {
                     workspace,
                     pose,
@@ -911,13 +918,56 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             floor,
             f64::from(size[1]),
         );
-        c.stream(w, plan.as_ref());
+        let mut other = Vec::new();
+        if !c.flat.get() {
+            for observer in c.observers.borrow().iter() {
+                let camera = c.observer(observer.pose);
+                let floor = ground::Ground::at(&c.data.borrow(), &camera)
+                    .map_or(0., |g| c.height(g.at[0], g.at[1]));
+                let [x, y] = observer.size;
+                let scale = (2048. / x.max(y).max(1) as f64).min(1.);
+                let size = [x, y].map(|d| (scale * f64::from(d)).round().max(1.) as u32);
+                let view_plan = earth::Plan::above(
+                    &c.data.borrow(),
+                    &camera,
+                    f64::from(size[0]) / f64::from(size[1]),
+                    floor,
+                    f64::from(size[1]),
+                );
+                other.push((*observer, camera, size, view_plan));
+            }
+        }
+        if other.is_empty() {
+            c.stream(w, plan.as_ref());
+        } else {
+            let plans = plan
+                .iter()
+                .chain(other.iter().filter_map(|e| e.3.as_ref()))
+                .collect::<Vec<_>>();
+            let joint = earth::Plan::union(&plans);
+            c.stream(w, joint.as_ref());
+            let primary_mix = c.earth.borrow().city_mix;
+            for (observer, camera, size, plan) in other {
+                let primary_frames = std::mem::take(&mut *c.doors.frames.borrow_mut());
+                c.earth
+                    .borrow_mut()
+                    .set_mix(&c.data.borrow().globe, plan.as_ref());
+                let view = render::scene(&c, &camera, size, true, plan.as_ref());
+                c.submit(w, view, &camera, Some(observer));
+                *c.doors.frames.borrow_mut() = primary_frames;
+            }
+            c.earth.borrow_mut().city_mix = primary_mix;
+        }
+        c.earth
+            .borrow_mut()
+            .set_mix(&c.data.borrow().globe, plan.as_ref());
         c.inspect(w, plan.as_ref());
-        let view = render::scene(&c, size, first || c.moving.get(), plan.as_ref());
+        let camera = c.camera.borrow();
+        let view = render::scene(&c, &camera, size, first || c.moving.get(), plan.as_ref());
         if c.flat.get() {
             w.update_scale_view(picture, view.clone());
         }
-        c.submit(w, view);
+        c.submit(w, view, &camera, None);
         w.set_always(drawn, true);
         if first {
             w.watch_presentation(c.item, stamp);

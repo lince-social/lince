@@ -133,8 +133,16 @@ impl SurfaceVolume {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SurfaceObserver {
+    pub view: u32,
+    pub size: [u32; 2],
+    pub pose: SurfacePose,
+}
+
 #[derive(Clone, Debug)]
 pub struct WorkspaceSurface {
+    pub observer: Option<u32>,
     pub view: Arc<ScaleView>,
     pub pose: SurfacePose,
     pub alignment: SurfaceAlignment,

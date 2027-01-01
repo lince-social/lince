@@ -135,6 +135,10 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn camera_key_pressed(&mut self, keysym: Keysym, bit: u16) -> bool {
+        if self.seat.ime.is_some() {
+            self.camera_keys_released();
+            return false;
+        }
         let Some(view) = self
             .canvas_view(self.active_output())
             .filter(|&v| self.is_spatial(v))

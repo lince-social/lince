@@ -430,24 +430,25 @@ pub fn draw(s: &Space, v: &View, size: [u32; 2], moving: bool) -> Arc<ScaleView>
 
 pub(super) fn scene(
     h: &super::Surface,
+    camera: &View,
     size: [u32; 2],
     moving: bool,
     plan: Option<&super::earth::Plan>,
 ) -> Arc<ScaleView> {
-    let mut view = render(
-        &h.data.borrow(),
-        &h.camera.borrow(),
-        size,
-        moving,
-        plan,
-        Some(h),
-    );
+    let mut view = render(&h.data.borrow(), camera, size, moving, plan, Some(h));
     let mut map = h.earth.borrow_mut();
     if plan.is_none() {
         map.range = 0.;
     }
     if let Some(plan) = plan {
-        earth_mesh(h, &mut map, plan, Arc::make_mut(&mut view), moving);
+        earth_mesh(
+            h,
+            &mut map,
+            plan,
+            Arc::make_mut(&mut view),
+            moving,
+            camera.fov,
+        );
     }
     view
 }
@@ -720,6 +721,7 @@ fn earth_mesh(
     plan: &super::earth::Plan,
     view: &mut ScaleView,
     moving: bool,
+    fov: f64,
 ) {
     use super::earth::painted;
     let s = h.data.borrow();
@@ -742,7 +744,7 @@ fn earth_mesh(
     let mut details = Vec::<Vertex>::new();
     let mut triangles = Vec::new();
     let [width, height] = view.size.map(f64::from);
-    let focal = height * 0.5 / (h.camera.borrow().fov.to_radians() * 0.5).tan();
+    let focal = height * 0.5 / (fov.to_radians() * 0.5).tan();
     let point = |p: lince_map::Coordinate| {
         let y = map.height(&s, &field, p.latitude, p.longitude);
         plan.frame

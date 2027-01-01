@@ -288,6 +288,7 @@ pub enum UiEvent {
         tiled: bool,
     },
     SurfaceAim {workspace:u8, target:Option<[f32;2]>},
+    SurfaceObservers { workspace:u8, views: std::sync::Arc<[crate::scale::SurfaceObserver]> },
     SurfaceView { workspace:u8, pose: Option<crate::scale::SurfacePose>, centre:[f64;2], zoom:f64 },
     TravelChanged { workspace: u8, mode: crate::screen::SpatialTravel, speed: f64 },
     VisitWorkspace { workspace: u8, target: Arc<crate::cards::HostedArrival> },

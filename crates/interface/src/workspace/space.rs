@@ -27,6 +27,7 @@ use nucleus::canvas::declaration::space::{Destination, Form, KEY, Node, Space, T
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    sync::Arc,
 };
 
 pub(crate) const FRAME: &str = "workspace.spatial-frame";
@@ -128,6 +129,7 @@ struct Surface {
     sensitivity: Cell<f64>,
     flat: Cell<bool>,
     perspective: RefCell<Option<View>>,
+    observers: RefCell<Arc<[lince_wire::scale::SurfaceObserver]>>,
     editing: Cell<bool>,
     seek: Cell<bool>,
     revision: Cell<u64>,
@@ -305,6 +307,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 sensitivity: Cell::new(1.),
                 flat: Cell::new(false),
                 perspective: RefCell::new(None),
+                observers: RefCell::default(),
                 editing: Cell::new(false),
                 seek: Cell::new(true),
                 revision: Cell::new(0),

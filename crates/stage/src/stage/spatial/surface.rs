@@ -190,7 +190,13 @@ impl<H: Host> Stage<H> {
     pub fn placement_contact(&self, view: u32, at: Option<[f64; 2]>) -> Option<SurfaceContact> {
         let entry = self.shell.views.get(view as usize)?;
         let id = self.surface_world(entry.workspace)?;
-        let field = self.spatial.scale.floors.get(&id).map(AsRef::as_ref);
+        let field = self
+            .spatial
+            .scale
+            .secondary
+            .get(&view)
+            .or_else(|| self.spatial.scale.floors.get(&id))
+            .map(AsRef::as_ref);
         if !self.is_spatial(view) {
             let hit = match self.hit(self.seat.output, self.seat.pos) {
                 Some(crate::stage::input::Hit::Background { view: v, world, .. }) if v == view => {
@@ -231,7 +237,12 @@ impl<H: Host> Stage<H> {
 
     pub fn surface_hit(&self, view: u32, pixel: Option<[f64; 2]>) -> Option<[f64; 3]> {
         let sv = self.spatial.view(view)?;
-        let field = self.spatial.scale.floors.get(&sv.world);
+        let field = self
+            .spatial
+            .scale
+            .secondary
+            .get(&view)
+            .or_else(|| self.spatial.scale.floors.get(&sv.world));
         let cam = sv.camera;
         let dir = pixel.map_or_else(
             || cam.forward(),
@@ -257,6 +268,10 @@ impl<H: Host> Stage<H> {
             return;
         };
         let views = self.canvases_of(workspace);
+        let active = self
+            .canvas_view(self.active_output())
+            .filter(|v| views.contains(v))
+            .or_else(|| views.first().copied());
         let mut settle = true;
         if let Some(frame) = surface {
             let p = frame.pose;
@@ -273,6 +288,20 @@ impl<H: Host> Stage<H> {
                 || frame.volumes.len() > 16
                 || frame.volumes.iter().any(|v| !v.valid())
             {
+                return;
+            }
+            if let Some(v) = frame.observer {
+                if Some(v) != active
+                    && views.contains(&v)
+                    && let Some(sv) = self.spatial.view_mut(v)
+                    && sv.world == world
+                {
+                    sv.layer_shows = None;
+                    sv.over_shows = None;
+                    self.spatial.scale.secondary.insert(v, frame);
+                    self.damage_output(self.shell.views[v as usize].output as usize);
+                    self.arm_dirty(crate::time::now_ns());
+                }
                 return;
             }
             if let Some(old) = self.spatial.scale.floors.get(&world).cloned() {
@@ -302,15 +331,19 @@ impl<H: Host> Stage<H> {
                 }
             }
             for &v in &views {
-                let Some(sv) = self.spatial.view(v) else {
+                let Some(current) = self.spatial.view(v).map(|sv| sv.camera) else {
                     continue;
                 };
+                if !first && Some(v) != active {
+                    continue;
+                }
+                self.spatial.scale.secondary.remove(&v);
                 if seek || first {
                     let camera = Camera {
                         pos: V::from_array(p.position),
                         orient: Quat::from_array(p.rotation).normalize(),
                         fov_y: p.fov,
-                        ..sv.camera
+                        ..current
                     };
                     self.set_spatial_camera(v, camera);
                     self.spatial_travel(v, p.travel, p.speed);
@@ -322,8 +355,15 @@ impl<H: Host> Stage<H> {
             }
         } else {
             self.spatial.scale.floors.remove(&world);
+            self.spatial.scale.observers.remove(&world);
+            for v in &views {
+                self.spatial.scale.secondary.remove(v);
+            }
         }
         for vi in views {
+            if self.spatial.scale.secondary.contains_key(&vi) {
+                continue;
+            }
             if let Some(sv) = self.spatial.view_mut(vi) {
                 sv.layer_shows = None;
                 sv.over_shows = None;
@@ -339,7 +379,68 @@ impl<H: Host> Stage<H> {
         let Some(base) = self.spatial.scale.floors.get(&sv.world) else {
             return;
         };
-        let (travel, speed) = sv.ctl.travel.unwrap_or((base.pose.travel, base.pose.speed));
+        let world = sv.world;
+        let default_pose = base.pose;
+        let active = self
+            .canvas_view(self.active_output())
+            .filter(|&v| self.spatial.view(v).is_some_and(|c| c.world == world))
+            .or_else(|| {
+                self.spatial
+                    .views
+                    .iter()
+                    .find(|s| s.world == world)
+                    .map(|s| s.view)
+            });
+        if self.spatial.views.len() > 1 || self.spatial.scale.observers.contains_key(&world) {
+            let observers: Vec<_> = self
+                .spatial
+                .views
+                .iter()
+                .filter(|v| v.world == world && Some(v.view) != active)
+                .map(|v| {
+                    let target = self.shell.views[v.view as usize].target;
+                    let (travel, speed) = v
+                        .ctl
+                        .travel
+                        .unwrap_or((default_pose.travel, default_pose.speed));
+                    lince_wire::scale::SurfaceObserver {
+                        view: v.view,
+                        size: [target.width() as u32, target.height() as u32],
+                        pose: SurfacePose {
+                            position: v.camera.pos.to_array(),
+                            rotation: v.camera.orient.to_array(),
+                            fov: v.camera.fov_y,
+                            travel,
+                            speed,
+                        },
+                    }
+                })
+                .collect();
+            if self
+                .spatial
+                .scale
+                .observers
+                .get(&world)
+                .map_or(&[][..], |old| old.as_ref())
+                != observers.as_slice()
+            {
+                let views: Arc<[_]> = observers.into();
+                if views.is_empty() {
+                    self.spatial.scale.observers.remove(&world);
+                } else {
+                    self.spatial.scale.observers.insert(world, views.clone());
+                }
+                self.send_ui(UiEvent::SurfaceObservers { workspace, views });
+            }
+        }
+        if active != Some(view) {
+            return;
+        }
+        let sv = &self.spatial.views[k];
+        let (travel, speed) = sv
+            .ctl
+            .travel
+            .unwrap_or((default_pose.travel, default_pose.speed));
         let pose = SurfacePose {
             position: sv.camera.pos.to_array(),
             rotation: sv.camera.orient.to_array(),
@@ -352,15 +453,15 @@ impl<H: Host> Stage<H> {
             && (pose
                 .position
                 .iter()
-                .zip(base.pose.position)
+                .zip(default_pose.position)
                 .any(|(a, b)| (a - b).abs() > 1e-5)
                 || pose
                     .rotation
                     .iter()
-                    .zip(base.pose.rotation)
+                    .zip(default_pose.rotation)
                     .any(|(a, b)| (a - b).abs() > 1e-5)
-                || pose.travel != base.pose.travel
-                || pose.speed != base.pose.speed)
+                || pose.travel != default_pose.travel
+                || pose.speed != default_pose.speed)
         {
             self.send_ui(UiEvent::SurfaceView {
                 workspace,
@@ -379,6 +480,7 @@ mod tests {
     #[test]
     fn surface_ray_and_support_agree_after_a_rebase() {
         let mut f = WorkspaceSurface {
+            observer: None,
             view: Arc::new(ScaleView {
                 atoms: None,
                 tiles: Default::default(),
@@ -414,6 +516,7 @@ mod tests {
             }
             let old = f.samples.clone();
             let mut n = WorkspaceSurface {
+                observer: None,
                 view: f.view.clone(),
                 pose: f.pose,
                 alignment: f.alignment,

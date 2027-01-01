@@ -203,6 +203,7 @@ fn workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer() {
             off,
         };
         let frame = WorkspaceSurface {
+            observer:None,
             view: Arc::new(view),
             pose: SurfacePose {
                 position: cam.pos.to_array(),

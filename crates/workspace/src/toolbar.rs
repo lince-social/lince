@@ -180,7 +180,7 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option
 }
 
 fn spatial_controls(w: &mut World, row: NodeIdx, item: ItemId) {
-    use lince_wire::screen::SpatialTravel::{Fly, Orbit, Walk};
+    use lince_content::vocab::SpatialTravel::{Fly, Orbit, Walk};
     let state = w.signal((Fly, 1_f64));
     for mode in [Walk, Fly, Orbit] {
         let n = look::button(w, row, mode.name(), move |w| {

@@ -54,7 +54,7 @@ pub mod vocab {
     pub use lince_wire::overlay::{OverlayAt, OverlayShape};
     pub use lince_wire::screen::{
         CameraOp, CoverRect, EDIT_PANEL_SIZE, POPUP_GAP, POPUP_MARGIN, PopupSide, ScreenPin,
-        Visible, WorkspaceControl, ZOOM_STEP, command, layer, place_popup,
+        SpatialTravel, Visible, WorkspaceControl, ZOOM_STEP, command, layer, place_popup,
     };
     pub use lince_wire::{CursorShape, ItemId, Lod, Mods, WindowId};
     pub use lince_wire::{Placed, SwitchEntry, SwitcherEvent};

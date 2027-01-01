@@ -27,16 +27,17 @@ snapshot "arrival"
 hover button "Show controls"
 click button "Fly"
 wait for label "Spatial position" value "*Fly*"
-hover button "Show controls"
 click button "Layers"
 click button "Porto Alegre"
 wait for label "Spatial position" value "*Earth*Orbit*"
-settle 2.0
+wait for label "Map coverage" value "City · z*"
+sleep 2
 snapshot "porto-alegre"
 hover button "Show controls"
 click button "Layers"
 click button "Terrain"
 click button "Close"
-settle 1.5
+wait for label "Map coverage" value "Terrain · z12"
+sleep 1.5
 snapshot "porto-alegre-photo"
 tree

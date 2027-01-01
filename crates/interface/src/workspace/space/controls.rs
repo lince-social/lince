@@ -570,7 +570,17 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
     }
     let map = h.earth.borrow();
     if map.range > 0. {
-        let credit = block(w, parent, free(14., (height - 88.).max(0.)).pad(5.));
+        let credit = block(w, parent, free(14., (height - 90.).max(0.)).pad(5.));
+        let coverage = map.coverage.clone();
+        look::value_label(
+            w,
+            credit,
+            Layout::default(),
+            11.,
+            MINT,
+            "Map coverage",
+            move |_| coverage.clone().into(),
+        );
         look::label(
             w,
             credit,
@@ -749,9 +759,11 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         }
     }));
     let initial = Cell::new(true);
+    let drawn = w.signal(false);
     let c = h.clone();
     w.effect(move |w| {
         if w.item_demand(c.item).0 == lince_wire::Lod::Hidden || w.get(c.visiting).is_some() {
+            w.set(drawn, false);
             c.doors.clear();
             c.earth.borrow_mut().pause();
             c.stop();
@@ -775,6 +787,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         c.inspect(w, plan.as_ref());
         let view = render::scene(&c, size, first || c.moving.get(), plan.as_ref());
         w.update_scale_view(picture, view);
+        w.set_always(drawn, true);
         if first {
             w.watch_presentation(c.item, stamp);
         }
@@ -792,8 +805,8 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     );
     let c = h.clone();
     w.effect(move |w| {
-        w.get(c.generation);
-        if w.get(c.menu) == Menu::None
+        if w.get(drawn)
+            && w.get(c.menu) == Menu::None
             && w.get(c.visiting).is_none()
             && !c.moving.get()
             && c.placing.get().is_none()
@@ -887,7 +900,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         let text = w.get(c.message);
         let height = w.item_size(c.item)[1];
         if !text.is_empty() {
-            let note = block(w, area, free(18., (height - 106.).max(0.)).pad(10.));
+            let note = block(w, area, free(18., (height - 142.).max(0.)).pad(10.));
             look::label(w, note, 14., INK, &text);
         }
     });

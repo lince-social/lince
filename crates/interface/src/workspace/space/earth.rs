@@ -187,6 +187,7 @@ pub(super) struct Map {
     pub range: f64,
     pub online: bool,
     pub status: String,
+    pub coverage: String,
 }
 impl Drop for Map {
     fn drop(&mut self) {
@@ -573,7 +574,28 @@ impl Surface {
         let Some(src) = w.ext::<Sources>() else {
             return;
         };
-        let wanted = map.demand(plan, &self.data.borrow().globe);
+        let city = painted(g, plan.origin);
+        let layer = if city { "City" } else { "Terrain" };
+        let wanted = map.demand(plan, g);
+        let zoom = plan.patches.first().map_or(1, |p| p.z);
+        let focus = Patch::containing(plan.origin, zoom).0;
+        let target = if city { zoom } else { zoom.min(12) };
+        map.coverage = match map.image(focus, city) {
+            Some((p, _)) if p.z == target => format!("{layer} · z{target}"),
+            Some((p, _)) => format!("{layer} · z{} of z{target}", p.z),
+            None if map.misses.contains_key(&Key(
+                if city {
+                    Kind::City(map.style)
+                } else {
+                    Kind::Photo
+                },
+                focus.parent(target),
+            )) =>
+            {
+                format!("{layer} · No local detail here")
+            }
+            None => format!("{layer} · Loading"),
+        };
         let online = map.online;
         map.clock += 1;
         let generation = map.clock;

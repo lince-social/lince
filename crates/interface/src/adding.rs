@@ -2106,33 +2106,52 @@ impl Ext {
             }
         }
         let workspace = self.spaces.pid_of(canvas).unwrap_or(Pid::NIL);
-        let on_ground=stage.has_workspace_surface(canvas);
-        let ground=if on_ground && items.iter().any(|item|item.placement.pin.is_none()){
-            let Some(point)=stage.surface_hit(view,None) else {
+        let contact = if stage.has_workspace_surface(canvas)
+            && items.iter().any(|item| item.placement.pin.is_none()) {
+            let Some(contact) = stage.placement_contact(view,at) else {
                 poster.post(move|w| {
                     w.notices.push("Aim at the workspace floor to place this Sand.".into());
                     done(w,None,&[]);
                 });
                 return;
             };
-            centre=[point[0],point[1]];
-            point[2]
-        }else{0.};
+            centre=[contact.point[0],contact.point[1]];
+            Some(contact)
+        } else {None};
         if self.spaces.has_world(canvas)
             && let Some(ws) = stage.shell().workspaces.get(canvas as usize)
         {
             for item in &mut items {
-                if item.placement.pin.is_none() {
-                    let mut pos = item.placement.pos.to_units();
-                    pos[2] += ground+ws.view3d.working_plane;
-                    if on_ground && item.placement.orientation.is_none() && let Some(cam)=stage.workspace_spatial_camera(canvas) {
-                        let f=cam.forward();
-                        let q=lince_world::camera::yaw_pitch_orient(f.x.atan2(-f.y),0.);
-                        item.placement.orientation=Some(q.to_array());
-                        pos[2]+=f64::from(item.placement.natural[1])*0.5;
+                let p=&mut item.placement;
+                if p.pin.is_some(){continue}
+                let mut pos=p.pos.to_units();
+                pos[2]+=ws.view3d.working_plane;
+                if let Some(c)=contact{
+                    use lince_wire::scale::SurfaceAlignment;
+                    use lince_world::math::{Quat,Vec3,DVec3};
+                    pos[2]+=c.point[2];
+                    if p.orientation.is_none() {
+                        match c.alignment {
+                            SurfaceAlignment::Upright => {
+                                if let Some(cam)=stage.workspace_spatial_camera(canvas){
+                                    let f=cam.forward();
+                                    let q=lince_world::camera::yaw_pitch_orient(f.x.atan2(-f.y),0.);
+                                    p.orientation=Some(q.to_array());
+                                    pos[2]+=f64::from(p.natural[1])*0.5;
+                                }
+                            }
+                            SurfaceAlignment::Ground=>{
+                                let normal=DVec3::from_array(c.normal).as_vec3();
+                                let right=Vec3::Y.cross(normal).normalize_or_zero();
+                                p.orientation=Some(Quat::from_basis(right,normal.cross(right),normal).normalize().to_array());
+                                p.flags=p.flags.with(lince_scene::PlacementFlags::FOLLOW_SLOPE,true);
+                                pos[2]+=f64::from(p.depth)*0.5+0.25;
+                            }
+                            SurfaceAlignment::Free=>{}
+                        }
                     }
-                    item.placement.pos = WorldPos::from_units(pos);
                 }
+                p.pos=WorldPos::from_units(pos);
             }
         }
         if !groups.is_empty() {

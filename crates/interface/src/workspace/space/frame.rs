@@ -202,6 +202,7 @@ impl Surface {
             Some(Arc::new(WorkspaceSurface {
                 view,
                 pose: p,
+                alignment: self.alignment.get(),
                 seek: self.seek.replace(false),
                 revision,
                 pitch,

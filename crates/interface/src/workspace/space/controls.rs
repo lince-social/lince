@@ -321,6 +321,27 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
         Menu::Navigate => {
             commands(w, panel, h, true);
             readings(w, panel, h);
+            use lince_wire::scale::SurfaceAlignment::*;
+            look::label(
+                w,
+                panel,
+                12.,
+                SUB,
+                "New Sands · height from the working plane",
+            );
+            let row = look::row(w, panel, 4.);
+            for (mode, name) in [(Upright, "Upright"), (Ground, "Ground"), (Free, "Free")] {
+                let label = if mode == h.alignment.get() {
+                    format!("✓ {name}")
+                } else {
+                    name.into()
+                };
+                button(w, row, &label, h, move |h, w| {
+                    h.alignment.set(mode);
+                    h.refresh(w);
+                    w.set_always(h.menu, Menu::Navigate);
+                });
+            }
         }
         Menu::Destinations(page) => {
             let s = h.data.borrow();

@@ -113,6 +113,7 @@ struct Surface {
     earth: RefCell<earth::Map>,
     terrain: RefCell<lince_world::terrain::Field>,
     brush: Cell<Option<earth::Tool>>,
+    alignment: Cell<lince_wire::scale::SurfaceAlignment>,
     doors: portal::Doors,
     rig: RefCell<Option<objects::Island>>,
     visiting: Signal<Option<portal::Entrance>>,
@@ -282,6 +283,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                     map
                 }),
                 brush: Cell::new(None),
+                alignment: Cell::default(),
                 doors: Default::default(),
                 rig: Default::default(),
                 visiting: w.signal(None),

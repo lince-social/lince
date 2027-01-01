@@ -65,14 +65,6 @@ impl<H: Host> Stage<H> {
         start: [f64; 2],
         end: [f64; 2],
     ) -> Option<[f64; 4]> {
-        let view = self.shell.views.get(v as usize)?;
-        let sv = self.spatial.view(v)?;
-        let height = self
-            .shell
-            .workspaces
-            .get(view.workspace as usize)?
-            .view3d
-            .working_plane;
         let mut rect = [
             f64::INFINITY,
             f64::INFINITY,
@@ -80,15 +72,7 @@ impl<H: Host> Stage<H> {
             f64::NEG_INFINITY,
         ];
         for pos in [start, [start[0], end[1]], end, [end[0], start[1]]] {
-            let (origin, dir) = ray(&sv.camera, view.target, pos);
-            if dir.z.abs() < 1e-6 {
-                return None;
-            }
-            let t = (height - origin.z) / f64::from(dir.z);
-            if !t.is_finite() || t < 0. {
-                return None;
-            }
-            let p = origin + dir.as_dvec3() * t;
+            let p = DVec3::from_array(self.surface_hit(v, Some(pos))?);
             rect = [
                 rect[0].min(p.x),
                 rect[1].min(p.y),
@@ -142,15 +126,12 @@ impl<H: Host> Stage<H> {
             let p = origin + dir.as_dvec3() * t;
             [p.x, p.y]
         };
-        let plane = self.shell.workspaces[view.workspace as usize]
-            .view3d
-            .working_plane;
-        let ground_t = (plane - origin.z) / f64::from(dir.z);
-        let ground = if ground_t.is_finite() && ground_t >= 0. {
-            at(ground_t)
-        } else {
-            [origin.x, origin.y]
-        };
+        let ground_hit = self.surface_hit(v, Some(pos));
+        let ground = ground_hit.map_or([origin.x, origin.y], |p| [p[0], p[1]]);
+        let ground_t = ground_hit
+            .filter(|_| self.spatial.scale.floors.contains_key(&sv.world))
+            .map(|p| (DVec3::from_array(p) - origin).length())
+            .unwrap_or(f64::INFINITY);
         let pl = &self.shell.placements;
         let mut faces: Vec<(f64, usize, [f32; 2])> = Vec::new();
         for (k, vr) in view.visible.iter().enumerate() {
@@ -165,6 +146,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             if let Some((t, local)) = face_hit(origin, dir, &pl.resolved[i], pl.half_ext[i])
+                && t <= ground_t + 0.25
                 && (pl.clip[i] == 0 || self.layout_shows(vr.row, local))
             {
                 faces.push((t, k, local));
@@ -186,6 +168,7 @@ impl<H: Host> Stage<H> {
             }
         }
         if let Some(b) = blocker
+            && b.t <= ground_t + 0.25
             && let Some(tag) = b.tag
             && let Some(row) = scene
                 .and_then(|w| w.records.as_deref())

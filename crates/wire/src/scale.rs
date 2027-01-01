@@ -51,10 +51,29 @@ pub struct SurfacePose {
     pub speed: f64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SurfaceAlignment {
+    #[default]
+    Upright,
+    Ground,
+    Free,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SurfaceContact {
+    pub point: [f64; 3],
+    pub normal: [f64; 3],
+    pub up: [f64; 3],
+    pub gravity: [f64; 3],
+    pub revision: u64,
+    pub alignment: SurfaceAlignment,
+}
+
 #[derive(Clone, Debug)]
 pub struct WorkspaceSurface {
     pub view: Arc<ScaleView>,
     pub pose: SurfacePose,
+    pub alignment: SurfaceAlignment,
     pub seek: bool,
     pub revision: u64,
     pub pitch: f64,

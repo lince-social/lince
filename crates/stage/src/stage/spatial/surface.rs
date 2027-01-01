@@ -1,5 +1,5 @@
 use super::{Host, Stage, UiEvent, memory, scale};
-use lince_wire::scale::{SurfacePose, WorkspaceSurface};
+use lince_wire::scale::{SurfaceAlignment, SurfaceContact, SurfacePose, WorkspaceSurface};
 use lince_world::{
     camera::Camera,
     math::{DVec3 as V, Quat},
@@ -23,8 +23,25 @@ pub(super) fn height(field: &WorkspaceSurface, p: V) -> f64 {
     row(c) * (1. - v) + row(d) * v
 }
 
+fn contact(field: Option<&WorkspaceSurface>, mut point: V) -> SurfaceContact {
+    let mut normal = V::Z;
+    if let Some(f) = field {
+        point.z = height(f, point);
+        let rise = |dir: V| height(f, point + dir * f.pitch) - height(f, point - dir * f.pitch);
+        normal = V::new(-rise(V::X), -rise(V::Y), 2. * f.pitch).normalize_or_zero();
+    }
+    SurfaceContact {
+        point: point.to_array(),
+        normal: normal.to_array(),
+        up: V::Z.to_array(),
+        gravity: (-V::Z * 981.).to_array(),
+        revision: field.map_or(0, |f| f.revision),
+        alignment: field.map_or(SurfaceAlignment::Free, |f| f.alignment),
+    }
+}
+
 pub(super) fn intersect(field: &WorkspaceSurface, pos: V, dir: V) -> Option<V> {
-    if field.samples.is_empty() {
+    if field.samples.is_empty() || !pos.is_finite() || !dir.is_finite() {
         return None;
     }
     let mut start = 0.;
@@ -62,15 +79,49 @@ impl<H: Host> Stage<H> {
             .is_some_and(|s| self.spatial.scale.floors.contains_key(&s.world))
     }
 
+    pub fn placement_contact(&self, view: u32, at: Option<[f64; 2]>) -> Option<SurfaceContact> {
+        let entry = self.shell.views.get(view as usize)?;
+        let sv = self.spatial.view(view)?;
+        let field = self.spatial.scale.floors.get(&sv.world).map(AsRef::as_ref);
+        if field.is_some_and(|f| f.samples.is_empty()) {
+            return None;
+        }
+        if let Some([x, y]) = at.filter(|at| at.iter().all(|p| p.is_finite())) {
+            return Some(contact(field, V::new(x, y, 0.)));
+        }
+        let target = entry.target;
+        let pointer = self.seat.pos;
+        let over_canvas = self.seat.output == entry.output as usize
+            && matches!(self.hit(self.seat.output,pointer),Some(crate::stage::input::Hit::Background{view:v,..}) if v==view);
+        let aim = if over_canvas {
+            pointer
+        } else {
+            [
+                f64::from(target.x0) + f64::from(target.width()) * 0.5,
+                f64::from(target.y0) + f64::from(target.height()) * 0.72,
+            ]
+        };
+        let p = self.surface_hit(view, Some(aim))?;
+        Some(contact(field, V::from_array(p)))
+    }
+
     pub fn surface_hit(&self, view: u32, pixel: Option<[f64; 2]>) -> Option<[f64; 3]> {
         let sv = self.spatial.view(view)?;
-        let field = self.spatial.scale.floors.get(&sv.world)?;
+        let field = self.spatial.scale.floors.get(&sv.world);
         let cam = sv.camera;
         let dir = pixel.map_or_else(
             || cam.forward(),
             |at| super::pick::ray(&cam, self.shell.views[view as usize].target, at).1,
         );
-        intersect(field, cam.pos, dir.as_dvec3()).map(V::to_array)
+        if let Some(field) = field {
+            return intersect(field, cam.pos, dir.as_dvec3()).map(V::to_array);
+        }
+        let entry = self.shell.views.get(view as usize)?;
+        let plane = self.shell.workspaces[entry.workspace as usize]
+            .view3d
+            .working_plane;
+        let t = (plane - cam.pos.z) / f64::from(dir.z);
+        (t.is_finite() && t >= 0.).then(|| (cam.pos + dir.as_dvec3() * t).to_array())
     }
 
     pub(crate) fn set_workspace_surface(
@@ -213,6 +264,7 @@ mod tests {
                 travel: Default::default(),
                 speed: 1.,
             },
+            alignment: SurfaceAlignment::Upright,
             seek: false,
             revision: 1,
             pitch: 50.,
@@ -226,6 +278,10 @@ mod tests {
             assert!((hit.z - 15.).abs() < 1e-5);
             assert!((height(&f, hit) - hit.z).abs() < 1e-5);
             assert!(intersect(&f, eye, V::Z).is_none());
+            let support = contact(Some(&f), hit);
+            assert_eq!(support.revision, 1);
+            assert!(support.normal[2] > 0.9 && support.gravity[2] < 0.);
+            assert!((support.point[2] - hit.z).abs() < 1e-5);
         }
     }
 }

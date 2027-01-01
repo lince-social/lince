@@ -21,7 +21,25 @@ pub(super) struct Overlay {
     pub live: Option<(Coordinate, Instant)>,
 }
 
+#[derive(Clone, PartialEq)]
+pub(super) struct Pin {
+    source: String,
+    records: Vec<String>,
+    points: Vec<Coordinate>,
+    path: Arc<[Coordinate]>,
+}
+
+struct Subscription {
+    scope: lince_content::reactive::ScopeId,
+    page: Signal<Arc<Page>>,
+    users: usize,
+}
+
+#[derive(Default)]
+struct Subscriptions(RefCell<std::collections::HashMap<String, Subscription>>);
+
 pub(super) fn install(w: &mut World) {
+    w.set_ext(Rc::new(Subscriptions::default()));
     w.set_ext(Rc::new(lince_component_hosts::JourneyMap(Rc::new(mount))));
 }
 
@@ -81,27 +99,121 @@ fn mount(w: &mut World, root: NodeIdx, item: ItemId, person: String, legs: Vec<J
     });
 }
 
-fn feed(w: &mut World, item: ItemId, scope: Scope) -> Signal<Arc<Page>> {
-    let page = w.signal(Arc::new(Page::default()));
-    let Ok(json) = serde_json::to_string(&Task::Feed(scope)) else {
-        return page;
+fn feed(w: &mut World, scope: Scope) -> Signal<Arc<Page>> {
+    let Ok(key) = serde_json::to_string(&Task::Feed(scope)) else {
+        return w.signal(Arc::new(Page::default()));
     };
-    let id = w.run(Some(item), None, &format!("{VIEW}{json}"));
-    w.on_cleanup(move |w| w.forget_run(id));
-    w.effect(move |w| {
-        let state = w.run_state(id);
-        let p = state
-            .as_ref()
-            .and_then(|r| {
-                r.reply()
-                    .or_else(|| r.progress().and_then(|p| p.partial.as_ref()))
-            })
-            .and_then(|r| r.get::<Arc<Page>>())
-            .cloned()
-            .unwrap_or_default();
-        w.set(page, p);
+    let Some(hub) = w.ext::<Subscriptions>() else {
+        return w.signal(Arc::new(Page::default()));
+    };
+    let mut table = hub.0.borrow_mut();
+    let entry = table.entry(key.clone()).or_insert_with(|| {
+        let scope = w.new_scope_in(w.rt.root());
+        let page = w.within(scope, |w| {
+            let page = w.signal(Arc::new(Page::default()));
+            let id = w.run(None, None, &format!("{VIEW}{key}"));
+            w.on_cleanup(move |w| w.forget_run(id));
+            w.effect(move |w| {
+                let state = w.run_state(id);
+                let p = state
+                    .as_ref()
+                    .and_then(|r| {
+                        if matches!(r, RunState::Failed(_)) {
+                            return None;
+                        }
+                        r.reply()
+                            .or_else(|| r.progress().and_then(|p| p.partial.as_ref()))
+                    })
+                    .and_then(|r| r.get::<Arc<Page>>())
+                    .cloned()
+                    .unwrap_or_default();
+                w.set(page, p);
+            });
+            page
+        });
+        Subscription {
+            scope,
+            page,
+            users: 0,
+        }
+    });
+    entry.users += 1;
+    let page = entry.page;
+    drop(table);
+    w.on_cleanup(move |w| {
+        let mut table = hub.0.borrow_mut();
+        let Some(entry) = table.get_mut(&key) else {
+            return;
+        };
+        entry.users -= 1;
+        if entry.users == 0
+            && let Some(old) = table.remove(&key)
+        {
+            drop(table);
+            w.dispose(old.scope);
+        }
     });
     page
+}
+
+fn ordered(records: &[String], page: &Page) -> Vec<Option<Coordinate>> {
+    records
+        .iter()
+        .map(|uid| {
+            let mut matches = page.markers.iter().filter(|m| !m.live && m.record == *uid);
+            let m = matches.next()?;
+            (m.radius.is_none() && matches.next().is_none() && m.point.valid()).then_some(m.point)
+        })
+        .collect()
+}
+
+fn saved_scope(source: String, records: Vec<String>) -> Scope {
+    Scope {
+        person: source,
+        records,
+        live: false,
+        saved: true,
+        query: None,
+        after: None,
+        authority: None,
+        invitation: None,
+        bounds: Bounds {
+            west: -180.,
+            south: -90.,
+            east: 180.,
+            north: 90.,
+        },
+    }
+}
+
+pub(super) fn pins(w: &mut World, h: &Rc<Surface>) {
+    let c = h.clone();
+    w.effect(move |w| {
+        c.pinned.borrow_mut().take();
+        c.refresh(w);
+        let Some(pin) = w.get(c.pin) else { return };
+        if w.item_demand(c.item).0 == lince_wire::Lod::Hidden {
+            return;
+        }
+        let page = feed(w, saved_scope(pin.source, pin.records.clone()));
+        let h = c.clone();
+        w.effect(move |w| {
+            let resolved = ordered(&pin.records, &w.get(page));
+            let complete = resolved.iter().all(Option::is_some);
+            let stops: Vec<_> = resolved.into_iter().flatten().collect();
+            let path = if complete && stops == pin.points {
+                pin.path.clone()
+            } else {
+                Arc::default()
+            };
+            *h.pinned.borrow_mut() = (!stops.is_empty()).then_some(Overlay {
+                stops,
+                path,
+                live: None,
+            });
+            h.refresh(w);
+        });
+    });
 }
 
 fn precise_fix(page: &Page, record: &str, now: Instant) -> Option<(Coordinate, Instant)> {
@@ -110,7 +222,8 @@ fn precise_fix(page: &Page, record: &str, now: Instant) -> Option<(Coordinate, I
         .iter()
         .filter(|m| m.live && m.record == record && m.until.is_some_and(|t| t > now));
     let m = candidates.next()?;
-    (m.radius.is_none() && candidates.next().is_none()).then_some((m.point, m.until?))
+    (m.point.valid() && m.radius.is_none() && candidates.next().is_none())
+        .then_some((m.point, m.until?))
 }
 
 fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Journey) {
@@ -141,35 +254,11 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
             }
         });
     }
-    let mut scope = Scope {
-        person,
-        records: records.clone(),
-        live: false,
-        saved: true,
-        query: None,
-        after: None,
-        authority: None,
-        invitation: None,
-        bounds: Bounds {
-            west: -180.,
-            south: -90.,
-            east: 180.,
-            north: 90.,
-        },
-    };
+    let mut scope = saved_scope(person.clone(), records.clone());
     w.on_cleanup(move |w| project(w, item, None));
-    let page = feed(w, item, scope.clone());
-    let saved = w.memo(move |w| {
-        let p = w.get(page);
-        records
-            .iter()
-            .map(|uid| {
-                let mut matches = p.markers.iter().filter(|m| !m.live && m.record == *uid);
-                let m = matches.next()?;
-                (m.radius.is_none() && matches.next().is_none()).then_some(m.point)
-            })
-            .collect::<Vec<_>>()
-    });
+    let page = feed(w, scope.clone());
+    let order = records.clone();
+    let saved = w.memo(move |w| ordered(&order, &w.get(page)));
     let live = w.signal(None::<(Coordinate, Instant)>);
     if let Some(record) = tracking {
         scope.live = true;
@@ -180,7 +269,7 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
             if !w.get(follow) {
                 return;
             }
-            let page = feed(w, item, scope.clone());
+            let page = feed(w, scope.clone());
             let record = record.clone();
             w.effect(move |w| {
                 let fix = precise_fix(w.get(page).as_ref(), &record, Instant::now());
@@ -259,6 +348,28 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
             "Itinerary",
             move |w| Arc::from(w.get(status)),
         );
+        if !coords.is_empty() {
+            let source = person.clone();
+            let records = records.clone();
+            let points = coords.clone();
+            look::button(w, root, "Pin this journey", move |w| {
+                let Some(h) = earth(w) else {
+                    w.set(status, "Open an Earth workspace first".into());
+                    return;
+                };
+                let path = w.peek(path).unwrap_or_default();
+                w.set(
+                    h.pin,
+                    Some(Pin {
+                        source: source.clone(),
+                        records: records.clone(),
+                        points: points.clone(),
+                        path,
+                    }),
+                );
+                w.set(status, "Pinned in Earth · remove under Layers".into());
+            });
+        }
         if let Some(c) = coords.first().copied() {
             look::button(w, root, "Locate on Earth", move |w| {
                 w.set(globe, true);
@@ -471,6 +582,33 @@ mod tests {
         page.markers.pop();
         page.markers[1].radius = Some(500);
         assert_eq!(precise_fix(&page, "vehicle", now), None);
+    }
+
+    #[test]
+    fn stops_keep_the_transfer_order_and_do_not_bridge_revoked_locations() {
+        use lince_spaces::map::feed::Marker;
+        let marker = |name: &str, longitude| Marker {
+            record: name.into(),
+            point: Coordinate {
+                latitude: 0.,
+                longitude,
+            },
+            radius: None,
+            live: false,
+            until: None,
+        };
+        let mut page = Page::default();
+        let records = ["a", "b", "c"].map(str::to_owned);
+        let (a, b, c) = (marker("a", 1.), marker("b", 2.), marker("c", 3.));
+        page.markers = vec![c.clone(), a.clone()];
+        assert_eq!(
+            ordered(&records, &page),
+            [Some(a.point), None, Some(c.point)]
+        );
+        page.markers.push(b.clone());
+        assert_eq!(ordered(&records, &page)[1], Some(b.point));
+        page.markers.push(b);
+        assert_eq!(ordered(&records, &page)[1], None);
     }
 
     #[test]

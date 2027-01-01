@@ -748,6 +748,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         .clip(),
         Visual::NONE,
     );
+    journey::pins(w, h);
     let picture = w.scale_layer(area, [1280, 720]);
     let c = h.clone();
     let model = w.ext::<Shared>().map(|sh| sh.components.model());
@@ -857,18 +858,6 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     );
     let c = h.clone();
     w.effect(move |w| {
-        if w.get(drawn)
-            && w.get(c.menu) == Menu::None
-            && w.get(c.visiting).is_none()
-            && !c.moving.get()
-            && c.placing.get().is_none()
-        {
-            let [x, y] = w.item_size(c.item);
-            w.untrack(|w| mounted(w, area, &c, x, y));
-        }
-    });
-    let c = h.clone();
-    w.effect(move |w| {
         w.get(c.generation);
         w.get(c.menu);
         if c.placing.get().is_some()
@@ -879,6 +868,17 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
                     || c.rig.borrow().is_some()))
         {
             tool_input(w, area, &c);
+        }
+    });
+    let c = h.clone();
+    w.effect(move |w| {
+        if w.get(drawn)
+            && w.get(c.visiting).is_none()
+            && !c.moving.get()
+            && c.placing.get().is_none()
+        {
+            let [x, y] = w.item_size(c.item);
+            w.untrack(|w| mounted(w, area, &c, x, y));
         }
     });
     corner(w, area, h);
@@ -923,6 +923,12 @@ fn commands(w: &mut World, bar: NodeIdx, h: &Rc<Surface>, compact: bool) {
 }
 
 fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
+    if w.peek(h.pin).flatten().is_some() {
+        button(w, panel, "Remove pinned journey", h, |h, w| {
+            w.set(h.pin, None);
+            w.set_always(h.menu, Menu::Layers);
+        });
+    }
     use earth::Tool;
     let g = h.data.borrow().globe.clone();
     let info = h.earth.borrow();

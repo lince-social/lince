@@ -1120,6 +1120,7 @@ impl<H: Host> Stage<H> {
         let Some(i) = self.spatial.views.iter().position(|s| s.view == view) else {
             return;
         };
+        self.spatial.scale.reported.remove(&view);
         let mut sv = self.spatial.views.remove(i);
         let serial = self.serial;
         if let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx

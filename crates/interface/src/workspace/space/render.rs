@@ -1099,14 +1099,22 @@ fn earth_mesh(
                 }
             }
         }
-        if let Some((_, overlay)) = h.journey.borrow().as_ref() {
+        let pinned = h.pinned.borrow();
+        let projected = h.journey.borrow();
+        for overlay in pinned.iter().chain(
+            projected
+                .iter()
+                .map(|(_, v)| v)
+                .filter(|o| Some(*o) != pinned.as_ref()),
+        ) {
             for segment in overlay.path.windows(2) {
                 let a = path_point(segment[0]);
                 let b = path_point(segment[1]);
                 if a.length().min(b.length()) > plan.range || a.z.min(b.z) > 0. {
                     continue;
                 }
-                let offset = a.cross(b).normalize_or_zero()
+                let up = (a - plan.frame.trans).normalize_or_zero();
+                let offset = (b - a).cross(up).normalize_or_zero()
                     * (a.length().min(b.length()) * 2. / focal).max(0.18);
                 add([a - offset, a + offset, b + offset, b - offset], ink);
             }
@@ -1126,10 +1134,11 @@ fn earth_mesh(
                 if p.length() > plan.range || p.z >= 0. {
                     continue;
                 }
-                let u = V::Y * (-p.z * 9. / focal);
-                let v = V::X * (-p.z * 7. / focal);
+                let rot = plan.frame.rot * plan.body.site([c.latitude, c.longitude, 0.]).rot;
+                let u = rot.rotate(V::Z) * (-p.z * 8. / focal).max(0.4);
+                let v = rot.rotate(V::X) * (-p.z * 8. / focal).max(0.4);
                 add(
-                    [p, p + u + v, p + u * 2., p + u - v],
+                    [p - u, p + v, p + u, p - v],
                     if i == overlay.stops.len() {
                         if map.live != 0 {
                             map.live

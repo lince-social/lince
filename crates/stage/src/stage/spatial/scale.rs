@@ -915,8 +915,10 @@ pub(super) fn ground(
     block.cell = view.cell;
     block.off = view.off;
     block.rel_to_clip = view.projection;
-    block.rel_to_clip[3][2] =
-        (f64::from(camera.near) / (100. * view.metres_per_unit)).max(1e-38) as f32;
+    if !frame.samples.is_empty() {
+        block.rel_to_clip[3][2] =
+            (f64::from(camera.near) / (100. * view.metres_per_unit)).max(1e-38) as f32;
+    }
     let view_off = enc.staging().push_pod(&[block], 256)?;
     let material = [
         Material::lit([1.; 3], 0.8).gpu(),

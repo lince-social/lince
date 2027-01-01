@@ -671,8 +671,8 @@
       }
 
       :root {
-        --space: clamp(22px, 3.2vw, 64px);
-        --bar: 70px;
+        --space: clamp(14px, 1.7vw, 30px);
+        --bar: 54px;
       }
       .bar {
         height: var(--bar);
@@ -691,7 +691,7 @@
       }
       #studio {
         display: grid;
-        grid-template-columns: clamp(294px, 24vw, 358px) minmax(0, 1fr);
+        grid-template-columns: clamp(266px, 22vw, 314px) minmax(0, 1fr);
         height: calc(100dvh - var(--bar) - 1px);
       }
       #panel,
@@ -703,11 +703,11 @@
       }
       #panel {
         border-right: 1px solid var(--line);
-        padding: 0 clamp(20px, 2vw, 32px) 10px;
+        padding: 0 16px 12px;
         background: color-mix(in srgb, var(--Ink) 2.2%, var(--Surface));
       }
       .controlHead {
-        padding: 22px 0 2px;
+        padding: 9px 0 2px;
         position: sticky;
         top: 0;
         background: inherit;
@@ -718,7 +718,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-        margin: 12px 0 0;
+        margin: 4px 0 0;
         font-size: 13px;
         color: var(--quiet);
       }
@@ -765,9 +765,10 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
-        margin: 9px 0 8px;
+        margin: 7px 0 6px;
       }
       .generateRow .control {
+        min-height: 34px;
         padding: 0 6px;
         gap: 6px;
         font-size: 13px;
@@ -842,14 +843,14 @@
         color: var(--Accent);
       }
       .section {
-        padding: 14px 0;
+        padding: 6px 0 9px;
       }
       .section + .section {
         border-top: 1px solid var(--line);
       }
       .section > .line {
-        min-height: 30px;
-        margin-bottom: 6px;
+        min-height: 24px;
+        margin-bottom: 2px;
       }
       .kind {
         font-size: 13px;
@@ -870,14 +871,14 @@
         display: flex;
         align-items: center;
         gap: 6px;
-        margin-top: 9px;
+        margin-top: 3px;
       }
       #paintSet .icon {
         margin-right: -6px;
       }
       #paintSet input {
         flex: 1;
-        height: 30px;
+        height: 24px;
         border-radius: var(--radius);
         border: 1px solid #ffffff26;
         cursor: pointer;
@@ -895,13 +896,28 @@
         border: 0;
       }
       .slider {
-        display: grid;
-        grid-template-columns: 102px minmax(48px, 1fr) 34px 26px;
-        align-items: center;
-        gap: 6px;
-        min-height: 33px;
+        display: flex;
+        flex-direction: column;
         font-size: 13px;
-        color: color-mix(in srgb, var(--Ink) 79%, var(--Surface));
+        color: color-mix(in srgb, var(--Ink) 84%, var(--Surface));
+        padding: 1px 0 3px;
+      }
+      .sliderTitle {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .sliderTitle .trait {
+        margin-right: auto;
+        gap: 3px;
+      }
+      .sliderTitle .weightValue {
+        width: 44px;
+        color: var(--fill, var(--quiet));
+        padding: 2px 4px;
+      }
+      .sliderTitle .weightValue:focus {
+        color: var(--Ink);
       }
       .weightValue {
         text-align: right;
@@ -931,7 +947,7 @@
         min-width: 0;
         width: 100%;
         margin: 0;
-        height: 24px;
+        height: 18px;
         cursor: pointer;
         touch-action: pan-y;
         --rail: linear-gradient(
@@ -942,7 +958,6 @@
         );
         background:
           linear-gradient(var(--quiet), var(--quiet)) var(--zero) center / 1px 9px no-repeat,
-          linear-gradient(var(--muted), var(--muted)) var(--normal) center / 1px 7px no-repeat,
           var(--rail) center / 100% 3px no-repeat;
       }
       .slider input::-webkit-slider-thumb {
@@ -979,12 +994,12 @@
         outline-offset: -2px;
       }
       .historyHead {
-        padding: 26px 0 12px;
-        max-width: 1440px;
+        padding: 15px 0 4px;
+        max-width: 1680px;
         margin: auto;
       }
       .historyHead h1 {
-        font-size: clamp(23px, 2vw, 31px);
+        font-size: clamp(21px, 1.65vw, 25px);
         font-weight: 550;
         letter-spacing: -0.036em;
       }
@@ -1013,19 +1028,19 @@
         font-size: 13px;
       }
       #batches {
-        max-width: 1440px;
+        max-width: 1680px;
         margin: auto;
       }
       .batch {
         content-visibility: auto;
         contain-intrinsic-block-size: auto 240px;
-        padding: 16px 0 clamp(20px, 2.3vh, 36px);
+        padding: 9px 0 14px;
       }
       .batch + .batch {
         border-top: 1px solid var(--line);
       }
       .batch .line {
-        margin-bottom: 15px;
+        margin-bottom: 7px;
         position: relative;
       }
       .batch summary {
@@ -1124,11 +1139,11 @@
       .samples {
         display: grid;
         grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: clamp(12px, 2.2vw, 36px);
+        gap: clamp(10px, 1.2vw, 20px);
       }
       .render {
         flex-direction: column;
-        gap: 16px;
+        gap: 9px;
         padding: 0;
         border-radius: 0;
       }
@@ -1235,47 +1250,29 @@
         padding: 0 8px;
       }
       @media (min-width: 761px) and (max-height: 850px) {
-        :root {
-          --bar: 62px;
-        }
         .controlHead {
-          padding-top: 12px;
-        }
-        .generateRow {
-          margin: 9px 0 3px;
-        }
-        .section {
-          padding: 8px 0;
+          padding-top: 6px;
         }
         .slider {
-          min-height: 29px;
+          padding-block: 0 2px;
         }
-        .section > .line {
-          margin-bottom: 3px;
+        .sliderTitle .helpButton,
+        .sliderTitle .lock {
+          height: 21px;
         }
         .historyHead {
-          padding: 18px 0 5px;
-        }
-        .batch {
-          padding: 12px 0 18px;
-        }
-        .batch .line {
-          margin-bottom: 12px;
+          padding: 12px 0 2px;
         }
       }
       @media (max-width: 980px) {
         :root {
-          --space: 22px;
+          --space: 14px;
         }
         #studio {
-          grid-template-columns: 274px minmax(0, 1fr);
+          grid-template-columns: 254px minmax(0, 1fr);
         }
         #panel {
-          padding: 0 17px;
-        }
-        .slider {
-          grid-template-columns: 102px minmax(46px, 1fr) 34px 26px;
-          gap: 5px;
+          padding: 0 12px;
         }
         .samples {
           gap: 12px;
@@ -1287,13 +1284,13 @@
           grid-template-columns: 1fr 1fr;
         }
         .render {
-          gap: 11px;
+          gap: 7px;
         }
       }
       @media (max-width: 760px) {
         :root {
-          --space: 18px;
-          --bar: 60px;
+          --space: 12px;
+          --bar: 48px;
         }
         .bar {
           height: var(--bar);
@@ -1323,7 +1320,7 @@
           align-items: center;
           justify-content: space-between;
           gap: 8px 12px;
-          padding: 9px 0;
+          padding: 6px 0;
           box-shadow: 0 1px 0 var(--line);
         }
         #panel .controlHead h2 {
@@ -1367,7 +1364,7 @@
           column-gap: 20px;
         }
         .section {
-          padding: 8px 0;
+          padding: 5px 0;
         }
         #paintSet {
           gap: 4px;
@@ -1379,7 +1376,7 @@
           border: none;
         }
         .historyHead {
-          padding: 15px 0 2px;
+          padding: 9px 0 0;
         }
         .historyHead h1 {
           font-size: 20px;
@@ -1389,10 +1386,10 @@
           gap: 4px;
         }
         .batch {
-          padding: 9px 0 14px;
+          padding: 6px 0 9px;
         }
         .batch .line {
-          margin-bottom: 8px;
+          margin-bottom: 5px;
         }
         .batchActions button {
           font-size: 12px;
@@ -1452,8 +1449,9 @@
         .section:nth-child(2) {
           border-top: 1px solid var(--line);
         }
-        .slider {
-          min-height: 31px;
+        .samples {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          row-gap: 12px;
         }
         .theme {
           padding: 8px;
@@ -1573,7 +1571,7 @@
         cursor: pointer;
       }
       #weights > .line {
-        margin-bottom: 7px;
+        margin-bottom: 2px;
       }
       #weightTools {
         position: sticky;
@@ -1583,7 +1581,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 4px 0 10px;
+        padding: 2px 0 6px;
         background: color-mix(in srgb, var(--Ink) 2.2%, var(--Surface));
         font-size: 13px;
       }
@@ -1620,7 +1618,7 @@
         scroll-padding-top: calc(var(--headHeight, 0px) + 54px);
       }
       .weightSection h3 {
-        margin: 17px 0 6px;
+        margin: 11px 0 3px;
         display: flex;
         align-items: center;
         gap: 9px;
@@ -1634,7 +1632,7 @@
         flex: 1;
       }
       .weightSection:first-child h3 {
-        margin-top: 10px;
+        margin-top: 6px;
       }
       #emptyWeights {
         color: var(--quiet);
@@ -1667,8 +1665,8 @@
         gap: 1px;
       }
       .slider .lock {
-        width: 26px;
-        height: 26px;
+        width: 22px;
+        height: 23px;
         color: var(--muted);
       }
       .lock svg {
@@ -1868,14 +1866,6 @@
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
-      @media (min-width: 761px) and (max-height: 850px) {
-        .slider {
-          min-height: 28px;
-        }
-        #weights {
-          padding: 6px 0;
-        }
-      }
       @media (max-width: 760px) {
         #parameters {
           grid-template-columns: 1fr;
@@ -1883,8 +1873,8 @@
         #weights {
           border-top: 1px solid var(--line);
         }
-        #weights .slider {
-          min-height: 32px;
+        .slider input[type="range"] {
+          height: 24px;
         }
       }
       @media (max-width: 360px) {
@@ -2077,8 +2067,8 @@
       <div id="compare">
         <canvas id="level-100"></canvas>
         <canvas id="level0"></canvas>
-        <canvas id="level200"></canvas>
-        <span>−100</span><span>0</span><span>200</span>
+        <canvas id="level100"></canvas>
+        <span>−100</span><span>0</span><span>+100</span>
         <small>Same seed and palette</small>
       </div>
     </div>
@@ -2222,7 +2212,7 @@
               </label>
             </div>
             <div class="weightGuide">
-              <span>−100 Suppress</span><span>0 Neutral</span><span>200 Boost</span>
+              <span>−100 Suppress</span><span>0 Neutral</span><span>+100 Boost</span>
             </div>
             <div id="weightList"></div>
             <p id="emptyWeights" role="status" hidden>No matching sliders</p>
@@ -4017,7 +4007,7 @@
       const label = (key) => key.replace(/([a-z])([A-Z])/g, (s, a, b) => a + " " + b.toLowerCase());
 
       const minWeight = -100;
-      const maxWeight = 200;
+      const maxWeight = 100;
       const baseControls = [
         [
           "saturation",
@@ -4709,7 +4699,7 @@
         ],
         weights: [
           "Weights",
-          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Zero is neutral. Randomize changes all unlocked sliders, including hidden ones, with most fine adjustments kept small.",
+          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Double-click a slider to reset it to zero. Randomize changes all unlocked sliders, including hidden ones, with most fine adjustments kept small.",
         ],
         hold: [
           "Keep seeds",
@@ -4830,6 +4820,9 @@
       const sceneStride = 35 + waveBands.length * 8 + 4 * 9;
       const previewSize = 112;
       const thumbnailSize = 288;
+      function releaseFrame(image) {
+        if (image.sheet && --image.sheet.references === 0) image.sheet.bitmap.close();
+      }
       class FrameCache {
         entries = new Map();
         bytes = 0;
@@ -4853,13 +4846,12 @@
           }
           while (this.bytes > this.limit) {
             const oldest = this.entries.keys().next().value;
-            const { sheet, pixels } = this.entries.get(oldest);
+            const image = this.entries.get(oldest);
+            const { sheet, pixels } = image;
             this.entries.delete(oldest);
             if (pixels) this.bytes -= pixels.byteLength;
-            else if (--sheet.references === 0) {
-              this.bytes -= sheet.bitmap.width * sheet.bitmap.height * 4;
-              sheet.bitmap.close();
-            }
+            else if (sheet.references === 1) this.bytes -= sheet.bitmap.width * sheet.bitmap.height * 4;
+            releaseFrame(image);
           }
         }
       }
@@ -5080,13 +5072,16 @@
         return save || (canvas.dataset.job === target && canvas.dataset.ready !== target);
       }
       function live(job) {
+        if (job.sweep) return job.sweep === pending?.sweep;
         for (const [canvas, { target, save }] of job.targets) {
           if (wanted(canvas, target, save)) return true;
         }
         return false;
       }
       function finish(job, image) {
+        if (jobs.get(job.key) !== job) return releaseFrame(image);
         jobs.delete(job.key);
+        if (job.sweep) return job.sweep.finish(job, image);
         cacheFor(image.size).put(job.key, image);
         for (const [canvas, { target, save, ready }] of job.targets) {
           if (wanted(canvas, target, save)) {
@@ -5171,43 +5166,139 @@
       }
 
       function processJobs() {
-        if (queued || !jobs.size || (!gpu && !pool.length)) return;
+        if (queued || (!gpu && !pool.length)) return;
+        if (!jobs.size && !pending?.sweep) return;
         queued = true;
         queueMicrotask(() => {
           queued = false;
           if (gpu && busy >= batchWidth) return;
-          const pending = [];
+          pending?.sweep?.fill();
+          const runnable = [];
           for (const [key, job] of jobs) {
             if (gpu && job.submitted) continue;
             if (!live(job)) jobs.delete(key);
-            else if (job.next < job.data.size) pending.push(job);
+            else if (job.next < job.data.size) runnable.push(job);
           }
-          if (!pending.length) return;
-          pending.sort((a, b) => b.priority - a.priority);
+          if (!runnable.length) return;
+          runnable.sort((a, b) => b.priority - a.priority);
           if (gpu) {
-            const first = pending[0];
+            const first = runnable[0];
             if (first.stream) {
-              for (const job of pending) {
+              for (const job of runnable) {
                 if (!job.stream || busy >= batchWidth) break;
                 runGPU([job]);
               }
             } else {
-              const group = pending.filter(
+              const group = runnable.filter(
                 (job) => !job.stream && job.data.size === first.data.size && job.priority === first.priority,
               );
               runGPU(group.slice(0, batchWidth));
+              if (first.sweep && busy < 2 && group.length > batchWidth) processJobs();
             }
           } else {
             for (const slot of pool) {
               if (slot.active) continue;
               const job =
-                pending.find((entry) => entry.next === 0 && entry.priority === pending[0].priority) ||
-                pending.find((entry) => entry.next < entry.data.size);
+                runnable.find((entry) => entry.next === 0 && entry.priority === runnable[0].priority) ||
+                runnable.find((entry) => entry.next < entry.data.size);
               if (!job) break;
               runCPU(slot, job);
             }
           }
         });
+      }
+
+      let sweepNumber = 0;
+      class SliderSweep {
+        frames = new Map();
+        photos = new Map();
+        prefix = "drag-" + ++sweepNumber + ":";
+        constructor(id, event, step) {
+          this.id = id;
+          this.pointer = event.pointerId;
+          this.key = event.key;
+          this.startX = event.clientX;
+          this.moved = !!this.key;
+          const params = parametersOf(settings);
+          const count = maxWeight - minWeight + 1;
+          const pixels = (72 * 1024 * 1024) / (4 * count * Math.max(batchWidth, step.visible.size));
+          this.size = Math.max(1, Math.min(gpu ? previewSize : 56, Math.floor(Math.sqrt(pixels))));
+          this.rows = Array.from({ length: count }, (_, i) => {
+            const value = minWeight + i;
+            return { value, params: { ...params, [id]: value }, waiting: [] };
+          });
+          this.order = [...this.rows];
+          this.choose(params[id]);
+        }
+        choose(value) {
+          if (this.current?.value === value) return;
+          this.current = this.rows[value - minWeight];
+          this.order.sort((a, b) => Math.abs(a.value - value) - Math.abs(b.value - value));
+          for (const [key, job] of jobs) {
+            if (job.sweep !== this || job.data.params[this.id] === value) continue;
+            if (job.data.size === thumbnailSize) jobs.delete(key);
+            else job.priority = -1;
+          }
+        }
+        keyFor(row, index, size) {
+          return this.prefix + row.value + ":" + index + ":" + size;
+        }
+        enqueue(row, index, size, priority) {
+          const key = this.keyFor(row, index, size);
+          if (this.frames.has(key)) return key;
+          const existing = jobs.get(key);
+          if (existing) existing.priority = Math.max(priority, existing.priority);
+          else {
+            const { seed, colors } = this.photos.get(index);
+            jobs.set(key, {
+              key,
+              priority,
+              sweep: this,
+              index,
+              data: { seed, colors, params: row.params, size },
+              next: 0,
+              completed: 0,
+            });
+          }
+          return key;
+        }
+        fill() {
+          const limit = gpu ? batchWidth * 2 : Math.max(1, pool.length * 2);
+          for (const row of this.order) {
+            if (jobs.size >= limit) return;
+            while (row.waiting.length && jobs.size < limit)
+              this.enqueue(row, row.waiting.pop(), this.size, -1);
+          }
+        }
+        show(index, photo, canvas, moving) {
+          if (!this.photos.has(index)) {
+            this.photos.set(index, { seed: photo.seed, colors: paletteOf(photo), canvas });
+            for (const row of this.rows) row.waiting.push(index);
+          } else this.photos.get(index).canvas = canvas;
+          const sharp = this.frames.has(this.keyFor(this.current, index, thumbnailSize));
+          const key = this.enqueue(
+            this.current,
+            index,
+            moving && !sharp ? this.size : thumbnailSize,
+            foreground + 10,
+          );
+          canvas.dataset.job = key;
+          if (this.frames.has(key) && canvas.dataset.ready !== key) paint(canvas, this.frames.get(key), key);
+          processJobs();
+        }
+        finish(job, image) {
+          const photo = this.photos.get(job.index);
+          this.frames.set(job.key, image);
+          if (photo.canvas.dataset.job === job.key) paint(photo.canvas, image, job.key);
+        }
+        dispose() {
+          for (const [key, job] of jobs) if (job.sweep === this) jobs.delete(key);
+          for (const frame of this.frames.values()) releaseFrame(frame);
+          this.frames.clear();
+          this.photos.clear();
+          this.rows.length = this.order.length = 0;
+          this.current = null;
+        }
       }
 
       const foreground = 1e8;
@@ -5363,6 +5454,7 @@
         const index = Number(button.dataset.index);
         const p = step.batch.photos[index];
         const changing = pending?.step === step;
+        if (changing && pending.sweep) return pending.sweep.show(index, p, sampleCanvas(button, p), moving);
         const photo = changing ? { ...p, params: pending.params, keys: pending.colors ?? p.keys } : p;
         const options = moving
           ? { priority: foreground + 10, small: previewSize, moving: true, cachedOnly }
@@ -5497,7 +5589,7 @@
             gloss: 48,
           };
           const showBrush = groups.Brushwork.includes(key) && key !== "paintiness";
-          if (showBrush) params.paintiness = 128;
+          if (showBrush) params.paintiness = 100;
           let seed = 0x80e4b573;
           const unitWeights = Object.fromEntries(controls.map(([id]) => [id, 100]));
           for (let i = 0; i < 512; i++, seed++) {
@@ -5522,8 +5614,8 @@
             shadow: { bloom: 37 },
             paintiness: { turbulence: 46, curvature: 48, detail: 62, dispersion: 50 },
             marbling: { intensity: 66, dispersion: 25, detail: 16, gloss: 45, bloom: 56 },
-            pooling: { curvature: 55, saturation: 130, gloss: 56 },
-            scrape: { paintiness: 105, curvature: 53, gloss: 48 },
+            pooling: { curvature: 55, saturation: 100, gloss: 56 },
+            scrape: { paintiness: 100, curvature: 53, gloss: 48 },
             magnify: { curvature: 37, detail: 84, ribbons: 55 },
             azimuth: { gloss: 99, shadow: 66, polarization: 57 },
           };
@@ -5661,9 +5753,109 @@
         const offset = $("weightList").getBoundingClientRect().top - top;
         if (offset < 0) $("panel").scrollTop += offset - 22;
       }
+      let clickTimer;
+      let clickSlider;
+      function completeClick(target) {
+        if (!clickSlider) return;
+        clearTimeout(clickTimer);
+        const previous = clickSlider;
+        clickSlider = null;
+        if (target !== previous && settings[previous.id] !== selection.batch.settings[previous.id])
+          commit("weights");
+      }
+      function startSweep(event) {
+        if (pending?.sweep) return;
+        if (event.type === "keydown") {
+          if (
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            ![
+              "Home",
+              "End",
+              "PageUp",
+              "PageDown",
+              "ArrowUp",
+              "ArrowDown",
+              "ArrowLeft",
+              "ArrowRight",
+            ].includes(event.key)
+          )
+            return;
+        } else if (event.button !== 0 || !event.isPrimary) return;
+        const slider = event.currentTarget;
+        const sweep = new SliderSweep(slider.id, event, steps.get(selection.batch));
+        adjust("weights", sweep);
+      }
+      function endSweep(event) {
+        const sweep = pending?.sweep;
+        if (!sweep || event.pointerId !== sweep.pointer || event.key !== sweep.key) return;
+        const { id } = sweep;
+        if (settings[id] === selection.batch.settings[id]) {
+          cancelPreview();
+        } else if (sweep.moved || Math.abs(event.clientX - sweep.startX) > 2) {
+          commit("weights");
+        } else {
+          cancelPreview();
+          clickSlider = $(id);
+          clickTimer = setTimeout(completeClick, 260);
+        }
+      }
+      function abortSweep() {
+        if (!pending?.sweep) return;
+        cancelPreview();
+        loadSettings(selection.batch);
+        updateControls();
+      }
+      function resetSlider(event) {
+        const slider = event.currentTarget;
+        const id = slider.id;
+        completeClick(slider);
+        abortSweep();
+        settings[id] = 0;
+        updateWeight(id);
+        if (selection.batch.settings[id] !== 0) commit("weights");
+      }
+      function updateWeight(key) {
+        const slider = $(key);
+        const value = settings[key];
+        slider.value = value;
+        slider.parentElement.dataset.direction = value < 0 ? "suppress" : value > 0 ? "boost" : "normal";
+        slider.style.setProperty("--start", trackPosition(Math.min(0, value)));
+        slider.style.setProperty("--end", trackPosition(Math.max(0, value)));
+        $(key + "Value").value = value;
+      }
       function setupWeights() {
+        document.addEventListener("pointerdown", (event) => completeClick(event.target), true);
+        document.addEventListener(
+          "keydown",
+          (event) => {
+            completeClick();
+            if (event.key === "Escape") abortSweep();
+          },
+          true,
+        );
+        window.addEventListener("pointermove", (event) => {
+          const sweep = pending?.sweep;
+          if (
+            sweep &&
+            !sweep.key &&
+            sweep.pointer === event.pointerId &&
+            Math.abs(event.clientX - sweep.startX) > 2
+          )
+            sweep.moved = true;
+        });
+        window.addEventListener("pointerup", endSweep, true);
+        window.addEventListener("keyup", endSweep, true);
+        window.addEventListener(
+          "pointercancel",
+          (event) => {
+            if (event.pointerId === pending?.sweep?.pointer) abortSweep();
+          },
+          true,
+        );
+        window.addEventListener("blur", abortSweep);
         $("weights").style.setProperty("--zero", trackPosition(0));
-        $("weights").style.setProperty("--normal", trackPosition(100));
         for (const [key, [, text]] of Object.entries(explanations)) {
           const note = document.createElement("span");
           note.className = "sr";
@@ -5690,7 +5882,9 @@
             const line = document.createElement("div");
             line.dataset.search = [name, id, group, help].join(" ").toLowerCase();
             line.className = "slider";
-            propertyLabel(line, id, name);
+            const title = document.createElement("div");
+            title.className = "sliderTitle";
+            propertyLabel(title, id, name);
             const slider = document.createElement("input");
             slider.id = id;
             slider.type = "range";
@@ -5723,21 +5917,26 @@
               settings[id] = next;
               generate("weights");
             };
+            slider.title = "Double-click to reset to zero";
+            slider.onpointerdown = startSweep;
+            slider.onkeydown = startSweep;
+            slider.onblur = () => {
+              if (pending?.sweep?.key && pending.sweep.id === id) endSweep({ key: pending.sweep.key });
+            };
+            slider.ondblclick = resetSlider;
             slider.oninput = () => {
               settings[id] = slider.valueAsNumber;
-              if (settings[id] === selection.batch.settings[id]) {
-                cancelPreview();
-                selectBatch(selection.batch, selection.origin);
-                return;
-              }
-              updateControls();
+              updateWeight(id);
               adjust("weights");
             };
             slider.onchange = () => {
+              if (pending?.sweep || clickSlider === slider) return;
               settings[id] = slider.valueAsNumber;
               if (settings[id] !== selection.batch.settings[id]) commit("weights");
+              else cancelPreview();
             };
-            line.append(slider, output, sliderLock(id, name));
+            title.append(output, sliderLock(id, name));
+            line.append(title, slider);
             section.appendChild(line);
           }
         }
@@ -5776,15 +5975,7 @@
             input.value = swatches[i];
             input.title = "Set color " + (i + 1) + " · " + swatches[i];
           });
-        for (const [key] of controls) {
-          const slider = $(key);
-          const value = settings[key];
-          slider.value = value;
-          slider.parentElement.dataset.direction = value < 0 ? "suppress" : value > 100 ? "boost" : "normal";
-          slider.style.setProperty("--start", trackPosition(Math.min(0, value)));
-          slider.style.setProperty("--end", trackPosition(Math.max(0, value)));
-          $(key + "Value").value = value;
-        }
+        for (const [key] of controls) updateWeight(key);
         for (const select of document.querySelectorAll("#parameters select")) {
           select.parentElement.querySelector("span").textContent = select.selectedOptions[0].textContent;
         }
@@ -6029,17 +6220,18 @@
         summarize(batch.settings, row, origin);
         return step;
       }
-      function adjust(mode) {
+      function adjust(mode, sweep) {
         toggleLoop(false);
         if (!pending) {
           const step = steps.get(selection.batch);
-          pending = { step };
+          pending = { step, sweep };
           step.row.inert = true;
           step.row.classList.add("preview");
           step.row.scrollIntoView({ block: "nearest" });
           showProgress(step);
         }
-        pending.params = parametersOf(settings);
+        if (pending.sweep) pending.sweep.choose(settings[pending.sweep.id]);
+        pending.params = pending.sweep?.current.params ?? parametersOf(settings);
         pending.colors = mode === "colors" ? [...settings.colors] : null;
         pending.refined = false;
         clearTimeout(refineTimer);
@@ -6049,11 +6241,13 @@
         dragTimer = null;
         if (!pending) return;
         const { step } = pending;
-        for (const job of jobs.values()) {
-          if (job.data.size === previewSize && (gpu ? job.submitted : job.next) && live(job)) {
-            for (const button of step.visible) requestSample(step, button, true, true);
-            dragTimer = requestAnimationFrame(previewDrag);
-            return;
+        if (!pending.sweep) {
+          for (const job of jobs.values()) {
+            if (job.data.size === previewSize && (gpu ? job.submitted : job.next) && live(job)) {
+              for (const button of step.visible) requestSample(step, button, true, true);
+              dragTimer = requestAnimationFrame(previewDrag);
+              return;
+            }
           }
         }
         for (const button of step.visible) requestSample(step, button, true);
@@ -6090,6 +6284,7 @@
         dragTimer = null;
         if (!pending) return;
         const { step } = pending;
+        pending.sweep?.dispose();
         pending = null;
         step.row.inert = false;
         step.row.classList.remove("preview");

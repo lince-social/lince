@@ -566,6 +566,9 @@ impl<H: Host> Stage<H> {
             && let Some((effect, destination)) =
                 self.player_area_entry(workspace, previous.pos, cam.pos)
         {
+            if let Some(lince_wire::cards::AreaDestination::Hosted(target)) = effect.destination {
+                self.send_ui(UiEvent::VisitWorkspace { workspace, target });
+            }
             let sv = &mut self.spatial.views[k];
             if let Some(change) = effect.linear {
                 let by_key = if dt > 0.0 {

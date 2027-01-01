@@ -141,6 +141,7 @@ enum Menu {
 pub(super) fn install(w: &mut World, sh: &Shared) {
     w.set_ext(Rc::new(Surfaces::default()));
     journey::install(w);
+    controls::hosted_areas(w);
     w.set_ext(Rc::new(lince_workspace::toolbar::NavigationControls(
         Rc::new(controls::toolbar),
     )));

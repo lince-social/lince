@@ -282,6 +282,7 @@ pub enum UiEvent {
         zoom: f64,
         tiled: bool,
     },
+    VisitWorkspace { workspace: u8, target: Arc<crate::cards::HostedArrival> },
     WorkspaceShown { output: u8, workspace: u8 },
     WorkspaceActive { output: u8, workspace: u8 },
     Frame {

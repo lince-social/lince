@@ -402,6 +402,7 @@ pub enum ShellEvent {
         windows: Vec<lince_wire::WindowId>,
     },
     CanvasView { workspace: u8, zoom: f64, tiled: bool },
+    VisitWorkspace { workspace: u8, target: Arc<lince_wire::cards::HostedArrival> },
     WorkspaceShown { output: u8, workspace: u8 },
     WorkspaceActive { output: u8, workspace: u8 },
     Frame { item: ItemId, time: u64, interval: u64 },

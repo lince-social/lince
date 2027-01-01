@@ -161,7 +161,8 @@ impl<H: Host> Stage<H> {
                     && area.drawn.active
                     && !area.navigation.is_empty()
                     && sand.is_none_or(|item| {
-                        area.navigation.destination.is_some() && !area.drawn.immune.contains(&item)
+                        matches!(area.navigation.destination.as_ref(), Some(d) if !matches!(d, AreaDestination::Hosted(_)))
+                            && !area.drawn.immune.contains(&item)
                     })
                     && area.entered(from, to, sand.is_none())
             })
@@ -170,6 +171,7 @@ impl<H: Host> Stage<H> {
 
     fn navigation_destination(&self, source: &Area<'_>, current: DVec3) -> Option<(u8, DVec3)> {
         let (workspace, to) = match source.navigation.destination.as_ref()? {
+            AreaDestination::Hosted(_) => return None,
             AreaDestination::Workspace(uid, to) => (
                 self.workspace_of_pid(lince_scene::Pid::from_ulid(uid)?)?,
                 DVec3::from_array(*to),

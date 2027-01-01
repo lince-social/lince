@@ -351,3 +351,57 @@ fn fresh_desktop_starts_facing_a_named_square_with_a_stable_link() {
     assert!(site.trans.z < 0.);
     assert!(spaces.iter().all(|ws| ws.pid != Pid::NIL));
 }
+
+#[test]
+fn hosted_area_requires_confirmation_and_clears_on_workspace_change() {
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::HostedArrival,
+    };
+    use lince_wire::UiEvent;
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (content, block) = headless_content(fonts).unwrap();
+    let mut d = StageDouble::new(content, block, [1280., 720.]);
+    controls::hosted_areas(d.w());
+    d.send(UiEvent::ItemBlock {
+        first: 300,
+        count: 32,
+    });
+    d.send(UiEvent::WorkspaceActive {
+        output: 0,
+        workspace: 1,
+    });
+    let enter = |workspace| UiEvent::VisitWorkspace {
+        workspace,
+        target: HostedArrival {
+            organ: "r_host".into(),
+            target: "r_room".into(),
+            position: [0.; 3],
+        }
+        .into(),
+    };
+    d.send(enter(2));
+    d.pump();
+    let baseline = d.w().items.len();
+    d.send(enter(1));
+    d.send(enter(1));
+    d.pump();
+    assert_eq!(d.w().items.len(), baseline + 1);
+    let item = *d
+        .w()
+        .items
+        .keys()
+        .find(|&&id| (300..332).contains(&id))
+        .unwrap();
+    d.place(item, [0., 0.], [750., 620.], lince_wire::Lod::Live);
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::Button, "Join workspace").is_some());
+    d.send(UiEvent::WorkspaceActive {
+        output: 0,
+        workspace: 2,
+    });
+    d.pump();
+    assert!(!d.w().items.contains_key(&item));
+}

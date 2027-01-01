@@ -576,6 +576,9 @@ impl Content {
                 zoom,
                 tiled,
             }),
+            UiEvent::VisitWorkspace { workspace, target } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::VisitWorkspace { workspace, target }),
             UiEvent::WorkspaceShown { output, workspace } => self
                 .w
                 .shell_event(&crate::world::ShellEvent::WorkspaceShown { output, workspace }),

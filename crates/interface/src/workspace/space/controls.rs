@@ -1478,3 +1478,125 @@ fn visitor(w: &mut World, area: NodeIdx, h: &Rc<Surface>) {
         });
     });
 }
+
+pub(super) fn hosted_areas(w: &mut World) {
+    use lince_content::vocab::{Visible, layer};
+    use lince_wire::screen::ScreenPin;
+
+    let open = Rc::new(Cell::new(None::<(ItemId, u8)>));
+    let close = {
+        let open = open.clone();
+        Rc::new(move |w: &mut World| {
+            if let Some((item, _)) = open.take() {
+                w.modal(item, false);
+                w.remove(&[item]);
+            }
+        })
+    };
+    w.on_shell(Rc::new(move |w, ev| {
+        if let ShellEvent::WorkspaceActive { workspace, .. } = ev
+            && open.get().is_some_and(|(_, stage)| stage != *workspace)
+        {
+            close(w);
+        }
+        let ShellEvent::VisitWorkspace { workspace, target } = ev else {
+            return;
+        };
+        if open.get().is_some() || w.location.workspace != *workspace {
+            return;
+        }
+        let Some(item) = w.alloc_item() else { return };
+        open.set(Some((item, *workspace)));
+        let target = target.clone();
+        let cancel = close.clone();
+        w.declare(
+            item,
+            "Hosted workspace",
+            Rc::new(move |w, _, root| {
+                let panel = block(
+                    w,
+                    root,
+                    Layout::column()
+                        .w(Fill(1.))
+                        .h(Fill(1.))
+                        .pad(14.)
+                        .gap(10.)
+                        .scroll_y(),
+                );
+                let joined = w.signal(false);
+                let failed = w.signal(false);
+                let bar = look::row(w, panel, 8.);
+                let back = cancel.clone();
+                let leave = look::button(w, bar, "Return to workspace", move |w| back(w));
+                let back = cancel.clone();
+                look::on_key(w, leave, move |w, _, key, _| {
+                    if key != keysym::ESCAPE {
+                        return false;
+                    }
+                    back(w);
+                    true
+                });
+                w.set_focus(Some(leave));
+                let link = target.clone();
+                look::paragraph(
+                    w,
+                    panel,
+                    15.,
+                    MINT,
+                    &format!("{} on {}", link.target, link.organ),
+                );
+                w.effect(move |w| {
+                    if w.get(failed) {
+                        look::label(
+                            w,
+                            panel,
+                            14.,
+                            INK,
+                            "Workspace unavailable. Check your Organ session and access.",
+                        );
+                    } else if !w.get(joined) {
+                        let [x, y, z] = link.position;
+                        look::paragraph(
+                            w,
+                            panel,
+                            14.,
+                            INK,
+                            &format!(
+                                "Join at ({x}, {y}, {z})? Participants may see your presence."
+                            ),
+                        );
+                        look::button(w, panel, "Join workspace", move |w| w.set(joined, true));
+                    } else {
+                        let [x, y, _] = link.position;
+                        lince_sync::workspace::visit(
+                            w,
+                            panel,
+                            item,
+                            link.organ.to_string(),
+                            link.target.to_string(),
+                            [x as f32, y as f32, 800.],
+                            move |w| w.set(failed, true),
+                        );
+                    }
+                });
+            }),
+            DeclareAt {
+                workspace: *workspace,
+                pose: Pose::flat(0., 0.),
+                size: [750., 620.],
+                layer: layer::MENU,
+            },
+        );
+        w.pin(
+            item,
+            Some(ScreenPin {
+                anchor: [0.5, 0.5],
+                offset: [0., 0.],
+                scale: 1.,
+            }),
+        );
+        w.set_visible(item, Visible::Shown(true));
+        w.modal(item, true);
+        w.build_item(item);
+    }));
+}

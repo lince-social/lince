@@ -18,6 +18,8 @@ Open **Portals → New here** while looking at the ground. Choose a local worksp
 
 **Reveal** sets how close you need to be to see the preview. **Radius** bounds the part of the destination it can show. **Depth** accepts 0 for a frame, 1 for nearby placement outlines, or 2 for an additional local level. A remote preview requires **Allow nearby previews this session**. Reopen the same door and choose **Stop nearby previews** to withdraw permission. Crossing a remote door asks before joining the hosted replica.
 
+In a regular 3D workspace, use a Position Area's **Destination** field. Enter `workspace ULID X Y Z` to travel locally, or `organ HOST WORKSPACE X Y Z` for a hosted workspace. Use the same host and workspace IDs as Sync. A hosted area asks before connecting and shows the replica centered on X and Y. The replica is flat, so use zero for Z. **Return to workspace** closes the visit. Dragging an object into this area never sends it to another Organ.
+
 ## Show a delivery
 
 In a Transfer with transport promises, choose a promise and enable **In dashboard**, **On Earth** or both. **Locate on Earth** takes you to the first available stop. **Follow** follows a current precise live fix. **Route via configured provider** shares the ordered coordinates with the configured router. The command requires one unambiguous precise point per stop. The projection belongs to the open panel.

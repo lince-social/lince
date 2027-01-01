@@ -42,7 +42,7 @@ pub mod view_state;
 pub mod world;
 
 pub mod vocab {
-    pub use lince_wire::cards::{AreaDestination, AreaNavigation, AreaVelocity};
+    pub use lince_wire::cards::{AreaDestination, AreaNavigation, AreaVelocity, HostedArrival};
     pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt, PreviewAt};
     pub use lince_wire::dynamics::Pose;
     pub use lince_wire::dynamics::{

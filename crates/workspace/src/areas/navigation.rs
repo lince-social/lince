@@ -1,4 +1,4 @@
-use lince_content::vocab::{AreaDestination, AreaNavigation, AreaVelocity};
+use lince_content::vocab::{AreaDestination, AreaNavigation, AreaVelocity, HostedArrival};
 
 #[derive(Clone, Copy)]
 pub enum Field {
@@ -47,6 +47,28 @@ fn velocity(text: &str) -> Option<AreaVelocity> {
 fn destination(text: &str) -> Option<AreaDestination> {
     let (op, rest) = operation(text);
     match op {
+        "organ" => {
+            let (organ, rest) = operation(rest);
+            let (target, point) = operation(rest);
+            let valid = |id: &str| {
+                !id.is_empty()
+                    && id.len() <= 128
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
+            };
+            if !valid(organ) || !valid(target) {
+                return None;
+            }
+            Some(AreaDestination::Hosted(
+                HostedArrival {
+                    organ: organ.into(),
+                    target: target.into(),
+                    position: vector(point)?,
+                }
+                .into(),
+            ))
+        }
         "workspace" => {
             let (uid, point) = operation(rest);
             if uid.len() != 26
@@ -98,7 +120,7 @@ impl Field {
     pub fn help(self) -> &'static str {
         match self {
             Self::Destination => {
-                "Enter position X Y Z, offset X Y Z, workspace ULID X Y Z, or area followed by its unique name."
+                "Enter position X Y Z, offset X Y Z, workspace ULID X Y Z, organ HOST WORKSPACE X Y Z, or area followed by its unique name."
             }
             Self::Linear => {
                 "Enter add, subtract, multiply, or divide followed by X Y Z values, in units per second for addition and subtraction."
@@ -113,6 +135,12 @@ impl Field {
     pub fn read(self, nav: &AreaNavigation) -> String {
         match self {
             Self::Destination => match &nav.destination {
+                Some(AreaDestination::Hosted(link)) => format!(
+                    "organ {} {} {}",
+                    link.organ,
+                    link.target,
+                    show_vector(link.position)
+                ),
                 Some(AreaDestination::Workspace(uid, v)) => {
                     format!("workspace {uid} {}", show_vector(*v))
                 }
@@ -154,5 +182,21 @@ fn workspace_position_requires_a_stable_id_and_finite_point() {
     assert!(Field::Destination.write(&mut nav, value));
     assert!(!Field::Destination.write(&mut nav, "workspace 5 0 0 0"));
     assert!(!Field::Destination.write(&mut nav, "workspace 01ARZ3NDEKTSV4RRFFQ69G5FAV 0 NaN 0"));
+    assert_eq!(Field::Destination.read(&nav), value);
+}
+
+#[test]
+fn hosted_arrival_preserves_record_ids_and_refuses_bad_coordinates() {
+    let mut nav = AreaNavigation::default();
+    let value = "organ r_host r_workspace 12 -5 0";
+    assert!(Field::Destination.write(&mut nav, value));
+    for bad in [
+        "organ r_host 0 0 0",
+        "organ r_host r_workspace 0 1e10 2",
+        "organ r_host r_workspace 0 0 0 extra",
+        "organ /other r_workspace 0 0 0",
+    ] {
+        assert!(!Field::Destination.write(&mut nav, bad));
+    }
     assert_eq!(Field::Destination.read(&nav), value);
 }

@@ -15,7 +15,7 @@ cases=(
   crates/interface/cases/{components,ailuros-assembly,ailuros-protoboard,lingua-command,lingua-command-reopen,design-search,transfers,transfers-reopen}.case
   crates/interface/cases/{fiote-workspace,fiote-workspace-reopen}.case
   crates/interface/verification/design/workspace/*.case
-  crates/interface/cases/{edit-panel,edit-panel-narrow,design-selection,design-local,design-reopen,design-operation,design-isolation}.case
+  crates/interface/cases/{edit-panel,edit-panel-narrow,park-shortcuts,park-shortcuts-narrow,design-selection,design-local,design-reopen,design-operation,design-isolation}.case
 )
 if [[ ${FOCUSED:-false} != true ]]; then
   cases+=(

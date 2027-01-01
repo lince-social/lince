@@ -1,0 +1,40 @@
+case park_shortcuts_narrow
+tags interface park edit
+output 360x640
+timeout 5
+
+usable 0 40 360 600
+hover button "Show controls"
+wait for button "Zoom in"
+wheel group "Workspace controls" 20
+click button "Park shortcuts"
+wait for dialog "Park shortcuts"
+expect dialog "Park shortcuts" inside
+expect button "Change Open the chosen terminal: Mod+N" painted
+wheel list "Commands" 13
+expect button "Change Log out of Park: Mod+Shift+E" painted
+expect button "Save all changes" painted
+click field "Search command names, scopes or key combinations"
+type "volume"
+wait for button "Change Increase volume: XF86AudioRaiseVolume"
+click button "Change Increase volume: XF86AudioRaiseVolume"
+key Ctrl+Shift+Y
+wait for label "Increase volume: Ctrl+Shift+Y"
+key Escape
+wait gone button "Cancel capture"
+expect dialog "Park shortcuts" inside
+click button "Close Park shortcuts"
+wait gone dialog "Park shortcuts"
+edit on
+wait for group "Edit panel"
+click button "Shortcuts"
+click button "Change Open the chosen terminal: Mod+N"
+key Ctrl+Shift+Y
+wait for label "Open the chosen terminal: Ctrl+Shift+Y"
+expect button "Validate combination" painted
+snapshot "capture"
+key Enter
+wait for button "Change Open the chosen terminal: Ctrl+Shift+Y"
+expect button "Save all changes" painted
+click button "Done editing"
+wait gone group "Edit panel"

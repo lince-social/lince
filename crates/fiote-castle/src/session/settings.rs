@@ -171,7 +171,12 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     fiotes::dashboard(p, w);
     let (agents, profiles, new) = (p.clone(), p.clone(), p.clone());
     let actors = lince_sync::organ::Actors {
-        fiotes: Some(Rc::new(move |w, root, organ, local| {
+        fiotes: Some(Rc::new(move |w, root, organ, local, actors| {
+            let fiotes = actors
+                .iter()
+                .filter(|a| a["fiote"] == true && a["organ"] == organ)
+                .map(|a| (text(a, "id").to_owned(), text(a, "name").to_owned()))
+                .collect::<Vec<_>>();
             let list = parts::section(w, root, "Fiotes");
             let (p, organ) = (agents.clone(), organ.to_owned());
             w.effect(move |w| {
@@ -185,6 +190,11 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                             if shown.insert(id.to_owned()) {
                                 actor_row(&p, w, list, id, text(f, "title"), true);
                             }
+                        }
+                    }
+                    for (id, name) in &fiotes {
+                        if shown.insert(id.clone()) {
+                            actor_row(&p, w, list, id, name, true);
                         }
                     }
                     for row in rows.iter().filter(|r| r.organ == organ) {
@@ -226,7 +236,7 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                     super::faces::face(w, top, id, name, "", 0, false, 48.);
                 }
                 parts::title(w, top, name);
-                actor_record(&profiles, w, root, id);
+                actor_record(&profiles, w, root, id, false);
             }
         })),
     };
@@ -241,36 +251,63 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     lince_sync::organ::general(&panel, w, body, p.general, actors);
 }
 
-fn actor_record(p: &Rc<Panel>, w: &mut World, root: NodeIdx, id: &str) {
+fn actor_record(p: &Rc<Panel>, w: &mut World, root: NodeIdx, id: &str, fiote: bool) {
     let label = look::paragraph(w, root, look::SMALL, look::MUTED, id);
     look::copyable_output(w, label);
+    lince_sync::access::record(w, p.item, root, id, fiote);
     let list = parts::section(w, root, "Threads");
-    let rows = w.peek(p.rows).unwrap_or_default();
-    let mut found = false;
-    for row in rows
-        .iter()
-        .filter(|r| r.actor == id || r.participants.iter().any(|a| a.id == id))
-    {
-        found = true;
-        let (p, source, thread) = (
-            p.clone(),
-            row.source.clone().unwrap_or_default(),
-            row.thread.clone(),
-        );
-        super::plain(
-            w,
-            list,
-            if row.title.is_empty() {
-                &row.thread
-            } else {
-                &row.title
-            },
-            move |w| p.open_thread(w, &source, &thread),
-        );
-    }
-    if !found {
-        parts::note(w, list, "No threads in the current list");
-    }
+    let (item, panel, actor) = (p.item, p.clone(), id.to_owned());
+    let offset = w.signal(0usize);
+    w.effect(move |w| {
+        let at = w.get(offset);
+        let query = json!({"participant":actor,"offset":at,"limit":20});
+        let run = w.run(Some(item), None, &format!("{}{query}", super::THREADS));
+        let p = panel.clone();
+        w.effect(move |w| {
+            if let Some(lince_content::runs::RunState::Running(progress)) = w.run_state(run)
+                && let Some(status) = progress
+                    .partial
+                    .as_ref()
+                    .and_then(|r| r.get::<Arc<Status>>())
+            {
+                let data = &status.visible["thread_list"];
+                let rows = parts::array(&data["rows"]);
+                let total = data["total"].as_u64().unwrap_or_default() as usize;
+                w.untrack(|w| {
+                    if rows.is_empty() {
+                        parts::note(w, list, "No visible threads");
+                    }
+                    for row in rows {
+                        let (p, source, thread) = (
+                            p.clone(),
+                            text(row, "source").to_owned(),
+                            text(row, "thread").to_owned(),
+                        );
+                        let name = text(row, "title");
+                        super::plain(
+                            w,
+                            list,
+                            if name.is_empty() {
+                                "Untitled thread"
+                            } else {
+                                name
+                            },
+                            move |w| p.open_thread(w, &source, &thread),
+                        );
+                    }
+                    if at > 0 {
+                        super::plain(w, list, "Previous threads", move |w| {
+                            w.set(offset, at.saturating_sub(20))
+                        });
+                    }
+                    if at + 20 < total {
+                        super::plain(w, list, "More threads", move |w| w.set(offset, at + 20));
+                    }
+                });
+            }
+        });
+        w.on_cleanup(move |w| w.forget_run(run));
+    });
 }
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Section, _s: &Status) {

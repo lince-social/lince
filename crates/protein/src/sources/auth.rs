@@ -55,6 +55,17 @@ pub(crate) async fn execute_auth(
                     .bind(&uid)
                     .fetch_optional(pool)
                     .await?;
+            let fiote:bool=query_scalar("SELECT EXISTS(SELECT 1 FROM record_extension WHERE record_uid=? AND namespace='lince.fiote')").bind(&uid).fetch_one(pool).await?;
+            let profile = if subject.is_none() {
+                store::sqlx::query_as::<_, (String, i64)>(
+                    "SELECT description,revision FROM local_actor_profile WHERE person_uid=?",
+                )
+                .bind(&uid)
+                .fetch_optional(pool)
+                .await?
+            } else {
+                None
+            };
             let (direct, inherited) = person_roles::grants(pool, &uid).await?;
             let mut supplied = BTreeMap::<_, Vec<_>>::new();
             let roles = if permissions_visible {
@@ -90,6 +101,9 @@ pub(crate) async fn execute_auth(
                 "role": role,
                 "roles": roles,
                 "organ":origin,
+                "fiote":fiote,
+                "description":profile.as_ref().map(|r|&r.0),
+                "profile_revision":profile.as_ref().map_or(0,|r|r.1),
                 "direct_roles":direct,
                 "inherited_role":inherited,
                 "access_revision": person_access(pool, &uid).await?.map_or(0, |access| access.revision),

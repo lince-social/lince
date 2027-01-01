@@ -344,6 +344,7 @@ impl Row {
 
 #[derive(Clone, Default, PartialEq)]
 struct Fresh {
+    files: Vec<lince_component_hosts::ThreadFile>,
     title: String,
     text: String,
     source: Option<String>,
@@ -411,7 +412,7 @@ pub struct Panel {
     fresh: RefCell<Fresh>,
     starting: Rc<Cell<bool>>,
     overlay: Cell<Option<NodeIdx>>,
-    first: RefCell<Option<(String, String)>>,
+    first: RefCell<Option<(String, String, Vec<lince_component_hosts::ThreadFile>)>>,
     handle: RefCell<Option<ThreadHandle>>,
     moving: Cell<u32>,
     focus: Cell<bool>,
@@ -1700,6 +1701,7 @@ impl Panel {
         let spec = format!("{PREFIX}{}", named(name, fields));
         if spec.len() > 524288 {
             w.set(self.status, "This Fiote request exceeds 512 KiB".into());
+            done(self, w, None);
             return;
         }
         let id = w.run(Some(self.item), None, &spec);
@@ -2620,4 +2622,110 @@ fn test_stage(size: [f32; 2], build: Builder) -> lince_content::harness::StageDo
     stage.place(1, [0., 0.], size, Lod::Live);
     stage.attach();
     stage
+}
+
+#[test]
+fn xeno_keeps_a_draft_through_context_and_organ_navigation() {
+    use lince_content::bus::{Body, Envelope, Progress, Reply, Request};
+    use lince_sync::{Data, Host, Page as SyncPage, Request as SyncRequest};
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let record = calls.clone();
+    let mut stage = test_stage(
+        [880., 660.],
+        Rc::new(move |w, item, root| {
+            let record = record.clone();
+            w.set_ext(Rc::new(Host(Rc::new(move |w, item, req| {
+                let id = w.run(Some(item), None, "Xeno fixture");
+                if let SyncRequest::Watch(page) = req {
+                    record.borrow_mut().push((page, id))
+                }
+                Ok(id)
+            }))));
+            let p = Panel::new(w, item, "", "", "view");
+            p.fresh.borrow_mut().text = "Keep my draft".into();
+            (p.builder())(w, item, root);
+        }),
+    );
+    let message = stage.find(Role::TextInput, "Message").unwrap();
+    let meter = stage.find(Role::Button, "Inspect context").unwrap();
+    let timeline = stage.find(Role::Group, "Conversation").unwrap();
+    assert!(stage.node_rect(timeline).unwrap()[3] > 100.);
+    assert!(stage.node_rect(meter).unwrap()[1] < stage.node_rect(message).unwrap()[1]);
+    stage.click(Role::Button, "Inspect context").unwrap();
+    let close = stage.find(Role::Button, "Close context").unwrap();
+    let top = stage.w().rows.parent[close as usize];
+    let dialog = stage.w().rows.parent[top as usize];
+    let rect = stage.node_rect(dialog).unwrap();
+    for (actual, expected) in rect.into_iter().zip([176., 132., 528., 396.]) {
+        assert!((actual - expected).abs() < 1., "{rect:?}");
+    }
+    stage.click(Role::Button, "Close context").unwrap();
+    stage.click(Role::Button, "Settings").unwrap();
+    for (page, v) in [
+        (
+            SyncPage::Organs,
+            json!({"organs":[{"uid":"mine","slug":"local-organ","head":"Local"},{"uid":"away","head":"Outside"}],"nearby":[{"node_id":"123","name":"Peer"}]}),
+        ),
+        (
+            SyncPage::Access,
+            json!([{"kind":"user","id":"a","name":"Ana","organ":"mine"},{"kind":"role","id":"1","name":"Owner"}]),
+        ),
+    ] {
+        let id = calls
+            .borrow()
+            .iter()
+            .find(|(which, _)| *which == page)
+            .unwrap()
+            .1;
+        stage.w().apply_envelope(&Envelope {
+            stamp: 1,
+            body: Body::Progress {
+                id,
+                progress: Progress {
+                    partial: Some(Reply::new(Data(Arc::new(v)))),
+                    ..Default::default()
+                },
+            },
+        });
+        stage.pump();
+    }
+    for label in [
+        "General",
+        "AI",
+        "Roles",
+        "Threads",
+        "Advanced",
+        "Add Organ",
+        "Lince",
+        "Outside",
+        "Peer",
+    ] {
+        assert!(stage.find(Role::Button, label).is_some(), "{label}");
+    }
+    let search = stage.find(Role::TextInput, "Search Organs").unwrap();
+    stage.w().set_field_text(search, "peer");
+    stage.pump();
+    assert!(stage.find(Role::Button, "Lince").is_none());
+    assert!(stage.find(Role::Button, "Peer").is_some());
+    stage.w().set_field_text(search, "");
+    stage.pump();
+    stage.click(Role::Button, "Outside").unwrap();
+    assert!(stage.find(Role::Button, "Add Actor").is_none());
+    stage.click(Role::Button, "General").unwrap();
+    stage.click(Role::Button, "Lince").unwrap();
+    assert!(stage.find(Role::Button, "Open profile for Ana").is_some());
+    stage.click(Role::Button, "Add Actor").unwrap();
+    stage.click(Role::Button, "New user").unwrap();
+    assert!(stage.find(Role::TextInput, "Description").is_some());
+    stage.click(Role::Button, "← New thread").unwrap();
+    let input = stage.find(Role::TextInput, "Message").unwrap();
+    assert_eq!(stage.w().field_text(input), Some("Keep my draft"));
+    assert!(
+        !stage
+            .w()
+            .store
+            .out
+            .iter()
+            .any(|req| matches!(req,Request::Run{spec,..} if spec.contains("\"NewThread\"")))
+    );
 }

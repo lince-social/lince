@@ -282,6 +282,7 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
                 controls,
                 thread: 1,
                 delete: Rc::new(|_| panic!("unexpected deletion")),
+                attach: Rc::new(|_, _| panic!("unexpected attachment")),
                 submit: Rc::new(|_, _| panic!("unexpected send")),
                 focus: Rc::new(|_| {}),
                 open: Rc::new(|_, _| panic!("unexpected navigation")),

@@ -271,6 +271,7 @@ fn a_message_sent_in_a_fiote_thread_reaches_the_fiote_host() {
     let mut f = Flow::open(true);
     let design = f
         .fiote(fiote::config::Request::Create {
+            instructions: String::new(),
             head: "Design".into(),
         })
         .record;

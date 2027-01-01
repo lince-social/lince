@@ -58,6 +58,8 @@ pub enum Request {
     },
     Create {
         head: String,
+        #[serde(default)]
+        instructions:String,
     },
     InspectThread {
         thread: String,

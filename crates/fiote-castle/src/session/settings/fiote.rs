@@ -290,7 +290,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
         });
     }
     touches(p, w, body, record, status, &picking);
-    super::actor_record(p, w, body, record);
+    super::actor_record(p, w, body, record, true);
     let (panel, rec) = (p.clone(), record.to_owned());
     let (source, id) = (p.clone(), record.to_owned());
     super::parts::closed_with(
@@ -1266,7 +1266,7 @@ fn image(name: &str) -> bool {
     )
 }
 
-fn picture(p: &Rc<Panel>, w: &mut World, record: &str, chosen: Option<String>) {
+pub(super) fn picture(p: &Rc<Panel>, w: &mut World, record: &str, chosen: Option<String>) {
     let note = p.settings.note;
     let removed = chosen.is_none();
     w.set(note, "Saving the picture…".into());

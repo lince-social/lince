@@ -47,6 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(intake) => intake.record,
         None => {
             host.handle(Request::Create {
+                instructions: String::new(),
                 head: "Acceptance Fiote".into(),
             })
             .await

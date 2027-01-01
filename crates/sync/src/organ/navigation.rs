@@ -106,7 +106,7 @@ pub struct Nav {
 
 #[derive(Clone, Default)]
 pub struct Actors {
-    pub fiotes: Option<Rc<dyn Fn(&mut W, Node, &str, bool)>>,
+    pub fiotes: Option<Rc<dyn Fn(&mut W, Node, &str, bool, &[Value])>>,
     pub create: Option<Rc<dyn Fn(&mut W)>>,
     pub profile: Option<Rc<dyn Fn(&mut W, Node, &str, &str, bool)>>,
 }
@@ -497,13 +497,12 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                             w.untrack(|w| {
                                 crate::access::organ_role(&panel, w, roster, &uid, &all);
                                 if let Some(build) = &hooks.fiotes {
-                                    build(w, roster, &uid, local)
+                                    build(w, roster, &uid, local, &all)
                                 }
                                 section(w, roster, "Users");
-                                for row in all
-                                    .iter()
-                                    .filter(|r| r["kind"] == "user" && r["organ"] == uid)
-                                {
+                                for row in all.iter().filter(|r| {
+                                    r["kind"] == "user" && r["fiote"] != true && r["organ"] == uid
+                                }) {
                                     let id = string(row, "id").to_owned();
                                     let name = string(row, "name");
                                     if let Some(build) = &hooks.profile {

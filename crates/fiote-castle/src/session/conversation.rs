@@ -274,8 +274,11 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         w.set_focus(Some(more));
     }
     let first = p.first.borrow().clone();
-    if let Some((_, text)) = first.filter(|(id, _)| *id == thread) {
+    if let Some((_, text, files)) = first.filter(|(id, ..)| *id == thread) {
         p.first.take();
+        if !files.is_empty() {
+            (handle.attach)(w, files);
+        }
         (handle.submit)(w, &text);
         (handle.focus)(w);
     } else if p.focus.replace(false) {

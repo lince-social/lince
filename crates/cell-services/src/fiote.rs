@@ -1349,7 +1349,11 @@ impl Host {
                 self.close_tools_for(&record, thread.as_deref()).await;
                 record
             }
-            Request::Create { head } => {
+            Request::Create { head, instructions } => {
+                let duplicate:bool=store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM record r JOIN record_extension e ON e.record_uid=r.uid WHERE r.deleted_at IS NULL AND e.namespace='lince.fiote' AND trim(r.head)=? COLLATE NOCASE)").bind(head.trim()).fetch_one(&self.engine.store.pool).await.map_err(|e|e.to_string())?;
+                if duplicate {
+                    return Err("A Fiote already has this name.".into());
+                }
                 let record = self
                     .engine
                     .act(
@@ -1363,7 +1367,37 @@ impl Host {
                     .map_err(|error| error.to_string())?
                     .created
                     .ok_or("Could not create Fiote.")?;
-                self.prepare(&record).await?;
+                let setup = async {
+                    if !instructions.trim().is_empty() {
+                        self.engine
+                            .act(
+                                Action::EditRecordText {
+                                    target: record.clone(),
+                                    head: None,
+                                    body: Some(instructions),
+                                },
+                                None,
+                            )
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    }
+                    self.prepare(&record).await
+                }
+                .await;
+                if let Err(e) = setup {
+                    self.engine
+                        .act(
+                            Action::DeleteRecord {
+                                target: record.clone(),
+                            },
+                            None,
+                        )
+                        .await
+                        .map_err(|cleanup| {
+                            format!("{e}. Could not remove incomplete Fiote: {cleanup}")
+                        })?;
+                    return Err(e);
+                }
                 record
             }
 

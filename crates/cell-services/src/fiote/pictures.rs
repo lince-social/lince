@@ -115,6 +115,26 @@ impl Host {
             return None;
         }
         let pool = &self.engine.store.pool;
+        if let Some(bytes) = store::sqlx::query_scalar::<_, Vec<u8>>(
+            "SELECT picture FROM local_actor_profile WHERE person_uid=? AND picture IS NOT NULL",
+        )
+        .bind(person)
+        .fetch_optional(pool)
+        .await
+        .ok()?
+        {
+            let hash = nucleus::fact::sha256_hex(&bytes);
+            let kind = engine::pictures::picture_kind(&bytes)?;
+            let path = self
+                .pictures_folder()
+                .join("people")
+                .join(format!("{hash}.{}", kind.extension()));
+            if !path.is_file() {
+                std::fs::create_dir_all(path.parent()?).ok()?;
+                save_bytes(&path, &bytes).ok()?;
+            }
+            return Some(path.to_string_lossy().into_owned());
+        }
         let profile =
             store::records::get_extension(pool, person, nucleus::social::PROFILE_NAMESPACE)
                 .await

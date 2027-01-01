@@ -176,6 +176,7 @@ async fn another_fiotes_reply_does_not_change_the_words_of_a_save() {
     let (host, _, _root, record, thread) = fixture(false).await;
     let other = host
         .handle(Request::Create {
+            instructions: String::new(),
             head: "Research".into(),
         })
         .await

@@ -1,3 +1,4 @@
+mod actors;
 mod lesson_files;
 mod location;
 mod organ;
@@ -375,6 +376,12 @@ async fn execute(
                     return Ok(None);
                 }
             }
+        }
+        Request::Access(ui::access::Command(v)) if v["action"] == "actor-record" => {
+            actors::record(&cell, &v).await?
+        }
+        Request::Access(ui::access::Command(v)) if v.get("profile").is_some() => {
+            actors::save(&cell, v).await?
         }
         Request::Access(ui::access::Command(v)) => {
             if !matches!(

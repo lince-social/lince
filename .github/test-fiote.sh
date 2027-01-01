@@ -57,7 +57,7 @@ run() {
 
 case "${1:-}" in
     authority)
-        run cargo test --locked -p engine --test multiple_roles
+        run cargo test --locked -p engine --test multiple_roles --test auth_actions
         ;;
     xeno)
         run cargo test --locked -p lince-fiote-castle -p lince-sync -p lince-controls --lib

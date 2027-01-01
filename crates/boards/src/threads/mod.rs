@@ -492,8 +492,21 @@ pub fn thread_view(
         unsubscribe(w, s.composer.msub);
     });
     let (s1, s2, s3, s4, s5) = (st.clone(), st.clone(), st.clone(), st.clone(), st.clone());
+    let attachments = st.composer.parts;
     lince_component_hosts::ThreadHandle {
         controls,
+        attach: Rc::new(move |w, files| {
+            let parts = files
+                .into_iter()
+                .map(|file| parts::Part::Attachment {
+                    size: file.bytes.len(),
+                    media_type: Arc::from(parts::media_type(&file.name)),
+                    bytes: Some(file.bytes),
+                    name: file.name,
+                })
+                .collect();
+            w.set(attachments, parts);
+        }),
         thread,
         delete: Rc::new(move |w: &mut World| w.set(s1.confirm, Some(thread))),
         submit: Rc::new(move |w: &mut World, text: &str| {

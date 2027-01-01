@@ -200,6 +200,7 @@ async fn a_custom_database_with_missing_or_foreign_seed_files_keeps_its_intake()
     assert_eq!(host.fiote_choices().await.unwrap().len(), 1);
     let created = host
         .handle(Request::Create {
+            instructions: String::new(),
             head: "New assistant".into(),
         })
         .await

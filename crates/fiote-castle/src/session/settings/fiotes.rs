@@ -159,6 +159,28 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
         }
         w.untrack(|w| {
             let name = field(w, form, "Name", "", 80);
+            let prompt=field(w,form,"Instructions","",32768);
+            let picture=w.signal(None::<String>);
+            let image=look::wrap_row(w,form);
+            lince_sync::picker(w,image,"Choose picture",panel.item,lince_content::vocab::FileMode::Read,lince_content::vocab::FileScope::File,move |w,key,name|w.set(picture,Some(format!("{name} [{key}]"))));
+            look::status(w,image,"Picture",move|w|if w.get(picture).is_some(){"Picture selected".into()}else{"".into()});
+            let accounts=panel.settings.accounts;
+            let model=w.signal(None::<(String,String)>);
+            super::parts::combo(w,form,"Provider and model","Choose later",move|w|{
+                let catalog=w.get(accounts);
+                let offers=crate::session::model_offers(&catalog["accounts"]);
+                std::iter::once("Choose later".into()).chain(offers.iter().map(|o|o.title().into())).collect()
+            },move|w|{
+                let catalog=w.get(accounts);
+                let chosen=w.get(model);
+                let offers=crate::session::model_offers(&catalog["accounts"]);
+                Some(offers.iter().position(|o|chosen.as_ref().is_some_and(|(a,m)|a==&o.account&&m==&o.model)).map_or(0,|i|i+1))
+            },move|w,i|{
+                let catalog=w.get(accounts);
+                let offers=crate::session::model_offers(&catalog["accounts"]);
+                w.set(model,i.checked_sub(1).and_then(|j|offers.get(j)).map(|o|(o.account.clone(),o.model.clone())));
+            });
+            let creating=w.signal(false);
             w.set_focus(Some(name));
             let row = buttons(w, form);
             let p = panel.clone();
@@ -168,23 +190,43 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                     w.set(p.settings.note, "Give the new Fiote a name.".into());
                     return;
                 }
+                if w.peek(creating)==Some(true){return}
+                w.set(creating,true);
+                let instructions=look::field_text(w,prompt);
+                let chosen=w.peek(model).flatten();
+                let photo=w.peek(picture).flatten();
                 let (note, panel) = (p.settings.note, p.clone());
                 ask(
                     &p,
                     w,
                     "Create",
-                    json!({"head":head}),
-                    move |w, reply| match reply {
+                    json!({"head":head,"instructions":instructions}),
+                    move |w, reply| {
+                        if !w.rt.signal_alive(creating.id){return;}
+                        w.set(creating,false);
+                        match reply {
                         Ok(s) => {
                             w.set(adding, false);
                             w.set(note, "".into());
                             let record = text(&s.visible, "record").to_owned();
                             if !record.is_empty() {
                                 open_fiote(&panel, w, &record);
+                                if let Some((account,model))=chosen{
+                                    let q=panel.clone();
+                                    ask(&panel,w,"UseAccount",json!({"record":record,"account":account,"model":model}),move|w,reply|{
+                                        match reply{
+                                            Err(e)=>w.set(note,e),
+                                            Ok(s)=>super::update_accounts(&q,w,&s.visible["accounts"])
+                                        }
+                                    });
+                                }
+                                if let Some(photo)=photo{
+                                    fiote::picture(&panel,w,&record,Some(photo));
+                                }
                             }
                         }
                         Err(e) => w.set(note, e),
-                    },
+                    }},
                 );
             };
             let create = Rc::new(create);

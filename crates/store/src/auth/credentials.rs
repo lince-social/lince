@@ -12,7 +12,7 @@ use super::{
 use crate::{
     StoreError,
     exact::zero,
-    records::{NewRecord, create},
+    records::{NewRecord, create_with_uid_on},
     session_access::{MAX_PASSWORD_HASH_BYTES, MAX_USERNAME_BYTES},
     write_tx,
 };
@@ -258,8 +258,16 @@ pub async fn create_person_login(
     password_hash: &str,
     role_id: i64,
 ) -> Result<String, StoreError> {
-    let person = create(
-        pool,
+    let mut tx = write_tx(pool).await?;
+    let organ: String = query_scalar(
+        "SELECT uid FROM record WHERE slug='local-organ' AND kind='organ' AND deleted_at IS NULL",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let uid = nucleus::new_uid("r");
+    create_with_uid_on(
+        &mut tx,
+        &uid,
         NewRecord {
             slug: None,
             kind: RecordKind::Person,
@@ -267,9 +275,21 @@ pub async fn create_person_login(
             body: "",
             quantity: zero(),
         },
+        &organ,
+        None,
     )
     .await?;
-    create_credential(pool, &person.uid, username, password_hash, role_id).await
+    validate_role_on(&mut tx, role_id).await?;
+    query("INSERT INTO person_access (person_uid,role_id,revision) VALUES (?,?,1)")
+        .bind(&uid)
+        .bind(role_id)
+        .execute(&mut *tx)
+        .await?;
+    insert_credential(credential_insert!(""), &uid, username, password_hash)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(uid)
 }
 
 pub async fn create_credential(

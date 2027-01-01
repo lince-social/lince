@@ -348,6 +348,75 @@ pub(super) fn organ_role(p: &Rc<Panel>, w: &mut W, parent: Node, uid: &str, all:
     });
 }
 
+pub fn record(w: &mut W, item: ItemId, root: Node, id: &str, fiote: bool) {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let panel = Panel::new(w, item, Page::Access);
+    let info = look::column(w, root, look::COLUMN_GAP);
+    let actor = id.to_owned();
+    panel.call(
+        w,
+        Request::Access(Command(json!({"action":"actor-record","person":id}))),
+        move |w, value| {
+            if let Some(bytes) = value["photo"]
+                .as_str()
+                .and_then(|s| STANDARD.decode(s).ok())
+            {
+                let key = w.image_from_bytes(bytes.into());
+                w.image(
+                    info,
+                    LayoutStyle::default().fixed(72., 72.),
+                    Visual::NONE,
+                    key,
+                    lince_content::image::ImageFit::Contain,
+                );
+            }
+            if let Some(body) = value["body"].as_str().filter(|s| !s.trim().is_empty()) {
+                line(w, info, body)
+            }
+            if let Some(fields) = value["public"].as_object() {
+                section(w, info, "Public profile");
+                for (field, v) in fields {
+                    line(
+                        w,
+                        info,
+                        &format!("{field} · {}", v.as_str().unwrap_or_default()),
+                    );
+                }
+            }
+            section(w, info, "Assertions");
+            let assertions = rows(value, "assertions");
+            if assertions.is_empty() {
+                note(w, info, "No visible assertions");
+            }
+            for assertion in assertions {
+                let predicate = assertion[0].as_str().unwrap_or_default();
+                let shown = assertion[1].as_str().map_or_else(
+                    || predicate.to_owned(),
+                    |object| format!("{predicate} · {object}"),
+                );
+                line(w, info, &shown);
+            }
+        },
+    );
+    if fiote {
+        let controls = look::column(w, root, look::COLUMN_GAP);
+        let status = panel.status;
+        look::status(w, controls, "Role changes", move |w| w.get(status));
+        let entry = w.signal(Value::Null);
+        panel.watch(w, Page::Access, move |w, v| w.set(entry, v.clone()));
+        w.effect(move |w| {
+            let data = w.get(entry);
+            w.untrack(|w| {
+                if let Some(all) = data.as_array()
+                    && let Some(row) = all.iter().find(|r| r["id"] == actor && r["fiote"] == true)
+                {
+                    user(&panel, w, controls, Some(row), all);
+                }
+            })
+        });
+    }
+}
+
 pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Value]) {
     let create = entry.is_none();
     let empty = json!({});
@@ -357,7 +426,13 @@ pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>
         parent,
         HEADING,
         look::INK,
-        if create { "New user" } else { "Edit user" },
+        if create {
+            "New user"
+        } else if row["fiote"] == true {
+            "Roles"
+        } else {
+            "User account"
+        },
     );
     if let Some(role) = row["inherited_role"].as_str() {
         line(w, parent, &format!("Inherited from Organ · {role}"))
@@ -395,7 +470,31 @@ pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>
                 ..Default::default()
             },
         );
-        Some((username, name, password))
+        let description = caption_field(w, parent, "Description", string(row, "description"), 4096);
+        let picture = w.signal(None::<String>);
+        let label = w.signal(Arc::<str>::from(""));
+        let clear = w.signal(false);
+        let tools = look::wrap_row(w, parent);
+        picker(
+            w,
+            tools,
+            "Choose photo",
+            p.item,
+            FileMode::Read,
+            FileScope::File,
+            move |w, grant, path| {
+                w.set(picture, Some(grant.to_owned()));
+                w.set(clear, false);
+                w.set(label, path.into());
+            },
+        );
+        button(w, tools, "Remove photo", move |w| {
+            w.set(picture, None);
+            w.set(clear, true);
+            w.set(label, "Photo will be removed".into());
+        });
+        look::status(w, parent, "Photo", move |w| w.get(label));
+        Some((username, name, password, description, picture, clear))
     } else {
         None
     };
@@ -452,7 +551,8 @@ pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>
     );
     let controls = look::wrap_row(w, parent);
     let uid = id_of(row);
-    if let Some((username, name, password)) = credentials {
+    let revision = row["profile_revision"].as_i64().unwrap_or_default();
+    if let Some((username, name, password, description, picture, clear)) = credentials {
         let (panel, user) = (p.clone(), uid.clone());
         button(
             w,
@@ -465,7 +565,7 @@ pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>
             move |w| {
                 let (username, name, pw) = (value(w, username), value(w, name), value(w, password));
                 w.set_field_text(password, "");
-                let v = if create {
+                let mut v = if create {
                     let roles = w.peek(assigned).unwrap_or_default();
                     if roles.len() != 1 {
                         return w.set(panel.status, "Choose one initial Role".into());
@@ -474,6 +574,7 @@ pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>
                 } else {
                     json!({"action":"update-user","user":user,"username":username,"name":name,"password":pw})
                 };
+                v["profile"] = json!({"description":value(w,description),"revision":revision,"picture":w.peek(picture).flatten(),"clear":w.peek(clear)});
                 send(&panel, w, v);
             },
         );
@@ -535,11 +636,11 @@ pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>
         },
     );
     look::status(w, parent, "Effective authority", move |w| w.get(result));
-    if row["has_credentials"] != true {
+    if row["has_credentials"] != true && row["fiote"] != true {
         line(
             w,
             parent,
-            "This Actor signs in through an Organ grant. Manage its Roles and standing here; password fields do not apply.",
+            "This Actor has no local credentials. Manage Roles and standing here.",
         );
     }
     for grant in rows(row, "effective_permissions") {

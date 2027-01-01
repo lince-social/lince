@@ -652,9 +652,15 @@ pub struct ItemPlacement {
 #[derive(Clone)]
 pub struct FloorEditor(pub Rc<dyn Fn(&mut World, u8)>);
 
+#[derive(Clone, PartialEq)]
+pub struct ThreadFile {
+    pub name: Arc<str>,
+    pub bytes: Arc<[u8]>,
+}
 #[derive(Clone)]
 pub struct ThreadHandle {
     pub controls: NodeIdx,
+    pub attach: Rc<dyn Fn(&mut World, Vec<ThreadFile>)>,
     pub thread: RecordId,
     pub delete: Rc<dyn Fn(&mut World)>,
     pub submit: Rc<dyn Fn(&mut World, &str)>,

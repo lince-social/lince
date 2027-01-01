@@ -277,7 +277,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         Visual::NONE,
     );
     let adding = w.signal(false);
-    add_panel(p, w, composer, adding);
+    add_panel(p, w, composer, adding, changed);
     let rest = look::stack(w, composer);
     let panel = p.clone();
     let defaults = p.defaults;
@@ -967,6 +967,31 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                         },
                     );
                 }
+                if let Some(model)=at.map(|index|&all[index]) && (!model.levels.is_empty()||model.fast){
+                    let options=look::row(w,one,look::COLUMN_GAP);
+                    let base=json!({"fiote":id,"account":model.account,"model":model.model,"reasoning":selected.reasoning,"fast":selected.fast});
+                    let update=|key:&'static str|{
+                        let (q,fiote,base)=(panel.clone(),id.clone(),base.clone());
+                        move|w:&mut World,value:Value|{
+                            let mut choice=base.clone();
+                            choice[key]=value;
+                            q.fresh.borrow_mut().choices.insert(fiote.clone(),choice);
+                            w.notify(changed.id);
+                        }
+                    };
+                    if !model.levels.is_empty(){
+                        let levels=model.levels.clone();
+                        let names=std::iter::once(Arc::<str>::from("Automatic")).chain(levels.iter().map(|s|Arc::from(s.as_str()))).collect::<Vec<_>>();
+                        let index=levels.iter().position(|s|Some(s.as_str())==thinking).map_or(0,|i|i+1);
+                        let choose=update("reasoning");
+                        settings::parts::combo(w,options,"Reasoning effort","Automatic",move |_|names.clone(),move |_|Some(index),move|w,i|choose(w,json!(i.checked_sub(1).and_then(|j|levels.get(j)))));
+                    }
+                    if model.fast{
+                        let speed=update("fast");
+                        let fast=selected.fast;
+                        plain(w,options,if fast{"Use standard speed"}else{"Use fast replies"},move|w|speed(w,json!(!fast)));
+                    }
+                }
                 let chat_only = fresh.chat_only.contains(id);
                 if chat_only || uses_model(&accounts, id) {
                     let (q, fiote) = (panel.clone(), id.clone());
@@ -1173,7 +1198,7 @@ fn message(
     let panel = p.clone();
     let submit = move |w: &mut World| {
         let typed = w.field_text(field).unwrap_or_default().trim().to_owned();
-        if typed.is_empty() {
+        if typed.is_empty() && panel.fresh.borrow().files.is_empty() {
             w.set(panel.status, "Write the first message".into());
             return;
         }
@@ -1246,13 +1271,16 @@ fn message(
             true
         },
     ));
+    let files = p.clone();
     send_icon(
         w,
         row,
         "Send",
         move |w| {
-            w.field_value(field)
-                .is_some_and(|(t, _)| !t.trim().is_empty())
+            w.get(changed);
+            !files.fresh.borrow().files.is_empty()
+                || w.field_value(field)
+                    .is_some_and(|(t, _)| !t.trim().is_empty())
         },
         submit,
     );
@@ -1292,7 +1320,32 @@ fn plus(w: &mut World, row: NodeIdx, adding: Signal<bool>) {
     });
 }
 
-fn add_panel(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) {
+fn add_panel(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    adding: Signal<bool>,
+    changed: Signal<()>,
+) {
+    let files = look::column(w, parent, look::INPUT_PAD);
+    let panel = p.clone();
+    w.effect(move |w| {
+        w.get(changed);
+        let attachments = panel.fresh.borrow().files.clone();
+        w.untrack(|w| {
+            for (i, file) in attachments.iter().enumerate() {
+                let p = panel.clone();
+                plain(w, files, &format!("{} · Remove", &file.name), move |w| {
+                    let mut fresh = p.fresh.borrow_mut();
+                    if i < fresh.files.len() {
+                        fresh.files.remove(i);
+                    }
+                    drop(fresh);
+                    w.notify(changed.id);
+                });
+            }
+        })
+    });
     let slot = w.node(
         parent,
         NodeKind::Box,
@@ -1343,13 +1396,73 @@ fn add_panel(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>
                     ),
                 );
             }
+            let panel = p.clone();
+            lince_sync::picker(
+                w,
+                col,
+                "Attach file",
+                p.item,
+                lince_content::vocab::FileMode::Read,
+                lince_content::vocab::FileScope::File,
+                move |w, grant, name| {
+                    let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
+                    if name.is_empty()
+                        || name.chars().any(char::is_control)
+                        || matches!(name, "." | "..")
+                    {
+                        w.set(panel.status, "Choose a named file.".into());
+                        return;
+                    }
+                    let panel = panel.clone();
+                    let name: Arc<str> = name.into();
+                    let id = w.fetch(grant, 4194305);
+                    w.set(panel.status, "Reading file…".into());
+                    w.on_cleanup(move |w| w.cancel_fetch(id));
+                    w.effect(move |w| {
+                        if let Some(result) = w.fetched(id) {
+                            w.untrack(|w| {
+                                w.cancel_fetch(id);
+                                let mut fresh = panel.fresh.borrow_mut();
+                                match result {
+                                    Err(reason) => w.set(panel.status, reason),
+                                    Ok(bytes)
+                                        if fresh.files.len() >= 16
+                                            || fresh
+                                                .files
+                                                .iter()
+                                                .map(|f| f.bytes.len())
+                                                .sum::<usize>()
+                                                + bytes.len()
+                                                > 4194304 =>
+                                    {
+                                        w.set(
+                                            panel.status,
+                                            "Use at most 16 files totaling 4 MiB.".into(),
+                                        )
+                                    }
+                                    Ok(bytes) => {
+                                        fresh.files.push(lince_component_hosts::ThreadFile {
+                                            name: name.clone(),
+                                            bytes,
+                                        });
+                                        drop(fresh);
+                                        w.notify(changed.id);
+                                        w.set(panel.status, "".into());
+                                        w.set(adding, false);
+                                    }
+                                }
+                            });
+                        }
+                    });
+                },
+            );
             p.message_tools(w, col);
             look::paragraph(
                 w,
                 col,
                 look::SMALL,
                 SECONDARY,
-                "Files, steps and questions go in once the thread starts.",
+                "Steps and questions go in once the thread starts.",
             );
         });
     });
@@ -1423,7 +1536,15 @@ fn send(
         recipients = vec![json!({"id":AUTOMATIC,"mode":"always"})];
     }
     let title = if fresh.title.trim().is_empty() {
-        first_words(&typed)
+        if typed.is_empty() {
+            fresh
+                .files
+                .first()
+                .map(|f| f.name.to_string())
+                .unwrap_or_default()
+        } else {
+            first_words(&typed)
+        }
     } else {
         fresh.title.trim().to_owned()
     };
@@ -1458,6 +1579,7 @@ fn send(
             {
                 let mut fresh = p.fresh.borrow_mut();
                 fresh.title.clear();
+                fresh.files.clear();
                 fresh.text.clear();
                 fresh.choices.clear();
                 fresh.chat_only.clear();
@@ -1466,7 +1588,8 @@ fn send(
             if w.rows.is_live(field) {
                 w.set_field_text(field, "");
             }
-            p.first.replace(Some((thread.to_owned(), typed)));
+            p.first
+                .replace(Some((thread.to_owned(), typed, fresh.files)));
             w.set(p.status, "".into());
             p.open_thread(w, text(s, "opened_source"), thread);
         },

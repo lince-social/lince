@@ -258,3 +258,24 @@ async fn organ_grants_apply_to_current_and_future_members_until_revoked() {
         assert!(engine.act(create(), Some(uid)).await.is_err());
     }
 }
+
+#[tokio::test]
+async fn duplicate_login_does_not_leave_an_unclaimed_person() {
+    let (engine, _, role, _) = fixture().await;
+    let pool = &engine.store.pool;
+    store::auth::create_person_login(pool, "First", "shared", "hash", role)
+        .await
+        .unwrap();
+    assert!(
+        store::auth::create_person_login(pool, "Second", "shared", "hash", role)
+            .await
+            .is_err()
+    );
+    let count: i64 = store::sqlx::query_scalar(
+        "SELECT count(*) FROM record WHERE kind = 'person' AND head = 'Second'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+}

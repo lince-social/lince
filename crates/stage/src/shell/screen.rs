@@ -2373,6 +2373,47 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn only_the_trigger_on_a_toolbar_keeps_its_popup_open() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            let mut add = || {
+                s.add_item(
+                    ws,
+                    Pose::flat(0., 0.),
+                    [150., 24., 0.],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap()
+            };
+            let bar = add();
+            let popup = add();
+            s.set_item_pin(bar, Some(ScreenPin::at([0., 0.])));
+            s.set_workspace_control(bar, WorkspaceControl::Toolbar);
+            s.open_popup(
+                popup,
+                bar,
+                0,
+                [90., 6., 36., 36.],
+                [300., 100.],
+                PopupSide::AboveCentred,
+                layer::MENU,
+            );
+            s.press_dismisses_popups(Some((bar, [108., 24.])));
+            s.press_dismisses_popups(Some((popup, [24., 24.])));
+            assert_eq!(s.screen.popups.len(), 1);
+            s.press_dismisses_popups(Some((bar, [66., 24.])));
+            assert!(s.screen.popups.is_empty());
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn the_bottom_right_corner_opens_immediately_and_the_drawer_stays_while_typing() {
         use crate::harness::{NullStageConfig, spawn_null};
         let (ends, _content, _dynamics) = lince_wire::channels().unwrap();

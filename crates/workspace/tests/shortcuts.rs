@@ -166,3 +166,72 @@ fn sk_escape_cancels_search_filters_and_mod_switches() {
     assert!(rig.has(Role::Button, "Mod: Super"));
     assert!(model.take_ops().is_empty());
 }
+
+#[test]
+fn park_grid_captures_in_the_popup_and_shares_its_draft_with_the_panel() {
+    use lince_content::text::keys::keysym;
+    use lince_content::vocab::Mods;
+
+    let mut rig = Rig::new([1280., 900.]);
+    let ws = Workspace::install(rig.w(), Env::default());
+    let items = rig.seed(&ws);
+    let model = ws.model();
+    let mut cmds = table();
+    for i in 1..=3 {
+        cmds.push(CommandDef {
+            id: format!("session.other-{i}").into(),
+            name: format!("Session command {i}").into(),
+            scope: Scope::Park,
+            default: None,
+            mouse: false,
+        });
+    }
+    rig.w().set(model.command_table, cmds);
+    rig.pump();
+    rig.d.attach();
+    rig.pump();
+    rig.click(Role::Button, "Park shortcuts");
+    assert!(!ws.edit_mode(&rig.d.c.w));
+    let dialog = rig.find(Role::Dialog, "Park shortcuts");
+    let popup = rig.d.c.w.rows.item[dialog as usize];
+    assert!(!rig.has(Role::Button, "Change Focus the item below: Mod+J"));
+    let position = |rig: &Rig, name: &str| rig.d.node_rect(rig.find(Role::ListItem, name)).unwrap();
+    let first = position(&rig, "Lock the session");
+    let third = position(&rig, "Session command 2");
+    let fourth = position(&rig, "Session command 3");
+    assert!(third[0] > first[0] && third[1] == first[1]);
+    assert!(fourth[0] == first[0] && fourth[1] > first[1]);
+    rig.click(Role::Button, "Change Lock the session: Unbound");
+    assert_eq!(rig.capture, [popup]);
+    rig.key(0x79, Mods(Mods::SUPER));
+    assert!(rig.has(Role::Label, "Lock the session: Mod+Y"));
+    rig.press(keysym::RETURN);
+    assert!(rig.capture.is_empty());
+    rig.click(Role::Button, "Change Lock the session: Mod+Y");
+    rig.press(keysym::ESCAPE);
+    assert!(rig.capture.is_empty());
+    assert!(rig.shown(popup));
+    rig.click(Role::Button, "Change Lock the session: Mod+Y");
+    rig.click(Role::Button, "Close Park shortcuts");
+    assert!(!rig.shown(popup));
+    assert!(rig.capture.is_empty());
+    assert!(model.take_ops().is_empty());
+
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, Tab::Shortcuts.name());
+    let a = position(&rig, "Lock the session");
+    let b = position(&rig, "Session command 1");
+    assert!(b[0] == a[0] && b[1] > a[1]);
+    rig.click(Role::Button, "Change Lock the session: Mod+Y");
+    assert_eq!(rig.capture, [items.panel]);
+    rig.press(keysym::ESCAPE);
+    rig.click(Role::Button, "Save all changes");
+    let ops = model.take_ops();
+    let [Op::SaveBindings(saved)] = ops.as_slice() else {
+        panic!("{ops:?}")
+    };
+    assert_eq!(saved.set["session.lock"], Some(Chord::new(m::MOD, "Y")));
+    rig.w().set(model.bindings, saved.clone());
+    rig.pump();
+    assert_eq!(status(&rig), "Shortcuts saved.");
+}

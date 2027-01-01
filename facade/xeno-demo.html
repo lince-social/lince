@@ -1449,6 +1449,7 @@
         }
       }
     </style>
+    <link rel="stylesheet" href="xeno-patterns.css" />
   </head>
   <body>
     <div id="xeno">
@@ -1465,6 +1466,8 @@
     <dialog id="modal" aria-labelledby="modalTitle"></dialog>
     <div id="toast" hidden role="status"></div>
     <input type="file" id="file" multiple hidden />
+    <input type="file" id="profileFile" accept="image/*,video/*" hidden />
+    <iframe id="irisEditor" title="Iridescence Generator" hidden></iframe>
     <script>
       "use strict"
       const $ = (selector) => document.querySelector(selector)
@@ -1476,6 +1479,8 @@
       let nextRecord = 1
       const uid = () => "record-" + nextRecord++
       const symbols = {
+        camera: "M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z",
+        pattern: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12c9 0 2-9 14-9M5 19C5 10 18 15 18 4M10 22c-1-8 10-2 12-11",
         search: "M20.5 20.5 16 16 M18.5 10.8a7.7 7.7 0 1 1-15.4 0 7.7 7.7 0 0 1 15.4 0Z",
         plus: "M12 5v14M5 12h14",
         x: "M6 6l12 12M6 18 18 6",
@@ -1563,7 +1568,9 @@
         const [bg, fg, path] = faces[actor.face] || faces.bot
         const art = actor.photo
           ? `<img alt="" src="${esc(actor.photo)}">`
-          : `<svg viewBox="0 0 32 32" aria-hidden="true" style="color:${fg}">${path}</svg>`
+          : actor.pattern
+            ? iris.canvas(actor.id || "newUser")
+            : `<svg viewBox="0 0 32 32" aria-hidden="true" style="color:${fg}">${path}</svg>`
         return `<span class="face" style="width:${size}px;height:${size}px;--tint:${bg}">${art}</span>`
       }
       function landscape() {
@@ -1878,6 +1885,15 @@
       }
       const threads = [
         [
+          "t9",
+          "Living patterns",
+          "teo",
+          "Ready",
+          "now",
+          "How did you get that movement in your picture?",
+          "It’s a live pattern. Click my picture to save the preset. You can try it on your lynx, too.",
+        ],
+        [
           "t1",
           "Review sync changes",
           "fiote",
@@ -2013,6 +2029,8 @@
       function profileLink(id, kind = "both", size = 32, cls = "", extra = "") {
         const a = person(id)
         if (!a) return '<span class="small">Unavailable actor</span>'
+        if (kind === "photo" && id !== me && a.pattern && !a.photo)
+          return `<button type="button" class="person ${cls}" ${action("photoMenu", id)} title="${esc(a.name)} · Profile and preset" aria-label="${esc(a.name)} profile and preset">${avatar(a,size)}</button>`
         return `<button type="button" class="person ${cls}" ${action("profile", id)} title="View ${esc(a.name)}" aria-label="View ${esc(a.name)} profile">${kind !== "name" ? avatar(a, size) : ""}${kind !== "photo" ? `<span class="cut name">${esc(a.name)}${extra}</span>` : ""}</button>`
       }
       let toastTimer, onSubmit, menuSource
@@ -2173,7 +2191,7 @@
       ${label ? `<button id="plus" type="button" class="primary" title="${label}" aria-label="${label}" data-do="plus">${icon("plus", 23)}</button>` : ""}</div>
     <div class="listHead flex spread" ${search ? "" : "hidden"}>${inThreads() ? `<span class="grow">Threads</span><button class="groupBtn" data-do="grouping" aria-label="Group by" title="Group by ${groupBy.join(", ") || "none"}">${icon("layers", 16)}Group by${icon("down", 14)}</button>${ib("filter", "Filter threads", "filter", "", filters.length ? "compact active" : "compact", 16)}` : search ? "Configuration" : ""}</div>`
         $("#account").innerHTML =
-          `<div class="account flex">${profileLink(me, "both", 37, "", `<small>${esc(group(local).name)}</small>`)}
+          `<div class="account flex">${iris.pictureButton(person(me), 37)}${profileLink(me, "name", 37, "", `<small>${esc(group(local).name)}</small>`)}
     ${inThreads() ? ib("gear", "Configuration", "general", "", "", 21) : ""}</div>`
         if (inThreads()) drawList()
         else {
@@ -2307,6 +2325,7 @@
       ${ib("down", "Choose recipients", "recipients", "", "compact", 16)}
     </div><div class="divider"></div>
     ${ib("phone", t.id ? (callActive ? "End call" : "Start call") : "Call after first message", "call", "", callActive ? "active" : "", 18, t.id ? "" : "disabled")}
+    ${ib("cube", "My 3D lynx", "viewLynx")}
     ${ib("more", "Thread menu", "threadMenu", t.id || "", "", 20)}
   </header>
   <div id="timeline" aria-label="Messages">${t.messages.length ? `<div class="bound conversation">${t.messages.map(messageHTML).join("")}</div>` : `<div class="empty">${landscape()}<h2>No messages yet</h2><p>Send the first message to create this thread.</p></div>`}</div>
@@ -2874,13 +2893,18 @@
               ["bot", "Robot"],
             ]
           : [
+              ["pattern", "Iridescent pattern"],
               ["ana", "Portrait 1"],
               ["teo", "Portrait 2"],
             ]
+        if (!actor && !ai) {
+          a.pattern = iris.draftPicture()
+          a.face = "pattern"
+        }
         modal(
           (actor ? "Edit " : "Create ") + (ai ? "Fiote" : "user"),
           `<div class="flex photoPicker"><div id="portrait">${avatar(a, 58)}</div>
-    <div class="grow">${pick("face", "Avatar", photos, a.face)}</div>
+    <div class="grow">${pick("face", "Avatar", photos, a.pattern ? "pattern" : a.face)}</div>
     ${button("Upload photo", "uploadPhoto", "", "image", "btn")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" id="photoFile" hidden></div>
     ${actor?.photo ? check("clearPhoto", "Remove uploaded photo", false) : ""}
     ${field("name", "Name", a.name, "required maxlength=80 autofocus")}
@@ -2908,6 +2932,10 @@
             )
               return "That username is already in use."
             const photo = $("#portrait img")?.src
+            if (!ai) {
+              if (!photo && d.face === "pattern") iris.assignDraft(a, $("#portrait [data-iris='newUser']"))
+              else iris.remove(a)
+            }
             Object.assign(
               a,
               { name: d.name, face: d.face, description: d.description, photo: d.clearPhoto ? "" : photo },
@@ -2916,7 +2944,9 @@
             if (!actor) {
               if (!hasLocal()) return "Open the local organ to create actors."
               a.id = uid()
-              if (!ai) a.publicName = d.name
+              if (!ai) {
+                a.publicName = d.name
+              }
               a.roles = d.role ? [d.role] : []
               actors.push(a)
               navigate("actor", a.id, "", true)
@@ -2940,7 +2970,7 @@
           threads: `Threads (${related.length})`,
         }
         const tab = route.tab || "overview"
-        return `<div class="profile">${avatar(a, 80)}<div class="grow"><h1>${esc(a.name)}</h1>
+        return `<div class="profile">${iris.pictureButton(a, 80)}<div class="grow"><h1>${esc(a.name)}</h1>
     <div class="meta">${esc(a.type)} · <button ${action("organ", o.id)}>${esc(o.name)}</button>${a.username ? " · @" + esc(a.username) : ""} · ${available(a) ? "Active" : "Inactive"}</div></div>
     <div class="flex wrap">${own && !a.deleted ? button("Edit", "editActor", a.id, "edit") : ""}${available(a) && !o.removed ? button("Message", "messageActor", a.id, "chat", "btn primary") : ""}</div></div>
     <div class="tabs">${Object.entries(tabs)
@@ -2975,7 +3005,7 @@
         const grants = [...new Set(effective.flatMap((r) => r.allowed))]
         const inactive = !a.active || o.removed || o.status === "Blocked"
         const canManage = !o.removed && a.id !== me && !a.deleted
-        return `${section(ai ? "Prompt" : "Description", `<p style="white-space:pre-wrap">${esc(a.description || "No description yet.")}</p>`)}
+        return `${iris.profile(a)}${section(ai ? "Prompt" : "Description", `<p style="white-space:pre-wrap">${esc(a.description || "No description yet.")}</p>`)}
   ${ai && own && !a.deleted ? box(line("Provider and model", (provider(a.provider)?.name || "No provider") + " · " + a.model, button("Configure", "actorTab", "config", "filter"))) : ""}
   ${section(
     "Roles",
@@ -3254,6 +3284,7 @@
       }
       function advancedPage() {
         return `<h1>Advanced</h1>
+    ${iris.preferences()}
     ${section(
       "Permissions",
       box(
@@ -3285,7 +3316,7 @@
     ${section(
       "About Xeno",
       box(
-        line("Browser prototype", "Sample data only. Reloading resets the session.", button("Credits", "credits")) +
+        line("Browser prototype", "Sample data resets on reload. Saved presets and pattern preferences stay on this device.", button("Credits", "credits")) +
           line(
             "Reset all demo data",
             "Discard the changes made in this tab.",
@@ -3858,7 +3889,10 @@
           if (clear) clear.checked = false
         }
         if (el.id === "qrFile" && el.files.length) importQR(el.files[0])
-        if (el.name === "face") $("#portrait").innerHTML = avatar({ face: el.value }, 58)
+        if (el.name === "face") {
+          const pattern = el.value === "pattern" ? iris.draftPicture() : null
+          $("#portrait").innerHTML = avatar({ face: el.value, pattern }, 58)
+        }
         if (el.name === "method") organForm(el.value, Object.fromEntries(new FormData(el.form)))
         if (el.name === "provider" && el.form) el.form.elements.model.innerHTML = options(provider(el.value).models)
         if (el.dataset.level !== undefined) setGrouping(Number(el.dataset.level), el.value)
@@ -3888,7 +3922,7 @@
         }
       })
       document.addEventListener("keydown", (e) => {
-        if ($("#modal").open || e.isComposing) return
+        if ($("#modal").open || !$("#irisEditor").hidden || e.isComposing) return
         if (e.key === "Escape") {
           if (!$("#pop").hidden || !$("#hint").hidden) closePop(true)
           else if ($("#xeno").classList.contains("drawer")) $("#xeno").classList.remove("drawer")
@@ -3924,7 +3958,9 @@
         },
         true,
       )
-      render()
     </script>
+    <script src="xeno-lynx.js"></script>
+    <script src="xeno-media.js"></script>
+    <script src="xeno-patterns.js"></script>
   </body>
 </html>

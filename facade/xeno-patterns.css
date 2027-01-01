@@ -1,0 +1,537 @@
+#irisEditor {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  border: none;
+  background: var(--bg);
+  z-index: 9;
+}
+.face canvas {
+  width: 100%;
+  height: 100%;
+}
+.irisPicture {
+  position: relative;
+  border-radius: 50%;
+}
+.irisPicture:hover {
+  outline: 2px solid var(--accent);
+}
+.irisPicture > span + span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  background: var(--field);
+}
+.irisMenuHead,
+.irisReview,
+.irisRecord,
+.irisRecord > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+}
+.irisMenuHead {
+  padding: 10px 9px 14px;
+}
+:is(.irisMenuHead, .irisReview, .irisRecord, .irisWorld) small {
+  display: block;
+  font-size: 13px;
+  color: var(--sub);
+  margin-top: 3px;
+}
+.irisReview canvas {
+  width: 80px;
+  height: 80px;
+}
+.irisRecord {
+  gap: 4px;
+}
+.irisRecord > button {
+  justify-content: flex-start;
+  padding: 6px;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.irisRecord canvas {
+  width: 54px;
+  height: 54px;
+  flex: none;
+}
+.irisRecord strong {
+  font-size: 15px;
+}
+.irisSwatches {
+  display: flex;
+  gap: 4px;
+  margin-top: 9px;
+  flex-wrap: wrap;
+}
+.irisSwatches i {
+  width: 24px;
+  height: 15px;
+  border-radius: 3px;
+}
+.irisStudio :is(.brand, #switch, #new, .memory > svg, .reloadLabel) {
+  display: none;
+}
+.irisStudio:has(#studio:not(.isLive)) :is(#storePattern, #applyPattern) {
+  display: none;
+}
+.irisStudio #photo .actions {
+  flex-wrap: wrap;
+}
+.irisStudio .bar {
+  justify-content: flex-start;
+  gap: 14px;
+}
+.irisStudio .bar > strong {
+  font-size: 16px;
+  font-weight: 560;
+  letter-spacing: -0.3px;
+}
+.irisStudio .bar nav {
+  margin-left: auto;
+  gap: 10px;
+}
+.irisStudio nav button.control {
+  height: 34px;
+  font-size: 13px;
+  padding: 0 14px;
+}
+.irisStudio #exitPattern {
+  color: var(--quiet);
+  padding: 6px;
+  gap: 4px;
+  font-size: 14px;
+}
+.irisStudio #exitPattern svg {
+  width: 18px;
+  height: 18px;
+}
+.irisStudio .memory .theme {
+  padding: 5px;
+  font-size: 13px;
+}
+.irisStudio #patternLibrary {
+  color: var(--Ink);
+}
+.irisStudio .memory .theme svg {
+  display: block;
+}
+.irisStudio #patternLibrary span:empty {
+  display: none;
+}
+.irisStudio #patternLibrary span {
+  color: var(--quiet);
+}
+.irisStudio #liveArt,
+.irisStudio #liveStage > #coatView {
+  grid-row: 1;
+  grid-column: 1;
+}
+.irisStudio #liveStage.onLynx #liveArt {
+  visibility: hidden;
+  pointer-events: none;
+}
+.irisStudio #liveStage {
+  grid-template-columns: minmax(0, 1fr) clamp(218px, 20vw, 292px);
+  column-gap: 24px;
+}
+.irisStudio .irisFooter {
+  grid-column: 1;
+  grid-row: 2;
+}
+.irisStudio #patternUses {
+  min-width: 0;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+.irisStudio :is(#patternUses, #smallView) small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--quiet);
+}
+.irisStudio .irisPanelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+}
+.irisStudio #swapView {
+  font-size: 12px;
+  color: var(--quiet);
+  padding: 5px;
+}
+.irisStudio #smallView {
+  display: grid;
+  aspect-ratio: 1;
+  flex: none;
+}
+.irisStudio .irisMessage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-block: 1px solid var(--line);
+  padding: 20px 0;
+  margin: 5px 0;
+}
+.irisStudio .irisMessage strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.irisStudio .irisMessage small {
+  display: block;
+}
+.irisStudio .irisMessage canvas,
+.irisStudio #smallAvatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+.irisStudio #smallAvatar {
+  width: 38px;
+  height: 38px;
+  display: none;
+}
+.irisStudio .irisModes {
+  display: flex;
+  gap: 3px;
+  border-radius: var(--radius);
+  padding: 3px;
+  background: var(--highlight);
+}
+.irisStudio .irisModes button {
+  flex: 1;
+  min-height: 29px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.irisStudio .irisModes button[aria-pressed="true"] {
+  background: var(--Surface);
+  color: var(--Ink);
+}
+.irisStudio #liveInfo {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+}
+.irisStudio #liveSeed {
+  color: var(--quiet);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.irisStudio #liveChange {
+  grid-row: 2;
+  grid-column: 1 / 3;
+  font-size: 12px;
+}
+.irisStudio #patternSeed {
+  grid-row: 1;
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--Ink);
+}
+.irisStudio #patternSeed input {
+  width: 84px;
+  font: 13px var(--mono);
+  padding: 4px 6px;
+  border: 1px solid var(--TableGrid);
+  border-radius: 5px;
+}
+.irisStudio #patternSeed input:focus {
+  outline-offset: 0;
+}
+.irisStudio #liveStage .control {
+  padding: 0 10px;
+}
+.irisStudio #liveArt {
+  background: color-mix(in srgb, var(--Ink) 2%, var(--Surface));
+}
+dialog.irisWorld {
+  width: min(95vw, 860px);
+}
+#irisWorld {
+  height: min(60dvh, 580px);
+}
+.irisScene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  background: radial-gradient(ellipse 65% 68% at 48% 47%, #404257, #1f212e 79%, #171923);
+  color: #e7e7f3;
+}
+.irisScene:before {
+  content: "";
+  position: absolute;
+  inset: 55% -40% -40%;
+  background-image:
+    linear-gradient(#9499ca28 1px, transparent 1px), linear-gradient(90deg, #9499ca28 1px, transparent 1px);
+  background-size: 9% 12%;
+  transform-origin: 50% 0;
+  transform: perspective(235px) rotateX(58deg);
+  mask-image: linear-gradient(transparent, #000 52%);
+  z-index: -2;
+}
+.irisScene:after {
+  content: "";
+  position: absolute;
+  width: 75%;
+  height: 18%;
+  bottom: 28px;
+  background: radial-gradient(ellipse closest-side, #060713bc, transparent);
+  z-index: -1;
+}
+.irisScene canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  aspect-ratio: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.irisScene canvas:active {
+  cursor: grabbing;
+}
+.irisOrbit {
+  display: flex;
+  gap: 3px;
+  background: #10111aa6;
+  padding: 3px;
+  margin: 4px 0 12px;
+  border-radius: 9px;
+}
+.irisScene .irisOrbit button {
+  color: inherit;
+  padding: 3px 8px;
+  min-width: 28px;
+  height: 28px;
+  font-size: 17px;
+  line-height: 1;
+}
+.irisScene .irisOrbit button:hover {
+  background: #ffffff20;
+}
+.irisScene .irisOrbit button:last-child {
+  font-size: 12px;
+  min-width: 68px;
+}
+#smallView .irisOrbit {
+  margin: 0 0 6px;
+}
+#smallView .irisOrbit button {
+  min-width: 23px;
+  padding: 2px 5px;
+}
+#smallView .irisScene:after {
+  bottom: 30px;
+}
+.irisMedia {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  position: relative;
+  overflow: hidden;
+  background: #090a0e;
+}
+.irisMedia :is(img, video, canvas) {
+  display: block;
+  width: min(100%, 42vh);
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.irisMedia:after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  width: min(100%, 42vh);
+  aspect-ratio: 1;
+  border: 1px solid #ffffff70;
+  box-shadow: 0 0 0 100vh #08091769;
+  border-radius: 50%;
+}
+.irisTrim {
+  display: grid;
+  grid-template-columns: 45px minmax(0, 1fr) 58px;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}
+.irisTrim input {
+  width: 100%;
+  padding: 0;
+  accent-color: var(--accent);
+  height: 24px;
+}
+.irisTrim output {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1100px), (max-height: 570px) {
+  .irisStudio #liveStage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .irisStudio #patternUses {
+    display: none;
+  }
+  .irisStudio #smallAvatar {
+    display: block;
+  }
+  .irisStudio #liveSeed {
+    display: none;
+  }
+}
+@media (max-width: 920px) {
+  .irisStudio .memory #backend,
+  .irisStudio .memory .theme #scheme {
+    display: none;
+  }
+  .irisStudio .memory .theme:before {
+    content: "Theme";
+    font-size: 12px;
+  }
+  .irisStudio .bar {
+    gap: 4px;
+  }
+  .irisStudio .bar nav {
+    gap: 6px;
+  }
+  .irisStudio .memory .theme {
+    gap: 2px;
+  }
+  .irisStudio #liveStage .control {
+    font-size: 12px;
+  }
+}
+@media (max-width: 690px) {
+  .irisStudio .bar > strong {
+    font-size: 14px;
+  }
+  .irisStudio #exitPattern span,
+  .irisStudio #patternLibrary svg,
+  .irisStudio #patternLibrary span {
+    display: none;
+  }
+  .irisStudio .bar nav button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .irisStudio .bar {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 535px) {
+  .irisStudio .bar > strong {
+    display: none;
+  }
+  .irisStudio #exitPattern span {
+    display: inline;
+  }
+  .irisStudio .bar nav {
+    gap: 4px;
+  }
+  .irisStudio #views button {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .irisStudio #views svg {
+    display: none;
+  }
+  .irisStudio .historyHead .memory {
+    display: flex;
+  }
+  .irisStudio .memory .theme:before {
+    display: none;
+  }
+  .irisStudio .memory .theme svg:first-child {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+  .irisStudio .memory .theme svg:last-of-type {
+    display: none;
+  }
+  .irisStudio #smallAvatar {
+    display: none;
+  }
+  .irisStudio #liveStage .control {
+    min-width: 32px;
+    padding: 0 6px;
+  }
+  .irisStudio #pauseLive {
+    width: 80px;
+  }
+  .irisStudio .liveControls {
+    flex-basis: auto;
+    gap: 6px;
+  }
+  .irisStudio #liveLocks {
+    display: none;
+  }
+  .irisStudio #liveStage {
+    row-gap: 5px;
+  }
+  .irisReview strong {
+    font-size: 14px;
+  }
+  .irisRecord .flex {
+    flex-direction: column;
+  }
+}
+@media (max-width: 409px) {
+  .irisStudio #exitPattern span {
+    display: none;
+  }
+  .irisStudio .isLive .controlHead {
+    gap: 4px;
+  }
+  .irisStudio .isLive .liveControls {
+    font-size: 11px;
+  }
+  .irisStudio .isLive .liveControls input {
+    font-size: 12px;
+    padding: 0 2px;
+    width: 42px;
+  }
+  .irisStudio .isLive :is(#tickMs, #drawMs) {
+    width: 49px;
+  }
+  .irisStudio .liveControls input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  .irisStudio .bar nav button {
+    font-size: 12px;
+  }
+  .irisStudio #patternSeed {
+    font-size: 0;
+    gap: 0;
+  }
+}

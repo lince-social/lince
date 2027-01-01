@@ -317,12 +317,17 @@ const xenoLynx = (() => {
     return vertices
   }
 
-  function render(pose, portrait, turn, coat) {
+  const uv = Array.from({ length: points }, (_, i) => {
+    const x = mesh[i * 3] / 16384, y = mesh[i * 3 + 1] / 16384, z = mesh[i * 3 + 2] / 16384
+    return [0.50 + 1.18 * x + 0.69 * y, 0.958 - 0.84 * z + 0.070 * y - 0.19 * x]
+  })
+
+  function render(pose, portrait, turn, coat, target, texture, zoom = 1) {
     const lying = pose === "lie"
     const vertices = project(lying, portrait, turn)
-    const canvas = document.createElement("canvas")
-    const width = canvas.width = portrait ? 144 : 800
-    const height = canvas.height = portrait ? 144 : 640
+    const canvas = target || document.createElement("canvas")
+    const width = target?.width || (canvas.width = portrait ? 144 : 800)
+    const height = target?.height || (canvas.height = portrait ? 144 : 640)
     const ctx = canvas.getContext("2d")
     const surface = ctx.createImageData(width, height)
     const depth = new Float32Array(width * height).fill(-Infinity)
@@ -330,10 +335,10 @@ const xenoLynx = (() => {
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys)
     const eyes = Array.from(indices.slice(-96), i => vertices[i])
     const cx = portrait ? eyes.reduce((n, v) => n + v[0], 0) / eyes.length : (left + right) / 2
-    const scale = portrait ? height / 0.34 : Math.min(width / (right - left), height / (bottom - top)) * 0.955
+    const scale = portrait ? height / 0.34 : Math.min(width / (right - left), height / (bottom - top)) * 0.955 * zoom
     for (const p of vertices) {
       p[0] = width / 2 + (p[0] - cx) * scale
-      p[1] = portrait ? (p[1] - top) * scale + 6 : height * 0.975 + (p[1] - bottom) * scale
+      p[1] = portrait ? (p[1] - top) * scale + 6 : height * 0.975 + (p[1] - bottom) * scale + (zoom - 1) * height * 0.72
       p[2] *= scale
     }
 
@@ -352,6 +357,10 @@ const xenoLynx = (() => {
       const color = (eye ? (coat === "dark" ? [203, 218, 255] : [97, 106, 235]) :
         coat === "dark" ? [30, 32, 41].map(n => n + Math.pow(light, 2) * 89 + bounce * 48) :
         [247, 249, 255].map(n => n * value))
+      const cloth = texture && !eye
+      const [s, t] = uv[indices[i]], [s1, t1] = uv[indices[i + 1]], [s2, t2] = uv[indices[i + 2]]
+      const shade = 0.53 + 0.62 * light + 0.15 * bounce
+      const gloss = 5 + 36 * light ** 4 + 18 * bounce * bounce
       const x0 = Math.max(0, Math.floor(Math.min(x, b[0], c[0])))
       const x1 = Math.min(width - 1, Math.ceil(Math.max(x, b[0], c[0])))
       const y0 = Math.max(0, Math.floor(Math.min(y, b[1], c[1])))
@@ -365,20 +374,93 @@ const xenoLynx = (() => {
           if (d <= depth[k]) continue
           depth[k] = d
           const p = 4 * k
-          surface.data[p] = color[0]
-          surface.data[p + 1] = color[1]
-          surface.data[p + 2] = color[2]
+          if (cloth) {
+            const tx = 1 - Math.abs(1 - s - (s1 - s) * u - (s2 - s) * v)
+            const ty = 1 - Math.abs(1 - t - (t1 - t) * u - (t2 - t) * v)
+            const col = Math.round(Math.abs(tx) * (texture.width - 1))
+            const row = Math.round(Math.abs(ty) * (texture.height - 1))
+            const k = (row * texture.width + col) * 4
+            for (let channel = 0; channel < 3; channel++) {
+              surface.data[p + channel] = texture.data[k + channel] * shade + gloss
+            }
+          } else {
+            surface.data[p] = color[0]
+            surface.data[p + 1] = color[1]
+            surface.data[p + 2] = color[2]
+          }
           surface.data[p + 3] = 255
         }
       }
     }
     ctx.putImageData(surface, 0, 0)
-    return canvas.toDataURL()
+    if (!target) return canvas.toDataURL()
   }
 
-  return (pose = "seat", portrait = false, turn = 0, coat = "white") => {
+  const image = (pose = "seat", portrait = false, turn = 0, coat = "white") => {
     const key = [pose, portrait, turn, coat].join("/")
     if (!cache.has(key)) cache.set(key, render(pose, portrait, turn, coat))
     return cache.get(key)
   }
+
+  image.scene = (host) => {
+    host.classList.add("irisScene")
+    host.innerHTML = `
+      <canvas width="900" height="720" tabindex="0" role="img" aria-label="3D lynx. Drag or use arrow keys to rotate. Double-click to reset."></canvas>
+      <div class="irisOrbit">
+        <button type="button" aria-label="Rotate left" title="Rotate left">↶</button>
+        <button type="button" aria-label="Rotate right" title="Rotate right">↷</button>
+        <button type="button" aria-label="Zoom out" title="Zoom out">−</button>
+        <button type="button" aria-label="Zoom in" title="Zoom in">+</button>
+        <button type="button">Lie down</button>
+      </div>`
+    const canvas = host.querySelector("canvas")
+    const [left, right, out, closer, poseButton] = host.querySelectorAll("button")
+    let turn = -0.06, zoom = 1, pose = "seat", drag, texture, scheduled
+    function draw() {
+      scheduled = null
+      render(pose, false, turn, "white", canvas, texture, zoom)
+    }
+    function move(angle = 0, change = 0) {
+      turn += angle
+      zoom = Math.max(0.65, Math.min(2, zoom + change))
+      if (!scheduled) scheduled = requestAnimationFrame(draw)
+    }
+    left.onclick = () => move(-Math.PI / 6)
+    right.onclick = () => move(Math.PI / 6)
+    out.onclick = () => move(0, -0.15)
+    closer.onclick = () => move(0, 0.15)
+    poseButton.onclick = () => {
+      pose = pose === "seat" ? "lie" : "seat"
+      poseButton.textContent = pose === "seat" ? "Lie down" : "Sit up"
+      move()
+    }
+    canvas.onpointerdown = event => {
+      drag = { x: event.clientX, turn }
+      canvas.setPointerCapture(event.pointerId)
+    }
+    canvas.onpointermove = event => {
+      if (!drag || !canvas.hasPointerCapture(event.pointerId)) return
+      turn = drag.turn + (event.clientX - drag.x) * 6.28 / Math.max(1, canvas.clientWidth)
+      move()
+    }
+    canvas.onlostpointercapture = () => drag = null
+    canvas.ondblclick = () => {
+      turn = -0.06
+      zoom = 1
+      move()
+    }
+    canvas.onkeydown = event => {
+      const button = { ArrowLeft: left, ArrowRight: right, ArrowUp: closer, ArrowDown: out }[event.key]
+      if (button) {
+        event.preventDefault()
+        button.click()
+      }
+    }
+    move()
+    return source => {
+      texture = source?.getContext("2d").getImageData(0, 0, source.width, source.height)
+      move()
+    }
+  }
+  return image
 })()

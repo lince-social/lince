@@ -2164,6 +2164,7 @@
         color: var(--Ink);
         font: 13px var(--mono);
       }
+      #drawMs,
       #tickMs {
         width: 65px;
       }
@@ -2469,7 +2470,7 @@
           </div>
           <div class="liveControls">
             <label
-              title="Maximum points to queue per slider, from 1 to 200. Each idle, unlocked slider has a 1% chance per second of starting a move."
+              title="Maximum points to queue per slider, from 1 to 200. Each unlocked idle slider has a 1% chance at each draw."
             >
               Max move
               <input
@@ -2492,10 +2493,30 @@
                 inputmode="numeric"
                 min="1"
                 step="1"
-                value="100"
+                value="1000"
               />
               ms
             </label>
+          </div>
+          <div class="liveControls">
+            <label
+              title="Wait between chances to queue moves. Each idle, unlocked weight has a 1% chance per draw."
+            >
+              Draw every
+              <input
+                id="drawMs"
+                aria-label="Draw interval in milliseconds"
+                type="number"
+                min="1"
+                step="1"
+                value="3000"
+              />
+              ms
+            </label>
+            <span
+              id="liveLocks"
+              title="Locked weights stay fixed during randomization and live playback"
+            ></span>
           </div>
           <div class="generateRow">
             <button class="control primary" id="generate">
@@ -2768,7 +2789,7 @@
             <svg><use href="#shuffle" /></svg>Shuffle photo
           </button>
         </div>
-        <label>Name<input id="fullName" maxlength="42" autocomplete="off" required autofocus /></label>
+        <label>Name<input id="fullName" maxlength="42" autocomplete="off" required /></label>
         <label id="seedField" hidden
           >Flare seed<input
             id="editSeed"
@@ -4317,6 +4338,7 @@
         return pixels;
       }
 
+      const xenoMode = parent !== window && new URLSearchParams(location.search).has("xeno");
       const $ = (id) => document.getElementById(id);
       const keys = Object.keys(themes["Lince Dark"]).filter(
         (k) => !["ControlRoundness", "Surface", "Ink", "TableGrid"].includes(k),
@@ -5284,6 +5306,7 @@
           context.drawImage(sheet.bitmap, x, 0, size, size, 0, 0, size, size);
         } else context.putImageData(new ImageData(pixels, size, size), 0, 0);
         canvas.dataset.ready = key;
+        if (canvas === $("liveCanvas") && xenoMode) canvas.dispatchEvent(new Event("patternPaint"));
         if (canvas === $("sample")) {
           samplePixels = null;
           if ($("mix").open) sampleAt(pointX, pointY);
@@ -5672,31 +5695,38 @@
       let motion = null;
       let liveSerial = 0;
 
-      function pickChanges(state) {
+      function queueMotion(state, blocked, draw = unit) {
         for (const [id] of controls) {
           if (
             state.changes.has(id) ||
             requiredColors(id) > state.keys.length ||
-            locks.has(id) ||
-            $(id + "Value") === document.activeElement ||
-            unit() >= 0.01
+            blocked(id) ||
+            draw() >= 0.01
           )
             continue;
-          const from = settings[id];
-          const direction = from === minWeight ? 1 : from === maxWeight ? -1 : unit() < 0.5 ? -1 : 1;
+          const from = state.params[id];
+          const direction = from === minWeight ? 1 : from === maxWeight ? -1 : draw() < 0.5 ? -1 : 1;
           const room = direction > 0 ? maxWeight - from : from - minWeight;
-          const distance = 1 + Math.floor(unit() * Math.min(state.maxMove, room));
+          const distance = 1 + Math.floor(draw() * Math.min(state.maxMove, room));
           state.changes.set(id, from + direction * distance);
         }
+      }
+      function advanceMoves(state, changed) {
+        for (const [id, target] of state.changes) {
+          state.params[id] += Math.sign(target - state.params[id]);
+          changed?.(id);
+          if (state.params[id] === target) state.changes.delete(id);
+        }
+      }
+      function pickChanges(state) {
+        queueMotion(state, (id) => locks.has(id) || $(id + "Value") === document.activeElement);
         updateMoves(state);
       }
       function tickMoves(state) {
-        for (const [id, target] of state.changes) {
-          settings[id] += Math.sign(target - settings[id]);
-          state.params[id] = settings[id];
+        advanceMoves(state, (id) => {
+          settings[id] = state.params[id];
           updateWeight(id);
-          if (settings[id] === target) state.changes.delete(id);
-        }
+        });
         updateMoves(state);
       }
       function updateMoves(state) {
@@ -5726,7 +5756,7 @@
           .setAttribute("href", motion.paused ? "#playIcon" : "#pauseIcon");
         updateMoves(motion);
       }
-      for (const id of ["maxMove", "tickMs"]) {
+      for (const id of ["maxMove", "tickMs", "drawMs"]) {
         const input = $(id);
         input.onfocus = () => input.select();
         input.onkeydown = (event) => {
@@ -5738,7 +5768,9 @@
           const value = Math.round(input.valueAsNumber);
           input.value = Number.isFinite(value) ? Math.max(1, Math.min(limit, value)) : motion[id];
           motion[id] = input.valueAsNumber;
-          if (id === "tickMs") {
+          if (id === "drawMs") {
+            refreshMotion();
+          } else if (id === "tickMs") {
             clearInterval(motion.tickTimer);
             motion.tickTimer = null;
           } else {
@@ -5758,7 +5790,8 @@
           .toString(16)
           .padStart(2, "0")
           .toUpperCase();
-        const label = "Seed " + code((seed + whole) >>> 0) + "." + fraction;
+        const current = code((seed + whole) >>> 0) + "." + fraction;
+        const label = xenoMode ? (drift ? "Now " + current : "") : "Seed " + current;
         if ($("liveSeed").textContent !== label) $("liveSeed").textContent = label;
       }
       function stopFrame() {
@@ -5777,7 +5810,7 @@
         if (pending || document.hidden || $("studio").hidden || $("person").open) return;
         if (!motion.paused) {
           const state = motion;
-          state.pickTimer = setInterval(() => pickChanges(state), 1000);
+          state.pickTimer = setInterval(() => pickChanges(state), state.drawMs);
           updateMoves(state);
         }
         motion.animation = requestAnimationFrame(drawLive);
@@ -5885,11 +5918,12 @@
           scroll: $("history").scrollTop,
           seed: photo.seed,
           keys: [...photo.keys],
-          drift: 0,
+          drift: photo.drift || 0,
           params: { ...photo.params },
           changes: new Map(),
           maxMove: $("maxMove").valueAsNumber,
           tickMs: $("tickMs").valueAsNumber,
+          drawMs: $("drawMs").valueAsNumber,
           paused,
         };
         settings = structuredClone(batch.settings);
@@ -6289,6 +6323,7 @@
         return motion?.keys.length ?? (settings.colorCount || maxColors);
       }
       function updateRandomize() {
+        $("liveLocks").textContent = locks.size + " locked";
         const count = activeColors();
         const roll = $("roll");
         roll.setAttribute("aria-pressed", String(randomizing));
@@ -6310,9 +6345,10 @@
           button.setAttribute("aria-pressed", String(locked));
           button.title = locked
             ? "Unlock " + name + " for randomization"
-            : "Keep " + name + " when randomizing";
+            : "Keep " + name + " during randomization and live playback";
           button.querySelector("use").setAttribute("href", locked ? "#locked" : "#unlocked");
         };
+        button.addEventListener("syncLock", update);
         button.onclick = () => {
           if (locks.has(id)) locks.delete(id);
           else {
@@ -7287,6 +7323,9 @@
         $("miniature").innerHTML = $("sizes").innerHTML;
         setTheme();
         configure();
+        if (!xenoMode) fillGallery();
+      }
+      function fillGallery() {
         settings = { ...defaults(), twist: 82, refraction: 21, gloss: 24, curvature: 17, intensity: 92 };
         commit("fresh");
         settings = { ...defaults(), ribbons: 68, curvature: 86, refraction: 81, gloss: 86, fluting: 32 };
@@ -7406,6 +7445,18 @@
       $("download").onclick = () => download(people[selected], $("download"));
       startRenderer();
       initialize();
+      if (xenoMode) {
+        const sheet = document.createElement("link");
+        sheet.rel = "stylesheet";
+        sheet.href = "xeno-patterns.css";
+        document.head.appendChild(sheet);
+        for (const src of ["xeno-lynx.js", "xeno-generator.js"]) {
+          const script = document.createElement("script");
+          script.async = false;
+          script.src = src;
+          document.body.appendChild(script);
+        }
+      }
     </script>
   </body>
 </html>

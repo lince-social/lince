@@ -1,0 +1,46 @@
+case fiote_xeno_cards
+tags fiote design
+output 1440x900
+timeout 40
+patience 3
+place "Xeno"
+wait for field "Message" in "Xeno" focused
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
+right-click button "Lince" in "Xeno"
+wait for button "Unpin" in "Options for Lince"
+expect button "Remove Organ" in "Options for Lince" absent
+key Escape
+wait gone button "Unpin"
+click button "Add Organ"
+click button "Register Organ"
+wait for field "Name"
+click field "Name"
+type "North"
+click field "Address"
+type "https://north.example/"
+click button "Save Organ"
+wait for button "Open registered Organ"
+click button "Organs"
+wait for button "North"
+click button "Options for North"
+wait for button "Copy Organ UID" in "Options for North"
+click button "Pin" in "Options for North"
+wait gone button "Pin"
+right-click button "North"
+wait for button "Unpin" in "Options for North"
+click button "Remove Organ" in "Options for North"
+wait for button "Cancel"
+click button "Cancel"
+wait for button "North"
+click button "North"
+expect button "Add Actor" absent
+expect field "Name" value "North"
+click button "Organs"
+wait for button "North"
+click button "Options for North"
+click button "Remove Organ" in "Options for North"
+wait for button "Cancel"
+click button "Remove Organ" in "Xeno"
+wait gone button "North"
+wait for button "Lince"

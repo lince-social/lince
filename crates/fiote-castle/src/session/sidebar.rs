@@ -700,7 +700,7 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
 }
 
 fn section(
-    p: &Panel,
+    p: &Rc<Panel>,
     w: &mut World,
     row: NodeIdx,
     path: GroupPath,
@@ -720,12 +720,18 @@ fn section(
         Visual::NONE,
     );
     lince_controls::icon::chevron(w, button, expanded, SECONDARY);
-    w.label(
+    let title = w.label(
         button,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
+        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
         look::text(look::SMALL, SECONDARY),
         name,
     );
+    if let Some((dimension, actor)) = path.last()
+        && dimension == "Actor"
+        && !actor.is_empty()
+    {
+        p.actor_link(w, title, actor, name, false);
+    }
     w.label(
         button,
         LayoutStyle::default(),
@@ -1878,6 +1884,37 @@ mod tests {
                 value.get("ThreadMove").cloned()
             })
             .collect()
+    }
+
+    #[test]
+    fn an_actor_heading_opens_the_profile_without_collapsing_its_threads() {
+        let slot = Rc::new(RefCell::new(None));
+        let open = slot.clone();
+        let mut stage = test_stage(
+            [280., 520.],
+            Rc::new(move |w, item, root| {
+                let panel = Panel::new(w, item, "design", "", "");
+                let mut visible = rows(&["thread"]);
+                visible[0].actor = "person".into();
+                visible[0].actor_name = "Ana".into();
+                visible[0].title = "Plan".into();
+                w.set(panel.rows, Rc::new(visible));
+                w.set(panel.listed, true);
+                w.set(panel.defaults, json!({"groups":["Actor"]}));
+                let side = look::column(w, root, look::COLUMN_GAP);
+                w.set_layout(side, look::column_layout().h(Sizing::Fill(1.)));
+                threads(&panel, w, side);
+                *open.borrow_mut() = Some(panel);
+            }),
+        );
+        stage.pump();
+        let panel = slot.borrow().clone().unwrap();
+        stage.click(Role::Button, "Open profile for Ana").unwrap();
+        assert!(stage.w().peek(panel.collapsed_threads).unwrap().is_empty());
+        assert_eq!(
+            stage.w().peek(panel.page),
+            Some(Page::Settings(Section::General))
+        );
     }
 
     #[test]

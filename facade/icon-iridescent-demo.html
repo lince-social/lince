@@ -229,8 +229,13 @@
         width: var(--size, 100%);
         height: auto;
         aspect-ratio: 1;
-        border-radius: 50%;
         flex: none;
+      }
+      .sizes canvas,
+      .person canvas,
+      #portrait,
+      #draft {
+        border-radius: 50%;
       }
       .hero {
         width: 87%;
@@ -479,13 +484,14 @@
       #zoom button:not(.icon) {
         width: 100%;
         cursor: zoom-out;
-        border-radius: 50%;
+        border-radius: 0;
       }
       #zoom .icon {
         position: absolute;
         right: 0;
         top: 0;
         color: white;
+        filter: drop-shadow(0 1px 2px #000);
       }
       [hidden] {
         display: none !important;
@@ -1309,7 +1315,7 @@
         gap: 10px;
       }
       #inspectZoom {
-        border-radius: 50%;
+        border-radius: 0;
         display: block;
         cursor: zoom-in;
       }
@@ -2883,8 +2889,6 @@
         let tile = u32(pos.x / size);
         let u = 2.0 * (pos.x - f32(tile) * size) / size - 1.0;
         let v = 2.0 * pos.y / size - 1.0;
-        let coverage = clamp((1.0 - length(vec2f(u, v))) * size * 0.5 + 0.5, 0.0, 1.0);
-        if (coverage <= 0.0) { return vec4f(0.0); }
         noiseBase = tile * 65536u;
         let mirror = scenes[tile].mirror;
         let shear = scenes[tile].shear;
@@ -2912,7 +2916,7 @@
         let dyeCount = scenes[tile].dyeCount;
         var pigment: array<f32, MAX_COLORS>;
         var weights: array<f32, WAVE_COUNT>;
-        let z = sqrt(max(0, 1 - u * u - v * v));
+        let z = sqrt((1 - u * u) * (1 - v * v));
         let depth = 1.11 - 0.2 * z;
         var axis = (u * ct + v * st) * depth;
         var transverse = (v * ct - u * st) * depth;
@@ -3421,7 +3425,7 @@
           let amount = tanh(3 * weights[K_POSTER]);
           rgb += max(0, amount) * (levels - rgb) + min(0, amount) * 0.64 * (rgb - vec3f(0.5));
         }
-        return vec4f(rgb * coverage, coverage);
+        return vec4f(rgb, 1.0);
       }
     </script>
     <script>
@@ -3709,7 +3713,7 @@
         const pigment = new Float64Array(dyes.length);
         const swatches = dyes.map((_, i) => field["pigment" + (i + 1)]);
         function sample(u, v, output, k) {
-          const z = sqrt(max(0, 1 - u * u - v * v));
+          const z = sqrt((1 - u * u) * (1 - v * v));
           const depth = 1.11 - 0.2 * z;
           let axis = (u * ct + v * st) * depth;
           let transverse = (v * ct - u * st) * depth;
@@ -4305,12 +4309,9 @@
           const v = (2 * j + 1) / size - 1;
           for (let i = 0; i < size; i++) {
             const u = (2 * i + 1) / size - 1;
-            const r = Math.sqrt(u * u + v * v);
-            const coverage = Math.min(1, (1 - r) * size * 0.5 + 0.5);
-            if (coverage <= 0) continue;
             const index = ((j - start) * size + i) * 4;
             shade(u, v, pixels, index);
-            pixels[index + 3] = 255 * coverage;
+            pixels[index + 3] = 255;
           }
         }
         return pixels;
@@ -4574,7 +4575,7 @@
         [
           "rotation",
           "Rotation",
-          "Rotates the material clockwise inside the circle. Negative values turn it counterclockwise.",
+          "Rotates the material clockwise about the center. Negative values turn it counterclockwise.",
         ],
         [
           "braid",
@@ -4713,7 +4714,7 @@
           "Contrast",
           "Separates bright highlights from deep shadows. Negative values compress the tonal range.",
         ],
-        ["rim", "Rim light", "Lights the outside edge of the sphere. Negative values darken the rim."],
+        ["rim", "Rim light", "Lights the edges of the photo. Negative values darken them."],
         [
           "backlight",
           "Backlight",
@@ -4722,7 +4723,7 @@
         [
           "azimuth",
           "Light angle",
-          "Swings the light source around the circle. Negative values swing it back.",
+          "Swings the light source around the center. Negative values swing it back.",
         ],
         [
           "softness",
@@ -5118,7 +5119,7 @@
         const device = await adapter.requestDevice();
         try {
           const format = navigator.gpu.getPreferredCanvasFormat();
-          context.configure({ device, format, alphaMode: "premultiplied" });
+          context.configure({ device, format, alphaMode: "opaque" });
           const module = device.createShaderModule({
             label: "Iridescent portraits",
             code: [
@@ -5179,7 +5180,7 @@
                 {
                   view: context.getCurrentTexture().createView(),
                   loadOp: "clear",
-                  clearValue: [0, 0, 0, 0],
+                  clearValue: [0, 0, 0, 1],
                   storeOp: "store",
                 },
               ],
@@ -7029,11 +7030,12 @@
         pointY = 0;
       function sampleAt(x, y) {
         const canvas = $("sample");
-        const scale = Math.max(1, Math.hypot(x, y) / 0.994);
-        pointX = x / scale;
-        pointY = y / scale;
-        const u = (2 * Math.floor(((pointX + 1) * canvas.width) / 2) + 1) / canvas.width - 1;
-        const v = (2 * Math.floor(((pointY + 1) * canvas.height) / 2) + 1) / canvas.height - 1;
+        pointX = Math.max(-1, Math.min(1, x));
+        pointY = Math.max(-1, Math.min(1, y));
+        const col = Math.min(canvas.width - 1, Math.floor(((pointX + 1) * canvas.width) / 2));
+        const row = Math.min(canvas.height - 1, Math.floor(((pointY + 1) * canvas.height) / 2));
+        const u = (2 * col + 1) / canvas.width - 1;
+        const v = (2 * row + 1) / canvas.height - 1;
         if (!fieldProbe) {
           const p = inspecting.photos[photoIndex];
           fieldProbe = material({ seed: p.seed, colors: p.keys, params: p.params }).probe;
@@ -7044,10 +7046,7 @@
         point.style.top = 50 * (1 + v) + "%";
         if (canvas.dataset.ready) {
           samplePixels ??= canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-          const index =
-            4 *
-            (Math.floor((v + 1) * canvas.height * 0.5) * canvas.width +
-              Math.floor((u + 1) * canvas.width * 0.5));
+          const index = 4 * (row * canvas.width + col);
           values.rgb = samplePixels.subarray(index, index + 3);
         }
         $("pixel").style.background = "rgb(" + values.rgb.join(",") + ")";

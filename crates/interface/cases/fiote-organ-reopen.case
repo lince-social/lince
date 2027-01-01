@@ -7,9 +7,9 @@ patience 10
 data "fiote-organ"
 
 relaunch
-wait for group "Organ Castle"
-wait for field "Thread title" in "Fiote Castle" value "Review the Organ Castle draft*"
-expect button "Workspace access" in "Fiote Castle" absent
+wait for group "Xeno"
+wait for field "Thread title" #2 in "Xeno" value "Review the Xeno draft*"
+expect button "Workspace access" in "Xeno" absent
 wait for field "Editable text in Sand" showing 3
 expect field "Editable text in Sand" #1 value "Unrelated draft"
 expect field "Editable text in Sand" #2 value "Keep my wording"

@@ -3,8 +3,12 @@ output 1640x958
 timeout 4
 camera -400 0
 settle 0.35
-place "Organ Castle"
+place "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
 settle 0.6
+click button "Add Organ"
 click button "Add contact"
 click field "Local contact name"
 key Ctrl+A

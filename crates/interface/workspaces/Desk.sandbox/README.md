@@ -8,8 +8,8 @@ In **Sand store**, search for **Desk.sandbox** and choose the **copy with a plus
 
 ## Talk to the Lynx
 
-1. Click the seated Lynx in the window. Fiote Castle opens next to it and stays on the canvas until you close it. Click the Lynx again to return.
-2. Open a conversation with a Fiote. For a new setup, connect a provider in **Settings → Providers**. Choose **Thread menu → Manifest Lynx**, then choose a Fiote if there are several. The name appears at the window. [**Conversation**](previews/conversation.png) returns to the thread. **Disconnect** stops listening and clears the link.
+1. Click the seated Lynx in the window. Xeno opens next to it and stays on the canvas until you close it. Click the Lynx again to return.
+2. Open a conversation with a Fiote. For a new setup, connect a provider in **Settings → AI → Providers**. Choose **Thread menu → Manifest Lynx**, then choose a Fiote if there are several. The name appears at the window. [**Conversation**](previews/conversation.png) returns to the thread. **Disconnect** stops listening and clears the link.
 3. Open [**Voice settings**](previews/voice.png). In **Dictation**, select **On this computer**, then Phonon-2, Moonshine Tiny or Moonshine Small. Download the recognition model or import a compatible local copy. Under **Spoken replies**, download or import the English voice. Check **Microphone** and **Speaker** before you start listening. Use **Check microphone** and **Test speaker** to verify the devices. The Fiote still needs its own provider to answer.
 4. To hear new text replies with the microphone off, choose **Read replies**. For a private spoken conversation, choose **Listen here** and say “Hey Fiote” followed by a request. **Talk back on** controls spoken answers. The voice assistant addresses the chosen Fiote separately from the text thread.
 5. **Listen here** ends on a workspace switch. **Listen across Lince** keeps the same Fiote listening while you switch. Use **Stop mic** in the toolbar from any workspace. Relaunching leaves the mic off.

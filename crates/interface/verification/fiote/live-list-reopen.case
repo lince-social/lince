@@ -6,13 +6,13 @@ timeout 25
 patience 3
 data "fiote-live"
 relaunch
-wait for group "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Make me a shopping list*"
+wait for group "Xeno"
+wait for field "Thread title" in "Xeno" value "Make me a shopping list*"
 wait for field "Editable text in Sand" showing 2
 expect field "Editable text in Sand" #1 value "Oat milk"
 expect field "Editable text in Sand" #2 value "Pears"
 expect button "Buy pears" inside
-expect button "Workspace access" in "Fiote Castle" absent
+expect button "Workspace access" in "Xeno" absent
 click button "Buy pears"
 wait for field "Editable text in Sand" showing 1
 expect field "Editable text in Sand" #1 value "Oat milk"

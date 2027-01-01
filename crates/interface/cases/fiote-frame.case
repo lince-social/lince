@@ -1,4 +1,4 @@
-# The Fiote Castle's frame (Fiote.md, The frame): a sidebar beside one page. A Castle with no
+# The Xeno's frame (Fiote.md, The frame): a sidebar beside one page. A Castle with no
 # thread opens at New thread with the caret in its message; Settings replaces both columns with its
 # sections and "←" goes back to the threads. The keyboard does everything (Fiote.md F2, Keyboard):
 # Ctrl+F goes to Search and Ctrl+N to New thread while the keyboard is in the Castle, arrows move
@@ -14,119 +14,121 @@ provider scripted
 
 # 1. The sidebar: Search, New thread and Settings; the page is New thread, ready to type. Until its
 # first answer the list says it is loading, never "0 threads"; then it holds the seeded thread.
-place "Fiote Castle"
-wait for group "Fiote Castle"
-wait for field "Search" in "Fiote Castle"
-wait for button "New thread" in "Fiote Castle"
-wait for button "Settings" in "Fiote Castle"
-wait for button "To" in "Fiote Castle" value "Automatic"
-wait for combo "In" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-wait for list "Threads" in "Fiote Castle" value "1 thread"
-expect button "Thread 1*" in "Fiote Castle" shown
+place "Xeno"
+wait for group "Xeno"
+wait for field "Search" in "Xeno"
+wait for button "New thread" in "Xeno"
+wait for button "Settings" in "Xeno"
+wait for button "To" in "Xeno" value "Automatic"
+wait for combo "In" in "Xeno"
+wait for field "Message" in "Xeno" focused
+wait for list "Threads" in "Xeno" value "1 thread"
+expect button "Thread 1*" in "Xeno" shown
 
 # 2. Shift+Enter breaks the line. Keep this draft through Search and Settings.
 type "First line"
 key Shift+Enter
 type "second line"
-expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-expect list "Threads" in "Fiote Castle" value "1 thread"
+expect field "Message" in "Xeno" value "First line\nsecond line"
+expect list "Threads" in "Xeno" value "1 thread"
 
 # 3. Ctrl+F: Search takes the keyboard. A search that finds nothing says so, with the way out.
 key Ctrl+F
-expect field "Search" in "Fiote Castle" focused
+expect field "Search" in "Xeno" focused
 type "plan"
-expect field "Search" in "Fiote Castle" value "plan"
-wait for label "Threads found" in "Fiote Castle" value "No threads match “plan”"
-click button "Clear filter" in "Fiote Castle"
-expect field "Search" in "Fiote Castle" value ""
+expect field "Search" in "Xeno" value "plan"
+wait for label "Threads found" in "Xeno" value "No threads match “plan”"
+click button "Clear filter" in "Xeno"
+expect field "Search" in "Xeno" value ""
 
 # 4. Tab goes on from Search to New thread.
-click field "Search" in "Fiote Castle"
+click field "Search" in "Xeno"
 key Tab
-expect button "New thread" in "Fiote Castle" focused
+expect button "Group threads" in "Xeno" focused
+key Tab
+expect button "New thread" in "Xeno" focused
 
 # 5. Ctrl+N: the message of New thread, its text kept.
 key Ctrl+N
-expect field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "First line\nsecond line"
+expect field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "First line\nsecond line"
 
 # 6. A picker opened by the keyboard closes with Escape and gives it back to its control.
-click combo "In" in "Fiote Castle"
+click combo "In" in "Xeno"
 key Escape
-expect combo "In" in "Fiote Castle" focused
+expect combo "In" in "Xeno" focused
 
 # 7. Settings: its sections instead of the threads; Up and Down move between them.
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-wait for button "Voice" in "Fiote Castle"
-expect field "Search" in "Fiote Castle" absent
-click button "Providers" in "Fiote Castle"
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+wait for button "General" in "Xeno"
+expect field "Search" in "Xeno" absent
+click button "AI" in "Xeno"
 key Down
-expect button "Fiotes" in "Fiote Castle" focused
+expect button "Roles" in "Xeno" focused
 key Up
-expect button "Providers" in "Fiote Castle" focused
+expect button "AI" in "Xeno" focused
 
 # 8. Ctrl+F from Settings: back to the threads, in Search. Leaving New thread created nothing and
 # its unsent text is still there.
 key Ctrl+F
-wait for field "Search" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-expect list "Threads" in "Fiote Castle" value "1 thread"
+wait for field "Search" in "Xeno" focused
+expect field "Message" in "Xeno" value "First line\nsecond line"
+expect list "Threads" in "Xeno" value "1 thread"
 
 # 9. "←" goes back too, with the text kept.
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "←*" in "Fiote Castle"
-wait for field "Search" in "Fiote Castle"
-wait for button "New thread" in "Fiote Castle"
-expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-expect list "Threads" in "Fiote Castle" value "1 thread"
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+click button "←*" in "Xeno"
+wait for field "Search" in "Xeno"
+wait for button "New thread" in "Xeno"
+expect field "Message" in "Xeno" value "First line\nsecond line"
+expect list "Threads" in "Xeno" value "1 thread"
 
 # 10. Enter before the first account opens setup. Going back leaves both
 # lines in the draft and creates neither a thread nor a failed message.
-wait for button "Connect a provider for Lince Fiote" in "Fiote Castle"
-click field "Message" in "Fiote Castle"
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+click field "Message" in "Xeno"
 key Enter
-wait for field "Search providers" in "Fiote Castle"
-click button "← New thread" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-expect list "Threads" in "Fiote Castle" value "1 thread"
-expect button "To" in "Fiote Castle" value "Automatic"
+wait for field "Search providers" in "Xeno"
+click button "← New thread" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "First line\nsecond line"
+expect list "Threads" in "Xeno" value "1 thread"
+expect button "To" in "Xeno" value "Automatic"
 
 # 11. Send takes the same route. Connecting returns to the unsent draft.
 # Only the next Enter starts Automatic in the Fiote's own threads.
-click button "Send" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+click button "Send" in "Xeno"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-expect list "Threads" in "Fiote Castle" value "1 thread"
-expect button "To" in "Fiote Castle" value "Automatic"
-expect button "Connect a provider for Lince Fiote" in "Fiote Castle" absent
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "First line\nsecond line"
+expect list "Threads" in "Xeno" value "1 thread"
+expect button "To" in "Xeno" value "Automatic"
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 key Enter
-wait for field "Thread title" in "Fiote Castle" value "First line second line"
-wait for list "Threads" in "Fiote Castle" value "2 threads"
-wait for label "Scripted Brisk answers*First line*second line*" in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
-expect field "Message" in "Fiote Castle" value ""
-expect button "Ask Lince Fiote again" in "Fiote Castle" absent
-expect button "Connect a provider" in "Fiote Castle" absent
-expect label "First line second line" in "Fiote Castle" count 1
-expect list "Threads" in "Fiote Castle" value "2 threads"
+wait for field "Thread title" in "Xeno" value "First line second line"
+wait for list "Threads" in "Xeno" value "2 threads"
+wait for label "Scripted Brisk answers*First line*second line*" in "Xeno"
+wait gone button "Stop" in "Xeno"
+expect field "Message" in "Xeno" value ""
+expect button "Ask Lince Fiote again" in "Xeno" absent
+expect button "Connect a provider" in "Xeno" absent
+expect label "First line second line" in "Xeno" count 1
+expect list "Threads" in "Xeno" value "2 threads"
 tree
 
 # A model reaching its output limit needs a different next step from a missing account.
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "Reach the reply limit"
 key Enter
-wait for button "Ask Lince Fiote again" in "Fiote Castle"
-wait for label "Lince Fiote couldn't answer. The model reached its reply limit.*" in "Fiote Castle"
-expect button "Connect a provider" in "Fiote Castle" absent
-expect label "Reach the reply limit" in "Fiote Castle" count 1
+wait for button "Ask Lince Fiote again" in "Xeno"
+wait for label "Lince Fiote couldn't answer. The model reached its reply limit.*" in "Xeno"
+expect button "Connect a provider" in "Xeno" absent
+expect label "Reach the reply limit" in "Xeno" count 1

@@ -8,32 +8,32 @@ data "workspace-gestures"
 
 camera 0 0 zoom 0.58
 settle 0.4
-place "Fiote Castle"
-wait for group "Fiote Castle" count 2
+place "Xeno"
+wait for group "Xeno" count 2
 edit on
 wait for group "Edit panel"
 wait rest
-wait for group "Fiote Castle" #1 box 745 409 510 383 within 2
-wait for group "Fiote Castle" #2 box 745 409 510 383 within 2
-drag group "Fiote Castle" #2 from 508 380 to 413 298 over 0.3
-wait for group "Fiote Castle" #1 box 745 409 415 301 within 2
-wait for group "Fiote Castle" #2 box 745 409 415 301 within 2
-drag group "Fiote Castle" #2 from 200 150 to 135 111 over 0.3
+wait for group "Xeno" #1 box 745 409 510 383 within 2
+wait for group "Xeno" #2 box 745 409 510 383 within 2
+drag group "Xeno" #2 from 508 380 to 413 298 over 0.3
+wait for group "Xeno" #1 box 745 409 415 301 within 2
+wait for group "Xeno" #2 box 745 409 415 301 within 2
+drag group "Xeno" #2 from 200 150 to 135 111 over 0.3
 settle 0.25
-wait for group "Fiote Castle" #1 box 680 370 415 301 within 2
-wait for group "Fiote Castle" #2 box 680 370 415 301 within 2
-drag group "Fiote Castle" #2 from 200 150 to 273 199 over 0.3
+wait for group "Xeno" #1 box 680 370 415 301 within 2
+wait for group "Xeno" #2 box 680 370 415 301 within 2
+drag group "Xeno" #2 from 200 150 to 273 199 over 0.3
 settle 0.25
-wait for group "Fiote Castle" #1 box 753 419 415 301 within 2
-wait for group "Fiote Castle" #2 box 753 419 415 301 within 2
-drag group "Fiote Castle" #2 from 3 3 to -26 -26 over 0.3
-wait for group "Fiote Castle" #1 box 724 390 444 330 within 2
-wait for group "Fiote Castle" #2 box 724 390 444 330 within 2
+wait for group "Xeno" #1 box 753 419 415 301 within 2
+wait for group "Xeno" #2 box 753 419 415 301 within 2
+drag group "Xeno" #2 from 3 3 to -26 -26 over 0.3
+wait for group "Xeno" #1 box 724 390 444 330 within 2
+wait for group "Xeno" #2 box 724 390 444 330 within 2
 expect any "*while dragging*" absent
 snapshot "castle"
 click button "Workspaces"
 click button "New workspace"
-wait gone group "Fiote Castle"
+wait gone group "Xeno"
 wait for button "Show controls"
 wait gone group "Edit panel"
 

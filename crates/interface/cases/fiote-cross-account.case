@@ -7,69 +7,69 @@ limit 480
 provider scripted
 data "fiote-cross-account"
 
-place "Fiote Castle"
-wait for button "Thread 1*" in "Fiote Castle"
+place "Xeno"
+wait for button "Thread 1*" in "Xeno"
 
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "Providers" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+click button "AI" in "Xeno"
+click button "Add" in "Xeno"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}blue/"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
 key Ctrl+N
-wait for label "New thread" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "Providers" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+wait for field "Thread title" in "Xeno"
+wait for field "Message" in "Xeno" focused
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+click button "AI" in "Xeno"
+click button "Add" in "Xeno"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}repair/"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
 key Ctrl+N
-wait for label "New thread" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
+wait for field "Thread title" in "Xeno"
+wait for field "Message" in "Xeno" focused
 
-expect button "To" in "Fiote Castle" value "Automatic"
+expect button "To" in "Xeno" value "Automatic"
 type "Which endpoint was used?"
 key Enter
-wait for field "Thread title" in "Fiote Castle" value "Which endpoint was used?"
+wait for field "Thread title" in "Xeno" value "Which endpoint was used?"
 
-wait for button "Choose a model" in "Fiote Castle"
+wait for button "Choose a model" in "Xeno"
 wait rest
 snapshot "refused"
-expect button "Ask Lince Fiote again" in "Fiote Castle" shown
-expect any "*rejected-id*" in "Fiote Castle" absent
-click button "Choose a model" in "Fiote Castle"
-wait for label "Thread details" in "Fiote Castle"
-wait for combo "Model for Lince Fiote" in "Fiote Castle"
-expect label "Folders" in "Fiote Castle" absent
+expect button "Ask Lince Fiote again" in "Xeno" shown
+expect any "*rejected-id*" in "Xeno" absent
+click button "Choose a model" in "Xeno"
+wait for label "Thread details" in "Xeno"
+wait for combo "Model for Lince Fiote" in "Xeno"
+expect label "Folders" in "Xeno" absent
 wait rest
 snapshot "details"
-click combo "Model for Lince Fiote" in "Fiote Castle"
+click combo "Model for Lince Fiote" in "Xeno"
 expect row "Scripted Brisk*/v1/repair*" in "Model for Lince Fiote choices" selected
 wait for row "Scripted Brisk*/v1/blue*" in "Model for Lince Fiote choices"
 click row "Scripted Brisk*/v1/blue*" in "Model for Lince Fiote choices"
-wait for combo "Model for Lince Fiote" in "Fiote Castle" value "Scripted Brisk*/v1/blue*"
+wait for combo "Model for Lince Fiote" in "Xeno" value "Scripted Brisk*/v1/blue*"
 wait rest
 snapshot "replacement"
-click button "← Conversation" in "Fiote Castle"
-wait for button "Ask Lince Fiote again" in "Fiote Castle"
-click button "Ask Lince Fiote again" in "Fiote Castle"
-wait for label "Received at /v1/blue/ with brisk-1." in "Fiote Castle"
-wait gone button "Ask Lince Fiote again" in "Fiote Castle"
-expect button "Choose a model" in "Fiote Castle" absent
-expect label "Which endpoint was used?" in "Fiote Castle" count 1
-expect button "To" in "Fiote Castle" value "Automatic"
+click button "← Conversation" in "Xeno"
+wait for button "Ask Lince Fiote again" in "Xeno"
+click button "Ask Lince Fiote again" in "Xeno"
+wait for label "Received at /v1/blue/ with brisk-1." in "Xeno"
+wait gone button "Ask Lince Fiote again" in "Xeno"
+expect button "Choose a model" in "Xeno" absent
+expect label "Which endpoint was used?" in "Xeno" count 1
+expect button "To" in "Xeno" value "Automatic"
 wait rest
-expect label "Received at /v1/blue/ with brisk-1." in "Fiote Castle" count 1
+expect label "Received at /v1/blue/ with brisk-1." in "Xeno" count 1
 snapshot "repaired"

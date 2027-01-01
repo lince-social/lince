@@ -7,60 +7,60 @@ timeout 40
 patience 12
 data "fiote-program"
 
-place "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
+place "Xeno"
+wait for field "Message" in "Xeno" focused
 type "Hello"
 key Enter
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for button "Another agent program" in "Fiote Castle"
-expect button "Use an outside app" in "Fiote Castle" inside
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for button "Another agent program" in "Xeno"
+expect button "Use an outside app" in "Xeno" inside
 wait rest
 snapshot "connections"
-click button "Another agent program" in "Fiote Castle"
-wait for field "Agent executable" in "Fiote Castle"
+click button "Another agent program" in "Xeno"
+wait for field "Agent executable" in "Xeno"
 wait rest
-expect field "Folder" in "Fiote Castle" inside
-expect button "Save agent" in "Fiote Castle" inside
-expect field "Environment (JSON object)" in "Fiote Castle" absent
+expect field "Folder" in "Xeno" inside
+expect button "Save agent" in "Xeno" inside
+expect field "Environment (JSON object)" in "Xeno" absent
 snapshot "program"
-click button "Save agent" in "Fiote Castle"
-wait for label "Agent status" in "Fiote Castle" value "Enter the agent executable."
-click field "Agent executable" in "Fiote Castle"
+click button "Save agent" in "Xeno"
+wait for label "Agent status" in "Xeno" value "Enter the agent executable."
+click field "Agent executable" in "Xeno"
 type "@agent@"
-click button "Save agent" in "Fiote Castle"
-wait for label "Agent status" in "Fiote Castle" value "Enter the full path to the working folder."
-click field "Folder" in "Fiote Castle"
+click button "Save agent" in "Xeno"
+wait for label "Agent status" in "Xeno" value "Enter the full path to the working folder."
+click field "Folder" in "Xeno"
 type "@work@"
-click button "Agent options" in "Fiote Castle"
-wait for field "Arguments (JSON array)" in "Fiote Castle"
-click field "Arguments (JSON array)" in "Fiote Castle"
+click button "Agent options" in "Xeno"
+wait for field "Arguments (JSON array)" in "Xeno"
+click field "Arguments (JSON array)" in "Xeno"
 key Ctrl+A
 type "[\"--log=requests\"]"
-wait for field "Environment (JSON object)" in "Fiote Castle"
-click field "Environment (JSON object)" in "Fiote Castle"
+wait for field "Environment (JSON object)" in "Xeno"
+click field "Environment (JSON object)" in "Xeno"
 key Ctrl+A
 type "{\"TEST_HOST_WORKFLOW\":\"1\",\"TEST_DELAY_PERMISSION\":\"1\",\"TEST_QUESTION_AFTER_WRITE\":\"1\",\"TEST_ANSWER_PATH\":\"@work@/answer\",\"TEST_SESSION_LOG\":\"sessions\"}"
-click button "Agent options" in "Fiote Castle"
-wait gone field "Arguments (JSON array)" in "Fiote Castle"
-wait for button "Save agent" in "Fiote Castle"
+click button "Agent options" in "Xeno"
+wait gone field "Arguments (JSON array)" in "Xeno"
+wait for button "Save agent" in "Xeno"
 wait rest
-click button "Discover agent" in "Fiote Castle"
-wait for label "Agent status" in "Fiote Castle" value "The agent responded. Choose Save agent to connect it."
-expect field "Agent executable" in "Fiote Castle" value "@agent@"
-click button "Save agent" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "Hello"
-expect list "Threads" in "Fiote Castle" value "1 thread"
+click button "Discover agent" in "Xeno"
+wait for label "Agent status" in "Xeno" value "The agent responded. Choose Save agent to connect it."
+expect field "Agent executable" in "Xeno" value "@agent@"
+click button "Save agent" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "Hello"
+expect list "Threads" in "Xeno" value "1 thread"
 
 # Close while the program waits for permission. The Cell must interrupt
 # this reply before it closes the store, without authorizing the write.
 key Enter
-wait for button "Deny" in "Fiote Castle"
+wait for button "Deny" in "Xeno"
 wait rest
-expect button "Stop" in "Fiote Castle" inside
-expect label "Lince Fiote asks permission" in "Fiote Castle" inside
-expect label "Create hello.txt" in "Fiote Castle" inside
-expect label "Path · hello.txt" in "Fiote Castle" inside
-expect button "Allow once" in "Fiote Castle" inside
+expect button "Stop" in "Xeno" inside
+expect label "Lince Fiote asks permission" in "Xeno" inside
+expect label "Create hello.txt" in "Xeno" inside
+expect label "Path · hello.txt" in "Xeno" inside
+expect button "Allow once" in "Xeno" inside
 snapshot "asking"

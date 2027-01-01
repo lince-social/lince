@@ -98,7 +98,7 @@ def exercise(binary, root, env, phase, start):
 def verify(binary, root):
     env = environment(root)
     cell = root / "home/connect/cell"
-    attempts = exercise(binary, root, env, "cold", 'place "Fiote Castle"')
+    attempts = exercise(binary, root, env, "cold", 'place "Xeno"')
     retained = [cell / name for name in ("lince.db.owner", ".lince-writer/decision.json",
                                          "fiote/native-host-id", "fiote/context/default.json")]
     original = [p.read_bytes() for p in retained]
@@ -112,7 +112,7 @@ def verify(binary, root):
         if not suffix or source.exists():
             source.rename(previous / source.name)
     attempts.extend(exercise(binary, root, env, "replaced",
-                             'relaunch\nwait for label "New thread" in "Fiote Castle"'))
+                             'relaunch\nwait for label "New thread" in "Xeno"'))
     if [p.read_bytes() for p in retained] != original or not (cell / "lince.db").is_file():
         raise RuntimeError("The new database should preserve local writer and Fiote configuration")
     if any(len(set(values)) != len(attempts) for values in zip(*attempts)):

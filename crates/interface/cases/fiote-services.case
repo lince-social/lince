@@ -8,93 +8,93 @@ patience 10
 provider scripted
 data "fiote-services"
 
-place "Fiote Castle"
-wait for button "Connect a provider for Lince Fiote" in "Fiote Castle"
-click button "Connect a provider for Lince Fiote" in "Fiote Castle"
-wait for field "Search providers" in "Fiote Castle"
-click field "Search providers" in "Fiote Castle"
+place "Xeno"
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+click button "Connect a provider for Lince Fiote" in "Xeno"
+wait for field "Search providers" in "Xeno"
+click field "Search providers" in "Xeno"
 type "ollam"
-wait for button "Ollama Cloud" in "Fiote Castle"
+wait for button "Ollama Cloud" in "Xeno"
 key Enter
 wait rest
-expect field "Ollama server" in "Fiote Castle" absent
-expect field "Ollama Cloud key" in "Fiote Castle" absent
-expect field "Search providers" in "Fiote Castle" focused
+expect field "Ollama server" in "Xeno" absent
+expect field "Ollama Cloud key" in "Xeno" absent
+expect field "Search providers" in "Xeno" focused
 key Ctrl+A
 type "ollama"
-wait for button "Ollama" in "Fiote Castle"
+wait for button "Ollama" in "Xeno"
 key Enter
-wait for field "Ollama server" in "Fiote Castle" focused
-expect label "Ollama server" in "Fiote Castle" inside
+wait for field "Ollama server" in "Xeno" focused
+expect label "Ollama server" in "Xeno" inside
 key Ctrl+A
 type "{ollama}install/"
 key Enter
-wait for label "Connect status" in "Fiote Castle" value "Ollama is running but has no models.*"
+wait for label "Connect status" in "Xeno" value "Ollama is running but has no models.*"
 
 # Picking another result in the same search must clear the first form.
-click button "Ollama Cloud" in "Fiote Castle"
-wait for field "Ollama Cloud key" in "Fiote Castle" focused
-expect label "Ollama Cloud key" in "Fiote Castle" inside
-expect field "Ollama server" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" absent
+click button "Ollama Cloud" in "Xeno"
+wait for field "Ollama Cloud key" in "Xeno" focused
+expect label "Ollama Cloud key" in "Xeno" inside
+expect field "Ollama server" in "Xeno" absent
+expect label "Connect status" in "Xeno" absent
 wait rest
 snapshot "cloud"
 type "discard-this-draft"
 
 # Changing the search must discard it too, even on the way back.
-click field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Xeno"
 key Ctrl+A
 type "bedrock"
-wait for button "Amazon Bedrock" in "Fiote Castle"
+wait for button "Amazon Bedrock" in "Xeno"
 key Enter
-wait for field "Amazon Bedrock key" in "Fiote Castle" focused
-expect label "Amazon Bedrock key" in "Fiote Castle" inside
-expect label "Ollama Cloud key" in "Fiote Castle" absent
-expect field "Ollama Cloud key" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" absent
+wait for field "Amazon Bedrock key" in "Xeno" focused
+expect label "Amazon Bedrock key" in "Xeno" inside
+expect label "Ollama Cloud key" in "Xeno" absent
+expect field "Ollama Cloud key" in "Xeno" absent
+expect label "Connect status" in "Xeno" absent
 wait rest
 snapshot "another-service"
-click field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Xeno"
 key Ctrl+A
 type "ollama"
-wait for button "Ollama Cloud" in "Fiote Castle"
-click button "Ollama Cloud" in "Fiote Castle"
-wait for field "Ollama Cloud key" in "Fiote Castle" value ""
-expect label "Connect status" in "Fiote Castle" absent
-click button "Ollama" in "Fiote Castle"
-wait for field "Ollama server" in "Fiote Castle" value "http://localhost:11434/"
-expect field "Ollama Cloud key" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" absent
+wait for button "Ollama Cloud" in "Xeno"
+click button "Ollama Cloud" in "Xeno"
+wait for field "Ollama Cloud key" in "Xeno" value ""
+expect label "Connect status" in "Xeno" absent
+click button "Ollama" in "Xeno"
+wait for field "Ollama server" in "Xeno" value "http://localhost:11434/"
+expect field "Ollama Cloud key" in "Xeno" absent
+expect label "Connect status" in "Xeno" absent
 
 # The provider id uses an underscore. Search by its public name and
 # verify the API key form without submitting a key or contacting the service.
-click field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Xeno"
 key Ctrl+A
 type "openrouter"
-wait for button "OpenRouter" in "Fiote Castle"
+wait for button "OpenRouter" in "Xeno"
 key Enter
-wait for field "OpenRouter key" in "Fiote Castle" focused
-expect field "OpenRouter key" in "Fiote Castle" value ""
-expect field "Ollama server" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" absent
+wait for field "OpenRouter key" in "Xeno" focused
+expect field "OpenRouter key" in "Xeno" value ""
+expect field "Ollama server" in "Xeno" absent
+expect label "Connect status" in "Xeno" absent
 key Enter
-wait for label "Connect status" in "Fiote Castle" value "Enter your OpenRouter key to connect."
-expect field "OpenRouter key" in "Fiote Castle" focused
+wait for label "Connect status" in "Xeno" value "Enter your OpenRouter key to connect."
+expect field "OpenRouter key" in "Xeno" focused
 type "sample-key"
 wait rest
-expect label "Connect status" in "Fiote Castle" absent
+expect label "Connect status" in "Xeno" absent
 snapshot "masked-key"
-click field "Search providers" in "Fiote Castle"
+click field "Search providers" in "Xeno"
 key Ctrl+A
 type "ollama"
-wait for button "Ollama" in "Fiote Castle"
+wait for button "Ollama" in "Xeno"
 key Enter
-wait for field "Ollama server" in "Fiote Castle" focused
-expect field "OpenRouter key" in "Fiote Castle" absent
-expect label "Connect status" in "Fiote Castle" absent
+wait for field "Ollama server" in "Xeno" focused
+expect field "OpenRouter key" in "Xeno" absent
+expect label "Connect status" in "Xeno" absent
 key Ctrl+A
 type "{ollama}"
 key Enter
-wait gone field "Ollama server" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect button "Connect a provider for Lince Fiote" in "Fiote Castle" absent
+wait gone field "Ollama server" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent

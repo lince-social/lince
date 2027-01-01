@@ -9,13 +9,13 @@ data "desk-lynx"
 relaunch
 camera 460 -50 zoom 0.8
 wait for group "Practice bench"
-wait for group "Fiote Castle"
+wait for group "Xeno"
 wait for button "Listen here"
 expect button "Stop listening to Fiote" absent
 click button "Conversation"
 settle 1
 camera 925 -60 zoom 1.2
-wait for button "Thread menu" in "Fiote Castle"
+wait for button "Thread menu" in "Xeno"
 click button "Disconnect"
 wait for button "Connect Fiote"
 expect button "Listen across Lince" absent

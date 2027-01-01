@@ -10,57 +10,57 @@ timeout 30
 patience 10
 limit 240
 
-place "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
+place "Xeno"
+wait for field "Message" in "Xeno" focused
 # Fiote places its Area and the Castle itself under the same title.
-expect group "Fiote Castle" count 2
+expect group "Xeno" count 2
 type "Put on the right of this Fiote sand the Demeter sand. Use the built-in Demeter Castle exactly once."
 key Enter
-wait for field "Search providers" in "Fiote Castle"
-click field "Search providers" in "Fiote Castle"
+wait for field "Search providers" in "Xeno"
+click field "Search providers" in "Xeno"
 type "ollama"
-wait for button "Ollama" in "Fiote Castle"
-click button "Ollama" in "Fiote Castle"
-wait for field "Ollama server" in "Fiote Castle"
-click field "Ollama server" in "Fiote Castle"
+wait for button "Ollama" in "Xeno"
+click button "Ollama" in "Xeno"
+wait for field "Ollama server" in "Xeno"
+click field "Ollama server" in "Xeno"
 key Ctrl+A
 type "{ollama}"
-click button "Connect" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "Put on the right*"
+click button "Connect" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "Put on the right*"
 key Enter
-wait for button "Allow here" in "Fiote Castle"
+wait for button "Allow here" in "Xeno"
 expect group "Demeter Castle" absent
-click button "Allow here" in "Fiote Castle"
-wait for button "Place Demeter Castle" in "Fiote Castle"
+click button "Allow here" in "Xeno"
+wait for button "Place Demeter Castle" in "Xeno"
 expect group "Demeter Castle" absent
-click button "Decline" in "Fiote Castle"
-wait gone button "Place Demeter Castle" in "Fiote Castle"
-wait for label "You declined the placement. I didn't add that component." in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
+click button "Decline" in "Xeno"
+wait gone button "Place Demeter Castle" in "Xeno"
+wait for label "You declined the placement. I didn't add that component." in "Xeno"
+wait gone button "Stop" in "Xeno"
 expect group "Demeter Castle" absent
-expect label "Declined" in "Fiote Castle" count 1
-expect label "Remove name, pieces from inspect." in "Fiote Castle" absent
-expect label "Failed" in "Fiote Castle" count 1
-click button "Show Fiote activity" in "Fiote Castle"
-click button "Show 3 tool calls" in "Fiote Castle"
-click button "Show / hide tool transcript" in "Fiote Castle"
-wait for label "Remove name, pieces from inspect." in "Fiote Castle"
-click button "Hide Fiote activity" in "Fiote Castle"
-wait gone label "Remove name, pieces from inspect." in "Fiote Castle"
-expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+expect label "Declined" in "Xeno" count 1
+expect label "Remove name, pieces from inspect." in "Xeno" absent
+expect label "Failed" in "Xeno" count 1
+click button "Show Fiote activity" in "Xeno"
+click button "Show 3 tool calls" in "Xeno"
+click button "Show / hide tool transcript" in "Xeno"
+wait for label "Remove name, pieces from inspect." in "Xeno"
+click button "Hide Fiote activity" in "Xeno"
+wait gone label "Remove name, pieces from inspect." in "Xeno"
+expect button "Ask Lince Fiote again" in "Xeno" absent
 snapshot "declined-placement"
 
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "Put on the right of this Fiote sand the Demeter sand. This time I want to place it."
 key Enter
-wait for button "Place Demeter Castle" in "Fiote Castle"
+wait for button "Place Demeter Castle" in "Xeno"
 expect group "Demeter Castle" absent
-click button "Place Demeter Castle" in "Fiote Castle"
+click button "Place Demeter Castle" in "Xeno"
 wait for group "Demeter Castle" count 1
-wait for label "Placed Demeter once.*" in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
-expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+wait for label "Placed Demeter once.*" in "Xeno"
+wait gone button "Stop" in "Xeno"
+expect button "Ask Lince Fiote again" in "Xeno" absent
 expect group "Demeter Castle" count 1
 wait rest
 snapshot "placed"
@@ -69,22 +69,22 @@ click button "Foods / prices" in "Demeter Castle"
 wait for button "Foods / prices" in "Demeter Castle" selected
 wait for field "Search food preparations" in "Demeter Castle" value ""
 wait rest
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "Undo just the placement you made. Keep my Fiote here."
 key Enter
-wait for label "Removed Demeter.*" in "Fiote Castle"
+wait for label "Removed Demeter.*" in "Xeno"
 wait gone group "Demeter Castle"
-wait gone button "Stop" in "Fiote Castle"
-expect group "Fiote Castle" count 2
-expect field "Message" in "Fiote Castle" count 1
-expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+wait gone button "Stop" in "Xeno"
+expect group "Xeno" count 2
+expect field "Message" in "Xeno" count 1
+expect button "Ask Lince Fiote again" in "Xeno" absent
 snapshot "undone"
 
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "Show the Demeter placement as JSON without calling a tool."
 key Enter
-wait for label "*The model returned workspace instructions as text. Lince did not run them.*" in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
-expect button "Place Demeter Castle" in "Fiote Castle" absent
+wait for label "*The model returned workspace instructions as text. Lince did not run them.*" in "Xeno"
+wait gone button "Stop" in "Xeno"
+expect button "Place Demeter Castle" in "Xeno" absent
 expect group "Demeter Castle" absent
-expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+expect button "Ask Lince Fiote again" in "Xeno" absent

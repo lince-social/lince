@@ -8,30 +8,30 @@ patience 10
 data "fiote-workspace"
 
 relaunch
-wait for group "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
-wait for label "Saved Project plan and added a copy*" in "Fiote Castle"
-wait for list "Threads" in "Fiote Castle" value "4 threads"
-expect button "Tool transcript*" in "Fiote Castle" absent
-wait for button "Show 2 steps" in "Fiote Castle"
-wait for button "Show 5 steps" in "Fiote Castle"
-expect label "Saved after two retries" in "Fiote Castle" shown
-expect label "Failed" in "Fiote Castle" absent
-expect label "Added a copy" in "Fiote Castle" shown
-expect label "Done" in "Fiote Castle" absent
-click button "Show 2 steps" in "Fiote Castle"
-wait for label "Done" in "Fiote Castle" count 2
-click button "Show 5 steps" in "Fiote Castle"
-wait for label "Done" in "Fiote Castle" count 5
-expect label "Failed" in "Fiote Castle" count 2
-expect button "Show / hide tool transcript" in "Fiote Castle" count 2
-click button "Hide 5 steps" in "Fiote Castle"
-click button "Hide 2 steps" in "Fiote Castle"
-wait gone label "Done" in "Fiote Castle"
-expect label "Failed" in "Fiote Castle" absent
-expect label "1 editable note · 1 toggle button · 2 fixed labels" in "Fiote Castle" shown
-expect button "Workspace access" in "Fiote Castle" absent
-expect button "Allow here" in "Fiote Castle" absent
+wait for group "Xeno"
+wait for field "Thread title" in "Xeno" value "Build a project card here*"
+wait for label "Saved Project plan and added a copy*" in "Xeno"
+wait for list "Threads" in "Xeno" value "4 threads"
+expect button "Tool transcript*" in "Xeno" absent
+wait for button "Show 2 steps" in "Xeno"
+wait for button "Show 5 steps" in "Xeno"
+expect label "Saved after two retries" in "Xeno" shown
+expect label "Failed" in "Xeno" absent
+expect label "Added a copy" in "Xeno" shown
+expect label "Done" in "Xeno" absent
+click button "Show 2 steps" in "Xeno"
+wait for label "Done" in "Xeno" count 2
+click button "Show 5 steps" in "Xeno"
+wait for label "Done" in "Xeno" count 5
+expect label "Failed" in "Xeno" count 2
+expect button "Show / hide tool transcript" in "Xeno" count 2
+click button "Hide 5 steps" in "Xeno"
+click button "Hide 2 steps" in "Xeno"
+wait gone label "Done" in "Xeno"
+expect label "Failed" in "Xeno" absent
+expect label "1 editable note · 1 toggle button · 2 fixed labels" in "Xeno" shown
+expect button "Workspace access" in "Xeno" absent
+expect button "Allow here" in "Xeno" absent
 wait for field "Editable text in Sand" count 2
 expect field "Editable text in Sand" #1 value "Call Nora on Monday"
 expect field "Editable text in Sand" #2 value "Separate plan"
@@ -47,22 +47,26 @@ wait for label "Text in Sand" showing 4
 click button "Toggle details" #1
 click button "Toggle details" #2
 wait for label "Text in Sand" showing 6
-click button "Settings" in "Fiote Castle"
-wait for button "Fiotes" in "Fiote Castle"
-click button "Fiotes" in "Fiote Castle"
-wait for button "Design" in "Fiote Castle"
-click button "Design" in "Fiote Castle"
-wait for combo "Model" in "Fiote Castle" value "Scripted Careful*"
-wait for check "On" in "Fiote Castle" checked
+click button "Settings" in "Xeno"
+wait for button "General" in "Xeno"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "Design" in "Xeno"
+click button "Design" in "Xeno"
+wait for combo "Model" in "Xeno" value "Scripted Careful*"
+wait for check "On" in "Xeno" checked
 wait rest
-wait for button "Context for this Fiote" in "Fiote Castle" collapsed
-click button "Context for this Fiote" in "Fiote Castle"
-wait for button "Context for this Fiote" in "Fiote Castle" expanded
-wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" checked
-expect check "Offer the canvas when available" in "Fiote Castle" checked
+wait for button "Context for this Fiote" in "Xeno" collapsed
+click button "Context for this Fiote" in "Xeno"
+wait for button "Context for this Fiote" in "Xeno" expanded
+wait for check "Offer Lince tools, including through MCP" in "Xeno" checked
+expect check "Offer the canvas when available" in "Xeno" checked
 tree
-click button "← Build a project card*" in "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
+click button "← Build a project card*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Build a project card here*"
 
 # Use the saved Castle without another model request. A fresh instance
 # should start with the note at save time and have its own local link.

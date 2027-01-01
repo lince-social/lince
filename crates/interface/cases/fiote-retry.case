@@ -7,21 +7,21 @@ timeout 60
 patience 15
 provider scripted
 
-place "Fiote Castle"
-wait for group "Fiote Castle"
-wait for button "Thread 1*" in "Fiote Castle"
-click button "Thread 1*" in "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Thread 1"
-wait for button "To" in "Fiote Castle" value "Development Fiote"
-click button "To" in "Fiote Castle"
+place "Xeno"
+wait for group "Xeno"
+wait for button "Thread 1*" in "Xeno"
+click button "Thread 1*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Thread 1"
+wait for button "To" in "Xeno" value "Development Fiote"
+click button "To" in "Xeno"
 wait for button "Always · Automatic"
-click button "To" in "Fiote Castle"
+click button "To" in "Xeno"
 wait gone button "Always · Automatic"
-click button "To" in "Fiote Castle"
+click button "To" in "Xeno"
 wait for button "Always · Automatic"
 key Escape
 wait gone button "Always · Automatic"
-click button "To" in "Fiote Castle"
+click button "To" in "Xeno"
 wait for button "Always · Development Fiote" checked
 click button "Always · Development Fiote"
 wait for button "Always · Development Fiote" unchecked
@@ -29,35 +29,35 @@ click button "Always · Automatic"
 wait for button "Always · Automatic" checked
 key Escape
 wait gone button "Always · Automatic"
-expect button "To" in "Fiote Castle" value "Automatic"
-click field "Message" in "Fiote Castle"
+expect button "To" in "Xeno" value "Automatic"
+click field "Message" in "Xeno"
 type "Check this reply"
 key Enter
-wait for button "Ask Lince Fiote again" in "Fiote Castle"
-expect label "Lince Fiote couldn't answer. No model was set*" in "Fiote Castle" shown
-expect label "Interrupted" in "Fiote Castle" absent
+wait for button "Ask Lince Fiote again" in "Xeno"
+expect label "Lince Fiote couldn't answer. No model was set*" in "Xeno" shown
+expect label "Interrupted" in "Xeno" absent
 wait rest
 tree
 snapshot "needed"
 # Retry the original message, in the existing thread, without retyping it.
-click button "Connect a provider" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+click button "Connect a provider" in "Xeno"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Thread 1"
-click button "Ask Lince Fiote again" in "Fiote Castle"
-wait for label "Scripted Brisk answers*Check this reply*" in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
-expect label "Scripted Brisk answers*Check this reply*" in "Fiote Castle" count 1
-expect button "Ask Lince Fiote again" in "Fiote Castle" absent
-expect label "Interrupted" in "Fiote Castle" absent
-expect button "Connect a provider" in "Fiote Castle" absent
-expect label "Check this reply" in "Fiote Castle" count 1
-expect list "Threads" in "Fiote Castle" value "1 thread"
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Thread 1"
+click button "Ask Lince Fiote again" in "Xeno"
+wait for label "Scripted Brisk answers*Check this reply*" in "Xeno"
+wait gone button "Stop" in "Xeno"
+expect label "Scripted Brisk answers*Check this reply*" in "Xeno" count 1
+expect button "Ask Lince Fiote again" in "Xeno" absent
+expect label "Interrupted" in "Xeno" absent
+expect button "Connect a provider" in "Xeno" absent
+expect label "Check this reply" in "Xeno" count 1
+expect list "Threads" in "Xeno" value "1 thread"
 wait rest
 tree
 snapshot "repaired"

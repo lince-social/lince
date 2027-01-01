@@ -9,7 +9,7 @@ relaunch
 wait for field "Editable text in Sand" showing 4
 expect field "Editable text in Sand" #1 value "Oat milk"
 expect field "Editable text in Sand" #3 value "Separate list"
-expect button "Workspace access" in "Fiote Castle" absent
+expect button "Workspace access" in "Xeno" absent
 click button "Buy pears" #1
 wait for field "Editable text in Sand" showing 3
 click button "Buy pears" #2

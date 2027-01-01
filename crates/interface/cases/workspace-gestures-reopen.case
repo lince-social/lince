@@ -8,15 +8,15 @@ data "workspace-gestures"
 
 relaunch
 camera 0 0 zoom 0.58
-wait for group "Fiote Castle" count 2
-wait for group "Fiote Castle" #1 box 724 390 444 330 within 2
-wait for group "Fiote Castle" #2 box 724 390 444 330 within 2
+wait for group "Xeno" count 2
+wait for group "Xeno" #1 box 724 390 444 330 within 2
+wait for group "Xeno" #2 box 724 390 444 330 within 2
 snapshot "castle-reopened"
 edit on
 wait for group "Edit panel"
 click button "Workspaces"
 click button "Workspace 1"
-wait gone group "Fiote Castle"
+wait gone group "Xeno"
 edit off
 wait gone group "Edit panel"
 camera 3000 0 zoom 0.58

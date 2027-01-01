@@ -7,16 +7,16 @@ click button "Sand store"
 click field "Filter Sand store"
 key Ctrl+A
 type "contact"
-wait for button "Organ Castle"
+wait for button "Xeno"
 key Ctrl+A
 type "pair"
-wait for button "Organ Castle"
+wait for button "Xeno"
 key Ctrl+A
 type "pareamento"
-wait for button "Organ Castle"
+wait for button "Xeno"
 key Ctrl+A
 type "dispositivos"
-wait for button "Organ Castle"
+wait for button "Xeno"
 key Ctrl+A
 type "promessas"
 wait for button "Transfer Castle"

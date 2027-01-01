@@ -20,8 +20,12 @@ snapshot "size"
 edit off
 wait gone group "Edit panel"
 settle 0.5
-place "Organ Castle"
+place "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
 settle 0.6
+click button "Add Organ"
 click button "Add contact"
 click field "Local contact name"
 key Ctrl+A
@@ -31,7 +35,7 @@ tree
 snapshot "start"
 edit on
 wait for group "Edit panel"
-drag group "Organ Castle" from 517 6 to 389 6
+drag group "Xeno" from 877 6 to 389 6
 settle 0.6
 edit off
 wait gone group "Edit panel"
@@ -42,7 +46,7 @@ tree
 snapshot "narrow"
 edit on
 wait for group "Edit panel"
-drag group "Organ Castle" from 389 6 to 329 6
+drag group "Xeno" from 389 6 to 329 6
 settle 0.4
 edit off
 wait gone group "Edit panel"

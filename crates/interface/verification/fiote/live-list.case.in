@@ -8,31 +8,31 @@ timeout 600
 patience 0
 limit 1500
 
-place "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
+place "Xeno"
+wait for field "Message" in "Xeno" focused
 type "Make me a shopping list right here with Milk and Apples. I want to edit each item and hide it when I buy it."
 key Enter
-wait for field "Search providers" in "Fiote Castle"
-click field "Search providers" in "Fiote Castle"
+wait for field "Search providers" in "Xeno"
+click field "Search providers" in "Xeno"
 type "ollama"
-wait for button "Ollama" in "Fiote Castle"
-click button "Ollama" in "Fiote Castle"
-wait for field "Ollama server" in "Fiote Castle"
-click field "Ollama server" in "Fiote Castle"
+wait for button "Ollama" in "Xeno"
+click button "Ollama" in "Xeno"
+wait for field "Ollama server" in "Xeno"
+click field "Ollama server" in "Xeno"
 key Ctrl+A
 type "http://127.0.0.1:@port@/"
-click button "Connect" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "Make me a shopping list*"
+click button "Connect" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "Make me a shopping list*"
 key Enter
-wait for button "Allow here" in "Fiote Castle"
+wait for button "Allow here" in "Xeno"
 expect field "Editable text in Sand" absent
 snapshot "permission"
-click button "Allow here" in "Fiote Castle"
-wait gone button "Allow here" in "Fiote Castle"
-wait for button "Show on canvas" in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
-click button "Show on canvas" in "Fiote Castle"
+click button "Allow here" in "Xeno"
+wait gone button "Allow here" in "Xeno"
+wait for button "Show on canvas" in "Xeno"
+wait gone button "Stop" in "Xeno"
+click button "Show on canvas" in "Xeno"
 wait rest
 expect field "Editable text in Sand" count 2
 expect field "Editable text in Sand" #1 value "Milk"
@@ -45,14 +45,14 @@ type "Oat milk"
 wait for field "Editable text in Sand" #1 value "Oat milk"
 wait rest
 snapshot "edited"
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "On that same list change Apples to Pears and change its button to Buy pears. Keep my edit to the other item and both buttons working."
 key Enter
-wait for button "Stop" in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
+wait for button "Stop" in "Xeno"
+wait gone button "Stop" in "Xeno"
 wait rest
 expect button "Buy pears" inside
-expect label "Updated the wording on 2 canvas items. Your other edit is still in place." in "Fiote Castle" shown
+expect label "Updated the wording on 2 canvas items. Your other edit is still in place." in "Xeno" shown
 expect field "Editable text in Sand" #1 value "Oat milk"
 expect field "Editable text in Sand" #2 value "Pears"
 snapshot "changed"

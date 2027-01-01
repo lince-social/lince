@@ -14,43 +14,43 @@ timeout 60
 
 # The element and its page: a Castle with no thread opens at New thread. Automatic is the
 # assistant's request when a local model decides who answers (Settings → Threads).
-place "Fiote Castle"
-wait for group "Fiote Castle"
-wait for button "Settings" in "Fiote Castle"
-click button "Settings" in "Fiote Castle"
-wait for button "Threads" in "Fiote Castle"
-click button "Threads" in "Fiote Castle"
-wait for combo "When I choose Automatic" in "Fiote Castle"
-click combo "When I choose Automatic" in "Fiote Castle"
+place "Xeno"
+wait for group "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Threads" in "Xeno"
+click button "Threads" in "Xeno"
+wait for combo "When I choose Automatic" in "Xeno"
+click combo "When I choose Automatic" in "Xeno"
 wait for button "A local model decides"
 click button "A local model decides"
-click button "←*" in "Fiote Castle"
-wait for button "To" in "Fiote Castle" value "Automatic"
-wait for field "Assistant request" in "Fiote Castle"
-wait for button "Send assistant request" in "Fiote Castle"
+click button "←*" in "Xeno"
+wait for button "To" in "Xeno" value "Automatic"
+wait for field "Assistant request" in "Xeno"
+wait for button "Send assistant request" in "Xeno"
 # The page asks for its last request when built; nothing is sent while that is out, so the
 # case waits until the status line says anything at all.
-wait for label "Assistant request status" in "Fiote Castle" other ""
+wait for label "Assistant request status" in "Xeno" other ""
 
 # 1. Nothing written, nothing attached: refused before anything is sent.
-click button "Send assistant request" in "Fiote Castle"
-wait for label "Assistant request status" in "Fiote Castle" value "Write or attach an assistant request"
+click button "Send assistant request" in "Xeno"
+wait for label "Assistant request status" in "Xeno" value "Write or attach an assistant request"
 
 # 2. The field takes the keyboard and the request is typed as into any field.
-click field "Assistant request" in "Fiote Castle"
-expect field "Assistant request" in "Fiote Castle" focused
+click field "Assistant request" in "Xeno"
+expect field "Assistant request" in "Xeno" focused
 type "Hello! Please reply with a short greeting. This is a connection test; do not use tools."
-expect field "Assistant request" in "Fiote Castle" value "Hello! Please reply with a short greeting. This is a connection test; do not use tools."
+expect field "Assistant request" in "Xeno" value "Hello! Please reply with a short greeting. This is a connection test; do not use tools."
 
 # 3. Sent: the status line says something else than the refusal of step 1.
-click button "Send assistant request" in "Fiote Castle"
-wait for label "Assistant request status" in "Fiote Castle" other "Write or attach an assistant request"
+click button "Send assistant request" in "Xeno"
+wait for label "Assistant request status" in "Xeno" other "Write or attach an assistant request"
 
 # 4. What it said, with the whole element, for the report.
 tree
 
 # 5. "Inspect last request" asks about the same request again; the line is still an answer.
-click button "Inspect last request" in "Fiote Castle"
+click button "Inspect last request" in "Xeno"
 sleep 1
-expect label "Assistant request status" in "Fiote Castle" other ""
+expect label "Assistant request status" in "Xeno" other ""
 tree

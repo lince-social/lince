@@ -31,64 +31,68 @@ wait gone group "Protein Castle"
 place "Relation Sand"
 wait for group "Relation Sand"
 wait rest
-place "Fiote Castle"
-wait for button "Thread 1*" in "Fiote Castle"
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "Providers" in "Fiote Castle"
-wait for any "No provider is connected yet." in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+place "Xeno"
+wait for button "Thread 1*" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+click button "AI" in "Xeno"
+wait for any "No provider is connected yet." in "Xeno"
+click button "Add" in "Xeno"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
 key Ctrl+N
-wait for label "New thread" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect button "To" in "Fiote Castle" value "Automatic"
+wait for field "Thread title" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect button "To" in "Xeno" value "Automatic"
 type "Can we work here?"
 key Enter
-wait for field "Thread title" in "Fiote Castle" value "Can we work here?"
-wait for label "Scripted Brisk answers*Can we work here*" in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
-click button "Settings" in "Fiote Castle"
-wait for button "Fiotes" in "Fiote Castle"
-click button "Fiotes" in "Fiote Castle"
-wait for button "Lince Fiote" in "Fiote Castle"
-click button "Lince Fiote" in "Fiote Castle"
-wait for combo "Model" in "Fiote Castle" value "Scripted Brisk*"
-wait for check "On" in "Fiote Castle" checked
+wait for field "Thread title" in "Xeno" value "Can we work here?"
+wait for label "Scripted Brisk answers*Can we work here*" in "Xeno"
+wait gone button "Stop" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "General" in "Xeno"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "Lince Fiote" in "Xeno"
+click button "Lince Fiote" in "Xeno"
+wait for combo "Model" in "Xeno" value "Scripted Brisk*"
+wait for check "On" in "Xeno" checked
 wait rest
-wait for button "Context for this Fiote" in "Fiote Castle" collapsed
-click button "Context for this Fiote" in "Fiote Castle"
-wait for button "Context for this Fiote" in "Fiote Castle" expanded
-wait for check "Use skills" in "Fiote Castle" checked
-expect check "At startup using-skills" in "Fiote Castle" checked
-wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" unchecked
-expect check "Offer the canvas when available" in "Fiote Castle" unchecked
-click check "Offer the canvas when available" in "Fiote Castle"
-wait for check "Offer the canvas when available" in "Fiote Castle" checked
-wait for button "Save changes" in "Fiote Castle"
-click button "Save changes" in "Fiote Castle"
-wait for label "Save state" in "Fiote Castle" value "Saved*"
+wait for button "Context for this Fiote" in "Xeno" collapsed
+click button "Context for this Fiote" in "Xeno"
+wait for button "Context for this Fiote" in "Xeno" expanded
+wait for check "Use skills" in "Xeno" checked
+expect check "At startup using-skills" in "Xeno" checked
+wait for check "Offer Lince tools, including through MCP" in "Xeno" unchecked
+expect check "Offer the canvas when available" in "Xeno" unchecked
+click check "Offer the canvas when available" in "Xeno"
+wait for check "Offer the canvas when available" in "Xeno" checked
+wait for button "Save changes" in "Xeno"
+click button "Save changes" in "Xeno"
+wait for label "Save state" in "Xeno" value "Saved*"
 key Ctrl+N
-wait for field "Message" in "Fiote Castle" focused
+wait for field "Message" in "Xeno" focused
 type "Use the Personal Protein on the nearby graph"
 key Enter
-wait for button "Share nearby layout once" in "Fiote Castle"
-expect button "Allow Protein changes*" in "Fiote Castle" absent
-click button "Share nearby layout once" in "Fiote Castle"
-wait for button "Allow Protein changes*Relation Sand*" in "Fiote Castle"
+wait for button "Share nearby layout once" in "Xeno"
+expect button "Allow Protein changes*" in "Xeno" absent
+click button "Share nearby layout once" in "Xeno"
+wait for button "Allow Protein changes*Relation Sand*" in "Xeno"
 expect group "Relation Sand" count 1
-click button "Allow Protein changes*Relation Sand*" in "Fiote Castle"
-wait for label "Updated the existing graph." in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
+click button "Allow Protein changes*Relation Sand*" in "Xeno"
+wait for label "Updated the existing graph." in "Xeno"
+wait gone button "Stop" in "Xeno"
 wait rest
 expect group "Relation Sand" count 1
-expect button "Workspace access" in "Fiote Castle" value "*can change the selected graph*"
+expect button "Workspace access" in "Xeno" value "*can change the selected graph*"
 wait for button "Fiote graph match"
 expect button "Fiote unrelated record" absent
 emit "edit-query" item "Relation Sand"

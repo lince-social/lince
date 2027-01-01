@@ -20,72 +20,80 @@ wait rest
 key Enter
 wait for button "Fiote" in "Record Castle"
 click button "Fiote" in "Record Castle"
-wait for field "Message" in "Fiote" focused
+wait for field "Message" in "Xeno" focused
 # The new Castle comes into place on the canvas.
 settle 2
 type "Where does adding a contact get confusing?"
-click button "Settings" in "Fiote"
-wait for button "← New thread" in "Fiote"
-expect field "Search" in "Fiote" absent
-click button "Threads" in "Fiote"
-wait for button "Threads" in "Fiote" selected
-click button "← New thread" in "Fiote"
-wait for field "Message" in "Fiote" value "Where does adding a contact get confusing?"
-expect field "Message" in "Fiote" focused
-expect field "Search" in "Fiote" shown
+click button "Settings" in "Xeno"
+wait for button "← New thread" in "Xeno"
+expect field "Search" in "Xeno" absent
+click button "Threads" in "Xeno"
+wait for button "Threads" in "Xeno" selected
+click button "← New thread" in "Xeno"
+wait for field "Message" in "Xeno" value "Where does adding a contact get confusing?"
+expect field "Message" in "Xeno" focused
+expect field "Search" in "Xeno" shown
 
 # 2. The draft becomes the thread's first message. To's picker turns Automatic off: no Fiote
 #    answers this thread for people.
-click button "To" in "Fiote"
+click button "To" in "Xeno"
 wait for button "Automatic" in "To" checked
 click button "Automatic" in "To"
 wait for button "Automatic" in "To" unchecked
 key Escape
 wait gone button "Automatic" in "To"
-expect button "To" in "Fiote" value "No Fiote will answer"
-click field "Message" in "Fiote"
+expect button "To" in "Xeno" value "No Fiote will answer"
+click field "Message" in "Xeno"
 key End
 key Enter
-wait for button "Thread menu" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Where does adding a contact get confusing?"
+wait for button "Thread menu" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Where does adding a contact get confusing?"
 
 # 3. A reply not sent yet survives Settings: "←" names the thread and returns to it.
-click field "Message" in "Fiote"
+click field "Message" in "Xeno"
 type "An unsent reply"
-click button "Settings" in "Fiote"
-wait for button "← Where does adding a contact get confusing?" in "Fiote"
-click button "Fiotes" in "Fiote"
-wait for button "Fiotes" in "Fiote" selected
-click button "← Where does adding a contact get confusing?" in "Fiote"
-wait for button "Thread menu" in "Fiote"
-wait for field "Message" in "Fiote" value "An unsent reply"
+click button "Settings" in "Xeno"
+wait for button "← Where does adding a contact get confusing?" in "Xeno"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "General" in "Xeno" selected
+click button "← Where does adding a contact get confusing?" in "Xeno"
+wait for button "Thread menu" in "Xeno"
+wait for field "Message" in "Xeno" value "An unsent reply"
 
 # 4. Thread details and back: "← Conversation", the reply still there.
-click button "Thread menu" in "Fiote"
+click button "Thread menu" in "Xeno"
 wait for button "Thread details" in "Thread menu"
 click button "Thread details" in "Thread menu"
-wait for label "Thread details" in "Fiote"
-click button "← Conversation" in "Fiote"
-wait for button "Thread menu" in "Fiote"
-wait for field "Message" in "Fiote" value "An unsent reply"
+wait for label "Thread details" in "Xeno"
+click button "← Conversation" in "Xeno"
+wait for button "Thread menu" in "Xeno"
+wait for field "Message" in "Xeno" value "An unsent reply"
 
 # 5. Inside Settings: a Fiote's page goes back to the Fiotes, Connect a provider to Providers.
-click button "Settings" in "Fiote"
-wait for button "Fiotes" in "Fiote"
-click button "Fiotes" in "Fiote"
-wait for button "Lince Fiote" in "Fiote"
-click button "Lince Fiote" in "Fiote"
-wait for button "Back to fiotes" in "Fiote"
-click button "Back to fiotes" in "Fiote"
-wait for button "Development Fiote" in "Fiote"
-click button "Providers" in "Fiote"
-wait for button "Add" in "Fiote"
-click button "Add" in "Fiote"
-wait for label "Connect a provider" in "Fiote"
-click button "Back to providers" in "Fiote"
-wait for button "Add" in "Fiote"
-click button "← Where does adding a contact get confusing?" in "Fiote"
-wait for field "Message" in "Fiote" value "An unsent reply"
+click button "Settings" in "Xeno"
+wait for button "General" in "Xeno"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "Lince Fiote" in "Xeno"
+click button "Lince Fiote" in "Xeno"
+wait for button "Back to fiotes" in "Xeno"
+click button "Back to fiotes" in "Xeno"
+wait for button "Development Fiote" in "Xeno"
+click button "AI" in "Xeno"
+wait for button "Add" in "Xeno"
+click button "Add" in "Xeno"
+wait for label "Connect a provider" in "Xeno"
+click button "Back to providers" in "Xeno"
+wait for button "Add" in "Xeno"
+click button "← Where does adding a contact get confusing?" in "Xeno"
+wait for field "Message" in "Xeno" value "An unsent reply"
 tree
 settle 0.5
 snapshot "conversation"

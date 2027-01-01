@@ -34,7 +34,7 @@ Extension @desk-example "lince.workspace" {
             center [474 165]
             size [310 98]
             state { areas [{
-                text "AT THE WINDOW\nClick the Lynx to open Fiote Castle. In a thread, choose Manifest Lynx from the menu. Set up speech in Voice settings."
+                text "AT THE WINDOW\nClick the Lynx to open Xeno. In a thread, choose Manifest Lynx from the menu. Set up speech in Voice settings."
                 size 14
                 wrap true
                 editable false

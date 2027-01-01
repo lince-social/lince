@@ -36,242 +36,246 @@ wait rest
 key Enter
 wait for button "Fiote" in "Record Castle"
 click button "Fiote" in "Record Castle"
-wait for field "Message" in "Fiote" focused
+wait for field "Message" in "Xeno" focused
 settle 2
-expect group "Fiote" width 880 within 1
-expect group "Fiote" height 660 within 1
-expect label "New thread" in "Fiote" shown
-expect combo "In" in "Fiote" value "Organ redesign"
-expect button "To" in "Fiote" value "Automatic"
-expect any "Lince picks who answers" in "Fiote" shown
+expect group "Xeno" width 880 within 1
+expect group "Xeno" height 660 within 1
+expect label "New thread" in "Xeno" shown
+expect combo "In" in "Xeno" value "Organ redesign"
+expect button "To" in "Xeno" value "Automatic"
+expect any "Lince picks who answers" in "Xeno" shown
 expect field "Title" in "Record Castle" value "Organ redesign"
-wait for button "Thread 1*" in "Fiote"
+wait for button "Thread 1*" in "Xeno"
 
 # 2. New thread: "A Fiote that cannot answer is marked here, before sending, with its repair."
 #    With no account the Development Fiote cannot answer, and connecting is its repair. To's
 #    picker opens at To; Escape gives the keyboard back to To.
-click button "To" in "Fiote"
+click button "To" in "Xeno"
 wait for button "Automatic" in "To" checked
 click button "Development Fiote" in "To"
 wait for button "Development Fiote" in "To" checked
 expect button "Automatic" in "To" unchecked
 key Escape
 wait gone button "Automatic" in "To"
-expect button "To" in "Fiote" focused
-expect button "To" in "Fiote" value "Development Fiote"
-expect any "Development Fiote can't answer" in "Fiote" shown
-expect button "Connect*" in "Fiote" shown
-click button "To" in "Fiote"
+expect button "To" in "Xeno" focused
+expect button "To" in "Xeno" value "Development Fiote"
+expect any "Development Fiote can't answer" in "Xeno" shown
+expect button "Connect*" in "Xeno" shown
+click button "To" in "Xeno"
 wait for button "Automatic" in "To" unchecked
 click button "Automatic" in "To"
 wait for button "Automatic" in "To" checked
 expect button "Development Fiote" in "To" unchecked
 key Escape
 wait gone button "Automatic" in "To"
-expect button "To" in "Fiote" value "Automatic"
+expect button "To" in "Xeno" value "Automatic"
 
 # 3. The no-account moment in a conversation: "The portrait, “Connect a provider to talk with
 #    Fiote” and Connect a provider. Below it, “You can write to people without one”. The composer
 #    works." The seeded thread stores its Fiote (F3, No legacy paths), so To names it.
-click button "Thread 1*" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Thread 1"
-expect any "Connect a provider to talk with Fiote" in "Fiote" shown
-expect button "Connect a provider" in "Fiote" shown
-expect any "You can write to people without one" in "Fiote" shown
-expect button "To" in "Fiote" value "Development Fiote"
-click field "Message" in "Fiote"
+click button "Thread 1*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Thread 1"
+expect any "Connect a provider to talk with Fiote" in "Xeno" shown
+expect button "Connect a provider" in "Xeno" shown
+expect any "You can write to people without one" in "Xeno" shown
+expect button "To" in "Xeno" value "Development Fiote"
+click field "Message" in "Xeno"
 type "Hello"
-expect field "Message" in "Fiote" value "Hello"
+expect field "Message" in "Xeno" value "Hello"
 key Backspace
 key Backspace
 key Backspace
 key Backspace
 key Backspace
-expect field "Message" in "Fiote" value ""
-click button "Connect a provider" in "Fiote"
-wait for label "Connect a provider" in "Fiote"
-click button "← Thread 1" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Thread 1"
+expect field "Message" in "Xeno" value ""
+click button "Connect a provider" in "Xeno"
+wait for label "Connect a provider" in "Xeno"
+click button "← Thread 1" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Thread 1"
 
-# 4. F1, one entry point: Settings → Providers → Add → Connect a provider. "Found on this
+# 4. F1, one entry point: Settings → AI → Providers → Add → Connect a provider. "Found on this
 #    computer" first, then Continue with ChatGPT, then one searchable field for every service that
 #    takes a key; More ways holds the custom endpoint. Ctrl+N first, from wherever part 3 left.
 key Ctrl+N
-wait for label "New thread" in "Fiote"
-click button "Settings" in "Fiote"
-wait for button "← New thread" in "Fiote"
-click button "Providers" in "Fiote"
-wait for button "Providers" in "Fiote" selected
-wait for any "No provider is connected yet." in "Fiote"
-expect tabs "*" in "Fiote" absent
-click button "Add" in "Fiote"
-wait for label "Connect a provider" in "Fiote"
-expect button "Continue with ChatGPT" in "Fiote" shown
-expect field "Search providers" in "Fiote" shown
-click button "More ways" in "Fiote"
-wait for field "Endpoint" in "Fiote"
-click field "Endpoint" in "Fiote"
+wait for field "Thread title" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "← New thread" in "Xeno"
+click button "AI" in "Xeno"
+wait for button "AI" in "Xeno" selected
+wait for any "No provider is connected yet." in "Xeno"
+expect tabs "*" in "Xeno" absent
+click button "Add" in "Xeno"
+wait for label "Connect a provider" in "Xeno"
+expect button "Continue with ChatGPT" in "Xeno" shown
+expect field "Search providers" in "Xeno" shown
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}"
-click button "Connect endpoint" in "Fiote"
+click button "Connect endpoint" in "Xeno"
 settle 3
 # Connected, the page returns to where Add was pressed; a refusal stays here and says why (the
 # tree records it).
 tree
-wait gone button "Connect endpoint" in "Fiote"
-expect label "Connect status" in "Fiote" absent
+wait gone button "Connect endpoint" in "Xeno"
+expect label "Connect status" in "Xeno" absent
 
 # 5. The account: one row with its state and who uses it, no button when healthy. Its page:
 #    Check, Models by human name with the identifier in secondary ink, Send a test message, and
 #    "Answered a test, 10:40" only after a real answer.
 key Ctrl+N
-wait for label "New thread" in "Fiote"
-click button "Settings" in "Fiote"
-wait for button "← New thread" in "Fiote"
-click button "Providers" in "Fiote"
-wait for button "Providers" in "Fiote" selected
+wait for field "Thread title" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "← New thread" in "Xeno"
+click button "AI" in "Xeno"
+wait for button "AI" in "Xeno" selected
 # A custom endpoint's account is named by what it is: "Custom endpoint · host:port", never a key.
-wait for button "Custom endpoint · 127.0.0.1:*" in "Fiote"
-expect any "No key needed" in "Fiote" shown
-expect any "*used by*" in "Fiote" shown
-expect any "No provider is connected yet." in "Fiote" absent
-expect button "Sign in again" in "Fiote" absent
-click button "Custom endpoint · 127.0.0.1:*" in "Fiote"
-wait for button "Check" in "Fiote"
-click button "Check" in "Fiote"
+wait for button "Custom endpoint · 127.0.0.1:*" in "Xeno"
+expect any "No key needed" in "Xeno" shown
+expect any "*used by*" in "Xeno" shown
+expect any "No provider is connected yet." in "Xeno" absent
+expect button "Sign in again" in "Xeno" absent
+click button "Custom endpoint · 127.0.0.1:*" in "Xeno"
+wait for button "Check" in "Xeno"
+click button "Check" in "Xeno"
 # The cached models are already here. Wait for this check to finish.
-wait for label "Account status" in "Fiote" value "Your model is listed. This check sent no message."
-wait for button "Scripted Brisk" in "Fiote"
-expect button "Scripted Careful" in "Fiote" shown
-expect any "brisk-1*" in "Fiote" shown
-expect any "careful-2*" in "Fiote" shown
-expect check "Favorite Scripted Careful" in "Fiote" unchecked
-expect any "Answered a test*" in "Fiote" absent
-click button "Send a test message" in "Fiote"
-wait for any "Answered a test, *" in "Fiote"
-wait for label "Account status" in "Fiote" value "Test reply · *"
-expect label "Test reply · *" in "Fiote" absent
+wait for label "Account status" in "Xeno" value "Your model is listed. This check sent no message."
+wait for button "Scripted Brisk" in "Xeno"
+expect button "Scripted Careful" in "Xeno" shown
+expect any "brisk-1*" in "Xeno" shown
+expect any "careful-2*" in "Xeno" shown
+expect check "Favorite Scripted Careful" in "Xeno" unchecked
+expect any "Answered a test*" in "Xeno" absent
+click button "Send a test message" in "Xeno"
+wait for any "Answered a test, *" in "Xeno"
+wait for label "Account status" in "Xeno" value "Test reply · *"
+expect label "Test reply · *" in "Xeno" absent
 # On a return visit the saved result still appears, exactly once.
-click button "Back to providers" in "Fiote"
-wait for button "Custom endpoint · 127.0.0.1:*" in "Fiote"
-click button "Custom endpoint · 127.0.0.1:*" in "Fiote"
-wait for label "Test reply · *" in "Fiote" count 1
-expect label "Account status" in "Fiote" absent
+click button "Back to providers" in "Xeno"
+wait for button "Custom endpoint · 127.0.0.1:*" in "Xeno"
+click button "Custom endpoint · 127.0.0.1:*" in "Xeno"
+wait for label "Test reply · *" in "Xeno" count 1
+expect label "Account status" in "Xeno" absent
 
 # 6. F1 exit check: a Fiote, Design, takes the second model without typing an ID; the Save bar
 #    says "Unsaved: Model", then "Saved"; leave and come back, still chosen. A new Fiote is turned
 #    on beside its state ("Turn on"), as a person does.
-click button "Fiotes" in "Fiote"
-wait for button "Fiotes" in "Fiote" selected
-wait for button "Lince Fiote" in "Fiote"
-click button "Add" in "Fiote"
-wait for field "Name" in "Fiote" focused
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "General" in "Xeno" selected
+wait for button "Lince Fiote" in "Xeno"
+click button "Add" in "Xeno"
+wait for field "Name" in "Xeno" focused
 type "Design"
 key Enter
-wait for button "Back to fiotes" in "Fiote"
-wait for combo "Model" in "Fiote"
-expect button "Save changes" in "Fiote" absent
-click combo "Model" in "Fiote"
+wait for button "Back to fiotes" in "Xeno"
+wait for combo "Model" in "Xeno"
+expect button "Save changes" in "Xeno" absent
+click combo "Model" in "Xeno"
 wait for field "Search Model" in "Model choices" focused
 expect row "Scripted Brisk*" in "Model choices" shown
 expect row "Scripted Careful*" in "Model choices" shown
 click row "*areful*" in "Model choices"
 wait gone field "Search Model"
-wait for combo "Model" in "Fiote" value "Scripted Careful*"
-wait for button "Save changes" in "Fiote"
-expect any "Unsaved: Model" in "Fiote" shown
-expect button "Cancel" in "Fiote" shown
-click button "Save changes" in "Fiote"
-wait for label "Save state" in "Fiote" value "Saved*"
-expect combo "Model" in "Fiote" value "Scripted Careful*"
-click button "Turn on" in "Fiote"
-wait for button "Save changes" in "Fiote"
-expect any "Unsaved: On" in "Fiote" shown
-click button "Save changes" in "Fiote"
-wait for label "Save state" in "Fiote" value "Saved*"
-wait for any "Ready" in "Fiote"
-expect check "On" in "Fiote" checked
-expect combo "Model" in "Fiote" value "Scripted Careful*"
-click button "Back to fiotes" in "Fiote"
-wait for button "Design" in "Fiote"
-click button "Design" in "Fiote"
-wait for combo "Model" in "Fiote" value "Scripted Careful*"
-expect any "Ready" in "Fiote" shown
-expect check "On" in "Fiote" checked
+wait for combo "Model" in "Xeno" value "Scripted Careful*"
+wait for button "Save changes" in "Xeno"
+expect any "Unsaved: Model" in "Xeno" shown
+expect button "Cancel" in "Xeno" shown
+click button "Save changes" in "Xeno"
+wait for label "Save state" in "Xeno" value "Saved*"
+expect combo "Model" in "Xeno" value "Scripted Careful*"
+click button "Turn on" in "Xeno"
+wait for button "Save changes" in "Xeno"
+expect any "Unsaved: On" in "Xeno" shown
+click button "Save changes" in "Xeno"
+wait for label "Save state" in "Xeno" value "Saved*"
+wait for any "Ready" in "Xeno"
+expect check "On" in "Xeno" checked
+expect combo "Model" in "Xeno" value "Scripted Careful*"
+click button "Back to fiotes" in "Xeno"
+wait for button "Design" in "Xeno"
+click button "Design" in "Xeno"
+wait for combo "Model" in "Xeno" value "Scripted Careful*"
+expect any "Ready" in "Xeno" shown
+expect check "On" in "Xeno" checked
 
 # 7. A second Fiote, Research, uses the same account without signing in: the first model, found
 #    by its search; and Lince Fiote, the one Automatic picks, the same model.
-click button "Back to fiotes" in "Fiote"
-wait for button "Lince Fiote" in "Fiote"
-click button "Add" in "Fiote"
-wait for field "Name" in "Fiote" focused
+click button "Back to fiotes" in "Xeno"
+wait for button "Lince Fiote" in "Xeno"
+click button "Add" in "Xeno"
+wait for field "Name" in "Xeno" focused
 type "Research"
 key Enter
-wait for button "Back to fiotes" in "Fiote"
-wait for combo "Model" in "Fiote"
-click combo "Model" in "Fiote"
+wait for button "Back to fiotes" in "Xeno"
+wait for combo "Model" in "Xeno"
+click combo "Model" in "Xeno"
 wait for field "Search Model" in "Model choices" focused
 type "brisk"
 wait gone row "*areful*" in "Model choices"
 click row "*risk*" in "Model choices"
-wait for combo "Model" in "Fiote" value "Scripted Brisk*"
-click button "Turn on" in "Fiote"
-wait for button "Save changes" in "Fiote"
-expect any "Unsaved: On, Model" in "Fiote" shown
-click button "Save changes" in "Fiote"
-wait for label "Save state" in "Fiote" value "Saved*"
-wait for any "Ready" in "Fiote"
-click button "Back to fiotes" in "Fiote"
-wait for button "Lince Fiote" in "Fiote"
-click button "Lince Fiote" in "Fiote"
-wait for combo "Model" in "Fiote"
-click combo "Model" in "Fiote"
+wait for combo "Model" in "Xeno" value "Scripted Brisk*"
+click button "Turn on" in "Xeno"
+wait for button "Save changes" in "Xeno"
+expect any "Unsaved: On, Model" in "Xeno" shown
+click button "Save changes" in "Xeno"
+wait for label "Save state" in "Xeno" value "Saved*"
+wait for any "Ready" in "Xeno"
+click button "Back to fiotes" in "Xeno"
+wait for button "Lince Fiote" in "Xeno"
+click button "Lince Fiote" in "Xeno"
+wait for combo "Model" in "Xeno"
+click combo "Model" in "Xeno"
 wait for field "Search Model" in "Model choices" focused
 type "brisk"
 wait gone row "*areful*" in "Model choices"
 click row "*risk*" in "Model choices"
-wait for combo "Model" in "Fiote" value "Scripted Brisk*"
-click button "Turn on" in "Fiote"
-wait for button "Save changes" in "Fiote"
-click button "Save changes" in "Fiote"
-wait for label "Save state" in "Fiote" value "Saved*"
-wait for any "Ready" in "Fiote"
+wait for combo "Model" in "Xeno" value "Scripted Brisk*"
+click button "Turn on" in "Xeno"
+wait for button "Save changes" in "Xeno"
+click button "Save changes" in "Xeno"
+wait for label "Save state" in "Xeno" value "Saved*"
+wait for any "Ready" in "Xeno"
 
 # 8. F2, the normal path: New thread → type → Enter. In is the Record; Design in To has one line
 #    for its model and thinking, by the model's human name. The thread is created with the first
 #    message and named from it; Design answers with its own model.
 key Ctrl+N
-wait for label "New thread" in "Fiote"
-wait for field "Message" in "Fiote" focused
-expect combo "In" in "Fiote" value "Organ redesign"
-expect button "To" in "Fiote" value "Automatic"
-click button "To" in "Fiote"
+wait for field "Thread title" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect combo "In" in "Xeno" value "Organ redesign"
+expect button "To" in "Xeno" value "Automatic"
+click button "To" in "Xeno"
 wait for button "Automatic" in "To" checked
 click button "Design" in "To"
 wait for button "Design" in "To" checked
 expect button "Automatic" in "To" unchecked
 key Escape
 wait gone button "Automatic" in "To"
-expect button "To" in "Fiote" value "Design"
-expect combo "Model for Design" in "Fiote" value "Scripted Careful*"
-expect any "Design can't answer" in "Fiote" absent
-click field "Message" in "Fiote"
+expect button "To" in "Xeno" value "Design"
+expect combo "Model for Design" in "Xeno" value "Scripted Careful*"
+expect any "Design can't answer" in "Xeno" absent
+click field "Message" in "Xeno"
 type "Where does adding a contact get confusing?"
 key Enter
-wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
-wait for button "Organ redesign" in "Fiote"
-wait for label "Scripted Careful answers*Where does adding*" in "Fiote"
-expect label "Where does adding a contact get confusing?" in "Fiote" shown
-expect button "To" in "Fiote" value "Design"
-expect image "Design" in "Fiote" shown
-wait for button "Thread model" in "Fiote" value "careful-2"
-wait for button "Go to your message 1" in "Fiote" value "Where does adding a contact*"
-expect combo "Model for Design" in "Fiote" absent
-expect field "Message" in "Fiote" focused
+wait for field "Thread title" in "Xeno" value "Where does adding a contact*"
+wait for button "Organ redesign" in "Xeno"
+wait for label "Scripted Careful answers*Where does adding*" in "Xeno"
+expect label "Where does adding a contact get confusing?" in "Xeno" shown
+expect button "To" in "Xeno" value "Design"
+expect image "Design" in "Xeno" shown
+wait for button "Thread model" in "Xeno" value "careful-2"
+wait for button "Go to your message 1" in "Xeno" value "Where does adding a contact*"
+expect combo "Model for Design" in "Xeno" absent
+expect field "Message" in "Xeno" focused
 
 # 9. The sidebar row: faces, title, one line (the source Record at rest) and when; its
 #    accessible name says all of it. Pin it from …: Pinned, and the source still shows.
-wait for button "Where does adding a contact* · Organ redesign · *" in "Fiote"
-click button "Thread menu" in "Fiote"
+wait for button "Where does adding a contact* · Organ redesign · *" in "Xeno"
+click button "Thread menu" in "Xeno"
 wait for button "Pin" in "Thread menu"
 expect button "Rename" in "Thread menu" shown
 expect button "Call" in "Thread menu" shown
@@ -280,21 +284,21 @@ expect button "Thread details" in "Thread menu" shown
 expect button "Delete thread" in "Thread menu" shown
 click button "Pin" in "Thread menu"
 wait gone button "Pin" in "Thread menu"
-wait for label "Pinned" in "Fiote"
-wait for button "Where does adding a contact* · Organ redesign · *" in "Fiote"
+wait for label "Pinned" in "Xeno"
+wait for button "Where does adding a contact* · Organ redesign · *" in "Xeno"
 
 # 10. Search and filters. Focusing Search opens the filters (Record, Protein, participant, this
-#     workspace, Group by Record); an active filter is one removable line with its count; a search
+#     workspace, Group threads); an active filter is one removable line with its count; a search
 #     that finds nothing says so with Clear filter, never the first-use message.
-click field "Search" in "Fiote"
-expect combo "Record" in "Fiote" shown
-expect combo "Participant" in "Fiote" shown
-expect any "Protein*" in "Fiote" shown
-expect button "Group by Record" in "Fiote" shown
+click field "Search" in "Xeno"
+expect combo "Record" in "Xeno" shown
+expect combo "Participant" in "Xeno" shown
+expect any "Protein*" in "Xeno" shown
+expect button "Group threads" in "Xeno" shown
 type "contact"
-wait for label "Threads found" in "Fiote" value "“contact” · 1 thread"
-expect button "Thread 1*" in "Fiote" absent
-expect button "Where does adding a contact*" in "Fiote" shown
+wait for label "Threads found" in "Xeno" value "“contact” · 1 thread"
+expect button "Thread 1*" in "Xeno" absent
+expect button "Where does adding a contact*" in "Xeno" shown
 key Backspace
 key Backspace
 key Backspace
@@ -302,144 +306,144 @@ key Backspace
 key Backspace
 key Backspace
 key Backspace
-wait gone label "Threads found" in "Fiote"
+wait gone label "Threads found" in "Xeno"
 type "zzqx"
-wait for label "Threads found" in "Fiote" value "No threads match “zzqx”"
-expect any "Connect a provider to talk with Fiote" in "Fiote" absent
-click button "Clear filter" in "Fiote"
-wait gone label "Threads found" in "Fiote"
-expect field "Search" in "Fiote" value ""
-click field "Search" in "Fiote"
-choose combo "Participant" in "Fiote" "Design"
-wait for label "Threads found" in "Fiote" value "Design · 1 thread"
-expect button "Thread 1*" in "Fiote" absent
-click button "Clear filters" in "Fiote"
-wait gone label "Threads found" in "Fiote"
-wait for button "Thread 1*" in "Fiote"
+wait for label "Threads found" in "Xeno" value "No threads match “zzqx”"
+expect any "Connect a provider to talk with Fiote" in "Xeno" absent
+click button "Clear filter" in "Xeno"
+wait gone label "Threads found" in "Xeno"
+expect field "Search" in "Xeno" value ""
+click field "Search" in "Xeno"
+choose combo "Participant" in "Xeno" "Design"
+wait for label "Threads found" in "Xeno" value "Design · 1 thread"
+expect button "Thread 1*" in "Xeno" absent
+click button "Clear filters" in "Xeno"
+wait gone label "Threads found" in "Xeno"
+wait for button "Thread 1*" in "Xeno"
 
 # 11. Thread details: five short sections, each with its current answer: Who answers (each Fiote
 #     with its model, and Use Fiote's settings again), Instructions, Use (tokens per reply, cost
 #     when reported, "Not reported" when not), Folders, Outside access. Escape returns.
-click button "Where does adding a contact*" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
-click button "Thread menu" in "Fiote"
+click button "Where does adding a contact*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Where does adding a contact*"
+click button "Thread menu" in "Xeno"
 wait for button "Thread details" in "Thread menu"
 click button "Thread details" in "Thread menu"
-wait for label "Thread details" in "Fiote"
-expect label "Who answers" in "Fiote" shown
-expect label "Instructions" in "Fiote" shown
-expect label "Use" in "Fiote" shown
-expect label "Folders" in "Fiote" shown
-expect label "Outside access" in "Fiote" shown
-expect combo "Model for Design" in "Fiote" value "Scripted Careful*"
-expect button "Use Fiote's settings again" in "Fiote" shown
-expect button "Requests and costs" in "Fiote" collapsed
-click button "Requests and costs" in "Fiote"
-wait for button "Requests and costs" in "Fiote" expanded
-expect any "*tokens*" in "Fiote" shown
-expect any "*Not reported*" in "Fiote" shown
+wait for label "Thread details" in "Xeno"
+expect label "Who answers" in "Xeno" shown
+expect label "Instructions" in "Xeno" shown
+expect label "Use" in "Xeno" shown
+expect label "Folders" in "Xeno" shown
+expect label "Outside access" in "Xeno" shown
+expect combo "Model for Design" in "Xeno" value "Scripted Careful*"
+expect button "Use Fiote's settings again" in "Xeno" shown
+expect button "Requests and costs" in "Xeno" collapsed
+click button "Requests and costs" in "Xeno"
+wait for button "Requests and costs" in "Xeno" expanded
+expect any "*tokens*" in "Xeno" shown
+expect any "*Not reported*" in "Xeno" shown
 key Escape
-wait for button "Thread menu" in "Fiote" focused
-expect label "Thread details" in "Fiote" absent
+wait for button "Thread menu" in "Xeno" focused
+expect label "Thread details" in "Xeno" absent
 
 # 12. A mention for one message (F3, Addressing): @Research picked from the list; To says
 #     "Design, Research this time"; both answer once; the next untagged message returns to Design.
-click field "Message" in "Fiote"
+click field "Message" in "Xeno"
 type "@Res"
 wait for button "@* · Research"
 click button "@* · Research"
 type "what do you think about the page?"
-wait for button "To" in "Fiote" value "Design, Research this time"
+wait for button "To" in "Xeno" value "Design, Research this time"
 key Enter
-wait for label "Scripted Careful answers*what do*" in "Fiote"
-wait for label "Scripted Brisk answers*what do*" in "Fiote"
-wait for button "To" in "Fiote" value "Design"
-click field "Message" in "Fiote"
+wait for label "Scripted Careful answers*what do*" in "Xeno"
+wait for label "Scripted Brisk answers*what do*" in "Xeno"
+wait for button "To" in "Xeno" value "Design"
+click field "Message" in "Xeno"
 type "Thanks, noted."
 key Enter
-wait for label "Scripted Careful answers*Thanks, noted*" in "Fiote"
+wait for label "Scripted Careful answers*Thanks, noted*" in "Xeno"
 sleep 3
-expect label "Scripted Brisk answers*Thanks, noted*" in "Fiote" absent
-expect label "Scripted Careful answers*what do*" in "Fiote" count 1
-expect label "Scripted Brisk answers*what do*" in "Fiote" count 1
+expect label "Scripted Brisk answers*Thanks, noted*" in "Xeno" absent
+expect label "Scripted Careful answers*what do*" in "Xeno" count 1
+expect label "Scripted Brisk answers*what do*" in "Xeno" count 1
 
 # 13. Fiotes talk to each other: Design's reply mentions Research, who answers once in the same
 #     thread; the row says "Design and Research are talking · 1 of 4" meanwhile.
-click field "Message" in "Fiote"
+click field "Message" in "Xeno"
 type "Bring in Research on this, slowly."
 key Enter
-wait for any "*over to you. Take it slow*" in "Fiote"
-wait for button "Where does adding a contact* · *are talking · * of 4*" in "Fiote"
-wait for label "Scripted Brisk answers*Design wrote: Research, over to*" in "Fiote"
-wait gone button "* · *are talking · *" in "Fiote"
+wait for any "*over to you. Take it slow*" in "Xeno"
+wait for button "Where does adding a contact* · *are talking · * of 4*" in "Xeno"
+wait for label "Scripted Brisk answers*Design wrote: Research, over to*" in "Xeno"
+wait gone button "* · *are talking · *" in "Xeno"
 sleep 3
-expect label "Scripted Brisk answers*Design wrote: Research, over to*" in "Fiote" count 1
+expect label "Scripted Brisk answers*Design wrote: Research, over to*" in "Xeno" count 1
 
 # 14. Working, Waiting and Stop (Settled choices): while Design writes, "Design is working" in
 #     the row and the conversation, and Stop; a message sent meanwhile is posted at once and says
 #     "Waits for Design"; Stop ends the reply and clears what waited: nothing follows by itself.
-click field "Message" in "Fiote"
+click field "Message" in "Xeno"
 type "Take it slow and explain the form."
 key Enter
-wait for label "Who is writing" in "Fiote" value "Design is working…"
-wait for button "Where does adding a contact* · Design is working · *" in "Fiote"
-expect button "Stop" in "Fiote" shown
+wait for label "Who is writing" in "Xeno" value "Design is working…"
+wait for button "Where does adding a contact* · Design is working · *" in "Xeno"
+expect button "Stop" in "Xeno" shown
 type "One more thing."
 key Enter
-wait for any "*Waits for Design*" in "Fiote"
-expect label "One more thing." in "Fiote" shown
-click button "Stop" in "Fiote"
-wait gone button "Stop" in "Fiote"
-wait for button "Where does adding a contact* · Stopped · *" in "Fiote"
-wait gone any "*Waits for Design*" in "Fiote"
+wait for any "*Waits for Design*" in "Xeno"
+expect label "One more thing." in "Xeno" shown
+click button "Stop" in "Xeno"
+wait gone button "Stop" in "Xeno"
+wait for button "Where does adding a contact* · Stopped · *" in "Xeno"
+wait gone any "*Waits for Design*" in "Xeno"
 sleep 3
-expect label "Scripted Careful answers*One more thing*" in "Fiote" absent
+expect label "Scripted Careful answers*One more thing*" in "Xeno" absent
 
 # 15. A reply fails: in its place "Design couldn't answer" with its reason and Ask again; the
 #     thread needs you. Ask again asks only Design, and the message stays single.
-click field "Message" in "Fiote"
+click field "Message" in "Xeno"
 type "This should fail once."
 key Enter
-wait for button "Ask Design again" in "Fiote"
-expect any "Design couldn't answer*" in "Fiote" shown
-wait for label "Needs you" in "Fiote"
-click button "Ask Design again" in "Fiote"
-wait for label "Scripted Careful answers*This should fail once*" in "Fiote"
-wait gone button "Ask Design again" in "Fiote"
-wait gone label "Needs you" in "Fiote"
-expect label "This should fail once." in "Fiote" count 1
+wait for button "Ask Design again" in "Xeno"
+expect any "Design couldn't answer*" in "Xeno" shown
+wait for label "Needs you" in "Xeno"
+click button "Ask Design again" in "Xeno"
+wait for label "Scripted Careful answers*This should fail once*" in "Xeno"
+wait gone button "Ask Design again" in "Xeno"
+wait gone label "Needs you" in "Xeno"
+expect label "This should fail once." in "Xeno" count 1
 
 # 16. Automatic: New thread starts with the last recipients here (Design); Automatic instead
 #     shows "Lince picks who answers" and no model lines; exactly one Fiote answers.
 key Ctrl+N
-wait for label "New thread" in "Fiote"
-expect combo "In" in "Fiote" value "Organ redesign"
-expect button "To" in "Fiote" value "Design"
-click button "To" in "Fiote"
+wait for field "Thread title" in "Xeno"
+expect combo "In" in "Xeno" value "Organ redesign"
+expect button "To" in "Xeno" value "Design"
+click button "To" in "Xeno"
 wait for button "Design" in "To" checked
 click button "Automatic" in "To"
 wait for button "Automatic" in "To" checked
 expect button "Design" in "To" unchecked
 key Escape
 wait gone button "Automatic" in "To"
-expect button "To" in "Fiote" value "Automatic"
-expect any "Lince picks who answers" in "Fiote" shown
-expect any "Model for *" in "Fiote" absent
-click field "Message" in "Fiote"
+expect button "To" in "Xeno" value "Automatic"
+expect any "Lince picks who answers" in "Xeno" shown
+expect any "Model for *" in "Xeno" absent
+click field "Message" in "Xeno"
 type "Who should review the contact page?"
 key Enter
-wait for field "Thread title" in "Fiote" value "Who should review the contact*"
-wait for label "Scripted * answers*Who should review*" in "Fiote"
+wait for field "Thread title" in "Xeno" value "Who should review the contact*"
+wait for label "Scripted * answers*Who should review*" in "Xeno"
 sleep 3
-expect label "Scripted * answers*Who should review*" in "Fiote" count 1
+expect label "Scripted * answers*Who should review*" in "Xeno" count 1
 
 # 17. Two Fiotes in To ("Review this": Design and Research each respond once). Then Stop with
 #     two replies opens the names and Stop all: stopping Design lets Research go on; Stop all
 #     ends both.
 key Ctrl+N
-wait for label "New thread" in "Fiote"
-expect button "To" in "Fiote" value "Automatic"
-click button "To" in "Fiote"
+wait for field "Thread title" in "Xeno"
+expect button "To" in "Xeno" value "Automatic"
+click button "To" in "Xeno"
 wait for button "Automatic" in "To" checked
 click button "Design" in "To"
 click button "Research" in "To"
@@ -447,214 +451,218 @@ wait for button "Research" in "To" checked
 expect button "Design" in "To" checked
 key Escape
 wait gone button "Automatic" in "To"
-expect button "To" in "Fiote" value "Design, Research"
-expect combo "Model for Design" in "Fiote" value "Scripted Careful*"
-expect combo "Model for Research" in "Fiote" value "Scripted Brisk*"
-click field "Message" in "Fiote"
+expect button "To" in "Xeno" value "Design, Research"
+expect combo "Model for Design" in "Xeno" value "Scripted Careful*"
+expect combo "Model for Research" in "Xeno" value "Scripted Brisk*"
+click field "Message" in "Xeno"
 type "Review this, please."
 key Enter
-wait for field "Thread title" in "Fiote" value "Review this, please."
-wait for button "To" in "Fiote" value "Design, Research"
-wait for label "Scripted Careful answers*Review this*" in "Fiote"
-wait for label "Scripted Brisk answers*Review this*" in "Fiote"
+wait for field "Thread title" in "Xeno" value "Review this, please."
+wait for button "To" in "Xeno" value "Design, Research"
+wait for label "Scripted Careful answers*Review this*" in "Xeno"
+wait for label "Scripted Brisk answers*Review this*" in "Xeno"
 sleep 3
-expect label "Scripted Careful answers*Review this*" in "Fiote" count 1
-expect label "Scripted Brisk answers*Review this*" in "Fiote" count 1
-click field "Message" in "Fiote"
+expect label "Scripted Careful answers*Review this*" in "Xeno" count 1
+expect label "Scripted Brisk answers*Review this*" in "Xeno" count 1
+click field "Message" in "Xeno"
 type "Slowly, both of you."
 key Enter
-wait for label "Who is writing" in "Fiote" value "* and * are working…"
-click button "Stop" in "Fiote"
+wait for label "Who is writing" in "Xeno" value "* and * are working…"
+click button "Stop" in "Xeno"
 wait for button "Stop Design"
 expect button "Stop Research" shown
 expect button "Stop all" shown
 click button "Stop Design"
-wait for label "Who is writing" in "Fiote" value "Research is working…"
-wait for label "Scripted Brisk answers*Slowly, both*" in "Fiote"
-wait gone button "Stop" in "Fiote"
-click field "Message" in "Fiote"
+wait for label "Who is writing" in "Xeno" value "Research is working…"
+wait for label "Scripted Brisk answers*Slowly, both*" in "Xeno"
+wait gone button "Stop" in "Xeno"
+click field "Message" in "Xeno"
 type "Slowly again, both."
 key Enter
-wait for label "Who is writing" in "Fiote" value "* and * are working…"
-click button "Stop" in "Fiote"
+wait for label "Who is writing" in "Xeno" value "* and * are working…"
+click button "Stop" in "Xeno"
 wait for button "Stop all"
 click button "Stop all"
-wait gone button "Stop" in "Fiote"
-wait for button "Review this, please.* · Stopped · *" in "Fiote"
-wait gone label "Fiote status" in "Fiote"
+wait gone button "Stop" in "Xeno"
+wait for button "Review this, please.* · Stopped · *" in "Xeno"
+wait gone label "Fiote status" in "Xeno"
 
 # 18. Keyboard (F2). Test the recipient picker beside the title, the
 #     project access shortcut, and the inline composer in visual order.
-click button "Where does adding a contact*" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
-wait for button "Organ redesign" in "Fiote"
+click button "Where does adding a contact*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Where does adding a contact*"
+wait for button "Organ redesign" in "Xeno"
 wait rest
-click field "Thread title" in "Fiote"
+click field "Thread title" in "Xeno"
 key Shift+Tab
-expect button "To" in "Fiote" focused
+expect button "To" in "Xeno" focused
 key Enter
 wait for button "Always · Design"
 expect button "When mentioned · Research" shown
 key Escape
 wait gone button "Always · Design"
-expect button "To" in "Fiote" focused
+expect button "To" in "Xeno" focused
 key Tab
-expect field "Thread title" in "Fiote" focused
+expect field "Thread title" in "Xeno" focused
 key Tab
-expect button "Organ redesign" in "Fiote" focused
+expect button "Organ redesign" in "Xeno" focused
 key Tab
-expect button "No folder" in "Fiote" focused
+expect button "No folder" in "Xeno" focused
 key Tab
-expect button "Thread menu" in "Fiote" focused
-click field "Message" in "Fiote"
+expect button "Thread menu" in "Xeno" focused
+click field "Message" in "Xeno"
 key Shift+Tab
-expect button "Add to message" in "Fiote" focused
+expect button "Add to message" in "Xeno" focused
 key Tab
-expect field "Message" in "Fiote" focused
+expect field "Message" in "Xeno" focused
 key Tab
-expect button "Send message" in "Fiote" focused
+expect button "Send message" in "Xeno" focused
 
 # 19. The draft survives Settings and back ("← title" returns to the same thread and draft).
-click field "Message" in "Fiote"
+click field "Message" in "Xeno"
 type "An unsent note"
-click button "Settings" in "Fiote"
-wait for button "← Where does adding a contact*" in "Fiote"
-expect field "Search" in "Fiote" absent
-click button "Threads" in "Fiote"
-wait for button "Threads" in "Fiote" selected
-click button "← Where does adding a contact*" in "Fiote"
-wait for field "Message" in "Fiote" value "An unsent note"
-expect field "Message" in "Fiote" focused
-expect field "Thread title" in "Fiote" value "Where does adding a contact*"
+click button "Settings" in "Xeno"
+wait for button "← Where does adding a contact*" in "Xeno"
+expect field "Search" in "Xeno" absent
+click button "Threads" in "Xeno"
+wait for button "Threads" in "Xeno" selected
+click button "← Where does adding a contact*" in "Xeno"
+wait for field "Message" in "Xeno" value "An unsent note"
+expect field "Message" in "Xeno" focused
+expect field "Thread title" in "Xeno" value "Where does adding a contact*"
 
 # 20. Quiet at rest (F4): an idle thread without workspace access, at 880 × 660, exposes only
 #     Search, New thread, the visible rows, Settings, title, source, …, To, the message field, +
 #     and Send, with Copy on both messages. Fields:
 #     Search, the title, the message. Nothing moves, nothing asks the Cell.
-click button "Who should review the contact*" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Who should review the contact*"
+click button "Who should review the contact*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Who should review the contact*"
 settle 2
-expect group "Fiote" width 880 within 1
-expect group "Fiote" height 660 within 1
-wait for list "Threads" in "Fiote" value "4 threads"
-expect button "Copy message" in "Fiote" absent
-expect button "Inspect context" in "Fiote" collapsed
-expect button "Hide Working threads" in "Fiote" value "0"
-expect button "Hide Ready threads" in "Fiote" value "4"
-expect button "Hide Checked threads" in "Fiote" value "0"
-expect button "Check Where does adding a contact get confusing?" in "Fiote" unchecked
-expect button "Check Who should review the contact page?" in "Fiote" unchecked
-expect button "Check Review this, please." in "Fiote" unchecked
-expect button "Check Thread 1" in "Fiote" unchecked
-expect button "Working directory" in "Fiote" shown
-expect button "Thread model" in "Fiote" shown
-expect button "Reasoning effort" in "Fiote" shown
-expect button "Thread activity" in "Fiote" shown
-expect button "Tokens per second" in "Fiote" shown
-expect button "Customize status bar" in "Fiote" shown
-expect button "Go to your message 1" in "Fiote" value "Who should review the contact page?"
-expect button "*" in "Fiote" showing 26
-expect field "*" in "Fiote" showing 3
-expect combo "*" in "Fiote" absent
-expect check "*" in "Fiote" absent
-expect slider "*" in "Fiote" absent
-expect tabs "*" in "Fiote" absent
-expect any "Workspace access" in "Fiote" absent
-expect button "Stop" in "Fiote" absent
-expect button "Ask * again" in "Fiote" absent
-expect any "Model for *" in "Fiote" absent
+expect group "Xeno" width 880 within 1
+expect group "Xeno" height 660 within 1
+wait for list "Threads" in "Xeno" value "4 threads"
+expect button "Copy message" in "Xeno" absent
+expect button "Inspect context" in "Xeno" collapsed
+expect button "Hide Working threads" in "Xeno" value "0"
+expect button "Hide Ready threads" in "Xeno" value "4"
+expect button "Hide Checked threads" in "Xeno" value "0"
+expect button "Check Where does adding a contact get confusing?" in "Xeno" unchecked
+expect button "Check Who should review the contact page?" in "Xeno" unchecked
+expect button "Check Review this, please." in "Xeno" unchecked
+expect button "Check Thread 1" in "Xeno" unchecked
+expect button "Working directory" in "Xeno" shown
+expect button "Thread model" in "Xeno" shown
+expect button "Reasoning effort" in "Xeno" shown
+expect button "Thread activity" in "Xeno" shown
+expect button "Tokens per second" in "Xeno" shown
+expect button "Customize status bar" in "Xeno" shown
+expect button "Go to your message 1" in "Xeno" value "Who should review the contact page?"
+expect button "*" in "Xeno" showing 26
+expect field "*" in "Xeno" showing 3
+expect combo "*" in "Xeno" absent
+expect check "*" in "Xeno" absent
+expect slider "*" in "Xeno" absent
+expect tabs "*" in "Xeno" absent
+expect any "Workspace access" in "Xeno" absent
+expect button "Stop" in "Xeno" absent
+expect button "Ask * again" in "Xeno" absent
+expect any "Model for *" in "Xeno" absent
 wait rest
 idle 3
 
 # 21. Two threads with Design. Override one, use it, then remove only its override.
-click button "Where does adding a contact*" in "Fiote"
-wait for field "Message" in "Fiote" value "An unsent note"
-click button "Thread menu" in "Fiote"
+click button "Where does adding a contact*" in "Xeno"
+wait for field "Message" in "Xeno" value "An unsent note"
+click button "Thread menu" in "Xeno"
 click button "Thread details" in "Thread menu"
-wait for combo "Model for Design" in "Fiote" value "Scripted Careful*"
-click combo "Model for Design" in "Fiote"
+wait for combo "Model for Design" in "Xeno" value "Scripted Careful*"
+click combo "Model for Design" in "Xeno"
 wait for field "Search Model for Design" in "Model for Design choices" focused
 type "brisk-1"
 wait gone row "Scripted Careful*" in "Model for Design choices"
 wait for row "Scripted Brisk*" in "Model for Design choices"
 key Enter
-wait for combo "Model for Design" in "Fiote" value "Scripted Brisk*"
-expect button "Use Fiote's settings again" in "Fiote" shown
+wait for combo "Model for Design" in "Xeno" value "Scripted Brisk*"
+expect button "Use Fiote's settings again" in "Xeno" shown
 tree
 key Escape
-wait for field "Message" in "Fiote" value "An unsent note"
-click field "Message" in "Fiote"
+wait for field "Message" in "Xeno" value "An unsent note"
+click field "Message" in "Xeno"
 key Ctrl+A
 type "Local override"
 key Enter
-wait for label "Scripted Brisk answers*Local override*" in "Fiote"
-click button "Thread menu" in "Fiote"
+wait for label "Scripted Brisk answers*Local override*" in "Xeno"
+click button "Thread menu" in "Xeno"
 click button "Thread details" in "Thread menu"
-wait for combo "Model for Design" in "Fiote" value "Scripted Brisk*"
-click button "Use Fiote's settings again" in "Fiote"
-wait gone button "Use Fiote's settings again" in "Fiote"
+wait for combo "Model for Design" in "Xeno" value "Scripted Brisk*"
+click button "Use Fiote's settings again" in "Xeno"
+wait gone button "Use Fiote's settings again" in "Xeno"
 key Escape
-click button "Review this, please.*" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Review this, please.*"
-click button "Thread menu" in "Fiote"
+click button "Review this, please.*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Review this, please.*"
+click button "Thread menu" in "Xeno"
 click button "Thread details" in "Thread menu"
-wait for combo "Model for Design" in "Fiote" value "Scripted Careful*"
-expect combo "Model for Research" in "Fiote" value "Scripted Brisk*"
-expect button "Use Fiote's settings again" in "Fiote" count 2
+wait for combo "Model for Design" in "Xeno" value "Scripted Careful*"
+expect combo "Model for Research" in "Xeno" value "Scripted Brisk*"
+expect button "Use Fiote's settings again" in "Xeno" count 2
 key Escape
-click button "Where does adding a contact*" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
-click button "Thread menu" in "Fiote"
+click button "Where does adding a contact*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Where does adding a contact*"
+click button "Thread menu" in "Xeno"
 click button "Thread details" in "Thread menu"
-wait for combo "Model for Design" in "Fiote"
-expect button "Use Fiote's settings again" in "Fiote" absent
+wait for combo "Model for Design" in "Xeno"
+expect button "Use Fiote's settings again" in "Xeno" absent
 tree
 key Escape
-click field "Message" in "Fiote"
+click field "Message" in "Xeno"
 type "Back to defaults"
 key Enter
-wait for label "Scripted Careful answers*Back to defaults*" in "Fiote"
-click field "Message" in "Fiote"
+wait for label "Scripted Careful answers*Back to defaults*" in "Xeno"
+click field "Message" in "Xeno"
 type "An unsent note"
 
 # Five clicks from the conversation to a saved model. Reopen to read it back.
-click button "Settings" in "Fiote"
-click button "Fiotes" in "Fiote"
-wait for button "Change model for Design" in "Fiote"
-click button "Change model for Design" in "Fiote"
+click button "Settings" in "Xeno"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "Change model for Design" in "Xeno"
+click button "Change model for Design" in "Xeno"
 wait for field "Search Model" in "Model choices" focused
 click row "*risk*" in "Model choices"
-wait for button "Save changes" in "Fiote"
-click button "Save changes" in "Fiote"
-wait for label "Save state" in "Fiote" value "Saved*"
-click button "Back to fiotes" in "Fiote"
-wait for button "Design" in "Fiote"
+wait for button "Save changes" in "Xeno"
+click button "Save changes" in "Xeno"
+wait for label "Save state" in "Xeno" value "Saved*"
+click button "Back to fiotes" in "Xeno"
+wait for button "Design" in "Xeno"
 wait rest
-click button "Design" in "Fiote"
-wait for combo "Model" in "Fiote" value "Scripted Brisk*"
-click button "← Where does adding a contact*" in "Fiote"
-wait for field "Message" in "Fiote" value "An unsent note"
+click button "Design" in "Xeno"
+wait for combo "Model" in "Xeno" value "Scripted Brisk*"
+click button "← Where does adding a contact*" in "Xeno"
+wait for field "Message" in "Xeno" value "An unsent note"
 
 # 22. Compact Sand: … → Place on canvas puts the thread beside the work, 420 × 520, no sidebar,
 #     the same draft (two views of one thread share one draft). ⤢ opens the Castle on this
 #     thread with the draft and the caret where they were; the Sand stays.
-click button "Where does adding a contact*" in "Fiote"
-wait for field "Message" in "Fiote" value "An unsent note"
-click button "Thread menu" in "Fiote"
+click button "Where does adding a contact*" in "Xeno"
+wait for field "Message" in "Xeno" value "An unsent note"
+click button "Thread menu" in "Xeno"
 wait for button "Place on canvas" in "Thread menu"
 click button "Place on canvas" in "Thread menu"
-wait for button "Open in the Fiote Castle" in "Fiote"
+wait for button "Open in Xeno" in "Xeno"
 settle 1
-expect group "Fiote" width 420 within 1
-expect group "Fiote" height 520 within 1
-expect field "Message" #2 in "Fiote" value "An unsent note"
-expect field "Thread title" #2 in "Fiote" value "Where does adding a contact*"
-expect button "Settings" in "Fiote" count 1
-expect field "Search" in "Fiote" count 1
-click button "Open in the Fiote Castle" in "Fiote"
-wait for field "Message" in "Fiote" focused
-expect field "Message" in "Fiote" value "An unsent note"
-expect field "Thread title" in "Fiote" value "Where does adding a contact*"
+expect group "Xeno" width 420 within 1
+expect group "Xeno" height 520 within 1
+expect field "Message" #2 in "Xeno" value "An unsent note"
+expect field "Thread title" #2 in "Xeno" value "Where does adding a contact*"
+expect button "Settings" in "Xeno" count 1
+expect field "Search" in "Xeno" count 1
+click button "Open in Xeno" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "An unsent note"
+expect field "Thread title" in "Xeno" value "Where does adding a contact*"
 # The Sand stays on the canvas, wherever the view went.
-expect button "Open in the Fiote Castle" in "Fiote" count 1
+expect button "Open in Xeno" in "Xeno" count 1
 tree

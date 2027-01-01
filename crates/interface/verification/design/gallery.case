@@ -45,7 +45,7 @@ place "Transfer Castle"
 settle 1
 snapshot "transfer-castle"
 camera 24000 0
-place "Fiote Castle"
+place "Xeno"
 settle 1
 snapshot "fiote-castle"
 camera 30000 0
@@ -79,7 +79,10 @@ place "Configuration"
 settle 1
 snapshot "configuration"
 camera 72000 0
-place "Organ Castle"
+place "Xeno"
+wait for button "Settings" #2 in "Xeno"
+click button "Settings" #2 in "Xeno"
+wait for button "Lince" in "Xeno"
 settle 1
 snapshot "organ-castle"
 edit on

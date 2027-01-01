@@ -1,8 +1,12 @@
 case organ-duplicate-names
 output 900x790
 timeout 45
-place "Organ Castle"
+place "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
 wait for label "Organ overview"
+click button "Add Organ"
 click button "Register Organ"
 click field "Name"
 type "Luna"
@@ -12,6 +16,7 @@ click button "Save Organ"
 wait for button "Open registered Organ"
 click button "Organs"
 wait for button "Luna"
+click button "Add Organ"
 click button "Register Organ"
 wait for field "Name"
 click field "Name"
@@ -26,7 +31,7 @@ tree
 snapshot "both"
 edit on
 wait for group "Edit panel"
-drag group "Organ Castle" from 517 6 to 360 6
+drag group "Xeno" from 877 6 to 360 6
 settle 0.4
 edit off
 wait gone group "Edit panel"
@@ -34,9 +39,11 @@ camera -78 0
 settle 0.5
 tree
 snapshot "narrow"
-click field "Find by name, address or UID"
+click button "Sections"
+click field "Search Organs"
 type "SOUTH"
+key Escape
 settle 0.4
 tree
-expect label "Organ count" value "1 / 3 Organs"
+expect button "Luna · *" count 1
 snapshot "search"

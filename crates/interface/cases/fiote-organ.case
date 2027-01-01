@@ -17,9 +17,12 @@ key Ctrl+A
 type "Unrelated draft"
 camera 100 0
 settle 0.35
-place "Organ Castle"
-wait for button "Add contact" in "Organ Castle"
-click button "Add contact" in "Organ Castle"
+place "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Add Organ"
+click button "Add contact" in "Xeno"
 wait for field "Pairing code"
 click field "Pairing code"
 type "disposable-secret"
@@ -29,33 +32,33 @@ key Ctrl+A
 type "Luna"
 camera -665 0
 settle 0.35
-place "Fiote Castle"
-wait for field "Message" in "Fiote Castle"
+place "Xeno"
+wait for field "Message" in "Xeno"
 camera 0 0
 wait rest
-click field "Message" in "Fiote Castle"
-type "Review the Organ Castle draft. Visit Nearby and come back. Add two notes and a separate Scan example with a pretend camera preview."
+click field "Message" in "Xeno"
+type "Review the Xeno draft. Visit Nearby and come back. Add two notes and a separate Scan example with a pretend camera preview."
 key Enter
-wait for field "Search providers" in "Fiote Castle"
-click field "Search providers" in "Fiote Castle"
+wait for field "Search providers" in "Xeno"
+click field "Search providers" in "Xeno"
 type "ollama"
-wait for button "Ollama" in "Fiote Castle"
-click button "Ollama" in "Fiote Castle"
-wait for field "Ollama server" in "Fiote Castle"
-click field "Ollama server" in "Fiote Castle"
+wait for button "Ollama" in "Xeno"
+click button "Ollama" in "Xeno"
+wait for field "Ollama server" in "Xeno"
+click field "Ollama server" in "Xeno"
 key Ctrl+A
 type "{ollama}"
-click button "Connect" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
+click button "Connect" in "Xeno"
+wait for field "Message" in "Xeno" focused
 key Enter
-wait for button "Allow here*Organ Castle*" in "Fiote Castle"
+wait for button "Allow here*Xeno*" in "Xeno"
 expect field "Editable text in Sand" count 1
 expect field "Local contact name" value "Luna"
 expect field "Pairing code" value "disposable-secret"
 snapshot "approval"
-click button "Allow here*Organ Castle*" in "Fiote Castle"
+click button "Allow here*Xeno*" in "Xeno"
 wait for button "Scan example"
-wait gone button "Stop" in "Fiote Castle"
+wait gone button "Stop" in "Xeno"
 expect field "Local contact name" value "Luna"
 expect field "Pairing code" value "disposable-secret"
 expect field "Editable text in Sand" #1 value "Unrelated draft"
@@ -76,11 +79,11 @@ edit off
 wait gone group "Edit panel"
 wait rest
 snapshot "moved"
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "Keep my Organ note. Reword the other note, save the Scan example alone as Scan sample and add one copy."
 key Enter
 wait for button "Scan example" count 2
-wait gone button "Stop" in "Fiote Castle"
+wait gone button "Stop" in "Xeno"
 expect field "Editable text in Sand" count 3
 expect field "Editable text in Sand" #2 value "Keep my wording"
 expect field "Editable text in Sand" #3 value "Offer a manual code"
@@ -95,6 +98,6 @@ wait for label "Text in Sand" showing 4
 expect field "Local contact name" value "Luna"
 expect field "Pairing code" value "disposable-secret"
 expect field "Editable text in Sand" #1 value "Unrelated draft"
-expect button "Ask Lince Fiote again" in "Fiote Castle" absent
+expect button "Ask Lince Fiote again" in "Xeno" absent
 wait rest
 snapshot "independent"

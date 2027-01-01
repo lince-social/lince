@@ -3,8 +3,12 @@ output 1960x1480
 timeout 3
 camera -555 -285
 settle 0.4
-place "Organ Castle"
+place "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
 settle 0.7
+click button "Add Organ"
 click button "Add contact"
 click field "Local contact name"
 key Ctrl+A
@@ -74,29 +78,29 @@ tree
 snapshot "moved"
 camera 0 351
 settle 0.5
-place "Fiote Castle"
+place "Xeno"
 settle 0.6
 # Automatic is the assistant's request when a local model decides (Settings → Threads).
-wait for button "Settings" in "Fiote Castle"
-click button "Settings" in "Fiote Castle"
-wait for button "Threads" in "Fiote Castle"
-click button "Threads" in "Fiote Castle"
-wait for combo "When I choose Automatic" in "Fiote Castle"
-click combo "When I choose Automatic" in "Fiote Castle"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Threads" in "Xeno"
+click button "Threads" in "Xeno"
+wait for combo "When I choose Automatic" in "Xeno"
+click combo "When I choose Automatic" in "Xeno"
 wait for button "A local model decides"
 click button "A local model decides"
-click button "←*" in "Fiote Castle"
-wait for button "To" in "Fiote Castle" value "Automatic"
-wait for field "Assistant request" in "Fiote Castle"
-click field "Assistant request" in "Fiote Castle"
+click button "←*" in "Xeno"
+wait for button "To" in "Xeno" value "Automatic"
+wait for field "Assistant request" in "Xeno"
+click field "Assistant request" in "Xeno"
 key Ctrl+A
 type "Name the current page. Keep my draft. Do not submit."
 camera 0 0
 settle 0.7
-click button "Nearby" in "Organ Castle"
+click button "Nearby" in "Xeno"
 settle 0.5
 expect field "Local contact name" absent
-click button "Add contact" in "Organ Castle"
+click button "Add contact" in "Xeno"
 settle 0.5
 click field "Editable text in Sand" #3
 key Ctrl+A
@@ -108,7 +112,7 @@ expect field "Editable text in Sand" #2 value "12  Keep the current destination 
 expect field "Editable text in Sand" #3 value "Add contact"
 expect field "Editable text in Sand" #4 value "Other pages"
 expect field "Local contact name" value "Luna"
-expect field "Assistant request" in "Fiote Castle" value "Name the current page. Keep my draft. Do not submit."
+expect field "Assistant request" in "Xeno" value "Name the current page. Keep my draft. Do not submit."
 tree
 snapshot "together"
 expect group "Editable text" #3 height 84 within 1

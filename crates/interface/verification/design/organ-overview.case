@@ -1,13 +1,16 @@
 case organ-overview
 output 900x780
 timeout 12
-place "Organ Castle"
+place "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
 wait for label "Organ overview"
-wait for label "Connection" value "Local Organ connected"
 expect field "Pairing code" absent
 expect button "Delete Organ" absent
 settle 0.6
 snapshot "overview"
+click button "Add Organ"
 click button "Register Organ"
 wait for field "Name"
 click field "Name"
@@ -20,17 +23,17 @@ click button "Organs"
 wait for button "North test"
 settle 0.6
 snapshot "registered"
-click field "Find by name, address or UID"
+click field "Search Organs"
 type "absent"
-wait for button "Clear search"
 expect button "North test" absent
-click button "Clear search"
-expect field "Find by name, address or UID" value ""
+key Ctrl+A
+key Backspace
+expect field "Search Organs" value ""
 type "NORTH.EXAMPLE"
 wait for button "North test"
-expect button "Local Lince" absent
+expect button "Lince" absent
 settle 0.5
-expect field "Find by name, address or UID" value "NORTH.EXAMPLE"
+expect field "Search Organs" value "NORTH.EXAMPLE"
 snapshot "filtered"
 key Ctrl+A
 key Backspace
@@ -68,6 +71,7 @@ click button "Confirm"
 wait for button "Back to overview"
 click button "Back to overview"
 expect button "North draft" absent
+click button "Add Organ"
 click button "Add contact"
 wait for field "Pairing code"
 expect field "Camera number" absent

@@ -7,66 +7,66 @@ timeout 40
 patience 12
 data "fiote-program-narrow"
 
-place "Fiote Castle"
-wait for button "Thread 1*" in "Fiote Castle"
+place "Xeno"
+wait for button "Thread 1*" in "Xeno"
 wait rest
 edit on
 wait for group "Edit panel"
 settle 1
-drag group "Fiote Castle" from 878 658 to 418 518 over 0.45
+drag group "Xeno" from 878 658 to 418 518 over 0.45
 settle 1
 click button "Done editing"
 wait gone group "Edit panel"
 wait rest
-expect group "Fiote Castle" width 420 within 2
-expect group "Fiote Castle" height 520 within 2
-click field "Message" in "Fiote Castle"
+expect group "Xeno" width 420 within 2
+expect group "Xeno" height 520 within 2
+click field "Message" in "Xeno"
 type "Hello"
 key Enter
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-click button "Another agent program" in "Fiote Castle"
-wait for field "Agent executable" in "Fiote Castle"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+click button "Another agent program" in "Xeno"
+wait for field "Agent executable" in "Xeno"
 wait rest
-expect field "Folder" in "Fiote Castle" inside
-expect button "Save agent" in "Fiote Castle" inside
+expect field "Folder" in "Xeno" inside
+expect button "Save agent" in "Xeno" inside
 snapshot "setup"
-click field "Agent executable" in "Fiote Castle"
+click field "Agent executable" in "Xeno"
 type "@agent@"
-click field "Folder" in "Fiote Castle"
+click field "Folder" in "Xeno"
 type "@work@"
-click button "Agent options" in "Fiote Castle"
-wait for field "Environment (JSON object)" in "Fiote Castle"
-click field "Environment (JSON object)" in "Fiote Castle"
+click button "Agent options" in "Xeno"
+wait for field "Environment (JSON object)" in "Xeno"
+click field "Environment (JSON object)" in "Xeno"
 key Ctrl+A
 type "{\"TEST_HOST_WORKFLOW\":\"1\",\"TEST_REQUEST_LOG\":\"@work@/requests\"}"
-click button "Agent options" in "Fiote Castle"
-wait gone field "Environment (JSON object)" in "Fiote Castle"
+click button "Agent options" in "Xeno"
+wait gone field "Environment (JSON object)" in "Xeno"
 wait rest
-click button "Save agent" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "Hello"
+click button "Save agent" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "Hello"
 key Enter
-wait for button "Deny" in "Fiote Castle"
+wait for button "Deny" in "Xeno"
 wait rest
-expect label "Lince Fiote asks permission" in "Fiote Castle" inside
-expect label "Path · hello.txt" in "Fiote Castle" inside
-expect button "Deny" in "Fiote Castle" inside
-expect button "Allow once" in "Fiote Castle" inside
+expect label "Lince Fiote asks permission" in "Xeno" inside
+expect label "Path · hello.txt" in "Xeno" inside
+expect button "Deny" in "Xeno" inside
+expect button "Allow once" in "Xeno" inside
 snapshot "permission"
-click button "Deny" in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
-wait for label "Stopped by you. You denied the agent's request." in "Fiote Castle"
+click button "Deny" in "Xeno"
+wait gone button "Stop" in "Xeno"
+wait for label "Stopped by you. You denied the agent's request." in "Xeno"
 
 # In a narrow Castle the conversation fills the page. Its Threads drawer
 # contains Settings. Return to the saved program without another prompt.
-click button "Threads" in "Fiote Castle"
-wait for button "Settings" in "Fiote Castle" inside
-click button "Settings" in "Fiote Castle"
-wait for button "fiote-test-agent" in "Fiote Castle"
-click button "fiote-test-agent" in "Fiote Castle"
-wait for button "Check" in "Fiote Castle" inside
-click button "Check" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "The agent opened a session. Send a message in a thread to test it."
+click button "Threads" in "Xeno"
+wait for button "Settings" in "Xeno" inside
+click button "Settings" in "Xeno"
+wait for button "fiote-test-agent" in "Xeno"
+click button "fiote-test-agent" in "Xeno"
+wait for button "Check" in "Xeno" inside
+click button "Check" in "Xeno"
+wait for label "Account status" in "Xeno" value "The agent opened a session. Send a message in a thread to test it."
 wait rest
 snapshot "checked"

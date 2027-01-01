@@ -1,15 +1,19 @@
 case limit-363
 output 730x690
 timeout 3
-place "Organ Castle"
+place "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
 settle 0.6
+click button "Add Organ"
 click button "Add contact"
 click field "Local contact name"
 key Ctrl+A
 type "Luna"
 edit on
 wait for group "Edit panel"
-drag group "Organ Castle" from 517 6 to 360 6
+drag group "Xeno" from 877 6 to 360 6
 settle 0.5
 edit off
 wait gone group "Edit panel"

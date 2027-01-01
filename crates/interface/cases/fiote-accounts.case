@@ -8,71 +8,75 @@ patience 10
 limit 480
 provider scripted
 
-place "Fiote Castle"
-wait for button "Thread 1*" in "Fiote Castle"
+place "Xeno"
+wait for button "Thread 1*" in "Xeno"
 
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "Providers" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+click button "AI" in "Xeno"
+click button "Add" in "Xeno"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}green/"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
 key Ctrl+N
-wait for label "New thread" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "Providers" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+wait for field "Thread title" in "Xeno"
+wait for field "Message" in "Xeno" focused
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+click button "AI" in "Xeno"
+click button "Add" in "Xeno"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}blue/"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
 key Ctrl+N
-wait for label "New thread" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
+wait for field "Thread title" in "Xeno"
+wait for field "Message" in "Xeno" focused
 
-click button "Settings" in "Fiote Castle"
-wait for button "Fiotes" in "Fiote Castle"
-click button "Fiotes" in "Fiote Castle"
-wait for button "Lince Fiote" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-wait for field "Name" in "Fiote Castle" focused
+click button "Settings" in "Xeno"
+wait for button "General" in "Xeno"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "Lince Fiote" in "Xeno"
+click button "Add" in "Xeno"
+wait for field "Name" in "Xeno" focused
 type "Design"
 key Enter
-wait for combo "Model" in "Fiote Castle"
-click combo "Model" in "Fiote Castle"
+wait for combo "Model" in "Xeno"
+click combo "Model" in "Xeno"
 wait for row "Scripted Careful*/v1/blue" in "Model choices"
 click row "Scripted Careful*/v1/blue" in "Model choices"
-wait for combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/blue"
-click button "Turn on" in "Fiote Castle"
-wait for button "Save changes" in "Fiote Castle"
-click button "Save changes" in "Fiote Castle"
-wait for label "Save state" in "Fiote Castle" value "Saved*"
-wait for any "Ready" in "Fiote Castle"
-expect combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/blue"
+wait for combo "Model" in "Xeno" value "Scripted Careful*/v1/blue"
+click button "Turn on" in "Xeno"
+wait for button "Save changes" in "Xeno"
+click button "Save changes" in "Xeno"
+wait for label "Save state" in "Xeno" value "Saved*"
+wait for any "Ready" in "Xeno"
+expect combo "Model" in "Xeno" value "Scripted Careful*/v1/blue"
 
 key Ctrl+N
-wait for label "New thread" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect button "To" in "Fiote Castle" value "Automatic"
-click button "To" in "Fiote Castle"
+wait for field "Thread title" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect button "To" in "Xeno" value "Automatic"
+click button "To" in "Xeno"
 wait for button "Automatic" in "To" checked
 wait for button "Design" in "To"
 click button "Design" in "To"
 key Escape
 wait gone button "Automatic" in "To"
-wait for combo "In" in "Fiote Castle" value "Design's own threads"
-wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
-click combo "Model for Design" in "Fiote Castle"
+wait for combo "In" in "Xeno" value "Design's own threads"
+wait for combo "Model for Design" in "Xeno" value "Scripted Careful*/v1/blue*"
+click combo "Model for Design" in "Xeno"
 wait for field "Search Model for Design" in "Model for Design choices" focused
 type "careful-2"
 wait gone row "Scripted Brisk*" in "Model for Design choices"
@@ -84,41 +88,45 @@ expect row "Scripted Careful*/v1/blue" in "Model for Design choices" painted
 snapshot "model-selection"
 key Escape
 wait gone field "Search Model for Design" in "Model for Design choices"
-expect combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
-click field "Message" in "Fiote Castle"
+expect combo "Model for Design" in "Xeno" value "Scripted Careful*/v1/blue*"
+click field "Message" in "Xeno"
 type "Which endpoint first?"
 key Enter
-wait for label "Received at /v1/blue/ with careful-2." in "Fiote Castle" count 1
-wait gone button "Stop" in "Fiote Castle"
+wait for label "Received at /v1/blue/ with careful-2." in "Xeno" count 1
+wait gone button "Stop" in "Xeno"
 wait rest
 
 # Only the original Fiote saved Green. Both Fiotes now use Blue.
 # Checking Green from Design must reach the unused account and keep Blue.
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "Providers" in "Fiote Castle"
-wait for button "Custom endpoint */v1/green" in "Fiote Castle"
-click button "Custom endpoint */v1/green" in "Fiote Castle"
-wait for button "Check" in "Fiote Castle"
-click button "Check" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Your model is listed. This check sent no message."
-click button "Send a test message" in "Fiote Castle"
-wait for any "Answered a test, *" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Test reply · *"
-expect button "Log out" in "Fiote Castle" absent
-expect button "Sign in again" in "Fiote Castle" absent
-expect button "Replace key" in "Fiote Castle" absent
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+click button "AI" in "Xeno"
+wait for button "Custom endpoint */v1/green" in "Xeno"
+click button "Custom endpoint */v1/green" in "Xeno"
+wait for button "Check" in "Xeno"
+click button "Check" in "Xeno"
+wait for label "Account status" in "Xeno" value "Your model is listed. This check sent no message."
+click button "Send a test message" in "Xeno"
+wait for any "Answered a test, *" in "Xeno"
+wait for label "Account status" in "Xeno" value "Test reply · *"
+expect button "Log out" in "Xeno" absent
+expect button "Sign in again" in "Xeno" absent
+expect button "Replace key" in "Xeno" absent
 wait rest
 snapshot "inactive"
 
-wait for button "Fiotes" in "Fiote Castle"
-click button "Fiotes" in "Fiote Castle"
-wait for button "Change model for Design" in "Fiote Castle"
-wait for any "Scripted Careful" in "Fiote Castle"
-wait for any "Scripted Brisk" in "Fiote Castle"
+wait for button "General" in "Xeno"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "Change model for Design" in "Xeno"
+wait for any "Scripted Careful" in "Xeno"
+wait for any "Scripted Brisk" in "Xeno"
 wait rest
 snapshot "fiotes"
-click button "Change model for Design" in "Fiote Castle"
+click button "Change model for Design" in "Xeno"
 wait for field "Search Model" in "Model choices" focused
 wait for row "Scripted Careful*/v1/blue" in "Model choices"
 wait for row "Scripted Careful*/v1/green" in "Model choices"
@@ -137,35 +145,35 @@ expect row "Scripted Brisk*" in "Model choices" absent
 expect row "Scripted Careful*/v1/blue" in "Model choices" shown
 expect row "Scripted Careful*/v1/green" in "Model choices" shown
 click row "Scripted Careful*/v1/green" in "Model choices"
-wait for combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/green"
-wait for button "Save changes" in "Fiote Castle"
-click button "Save changes" in "Fiote Castle"
-wait for label "Save state" in "Fiote Castle" value "Saved*"
-expect combo "Model" in "Fiote Castle" value "Scripted Careful*/v1/green"
+wait for combo "Model" in "Xeno" value "Scripted Careful*/v1/green"
+wait for button "Save changes" in "Xeno"
+click button "Save changes" in "Xeno"
+wait for label "Save state" in "Xeno" value "Saved*"
+expect combo "Model" in "Xeno" value "Scripted Careful*/v1/green"
 wait rest
 snapshot "saved"
 
 # The existing thread keeps its model, including the account.
-click button "← Which endpoint first?*" in "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Which endpoint first?"
-click field "Message" in "Fiote Castle"
+click button "← Which endpoint first?*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Which endpoint first?"
+click field "Message" in "Xeno"
 type "Which endpoint in this thread?"
 key Enter
-wait for label "Received at /v1/blue/ with careful-2." in "Fiote Castle" count 2
-wait gone button "Stop" in "Fiote Castle"
+wait for label "Received at /v1/blue/ with careful-2." in "Xeno" count 2
+wait gone button "Stop" in "Xeno"
 wait rest
 
 # A choice in this thread wins until reset. Verify both the picker and the
 # next request. Switching models must leave Chat only in the person's hands.
-click button "Thread menu" in "Fiote Castle"
+click button "Thread menu" in "Xeno"
 click button "Thread details" in "Thread menu"
-wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/blue*"
-wait for check "Chat only for Design" in "Fiote Castle" unchecked
-click check "Chat only for Design" in "Fiote Castle"
-wait for check "Chat only for Design" in "Fiote Castle" checked
+wait for combo "Model for Design" in "Xeno" value "Scripted Careful*/v1/blue*"
+wait for check "Chat only for Design" in "Xeno" unchecked
+click check "Chat only for Design" in "Xeno"
+wait for check "Chat only for Design" in "Xeno" checked
 wait rest
 snapshot "thread-blue"
-click combo "Model for Design" in "Fiote Castle"
+click combo "Model for Design" in "Xeno"
 wait for field "Search Model for Design" in "Model for Design choices" focused
 type "green"
 wait gone row "Scripted Careful*/v1/blue" in "Model for Design choices"
@@ -173,92 +181,96 @@ wait for row "Scripted Brisk*/v1/green" in "Model for Design choices"
 wait rest
 snapshot "thread-models"
 click row "Scripted Brisk*/v1/green" in "Model for Design choices"
-wait for combo "Model for Design" in "Fiote Castle" value "Scripted Brisk*/v1/green*"
-expect check "Chat only for Design" in "Fiote Castle" checked
+wait for combo "Model for Design" in "Xeno" value "Scripted Brisk*/v1/green*"
+expect check "Chat only for Design" in "Xeno" checked
 key Escape
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "Which endpoint after switching?"
 key Enter
-wait for label "Received at /v1/green/ with brisk-1." in "Fiote Castle" count 1
-wait gone button "Stop" in "Fiote Castle"
-click button "Thread menu" in "Fiote Castle"
+wait for label "Received at /v1/green/ with brisk-1." in "Xeno" count 1
+wait gone button "Stop" in "Xeno"
+click button "Thread menu" in "Xeno"
 click button "Thread details" in "Thread menu"
-wait for combo "Model for Design" in "Fiote Castle" value "Scripted Brisk*/v1/green*"
-click button "Use Fiote's settings again" in "Fiote Castle"
-wait gone button "Use Fiote's settings again" in "Fiote Castle"
-wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
-expect check "Chat only for Design" in "Fiote Castle" checked
+wait for combo "Model for Design" in "Xeno" value "Scripted Brisk*/v1/green*"
+click button "Use Fiote's settings again" in "Xeno"
+wait gone button "Use Fiote's settings again" in "Xeno"
+wait for combo "Model for Design" in "Xeno" value "Scripted Careful*/v1/green*"
+expect check "Chat only for Design" in "Xeno" checked
 wait rest
 snapshot "thread-restored"
 key Escape
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "Which endpoint after returning to its settings?"
 key Enter
-wait for label "Received at /v1/green/ with careful-2." in "Fiote Castle" count 1
-wait gone button "Stop" in "Fiote Castle"
-click button "Thread menu" in "Fiote Castle"
+wait for label "Received at /v1/green/ with careful-2." in "Xeno" count 1
+wait gone button "Stop" in "Xeno"
+click button "Thread menu" in "Xeno"
 click button "Thread details" in "Thread menu"
-wait for combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
-click check "Chat only for Design" in "Fiote Castle"
-wait for check "Chat only for Design" in "Fiote Castle" unchecked
-expect button "Use Fiote's settings again" in "Fiote Castle" absent
-expect combo "Model for Design" in "Fiote Castle" value "Scripted Careful*/v1/green*"
+wait for combo "Model for Design" in "Xeno" value "Scripted Careful*/v1/green*"
+click check "Chat only for Design" in "Xeno"
+wait for check "Chat only for Design" in "Xeno" unchecked
+expect button "Use Fiote's settings again" in "Xeno" absent
+expect combo "Model for Design" in "Xeno" value "Scripted Careful*/v1/green*"
 key Escape
-wait for field "Message" in "Fiote Castle"
+wait for field "Message" in "Xeno"
 
 # The new thread gets the new account.
 key Ctrl+N
-wait for label "New thread" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect button "To" in "Fiote Castle" value "Design"
-click field "Message" in "Fiote Castle"
+wait for field "Thread title" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect button "To" in "Xeno" value "Design"
+click field "Message" in "Xeno"
 type "Which endpoint now?"
 key Enter
-wait for label "Received at /v1/green/ with careful-2." in "Fiote Castle" count 1
-wait gone button "Stop" in "Fiote Castle"
+wait for label "Received at /v1/green/ with careful-2." in "Xeno" count 1
+wait gone button "Stop" in "Xeno"
 wait rest
 snapshot "new-account"
 
 # A third, keyed account has a replacement form. Its method ID is
 # "default", the same ID as a local Ollama connection without a key.
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-click button "Providers" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+click button "AI" in "Xeno"
+click button "Add" in "Xeno"
+click button "More ways" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}keyed/"
-click field "Endpoint key" in "Fiote Castle"
+click field "Endpoint key" in "Xeno"
 type "loopback-fixture"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
-click button "Custom endpoint */v1/keyed" in "Fiote Castle"
-wait for button "Replace key" in "Fiote Castle"
-expect any "Key saved*" in "Fiote Castle" shown
-click button "Replace key" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Type the new key.*"
-click field "Custom endpoint *key" in "Fiote Castle"
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
+click button "Custom endpoint */v1/keyed" in "Xeno"
+wait for button "Replace key" in "Xeno"
+expect any "Key saved*" in "Xeno" shown
+click button "Replace key" in "Xeno"
+wait for label "Account status" in "Xeno" value "Type the new key.*"
+click field "Custom endpoint *key" in "Xeno"
 type "replaced-in-fixture"
-click button "Replace key" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Key replaced."
-click button "Send a test message" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Test reply · *"
-expect button "Replace key" in "Fiote Castle" shown
+click button "Replace key" in "Xeno"
+wait for label "Account status" in "Xeno" value "Key replaced."
+click button "Send a test message" in "Xeno"
+wait for label "Account status" in "Xeno" value "Test reply · *"
+expect button "Replace key" in "Xeno" shown
 
 # A nickname and an unlisted ID belong only to the account where they were added.
-click field "Account name" in "Fiote Castle"
+click field "Account name" in "Xeno"
 type "Shared account"
-click button "Save account name" in "Fiote Castle"
-wait for label "Custom endpoint */v1/keyed*Shared account" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "Account name saved."
-click field "Unlisted model ID" in "Fiote Castle"
+click button "Save account name" in "Xeno"
+wait for label "Custom endpoint */v1/keyed*Shared account" in "Xeno"
+wait for label "Account status" in "Xeno" value "Account name saved."
+click field "Unlisted model ID" in "Xeno"
 type "fresh-manual-id"
-click button "Add model ID" in "Fiote Castle"
-wait for button "fresh-manual-id" in "Fiote Castle"
-wait for label "Account status" in "Fiote Castle" value "ID added.*"
-click button "Fiotes" in "Fiote Castle"
-wait for button "Change model for Design" in "Fiote Castle"
-click button "Change model for Design" in "Fiote Castle"
+click button "Add model ID" in "Xeno"
+wait for button "fresh-manual-id" in "Xeno"
+wait for label "Account status" in "Xeno" value "ID added.*"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "Change model for Design" in "Xeno"
+click button "Change model for Design" in "Xeno"
 wait for field "Search Model" in "Model choices" focused
 type "ShArEd"
 wait for row "Scripted Careful*/v1/keyed*Shared account" in "Model choices"
@@ -269,4 +281,4 @@ expect field "Search Model" in "Model choices" value "ShArEd"
 expect row "fresh-manual-id*Shared account*unverified" in "Model choices" shown
 click button "Providers" in "Model choices"
 wait gone field "Search Model" in "Model choices"
-wait for button "Custom endpoint */v1/keyed*Shared account" in "Fiote Castle"
+wait for button "Custom endpoint */v1/keyed*Shared account" in "Xeno"

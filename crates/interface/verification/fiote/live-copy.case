@@ -9,21 +9,21 @@ relaunch
 wait for field "Editable text in Sand" #1 value "Oat milk"
 wait for field "Editable text in Sand" #2 value "Pears"
 wait rest
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 press Ctrl+F11
 settle 0.25
 right-drag group "Editable text" #1 from -24 -24 to 294 404 over 0.45
 release F11
 settle 0.45
 snapshot "selected"
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "Save the existing shopping list group exactly as it is under the name Market and add one independent copy beside it. Do not rewrite any pieces."
 key Enter
-wait for button "Allow here*selected Sands" in "Fiote Castle"
-click button "Allow here*selected Sands" in "Fiote Castle"
+wait for button "Allow here*selected Sands" in "Xeno"
+click button "Allow here*selected Sands" in "Xeno"
 wait for field "Editable text in Sand" count 4
-wait gone button "Stop" in "Fiote Castle"
-expect button "Ask again" in "Fiote Castle" absent
+wait gone button "Stop" in "Xeno"
+expect button "Ask again" in "Xeno" absent
 expect button "Buy pears" count 2
 expect field "Editable text in Sand" #3 value "Oat milk"
 expect field "Editable text in Sand" #4 value "Pears"

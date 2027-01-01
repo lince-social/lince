@@ -46,7 +46,7 @@ class DrawingTests(unittest.TestCase):
                 case = (out / f"instructions-{preset}.case").read_text().splitlines()
                 for name in ("Check microphone (3 seconds)", "Download Speech model"):
                     with self.subTest(preset=preset, button=name):
-                        prefix = f'expect button "{name}" in "Fiote Castle" height '
+                        prefix = f'expect button "{name}" in "Xeno" height '
                         checks = [line.removeprefix(prefix) for line in case if line.startswith(prefix)]
                         self.assertEqual(len(checks), 1)
                         height, tolerance = checks[0].split(" within ")

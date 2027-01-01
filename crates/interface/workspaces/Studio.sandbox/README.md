@@ -15,7 +15,7 @@ In **Sand store**, search for **Studio.sandbox** and choose the **copy with a pl
 
 ## Review and rehearse
 
-The **Fiote** page plays a prepared request. Load it and grant the sample folder. The test first fails because the second button switches the porch. Accept the edit and rerun the test. Revoke access and try again. The exercise tests the actual two-output model without starting an agent, sending a message or touching your project files. The terminal, IDE and Fiote Castle launch separately.
+The **Fiote** page plays a prepared request. Load it and grant the sample folder. The test first fails because the second button switches the porch. Accept the edit and rerun the test. Revoke access and try again. The exercise tests the actual two-output model without starting an agent, sending a message or touching your project files. The terminal, IDE and Xeno launch separately.
 
 In **Surfaces**, introduce competing layouts and keep the Lingua width. Select [the projected table](previews/table.png). Calibrate, start a drag, move the hand and cover the camera. Verify the selection releases and another hand movement cannot move it. This page uses a local trace and requires no camera or projector.
 

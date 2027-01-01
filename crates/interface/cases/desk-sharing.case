@@ -20,7 +20,7 @@ camera 0 0 zoom 1.25
 wait for button "Connect Fiote"
 expect button "Listen here" absent
 settle 0.55
-expect button "Open Fiote Castle beside Lynx" painted
+expect button "Open Xeno beside Lynx" painted
 expect button "Connect Fiote" painted
 click button "Share workspace"
 camera 0 0 zoom 0.9

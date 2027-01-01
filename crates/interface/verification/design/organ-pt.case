@@ -6,8 +6,11 @@ wait for button "Português (Brasil)"
 click button "Português (Brasil)"
 settle 0.7
 camera 1400 0
-place "Organ Castle"
-wait for label "Connection" value "Organ local conectado"
+place "Xeno"
+wait for button "Configurações" in "Xeno"
+click button "Configurações" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Adicionar Organ"
 wait for button "Adicionar contato"
 click button "Adicionar contato"
 wait for field "Código de pareamento"

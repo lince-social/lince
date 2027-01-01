@@ -143,7 +143,7 @@ def live_timings(report, folder):
                 total = None
                 continue
             total += duration
-            if name == 'wait gone button "Stop" in "Fiote Castle"':
+            if name == 'wait gone button "Stop" in "Xeno"':
                 observations.append(dict(case=case["case"], line=step["line"],
                                          elapsed_ms=round(total), passed=case["passed"]))
                 total = None

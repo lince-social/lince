@@ -9,41 +9,41 @@ patience 10
 data "fiote-ollama"
 
 relaunch
-wait for group "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
-wait for label "Your project card is ready*" in "Fiote Castle"
+wait for group "Xeno"
+wait for field "Thread title" in "Xeno" value "Build a project card here*"
+wait for label "Your project card is ready*" in "Xeno"
 wait for field "Editable text in Sand" value "Write to Nora"
-expect button "Allow here" in "Fiote Castle" absent
-expect button "Show on canvas" in "Fiote Castle" absent
-wait for list "Threads" in "Fiote Castle" value "2 threads"
-click button "Thread 1*" in "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Thread 1"
-expect label "Your project card is ready*" in "Fiote Castle" absent
-click button "Build a project card here*" in "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Build a project card here*"
-wait for label "Your project card is ready*" in "Fiote Castle"
-wait for button "Inspect context" in "Fiote Castle" value "* context · * tokens of *"
-click button "Inspect context" in "Fiote Castle"
-wait for button "Inspect Tool calls" in "Fiote Castle" collapsed
-click button "Inspect Tool results" in "Fiote Castle"
-wait for button "Inspect Tool results" in "Fiote Castle" expanded
-wait for button "Copy section" in "Fiote Castle" inside
+expect button "Allow here" in "Xeno" absent
+expect button "Show on canvas" in "Xeno" absent
+wait for list "Threads" in "Xeno" value "2 threads"
+click button "Thread 1*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Thread 1"
+expect label "Your project card is ready*" in "Xeno" absent
+click button "Build a project card here*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Build a project card here*"
+wait for label "Your project card is ready*" in "Xeno"
+wait for button "Inspect context" in "Xeno" value "* context · * tokens of *"
+click button "Inspect context" in "Xeno"
+wait for button "Inspect Tool calls" in "Xeno" collapsed
+click button "Inspect Tool results" in "Xeno"
+wait for button "Inspect Tool results" in "Xeno" expanded
+wait for button "Copy section" in "Xeno" inside
 wait rest
 snapshot "context"
-click button "Inspect context" in "Fiote Castle"
-wait gone button "Copy section" in "Fiote Castle"
+click button "Inspect context" in "Xeno"
+wait gone button "Copy section" in "Xeno"
 wait for button "Toggle details" inside
 click button "Toggle details"
 wait for label "Text in Sand" showing 2
 wait rest
 expect button "Toggle details" inside
 expect field "Editable text in Sand" inside
-expect field "Message" in "Fiote Castle" inside
+expect field "Message" in "Xeno" inside
 snapshot "restored"
 
 # Neither the provider nor the conversation's grant survives in this
 # process. The person can still save a whole component from the canvas.
-expect button "Workspace access" in "Fiote Castle" absent
+expect button "Workspace access" in "Xeno" absent
 click button "Toggle details"
 wait for label "Text in Sand" showing 3
 edit on

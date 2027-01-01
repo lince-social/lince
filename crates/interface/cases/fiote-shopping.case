@@ -10,27 +10,27 @@ provider scripted
 fiote workspace
 data "fiote-shopping"
 
-place "Fiote Castle"
-wait for group "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
+place "Xeno"
+wait for group "Xeno"
+wait for field "Message" in "Xeno" focused
 type "Make me a shopping list right here with Milk and Apples. I want to edit each item and hide it when I buy it."
 key Enter
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click field "Endpoint" in "Fiote Castle"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click field "Endpoint" in "Xeno"
 type "{provider}"
-click button "Connect endpoint" in "Fiote Castle"
-wait gone button "Connect endpoint" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "Make me a shopping list*"
+click button "Connect endpoint" in "Xeno"
+wait gone button "Connect endpoint" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "Make me a shopping list*"
 key Enter
-wait for button "Allow here" in "Fiote Castle"
+wait for button "Allow here" in "Xeno"
 expect field "Editable text in Sand" absent
-click button "Allow here" in "Fiote Castle"
-wait for label "Your shopping list is ready." in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
-wait for label "2 editable notes · 2 toggle buttons" in "Fiote Castle"
+click button "Allow here" in "Xeno"
+wait for label "Your shopping list is ready." in "Xeno"
+wait gone button "Stop" in "Xeno"
+wait for label "2 editable notes · 2 toggle buttons" in "Xeno"
 expect field "Editable text in Sand" count 2
 expect field "Editable text in Sand" #1 value "Milk"
 expect field "Editable text in Sand" #2 value "Apples"
@@ -45,29 +45,29 @@ wait for field "Editable text in Sand" #1 value "Oat milk"
 
 # The provider repeats the old Milk text even on its second attempt.
 # Only the confirmed changes to the second item may land.
-click field "Message" in "Fiote Castle"
+click field "Message" in "Xeno"
 type "On my shopping list change Apples to Plums and rename its button Hide fruit. Keep my other edit."
 key Enter
-wait for label "Updated the wording on 2 canvas items. Your other edit is still in place." in "Fiote Castle"
-wait gone button "Stop" in "Fiote Castle"
+wait for label "Updated the wording on 2 canvas items. Your other edit is still in place." in "Xeno"
+wait gone button "Stop" in "Xeno"
 expect field "Editable text in Sand" #1 value "Oat milk"
 expect field "Editable text in Sand" #2 value "Plums"
 expect button "Hide fruit" inside
 expect button "Toggle item 2" absent
-wait for button "Show 3 steps" in "Fiote Castle"
-expect label "Updated after one retry" in "Fiote Castle" shown
-expect label "Failed" in "Fiote Castle" absent
+wait for button "Show 3 steps" in "Xeno"
+expect label "Updated after one retry" in "Xeno" shown
+expect label "Failed" in "Xeno" absent
 wait rest
 snapshot "revised"
-click button "Show 3 steps" in "Fiote Castle"
-wait for label "Failed" in "Fiote Castle" shown
-expect label "A note was edited on the canvas. Nothing changed." in "Fiote Castle" absent
-click button "Show / hide tool transcript" in "Fiote Castle"
-wait for label "A note was edited on the canvas. Nothing changed." in "Fiote Castle" shown
-click button "Show / hide tool transcript" in "Fiote Castle"
-wait gone label "A note was edited on the canvas. Nothing changed." in "Fiote Castle"
-click button "Hide 3 steps" in "Fiote Castle"
-wait for label "Failed" in "Fiote Castle" absent
+click button "Show 3 steps" in "Xeno"
+wait for label "Failed" in "Xeno" shown
+expect label "A note was edited on the canvas. Nothing changed." in "Xeno" absent
+click button "Show / hide tool transcript" in "Xeno"
+wait for label "A note was edited on the canvas. Nothing changed." in "Xeno" shown
+click button "Show / hide tool transcript" in "Xeno"
+wait gone label "A note was edited on the canvas. Nothing changed." in "Xeno"
+click button "Hide 3 steps" in "Xeno"
+wait for label "Failed" in "Xeno" absent
 
 click button "Toggle item 1"
 wait for field "Editable text in Sand" showing 1

@@ -5,55 +5,45 @@ output 1600x900
 timeout 30
 patience 10
 
-place "Fiote Castle"
-wait for button "Settings" in "Fiote Castle"
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle" focused
-key Up
-key Up
-expect button "Advanced" in "Fiote Castle" focused
-key Up
-expect button "MCP" in "Fiote Castle" focused
-key Up
-expect button "Permissions" in "Fiote Castle" focused
+place "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "General" in "Xeno" focused
 key Down
-expect button "MCP" in "Fiote Castle" focused
+expect button "AI" in "Xeno" focused
 key Enter
-wait for button "MCP" in "Fiote Castle" selected
-wait for button "Pair an agent" in "Fiote Castle"
-key Down
-expect button "Advanced" in "Fiote Castle" focused
-key Up
-key Enter
-click button "Pair an agent" in "Fiote Castle"
-wait for field "Agent name" in "Fiote Castle"
-click field "Agent name" in "Fiote Castle"
+wait for button "AI" in "Xeno" selected
+wait for button "Pair an agent" in "Xeno"
+wait for button "Check microphone (3 seconds)" in "Xeno"
+click button "Pair an agent" in "Xeno"
+wait for field "Agent name" in "Xeno"
+click field "Agent name" in "Xeno"
 type "Reviewer"
-expect check "Read Records" in "Fiote Castle" checked
-expect check "Change Records" in "Fiote Castle" unchecked
-click check "All Records" in "Fiote Castle"
-expect check "Execute Commands" in "Fiote Castle" unchecked
-click button "Pair agent" in "Fiote Castle"
-click button "Confirm Pair agent" in "Fiote Castle"
-wait for button "MCP agent Reviewer" in "Fiote Castle"
-click button "MCP agent Reviewer" in "Fiote Castle"
-wait for button "Copy TOML" in "Fiote Castle"
+expect check "Read Records" in "Xeno" checked
+expect check "Change Records" in "Xeno" unchecked
+click check "All Records" in "Xeno"
+expect check "Execute Commands" in "Xeno" unchecked
+click button "Pair agent" in "Xeno"
+click button "Confirm Pair agent" in "Xeno"
+wait for button "MCP agent Reviewer" in "Xeno"
+click button "MCP agent Reviewer" in "Xeno"
+wait for button "Copy TOML" in "Xeno"
 key Tab
-expect button "Copy TOML" in "Fiote Castle" focused
+expect button "Copy TOML" in "Xeno" focused
 key Enter
-wait for label "MCP status" in "Fiote Castle" value "Private configuration copied."
+wait for label "MCP status" in "Xeno" value "Private configuration copied."
 key Tab
-expect button "Copy JSON" in "Fiote Castle" focused
+expect button "Copy JSON" in "Xeno" focused
 key Enter
-wait for label "MCP status" in "Fiote Castle" value "Private configuration copied."
-click button "Disconnect" in "Fiote Castle"
-wait for label "MCP status" in "Fiote Castle" value "Agent disconnected."
-click button "MCP agent Reviewer" in "Fiote Castle"
-expect button "Copy JSON" in "Fiote Castle" absent
-click button "Reconnect" in "Fiote Castle"
-wait for label "MCP status" in "Fiote Castle" value "Pairing enabled."
-click button "MCP agent Reviewer" in "Fiote Castle"
-click button "Revoke" in "Fiote Castle"
-click button "Confirm Revoke" in "Fiote Castle"
-wait for label "MCP status" in "Fiote Castle" value "Pairing revoked."
-expect button "MCP agent Reviewer" in "Fiote Castle" absent
+wait for label "MCP status" in "Xeno" value "Private configuration copied."
+click button "Disconnect" in "Xeno"
+wait for label "MCP status" in "Xeno" value "Agent disconnected."
+click button "MCP agent Reviewer" in "Xeno"
+expect button "Copy JSON" in "Xeno" absent
+click button "Reconnect" in "Xeno"
+wait for label "MCP status" in "Xeno" value "Pairing enabled."
+click button "MCP agent Reviewer" in "Xeno"
+click button "Revoke" in "Xeno"
+click button "Confirm Revoke" in "Xeno"
+wait for label "MCP status" in "Xeno" value "Pairing revoked."
+expect button "MCP agent Reviewer" in "Xeno" absent

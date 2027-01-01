@@ -13,18 +13,18 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.Connections",
         Control(
             "Check",
-            "Settings → Providers → an account (the operations are below)",
+            "Settings → AI → Providers → an account (the operations are below)",
         ),
     ),
     (
         "fiote.Activate",
-        Control("Run now", "Settings → Fiotes → a Fiote → What it is doing"),
+        Control("Run now", "Settings → General → Lince → Fiotes → a Fiote → What it is doing"),
     ),
     (
         "fiote.CancelActivations",
         Control(
             "Stop all its work",
-            "Settings → Fiotes → a Fiote → What it is doing",
+            "Settings → General → Lince → Fiotes → a Fiote → What it is doing",
         ),
     ),
     (
@@ -38,7 +38,7 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.AgentLogout",
         Control(
             "Log out of agent",
-            "Settings → Providers → an agent program's account, its sign-in part",
+            "Settings → AI → Providers → an agent program's account, its sign-in part",
         ),
     ),
     (
@@ -76,10 +76,10 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.Delete",
         Control(
             "Delete this Fiote",
-            "Settings → Fiotes → a Fiote → Advanced",
+            "Settings → General → Lince → Fiotes → a Fiote → Advanced",
         ),
     ),
-    ("fiote.Create", Control("Create", "Settings → Fiotes → Add")),
+    ("fiote.Create", Control("Create", "Settings → General → Lince → Add Actor → New Fiote")),
     (
         "fiote.InspectThread",
         Nothing("The Castle's status watch asks for the shown thread by itself."),
@@ -88,26 +88,26 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.Behavior",
         Control(
             "Save changes",
-            "Settings → Fiotes → a Fiote, after Inherits from or Assigned work changed",
+            "Settings → General → Lince → Fiotes → a Fiote, after Inherits from or Assigned work changed",
         ),
     ),
     (
         "fiote.WorkingDirectory",
         Control(
             "Change",
-            "Settings → Fiotes → a Fiote → What it may touch: the folder picker; Use parent's clears it",
+            "Settings → General → Lince → Fiotes → a Fiote → What it may touch: the folder picker; Use parent's clears it",
         ),
     ),
     (
         "fiote.ProjectAccess",
         Control(
             "Read sibling folders",
-            "Settings → Fiotes → a Fiote → What it may touch, or Thread details → Folders",
+            "Settings → General → Lince → Fiotes → a Fiote → What it may touch, or Thread details → Folders",
         ),
     ),
     (
         "fiote.ContextSettings",
-        Control("Save changes", "Settings → Fiotes → a Fiote → Context"),
+        Control("Save changes", "Settings → General → Lince → Fiotes → a Fiote → Context"),
     ),
     (
         "fiote.RefreshInstructions",
@@ -118,27 +118,27 @@ const LEDGER: &[(&str, Home)] = &[
     ),
     (
         "fiote.RetryAssignment",
-        Control("Retry", "Settings → Fiotes → a Fiote → What it is doing"),
+        Control("Retry", "Settings → General → Lince → Fiotes → a Fiote → What it is doing"),
     ),
     (
         "fiote.AgentConfigure",
         Control(
             "Save agent",
-            "Settings → Providers → an agent program's account → Advanced",
+            "Settings → AI → Providers → an agent program's account → Advanced",
         ),
     ),
     (
         "fiote.AgentOptions",
         Control(
             "Reset choices to agent defaults",
-            "Settings → Providers → an agent program's account; also sent by itself when that page opens",
+            "Settings → AI → Providers → an agent program's account; also sent by itself when that page opens",
         ),
     ),
     (
         "fiote.AgentSetOption",
         Named(
             "each option the agent program offers (a dropdown, “Agent default” when unset)",
-            "Settings → Providers → an agent program's account → Advanced",
+            "Settings → AI → Providers → an agent program's account → Advanced",
         ),
     ),
     (
@@ -166,28 +166,28 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.AgentDiscover",
         Control(
             "Discover agent",
-            "Settings → Providers → Add → More ways → Another agent program",
+            "Settings → AI → Providers → Add → More ways → Another agent program",
         ),
     ),
     (
         "fiote.AgentCheck",
         Control(
             "Check agent",
-            "Settings → Providers → an agent program's account, its sign-in part",
+            "Settings → AI → Providers → an agent program's account, its sign-in part",
         ),
     ),
     (
         "fiote.AgentCancelLogin",
         Control(
             "Cancel agent login",
-            "Settings → Providers → an agent program's account, its sign-in part",
+            "Settings → AI → Providers → an agent program's account, its sign-in part",
         ),
     ),
     (
         "fiote.AgentAuthenticate",
         Named(
             "each sign-in method the agent program offers",
-            "Settings → Providers → an agent program's account, its sign-in part",
+            "Settings → AI → Providers → an agent program's account, its sign-in part",
         ),
     ),
     (
@@ -212,7 +212,7 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.CloseTools",
         Control(
             "Close the connection",
-            "… → Thread details → Outside access, while it is open, and Revoke in Settings → Permissions",
+            "… → Thread details → Outside access, while it is open, and Revoke in Settings → Advanced → Permissions",
         ),
     ),
     (
@@ -245,7 +245,7 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.BrowserStart",
         Control(
             "Continue with ChatGPT",
-            "Settings → Providers → Add → Connect a provider, and Sign in again",
+            "Settings → AI → Providers → Add → Connect a provider, and Sign in again",
         ),
     ),
     (
@@ -280,20 +280,20 @@ const LEDGER: &[(&str, Home)] = &[
     ),
     (
         "fiote.Configure",
-        Control("Save changes", "Settings → Fiotes → a Fiote"),
+        Control("Save changes", "Settings → General → Lince → Fiotes → a Fiote"),
     ),
     (
         "fiote.Stop",
         Control(
             "Stop",
-            "Settings → Fiotes → a Fiote → What it is doing, a working row",
+            "Settings → General → Lince → Fiotes → a Fiote → What it is doing, a working row",
         ),
     ),
     (
         "fiote.StopChild",
         Control(
             "Stop",
-            "Settings → Fiotes → a Fiote → What it is doing, a delegated row",
+            "Settings → General → Lince → Fiotes → a Fiote → What it is doing, a delegated row",
         ),
     ),
     (
@@ -309,27 +309,27 @@ const LEDGER: &[(&str, Home)] = &[
     ),
     (
         "fiote.Accounts",
-        Control("Providers", "Settings → Providers; New thread asks too"),
+        Control("Providers", "Settings → AI → Providers; New thread asks too"),
     ),
     (
         "fiote.UseAccount",
         Control(
             "Use it",
-            "Settings → Providers; Use for … from now on in New thread; Save changes on a Fiote",
+            "Settings → AI → Providers; Use for … from now on in New thread; Save changes on a Fiote",
         ),
     ),
     (
         "fiote.Connect",
         Control(
             "Connect endpoint",
-            "Settings → Providers → Add → Connect a provider: a service that takes a key, or More ways → Custom endpoint",
+            "Settings → AI → Providers → Add → Connect a provider: a service that takes a key, or More ways → Custom endpoint",
         ),
     ),
     (
         "fiote.AccountModel",
         Control(
             "Use for new Fiotes",
-            "Settings → Providers → an account → Models (Favorite, Type an identifier too)",
+            "Settings → AI → Providers → an account → Models (Favorite, Type an identifier too)",
         ),
     ),
     (
@@ -380,14 +380,14 @@ const LEDGER: &[(&str, Home)] = &[
         "fiote.Picture",
         Control(
             "Change picture",
-            "Settings → Fiotes → a Fiote → Who it is → Picture; Remove picture clears it",
+            "Settings → General → Lince → Fiotes → a Fiote → Who it is → Picture; Remove picture clears it",
         ),
     ),
     (
         "connections.inspect",
         Control(
             "Check",
-            "Settings → Providers → an account: read before Check, Send a test message, Log out and Remove",
+            "Settings → AI → Providers → an account: read before Check, Send a test message, Log out and Remove",
         ),
     ),
     (
@@ -401,51 +401,51 @@ const LEDGER: &[(&str, Home)] = &[
         "connections.deselect",
         Control(
             "Remove",
-            "Settings → Providers → an account, when a Fiote uses it",
+            "Settings → AI → Providers → an account, when a Fiote uses it",
         ),
     ),
     (
         "connections.save",
         Control(
             "Use an outside app",
-            "Settings → Providers → Add → More ways",
+            "Settings → AI → Providers → Add → More ways",
         ),
     ),
     (
         "connections.remove",
-        Control("Remove", "Settings → Providers → an account"),
+        Control("Remove", "Settings → AI → Providers → an account"),
     ),
     (
         "connections.select",
         Control(
             "Use an outside app",
-            "Settings → Providers → Add → More ways, after saving the connection",
+            "Settings → AI → Providers → Add → More ways, after saving the connection",
         ),
     ),
     (
         "connections.replace-key",
         Control(
             "Replace key",
-            "Settings → Providers → an account that takes an API key",
+            "Settings → AI → Providers → an account that takes an API key",
         ),
     ),
     (
         "connections.check",
-        Control("Check", "Settings → Providers → an account"),
+        Control("Check", "Settings → AI → Providers → an account"),
     ),
     (
         "connections.test",
-        Control("Send a test message", "Settings → Providers → an account"),
+        Control("Send a test message", "Settings → AI → Providers → an account"),
     ),
     (
         "connections.logout",
-        Control("Log out", "Settings → Providers → an account"),
+        Control("Log out", "Settings → AI → Providers → an account"),
     ),
     (
         "speech.ConfigureWake",
         Control(
             "Clear wake reference",
-            "Settings → Voice → Hey Fiote (Save wake examples and Import wake reference set it)",
+            "Settings → AI → Voice → Hey Fiote (Save wake examples and Import wake reference set it)",
         ),
     ),
     (
@@ -459,7 +459,7 @@ const LEDGER: &[(&str, Home)] = &[
         "speech.Voice",
         Control(
             "English voice",
-            "Settings → Voice → Spoken replies, its download row",
+            "Settings → AI → Voice → Spoken replies, its download row",
         ),
     ),
     (
@@ -489,21 +489,21 @@ const LEDGER: &[(&str, Home)] = &[
         "speech.SelectMode",
         Control(
             "Dictation runs",
-            "Settings → Voice → Dictation: On this computer or A saved endpoint",
+            "Settings → AI → Voice → Dictation: On this computer or A saved endpoint",
         ),
     ),
     (
         "speech.SelectLocal",
         Control(
             "Speech model",
-            "Settings → Voice → Dictation, on this computer: Phonon-2, Moonshine Tiny or Small",
+            "Settings → AI → Voice → Dictation, on this computer: Phonon-2, Moonshine Tiny or Small",
         ),
     ),
     (
         "speech.InstallLocal",
         Control(
             "Speech model",
-            "Settings → Voice → Dictation, on this computer: Download or Import on its download row",
+            "Settings → AI → Voice → Dictation, on this computer: Download or Import on its download row",
         ),
     ),
     (
@@ -535,14 +535,14 @@ const LEDGER: &[(&str, Home)] = &[
         "speech.ConfigureEndpoint",
         Control(
             "Save endpoint",
-            "Settings → Voice → Dictation, with a saved endpoint",
+            "Settings → AI → Voice → Dictation, with a saved endpoint",
         ),
     ),
     (
         "speech.Inspect",
         Control(
             "Check wake reference",
-            "Settings → Voice → Hey Fiote (opening Voice or Threads asks too, quietly)",
+            "Settings → AI → Voice → Hey Fiote (opening Voice or Threads asks too, quietly)",
         ),
     ),
     (
@@ -561,14 +561,14 @@ const LEDGER: &[(&str, Home)] = &[
         "voice.Inspect",
         Control(
             "English voice",
-            "Settings → Voice → Spoken replies: Check on its download row",
+            "Settings → AI → Voice → Spoken replies: Check on its download row",
         ),
     ),
     (
         "voice.Install",
         Control(
             "English voice",
-            "Settings → Voice → Spoken replies: Download on its download row",
+            "Settings → AI → Voice → Spoken replies: Download on its download row",
         ),
     ),
     (
@@ -589,7 +589,7 @@ const LEDGER: &[(&str, Home)] = &[
         "voice.Cancel",
         Control(
             "Mute spoken replies",
-            "Settings → Voice → Spoken replies; it stops the reply being spoken",
+            "Settings → AI → Voice → Spoken replies; it stops the reply being spoken",
         ),
     ),
 ];
@@ -698,7 +698,7 @@ fn every_home_is_in_the_castle() {
     }
     assert!(
         missing.is_empty(),
-        "{} homes are not in the Fiote Castle, Boards or the media components' source:\n  {}",
+        "{} homes are not in Xeno, Boards or the media components' source:\n  {}",
         missing.len(),
         missing.join("\n  ")
     );

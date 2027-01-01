@@ -15,120 +15,120 @@ timeout 60
 patience 15
 
 # 1. The Castle at its initial size, settled, its Fiotes and thread known.
-place "Fiote Castle"
-wait for group "Fiote Castle"
-expect group "Fiote Castle" width 880 within 1
-expect group "Fiote Castle" height 660 within 1
-wait for button "Thread 1*" in "Fiote Castle"
-wait for list "Threads" in "Fiote Castle" value "1 thread"
+place "Xeno"
+wait for group "Xeno"
+expect group "Xeno" width 880 within 1
+expect group "Xeno" height 660 within 1
+wait for button "Thread 1*" in "Xeno"
+wait for list "Threads" in "Xeno" value "1 thread"
 settle 2
 tree
 
 # 2. The sidebar: Search, New thread, the visible row and Settings. The page: its title, In,
 #    "Lince picks who answers" in place of model lines, To with Automatic, the message with the
 #    caret, + and Send. To's picker holds Automatic first and each Fiote.
-expect field "Search" in "Fiote Castle" shown
-expect button "New thread" in "Fiote Castle" shown
-expect button "Settings" in "Fiote Castle" shown
-expect label "New thread" in "Fiote Castle" shown
-expect combo "In" in "Fiote Castle" value "*'s own threads"
-expect button "To" in "Fiote Castle" value "Automatic"
-expect any "Lince picks who answers" in "Fiote Castle" shown
-expect field "Message" in "Fiote Castle" focused
-expect button "Send" in "Fiote Castle" shown
+expect field "Search" in "Xeno" shown
+expect button "New thread" in "Xeno" shown
+expect button "Settings" in "Xeno" shown
+expect label "New thread" in "Xeno" shown
+expect combo "In" in "Xeno" value "*'s own threads"
+expect button "To" in "Xeno" value "Automatic"
+expect any "Lince picks who answers" in "Xeno" shown
+expect field "Message" in "Xeno" focused
+expect button "Send" in "Xeno" shown
 
 # 3. Nothing else. Buttons: New thread, Thread 1, Settings, To, + (Add to message) and Send, and
 #    Connect a provider: Lince Fiote, the one Automatic picks, cannot answer while the case's
 #    Cell has no account, which New thread says before sending. Fields: Search and the message.
 #    Combos: In. Automatic shows no model line.
-wait for label "Lince Fiote can't answer" in "Fiote Castle"
-expect button "Connect a provider for Lince Fiote" in "Fiote Castle" shown
-expect button "Add to message" in "Fiote Castle" collapsed
-expect button "Inspect context" in "Fiote Castle" collapsed
-expect button "Hide Working threads" in "Fiote Castle" value "0"
-expect button "Hide Ready threads" in "Fiote Castle" value "1"
-expect button "Hide Checked threads" in "Fiote Castle" value "0"
-expect button "Check Thread 1" in "Fiote Castle" unchecked
-expect button "*" in "Fiote Castle" showing 12
-expect field "*" in "Fiote Castle" showing 2
-expect combo "*" in "Fiote Castle" showing 1
-expect check "*" in "Fiote Castle" absent
-expect slider "*" in "Fiote Castle" absent
-expect tabs "*" in "Fiote Castle" absent
-expect any "* · its model · *" in "Fiote Castle" absent
-expect any "Model for *" in "Fiote Castle" absent
+wait for label "Lince Fiote can't answer" in "Xeno"
+expect button "Connect a provider for Lince Fiote" in "Xeno" shown
+expect button "Add to message" in "Xeno" collapsed
+expect button "Inspect context" in "Xeno" collapsed
+expect button "Hide Working threads" in "Xeno" value "0"
+expect button "Hide Ready threads" in "Xeno" value "1"
+expect button "Hide Checked threads" in "Xeno" value "0"
+expect button "Check Thread 1" in "Xeno" unchecked
+expect button "*" in "Xeno" showing 12
+expect field "*" in "Xeno" showing 2
+expect combo "*" in "Xeno" showing 1
+expect check "*" in "Xeno" absent
+expect slider "*" in "Xeno" absent
+expect tabs "*" in "Xeno" absent
+expect any "* · its model · *" in "Xeno" absent
+expect any "Model for *" in "Xeno" absent
 # To's picker: Automatic on, each Fiote off; Escape gives the keyboard back to To.
-click button "To" in "Fiote Castle"
+click button "To" in "Xeno"
 wait for button "Automatic" in "To" checked
 expect button "Lince Fiote" in "To" unchecked
 expect button "Development Fiote" in "To" unchecked
 key Escape
 wait gone button "Automatic" in "To"
-expect button "To" in "Fiote Castle" focused
+expect button "To" in "Xeno" focused
 
 # 4. What the plan moved away by name (Where everything goes): no management, roster,
 #    diagnostics or assistant form at rest.
-expect any "Manage Fiote" in "Fiote Castle" absent
-expect any "Back to conversations" in "Fiote Castle" absent
-expect any "Previous" in "Fiote Castle" absent
-expect any "Next" in "Fiote Castle" absent
-expect any "Prepare conversation" in "Fiote Castle" absent
-expect any "Refresh*" in "Fiote Castle" absent
-expect any "Check browser login" in "Fiote Castle" absent
-expect any "Profile and connection" in "Fiote Castle" absent
-expect any "Connections" in "Fiote Castle" absent
-expect any "Runs and assigned work" in "Fiote Castle" absent
-expect any "Provider diagnostics" in "Fiote Castle" absent
-expect any "Fiote conversation settings" in "Fiote Castle" absent
-expect any "Assistant request" in "Fiote Castle" absent
-expect any "Send assistant request" in "Fiote Castle" absent
+expect any "Manage Fiote" in "Xeno" absent
+expect any "Back to conversations" in "Xeno" absent
+expect any "Previous" in "Xeno" absent
+expect any "Next" in "Xeno" absent
+expect any "Prepare conversation" in "Xeno" absent
+expect any "Refresh*" in "Xeno" absent
+expect any "Check browser login" in "Xeno" absent
+expect any "Profile and connection" in "Xeno" absent
+expect any "Connections" in "Xeno" absent
+expect any "Runs and assigned work" in "Xeno" absent
+expect any "Provider diagnostics" in "Xeno" absent
+expect any "Fiote conversation settings" in "Xeno" absent
+expect any "Assistant request" in "Xeno" absent
+expect any "Send assistant request" in "Xeno" absent
 wait rest
 idle 3
 
 # 5. The idle thread, opened from its row.
-click button "Thread 1*" in "Fiote Castle"
-wait for button "Thread menu" in "Fiote Castle"
-wait for field "Thread title" in "Fiote Castle" value "Thread 1"
+click button "Thread 1*" in "Xeno"
+wait for button "Thread menu" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Thread 1"
 settle 2
 tree
-expect field "Search" in "Fiote Castle" shown
-expect button "New thread" in "Fiote Castle" shown
-expect button "Thread 1*" in "Fiote Castle" selected
-expect button "Settings" in "Fiote Castle" shown
-expect button "Development Fiote" in "Fiote Castle" shown
-expect button "Thread menu" in "Fiote Castle" collapsed
-expect button "To" in "Fiote Castle" shown
-expect field "Message" in "Fiote Castle" shown
-expect button "Add to message" in "Fiote Castle" collapsed
-expect button "Send message" in "Fiote Castle" shown
+expect field "Search" in "Xeno" shown
+expect button "New thread" in "Xeno" shown
+expect button "Thread 1*" in "Xeno" selected
+expect button "Settings" in "Xeno" shown
+expect button "Development Fiote" in "Xeno" shown
+expect button "Thread menu" in "Xeno" collapsed
+expect button "To" in "Xeno" shown
+expect field "Message" in "Xeno" shown
+expect button "Add to message" in "Xeno" collapsed
+expect button "Send message" in "Xeno" shown
 # No account yet (Fiote.md, Moments): the case's Cell has none, so the page says so above the
 # thread, with Connect a provider; the composer works.
-wait for any "Connect a provider to talk with Fiote" in "Fiote Castle"
-expect button "Connect a provider" in "Fiote Castle" shown
+wait for any "Connect a provider to talk with Fiote" in "Xeno"
+expect button "Connect a provider" in "Xeno" shown
 
-expect button "No folder" in "Fiote Castle" shown
-expect button "Inspect context" in "Fiote Castle" collapsed
-expect button "Hide Working threads" in "Fiote Castle" value "0"
-expect button "Hide Ready threads" in "Fiote Castle" value "1"
-expect button "Hide Checked threads" in "Fiote Castle" value "0"
-expect button "Check Thread 1" in "Fiote Castle" unchecked
-expect button "Working directory" in "Fiote Castle" shown
-expect button "Thread model" in "Fiote Castle" shown
-expect button "Reasoning effort" in "Fiote Castle" shown
-expect button "Thread activity" in "Fiote Castle" shown
-expect button "Tokens per second" in "Fiote Castle" shown
-expect button "Customize status bar" in "Fiote Castle" shown
-expect button "*" in "Fiote Castle" showing 21
-expect field "*" in "Fiote Castle" showing 3
-expect combo "*" in "Fiote Castle" absent
-expect check "*" in "Fiote Castle" absent
-expect slider "*" in "Fiote Castle" absent
-expect tabs "*" in "Fiote Castle" absent
-expect any "Workspace access" in "Fiote Castle" absent
-expect any "Stop" in "Fiote Castle" absent
-expect any "Ask * again" in "Fiote Castle" absent
-expect any "Model for *" in "Fiote Castle" absent
-expect any "* · its model · *" in "Fiote Castle" absent
+expect button "No folder" in "Xeno" shown
+expect button "Inspect context" in "Xeno" collapsed
+expect button "Hide Working threads" in "Xeno" value "0"
+expect button "Hide Ready threads" in "Xeno" value "1"
+expect button "Hide Checked threads" in "Xeno" value "0"
+expect button "Check Thread 1" in "Xeno" unchecked
+expect button "Working directory" in "Xeno" shown
+expect button "Thread model" in "Xeno" shown
+expect button "Reasoning effort" in "Xeno" shown
+expect button "Thread activity" in "Xeno" shown
+expect button "Tokens per second" in "Xeno" shown
+expect button "Customize status bar" in "Xeno" shown
+expect button "*" in "Xeno" showing 21
+expect field "*" in "Xeno" showing 3
+expect combo "*" in "Xeno" absent
+expect check "*" in "Xeno" absent
+expect slider "*" in "Xeno" absent
+expect tabs "*" in "Xeno" absent
+expect any "Workspace access" in "Xeno" absent
+expect any "Stop" in "Xeno" absent
+expect any "Ask * again" in "Xeno" absent
+expect any "Model for *" in "Xeno" absent
+expect any "* · its model · *" in "Xeno" absent
 wait rest
 idle 3
 
@@ -139,8 +139,8 @@ sleep 3
 wait rest
 idle 3
 camera 0 0
-wait for field "Thread title" in "Fiote Castle" value "Thread 1"
-wait for list "Threads" in "Fiote Castle" value "1 thread"
-expect button "Thread 1*" in "Fiote Castle" selected
+wait for field "Thread title" in "Xeno" value "Thread 1"
+wait for list "Threads" in "Xeno" value "1 thread"
+expect button "Thread 1*" in "Xeno" selected
 wait rest
 idle 3

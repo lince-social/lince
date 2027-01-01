@@ -9,37 +9,37 @@ timeout 60
 patience 15
 
 # 1. The new Cell's thread, in the Castle.
-place "Fiote Castle"
-wait for group "Fiote Castle"
-wait for button "Thread 1*" in "Fiote Castle"
-click button "Thread 1*" in "Fiote Castle"
-wait for button "Thread menu" in "Fiote Castle"
+place "Xeno"
+wait for group "Xeno"
+wait for button "Thread 1*" in "Xeno"
+click button "Thread 1*" in "Xeno"
+wait for button "Thread menu" in "Xeno"
 
 # 2. Place on canvas: the compact Sand, the newest item titled Fiote.
-click button "Thread menu" in "Fiote Castle"
+click button "Thread menu" in "Xeno"
 wait for button "Place on canvas" in "Thread menu"
 click button "Place on canvas" in "Thread menu"
-wait for button "Open in the Fiote Castle" in "Fiote"
+wait for button "Open in Xeno" in "Xeno"
 settle 1
 tree
-expect group "Fiote" width 420 within 1
-expect group "Fiote" height 520 within 1
-expect field "Thread title" in "Fiote" value "Thread 1"
-expect button "Thread menu" in "Fiote" collapsed
-expect list "Messages" in "Fiote" shown
-expect button "To" in "Fiote" shown
-expect field "Message" in "Fiote" shown
-expect button "Add to message" in "Fiote" shown
-expect button "Send message" in "Fiote" shown
-expect field "Search" in "Fiote" absent
-expect button "New thread" in "Fiote" absent
-expect button "Settings" in "Fiote" absent
-expect button "Threads" in "Fiote" absent
-expect list "Threads" in "Fiote" absent
+expect group "Xeno" width 420 within 1
+expect group "Xeno" height 520 within 1
+expect field "Thread title" in "Xeno" value "Thread 1"
+expect button "Thread menu" in "Xeno" collapsed
+expect list "Messages" in "Xeno" shown
+expect button "To" in "Xeno" shown
+expect field "Message" in "Xeno" shown
+expect button "Add to message" in "Xeno" shown
+expect button "Send message" in "Xeno" shown
+expect field "Search" in "Xeno" absent
+expect button "New thread" in "Xeno" absent
+expect button "Settings" in "Xeno" absent
+expect button "Threads" in "Xeno" absent
+expect list "Threads" in "Xeno" absent
 
 # 3. Its … holds the thread's actions without Place on canvas; Escape closes it and gives the
 #    keyboard back to the ….
-click button "Thread menu" in "Fiote"
+click button "Thread menu" in "Xeno"
 wait for button "Thread details" in "Thread menu"
 expect button "Rename" in "Thread menu" shown
 expect button "Pin" in "Thread menu" shown
@@ -47,18 +47,18 @@ expect button "Delete thread" in "Thread menu" shown
 expect button "Place on canvas" in "Thread menu" absent
 key Escape
 wait gone button "Thread details" in "Thread menu"
-expect button "Thread menu" in "Fiote" focused
-expect button "Thread menu" in "Fiote" collapsed
+expect button "Thread menu" in "Xeno" focused
+expect button "Thread menu" in "Xeno" collapsed
 
 # 4. ⤢: the thread in a full Castle, the caret in its message; the Sand stays.
-click button "Open in the Fiote Castle" in "Fiote"
-wait for field "Search" in "Fiote"
-wait for button "Settings" in "Fiote"
-expect group "Fiote" width 880 within 1
-expect group "Fiote" height 660 within 1
-expect field "Thread title" #2 in "Fiote" value "Thread 1"
-expect field "Message" #2 in "Fiote" focused
-expect button "Open in the Fiote Castle" in "Fiote" shown
-expect button "Development Fiote" in "Fiote" shown
+click button "Open in Xeno" in "Xeno"
+wait for field "Search" in "Xeno"
+wait for button "Settings" in "Xeno"
+expect group "Xeno" width 880 within 1
+expect group "Xeno" height 660 within 1
+expect field "Thread title" #2 in "Xeno" value "Thread 1"
+expect field "Message" #2 in "Xeno" focused
+expect button "Open in Xeno" in "Xeno" shown
+expect button "Development Fiote" in "Xeno" shown
 settle 1
 tree

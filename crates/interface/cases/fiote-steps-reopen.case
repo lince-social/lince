@@ -9,14 +9,14 @@ timeout 60
 patience 15
 data "fiote-steps"
 
-wait for group "Fiote"
-wait for button "Thread menu" in "Fiote"
-wait for field "Thread title" in "Fiote" value "Where does adding a contact get confusing?"
-expect button "Organ redesign" in "Fiote" shown
-expect field "Message" in "Fiote" count 1
-wait for button "Where does adding a contact get confusing?*" in "Fiote"
-expect button "Where does adding a contact get confusing?*" in "Fiote" selected
-click button "Thread menu" in "Fiote"
+wait for group "Xeno"
+wait for button "Thread menu" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Where does adding a contact get confusing?"
+expect button "Organ redesign" in "Xeno" shown
+expect field "Message" in "Xeno" count 1
+wait for button "Where does adding a contact get confusing?*" in "Xeno"
+expect button "Where does adding a contact get confusing?*" in "Xeno" selected
+click button "Thread menu" in "Xeno"
 wait for button "Unpin" in "Thread menu"
 key Escape
 wait gone button "Unpin" in "Thread menu"

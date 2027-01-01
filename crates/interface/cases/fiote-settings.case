@@ -9,177 +9,181 @@ timeout 60
 # 1. Providers: Add opens Connect a provider; its way back returns to the list. Opening
 #    Settings gives the keyboard to the open section; a page opened from a button that went
 #    away gives it to its way back, and Escape goes back to the Add that opened it.
-place "Fiote Castle"
-wait for group "Fiote Castle"
-wait for button "Settings" in "Fiote Castle"
-click button "Settings" in "Fiote Castle"
-wait for button "Providers" in "Fiote Castle"
-expect button "Providers" in "Fiote Castle" focused
-click button "Providers" in "Fiote Castle"
-wait for button "Add" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-wait for field "Search providers" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle"
-expect button "Continue with ChatGPT" in "Fiote Castle"
-expect button "Back to providers" in "Fiote Castle" focused
+place "Xeno"
+wait for group "Xeno"
+wait for button "Settings" in "Xeno"
+click button "Settings" in "Xeno"
+wait for button "AI" in "Xeno"
+expect button "General" in "Xeno" focused
+click button "AI" in "Xeno"
+wait for button "Add" in "Xeno"
+click button "Add" in "Xeno"
+wait for field "Search providers" in "Xeno"
+wait for button "More ways" in "Xeno"
+expect button "Continue with ChatGPT" in "Xeno"
+expect button "Back to providers" in "Xeno" focused
 # Services and local models share one search. A new search clears the previous form.
-expect button "Amazon Bedrock" in "Fiote Castle" absent
-click field "Search providers" in "Fiote Castle"
+expect button "Amazon Bedrock" in "Xeno" absent
+click field "Search providers" in "Xeno"
 type "bedrock"
-wait for button "Amazon Bedrock" in "Fiote Castle"
-expect button "BedrockApi" in "Fiote Castle" absent
-click field "Search providers" in "Fiote Castle"
+wait for button "Amazon Bedrock" in "Xeno"
+expect button "BedrockApi" in "Xeno" absent
+click field "Search providers" in "Xeno"
 key Ctrl+A
 type "ollama"
-wait for button "Ollama" in "Fiote Castle"
-click button "Ollama" in "Fiote Castle"
-wait for field "Ollama server" in "Fiote Castle" value "http://localhost:11434/"
-expect field "Ollama key" in "Fiote Castle" absent
-click field "Search providers" in "Fiote Castle"
+wait for button "Ollama" in "Xeno"
+click button "Ollama" in "Xeno"
+wait for field "Ollama server" in "Xeno" value "http://localhost:11434/"
+expect field "Ollama key" in "Xeno" absent
+click field "Search providers" in "Xeno"
 key Ctrl+A
 type "bedrock"
-wait for button "Amazon Bedrock" in "Fiote Castle"
-expect field "Ollama server" in "Fiote Castle" absent
-expect button "Connect" in "Fiote Castle" absent
-click button "Back to providers" in "Fiote Castle"
-wait for button "Add" in "Fiote Castle"
-click button "Add" in "Fiote Castle"
-wait for button "Back to providers" in "Fiote Castle" focused
+wait for button "Amazon Bedrock" in "Xeno"
+expect field "Ollama server" in "Xeno" absent
+expect button "Connect" in "Xeno" absent
+click button "Back to providers" in "Xeno"
+wait for button "Add" in "Xeno"
+click button "Add" in "Xeno"
+wait for button "Back to providers" in "Xeno" focused
 key Escape
-wait for button "Add" in "Fiote Castle" focused
-click button "Add" in "Fiote Castle"
-wait for button "Back to providers" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-wait for field "Endpoint" in "Fiote Castle"
-click button "Connect endpoint" in "Fiote Castle"
-wait for label "Connect status" in "Fiote Castle" value "Enter the endpoint URL first."
-expect field "Endpoint" in "Fiote Castle" focused
+wait for button "Add" in "Xeno" focused
+click button "Add" in "Xeno"
+wait for button "Back to providers" in "Xeno"
+click button "More ways" in "Xeno"
+wait for field "Endpoint" in "Xeno"
+click button "Connect endpoint" in "Xeno"
+wait for label "Connect status" in "Xeno" value "Enter the endpoint URL first."
+expect field "Endpoint" in "Xeno" focused
 type "http://127.0.0.1:11434/v1"
-wait gone label "Connect status" in "Fiote Castle"
-expect field "Endpoint" in "Fiote Castle" focused
+wait gone label "Connect status" in "Xeno"
+expect field "Endpoint" in "Xeno" focused
 # The custom endpoint and agent program have their own pages. Back and
 # Escape return focus to the action that opened each one.
-click button "Another agent program" in "Fiote Castle"
-wait for field "Agent executable" in "Fiote Castle"
-expect button "Save agent" in "Fiote Castle" inside
-expect field "Endpoint" in "Fiote Castle" absent
-click button "Back to more ways" in "Fiote Castle"
-wait for button "Another agent program" in "Fiote Castle" focused
-click button "Back to connect a provider" in "Fiote Castle"
-wait for button "More ways" in "Fiote Castle" focused
+click button "Another agent program" in "Xeno"
+wait for field "Agent executable" in "Xeno"
+expect button "Save agent" in "Xeno" inside
+expect field "Endpoint" in "Xeno" absent
+click button "Back to more ways" in "Xeno"
+wait for button "Another agent program" in "Xeno" focused
+click button "Back to connect a provider" in "Xeno"
+wait for button "More ways" in "Xeno" focused
 key Enter
-wait for button "Another agent program" in "Fiote Castle"
-click button "Another agent program" in "Fiote Castle"
-wait for field "Agent executable" in "Fiote Castle"
+wait for button "Another agent program" in "Xeno"
+click button "Another agent program" in "Xeno"
+wait for field "Agent executable" in "Xeno"
 key Escape
-wait for button "Another agent program" in "Fiote Castle" focused
+wait for button "Another agent program" in "Xeno" focused
 key Escape
-wait for button "More ways" in "Fiote Castle" focused
-click button "Back to providers" in "Fiote Castle"
-wait for button "Add" in "Fiote Castle"
+wait for button "More ways" in "Xeno" focused
+click button "Back to providers" in "Xeno"
+wait for button "Add" in "Xeno"
 
 # 2. Fiotes: a new Cell lists its own Fiotes, children under their parent (Development Fiote
 #    inherits from Lince Fiote). Add asks only for a name and opens the new Fiote's page.
-click button "Fiotes" in "Fiote Castle"
-wait for button "Lince Fiote" in "Fiote Castle"
+click button "General" in "Xeno"
+wait for button "Lince" in "Xeno"
+click button "Lince" in "Xeno"
+wait for button "Manage Fiotes" in "Xeno"
+click button "Manage Fiotes" in "Xeno"
+wait for button "Lince Fiote" in "Xeno"
 # The list is one keyboard stop and nothing hidden takes one. Escape on a Fiote's page goes
 # back with the keyboard on its row; Down goes to its child under it, Up back to the parent;
 # Escape again goes to the section, then to "←".
-expect field "Search Fiotes" in "Fiote Castle" absent
-click button "Lince Fiote" in "Fiote Castle"
-wait for button "Back to fiotes" in "Fiote Castle"
+expect field "Search Fiotes" in "Xeno" absent
+click button "Lince Fiote" in "Xeno"
+wait for button "Back to fiotes" in "Xeno"
 # Its state sits right under its name, with the step that makes it ready; On says when it
 # applies.
-wait for any "*Needs a provider" in "Fiote Castle"
-expect button "Connect a provider" in "Fiote Castle"
-expect any "Applies from the next reply" in "Fiote Castle"
+wait for any "*Needs a provider" in "Xeno"
+expect button "Connect a provider" in "Xeno"
+expect any "Applies from the next reply" in "Xeno"
 key Escape
-wait for button "Lince Fiote" in "Fiote Castle" focused
+wait for button "Lince Fiote" in "Xeno" focused
 key Down
-expect button "Development Fiote" in "Fiote Castle" focused
+expect button "Development Fiote" in "Xeno" focused
 key Up
-expect button "Lince Fiote" in "Fiote Castle" focused
+expect button "Lince Fiote" in "Xeno" focused
 key Escape
-expect button "Fiotes" in "Fiote Castle" focused
+expect button "General" in "Xeno" focused
 key Escape
-expect button "← New thread" in "Fiote Castle" focused
-click button "Add" in "Fiote Castle"
-wait for field "Name" in "Fiote Castle"
-click field "Name" in "Fiote Castle"
+expect button "← New thread" in "Xeno" focused
+click button "Add" in "Xeno"
+wait for field "Name" in "Xeno"
+click field "Name" in "Xeno"
 type "Reviewer"
-click button "Create" in "Fiote Castle"
-wait for button "Back to fiotes" in "Fiote Castle"
+click button "Create" in "Xeno"
+wait for button "Back to fiotes" in "Xeno"
 wait rest
 settle 0.5
 # Its face can take a picture; with none there is nothing to remove. Its folder is chosen in
 # the file picker, never typed.
-expect button "Change picture" in "Fiote Castle"
-expect button "Remove picture" in "Fiote Castle" absent
-expect button "Change" in "Fiote Castle"
-expect field "Folder path" in "Fiote Castle" absent
+expect button "Change picture" in "Xeno"
+expect button "Remove picture" in "Xeno" absent
+expect button "Change" in "Xeno"
+expect field "Folder path" in "Xeno" absent
 
 # 3. One edit, one outcome: a context limit stages a draft and the save bar; Cancel puts the
 #    stored value back and the bar goes.
-expect button "Advanced for this Fiote" in "Fiote Castle" collapsed
-click button "Context for this Fiote" in "Fiote Castle"
-wait for field "Context limit" in "Fiote Castle"
-wait for check "Use skills" in "Fiote Castle" checked
-wait for check "Offer Lince tools, including through MCP" in "Fiote Castle" unchecked
-expect check "Offer the canvas when available" in "Fiote Castle" unchecked
-expect check "At startup using-skills" in "Fiote Castle" checked
-expect check "Exclude using-skills" in "Fiote Castle" unchecked
-click check "Exclude using-skills" in "Fiote Castle"
-wait for check "Exclude using-skills" in "Fiote Castle" checked
-expect check "At startup using-skills" in "Fiote Castle" unchecked
-click check "Use skills" in "Fiote Castle"
-wait for check "Use skills" in "Fiote Castle" unchecked
-click field "Context limit" in "Fiote Castle"
+expect button "Advanced for this Fiote" in "Xeno" collapsed
+click button "Context for this Fiote" in "Xeno"
+wait for field "Context limit" in "Xeno"
+wait for check "Use skills" in "Xeno" checked
+wait for check "Offer Lince tools, including through MCP" in "Xeno" unchecked
+expect check "Offer the canvas when available" in "Xeno" unchecked
+expect check "At startup using-skills" in "Xeno" checked
+expect check "Exclude using-skills" in "Xeno" unchecked
+click check "Exclude using-skills" in "Xeno"
+wait for check "Exclude using-skills" in "Xeno" checked
+expect check "At startup using-skills" in "Xeno" unchecked
+click check "Use skills" in "Xeno"
+wait for check "Use skills" in "Xeno" unchecked
+click field "Context limit" in "Xeno"
 type "100"
-wait for button "Save changes" in "Fiote Castle"
-click button "Cancel" in "Fiote Castle"
-wait gone button "Save changes" in "Fiote Castle"
+wait for button "Save changes" in "Xeno"
+click button "Cancel" in "Xeno"
+wait gone button "Save changes" in "Xeno"
 # A new Fiote has no context limit of its own, so the field is empty again.
-expect field "Context limit" in "Fiote Castle" value ""
-expect check "Use skills" in "Fiote Castle" checked
-expect check "At startup using-skills" in "Fiote Castle" checked
-expect check "Exclude using-skills" in "Fiote Castle" unchecked
+expect field "Context limit" in "Xeno" value ""
+expect check "Use skills" in "Xeno" checked
+expect check "At startup using-skills" in "Xeno" checked
+expect check "Exclude using-skills" in "Xeno" unchecked
 
 # 4. Threads: the defaults of a new thread, which open threads never take, and whether others
 #    see you writing.
-click button "Threads" in "Fiote Castle"
-wait for combo "Include" in "Fiote Castle"
-wait for combo "When I choose Automatic" in "Fiote Castle"
-expect any "These fill in New thread. Open threads never change." in "Fiote Castle"
-expect check "Show others when I'm writing" in "Fiote Castle" checked
+click button "Threads" in "Xeno"
+wait for combo "Include" in "Xeno"
+wait for combo "When I choose Automatic" in "Xeno"
+expect any "These fill in New thread. Open threads never change." in "Xeno"
+expect check "Show others when I'm writing" in "Xeno" checked
 
 # 5. Voice: devices, dictation, Hey Fiote and spoken replies; listening and dictating never
 #    start here (they start from + in a thread). Opening Microphone lists the devices.
-click button "Voice" in "Fiote Castle"
-wait for button "Check microphone (3 seconds)" in "Fiote Castle"
-wait for button "Test speaker" in "Fiote Castle"
-expect button "Stop test" in "Fiote Castle" absent
-wait for combo "Microphone" in "Fiote Castle"
-wait for combo "Dictation runs" in "Fiote Castle"
-wait for button "Record wake example" in "Fiote Castle"
-wait for any "0 of 3 recorded" in "Fiote Castle"
-wait for button "Import wake reference" in "Fiote Castle"
-expect button "Choose audio devices" in "Fiote Castle" absent
-expect button "Listen for Hey Fiote" in "Fiote Castle" absent
-expect button "End voice conversation" in "Fiote Castle" absent
-expect button "Dictate" in "Fiote Castle" absent
-expect button "Speech settings" in "Fiote Castle" absent
+click button "AI" in "Xeno"
+wait for button "Check microphone (3 seconds)" in "Xeno"
+wait for button "Test speaker" in "Xeno"
+expect button "Stop test" in "Xeno" absent
+wait for combo "Microphone" in "Xeno"
+wait for combo "Dictation runs" in "Xeno"
+wait for button "Record wake example" in "Xeno"
+wait for any "0 of 3 recorded" in "Xeno"
+wait for button "Import wake reference" in "Xeno"
+expect button "Choose audio devices" in "Xeno" absent
+expect button "Listen for Hey Fiote" in "Xeno" absent
+expect button "End voice conversation" in "Xeno" absent
+expect button "Dictate" in "Xeno" absent
+expect button "Speech settings" in "Xeno" absent
 
 # 6. Permissions: only what is true now, and one voice action behind a closed section.
-click button "Permissions" in "Fiote Castle"
-wait for any "No Fiote can touch anything right now." in "Fiote Castle"
-wait for button "Allow one voice action" in "Fiote Castle" collapsed
-expect any "None allowed" in "Fiote Castle"
+click button "Advanced" in "Xeno"
+wait for any "No Fiote can touch anything right now." in "Xeno"
+wait for button "Allow one voice action" in "Xeno" collapsed
+expect any "None allowed" in "Xeno"
 
 # 7. Advanced: Stop everything asks once more before it acts. What discovery says about itself
 #    stays out of the page.
-click button "Advanced" in "Fiote Castle"
-wait for button "Stop everything" in "Fiote Castle"
-expect any "Local discovery reads*" in "Fiote Castle" absent
-click button "Stop everything" in "Fiote Castle"
-wait for button "Confirm Stop everything" in "Fiote Castle"
+click button "Advanced" in "Xeno"
+wait for button "Stop everything" in "Xeno"
+expect any "Local discovery reads*" in "Xeno" absent
+click button "Stop everything" in "Xeno"
+wait for button "Confirm Stop everything" in "Xeno"
 tree

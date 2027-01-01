@@ -7,28 +7,28 @@ timeout 40
 patience 12
 data "fiote-program-login"
 
-place "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
+place "Xeno"
+wait for field "Message" in "Xeno" focused
 type "Hello"
 key Enter
-wait for button "More ways" in "Fiote Castle"
-click button "More ways" in "Fiote Castle"
-click button "Another agent program" in "Fiote Castle"
-wait for field "Agent executable" in "Fiote Castle"
-click field "Agent executable" in "Fiote Castle"
+wait for button "More ways" in "Xeno"
+click button "More ways" in "Xeno"
+click button "Another agent program" in "Xeno"
+wait for field "Agent executable" in "Xeno"
+click field "Agent executable" in "Xeno"
 type "@agent@"
-click field "Folder" in "Fiote Castle"
+click field "Folder" in "Xeno"
 type "@work@"
-click button "Agent options" in "Fiote Castle"
-wait for field "Environment (JSON object)" in "Fiote Castle"
-click field "Environment (JSON object)" in "Fiote Castle"
+click button "Agent options" in "Xeno"
+wait for field "Environment (JSON object)" in "Xeno"
+click field "Environment (JSON object)" in "Xeno"
 key Ctrl+A
 type "{\"TEST_LOGIN_STATE\":\"@work@/signin\",\"TEST_REQUEST_LOG\":\"@work@/requests\"}"
-click button "Agent options" in "Fiote Castle"
-wait gone field "Environment (JSON object)" in "Fiote Castle"
+click button "Agent options" in "Xeno"
+wait gone field "Environment (JSON object)" in "Xeno"
 wait rest
-click button "Save agent" in "Fiote Castle"
-wait for field "Message" in "Fiote Castle" focused
-expect field "Message" in "Fiote Castle" value "Hello"
-expect list "Threads" in "Fiote Castle" value "1 thread"
+click button "Save agent" in "Xeno"
+wait for field "Message" in "Xeno" focused
+expect field "Message" in "Xeno" value "Hello"
+expect list "Threads" in "Xeno" value "1 thread"
 wait rest

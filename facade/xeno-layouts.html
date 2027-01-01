@@ -192,7 +192,14 @@
         moss: "Moss",
         pink: "Comfy Pink",
       }
-      const layouts = { desk: "Composer", rail: "Compact", center: "Centered" }
+      const groups = {
+        multi: "Two Fiotes",
+        one: "One Fiote",
+        users: "People only",
+        overflow: "Five participants",
+        auto: "Automatic",
+        missing: "Missing provider",
+      }
       const presets = {
         draft: "New thread",
         chat: "Conversation",
@@ -208,8 +215,8 @@
       const params = new URLSearchParams(location.search)
       const initialTheme = Object.hasOwn(themes, params.get("theme")) ? params.get("theme") : "dark"
       const initial = () => [
-        { page: "draft", layout: "desk", theme: initialTheme },
-        { page: "draft", layout: "rail", theme: initialTheme },
+        { page: "draft", group: "users", pose: "lie", theme: initialTheme },
+        { page: "draft", group: "multi", pose: "seat", theme: initialTheme },
       ]
       let state = initial()
       const choices = (items, current) =>
@@ -218,18 +225,20 @@
           .join("")
       function draw(i) {
         const el = document.querySelectorAll("article")[i]
-        const { page, layout, theme } = state[i]
+        const { page, group, pose, theme } = state[i]
         const href =
           "xeno-preview.html?theme=" +
           theme +
-          "&layout=" +
-          layout +
+          "&scenario=" +
+          group +
+          "&pose=" +
+          pose +
           "&page=" +
           (page === "context" ? "chat&context" : page)
         const side = "AB"[i]
         el.innerHTML = `<div class="tools"><b>${side}</b>
     <select aria-label="View ${side}" data-setting="page">${choices(presets, page)}</select>
-    ${["draft", "chat", "context"].includes(page) ? '<select aria-label="Layout ' + side + '" data-setting="layout">' + choices(layouts, layout) + "</select>" : ""}
+    ${page === "draft" ? '<select aria-label="Participants ' + side + '" data-setting="group">' + choices(groups, group) + "</select>" : ""}
     <select aria-label="Theme ${side}" data-setting="theme">${choices(themes, theme)}</select>
     <a href="${href}" aria-label="Open ${side} full size">Open ↗</a>
   </div><iframe title="${side} · ${presets[page]}" src="${href}&embed"></iframe>`

@@ -232,6 +232,10 @@
       button svg,
       a svg {
         pointer-events: none;
+        color: var(--muted);
+      }
+      :is(button, a):hover svg {
+        color: var(--sub);
       }
       svg {
         flex: none;
@@ -256,11 +260,6 @@
       }
       select {
         padding-right: 6px;
-      }
-      input::placeholder,
-      textarea::placeholder {
-        color: var(--muted);
-        opacity: 1;
       }
       input:focus,
       select:focus,
@@ -307,7 +306,6 @@
       .field,
       .head,
       .status,
-      .dock,
       .toolbar,
       .icon,
       .nav,
@@ -474,10 +472,6 @@
       }
       .head h1 {
         font-size: 17px;
-      }
-      .head .dock {
-        flex: 0 1 auto;
-        justify-content: flex-end;
       }
       .crumb {
         color: var(--muted);
@@ -681,25 +675,147 @@
         width: 25px;
         height: 25px;
       }
-      .dock {
-        gap: 4px;
-        flex-wrap: wrap;
+      .search-tools {
+        display: flex;
+        align-items: center;
+        gap: 6px;
       }
-      .dock .participant,
-      .dock .people {
-        max-width: 100%;
+      .search-tools .field {
+        flex: 1;
       }
-      .dock .people {
-        overflow: hidden;
-        white-space: nowrap;
+      .search-tools > .icon {
+        width: 35px;
+        height: 35px;
+        background: var(--fill);
       }
-      .dock .people {
+      .search-tools > .icon:hover {
+        background: var(--weak);
+      }
+      .thread-view .head {
+        gap: 10px;
+        flex-wrap: nowrap;
+      }
+      .faces {
+        gap: 0;
+        padding: 3px;
+        margin-left: -3px;
+        border-radius: 18px;
+      }
+      .faces .avatar,
+      .faces .overflow {
+        box-shadow: 0 0 0 2px var(--surface);
+        border-radius: 50%;
+        position: relative;
+      }
+      .faces > * + * {
+        margin-left: -7px;
+      }
+      .faces .overflow {
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 25px;
+        min-width: 25px;
+        background: var(--strong);
+        color: var(--sub);
+        text-align: center;
+      }
+      #participants {
+        flex: none;
+        width: clamp(256px, 23vw, 310px);
+        padding: 14px 12px 8px;
+        gap: 12px;
+        border-left: 1px solid var(--line);
+      }
+      #participants h2 {
+        font-weight: 600;
+        font-size: 15px;
+        padding-left: 4px;
+      }
+      #matches {
+        padding-right: 2px;
+        scrollbar-width: thin;
+      }
+      #matches h3 {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--sub);
+        margin: 17px 4px 8px;
+      }
+      #matches h3:first-child {
+        margin-top: 0;
+      }
+      .org-label {
+        font-size: 12px;
+        color: var(--muted);
+        margin: 10px 4px 5px;
+      }
+      .auto-route {
+        width: 100%;
+        justify-content: space-between;
+        padding: 7px 9px;
         color: var(--sub);
         font-size: 13px;
-        padding: 5px 6px;
       }
-      .dock .people:first-child {
-        padding-left: 2px;
+      .auto-state {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .auto-route[aria-pressed="true"] {
+        background: var(--weak);
+      }
+      .auto-route[aria-pressed="true"] .auto-state {
+        color: var(--ok);
+      }
+      .actor-card {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        border-radius: var(--radius);
+        padding: 6px 5px 6px 9px;
+        margin-bottom: 4px;
+      }
+      .actor-card.joined {
+        background: var(--fill);
+        padding-block: 8px;
+      }
+      .actor-card:hover {
+        background: var(--weak);
+      }
+      .actor-card .col {
+        align-items: flex-start;
+      }
+      .actor-name,
+      .reply-mode {
+        max-width: 100%;
+        font-size: 13px;
+        padding: 1px 0;
+      }
+      .reply-mode {
+        font-size: 12px;
+        color: var(--muted);
+        padding: 2px 4px;
+        margin: 1px 0 0 -4px;
+        gap: 5px;
+      }
+      .actor-card .reply-mode:hover,
+      .actor-card .icon:hover {
+        background: var(--strong);
+      }
+      .fresh #messages {
+        display: grid;
+        place-items: center;
+      }
+      .lynx {
+        background: transparent !important;
+        width: min(190px, 55%, 25vh);
+        padding: 0;
+      }
+      .lynx.lie {
+        width: min(255px, 72%, 36vh);
+      }
+      .lynx img {
+        width: 100%;
+        filter: drop-shadow(0 6px 8px var(--shadow));
       }
       #compose {
         padding-bottom: 20px;
@@ -708,32 +824,106 @@
         overflow: auto;
       }
       .status {
-        gap: 2px;
         color: var(--sub);
         font-size: 12px;
         padding: 7px 0;
-        flex-wrap: wrap;
-      }
-      .status > * {
-        padding: 4px 6px;
         gap: 6px;
-        white-space: nowrap;
-        display: inline-flex;
-        align-items: center;
+        flex-wrap: wrap;
+        container-type: inline-size;
       }
-      .status > span {
+      .status button,
+      .status .stat,
+      .thread-controls,
+      .ai-controls {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        white-space: nowrap;
+      }
+      .status button,
+      .status .stat {
+        padding: 5px 6px;
+        flex-shrink: 1;
+      }
+      .status .link-control {
+        max-width: 140px;
+      }
+      .thread-activity,
+      .status .stat-speed {
         color: var(--muted);
       }
-      .status .context {
+      .status .ai-controls {
         margin-left: auto;
-        color: var(--ink);
-        font-size: 13px;
+        gap: 1px;
+      }
+      .fiote-select .avatar {
+        width: 18px;
+        height: 18px;
+        font-size: 9px;
+        border-radius: 5px;
+      }
+      .status .fiote-select {
+        max-width: 112px;
+      }
+      .status .context {
         font-variant-numeric: tabular-nums;
-        letter-spacing: 0.15px;
-        padding: 4px 7px;
+        color: var(--sub);
+        margin-left: 2px;
+      }
+      .missing {
+        padding: 7px 5px 7px 10px;
+        border-radius: var(--radius);
+        font-size: 13px;
+        color: var(--sub);
+        background: var(--fill);
+        flex-wrap: wrap;
+      }
+      .missing .grow {
+        overflow-wrap: anywhere;
+      }
+      #pop.model-menu small {
+        max-width: 50%;
+        color: var(--muted);
+      }
+      @container (max-width: 745px) {
+        .status .stat-speed,
+        .status .thread-activity,
+        .status .stat-branch {
+          display: none;
+        }
+      }
+      @container (max-width: 628px) {
+        .status .stat-plan {
+          display: none;
+        }
+      }
+      @container (max-width: 560px) {
+        .status .stat-effort {
+          display: none;
+        }
+        .status .link-control {
+          max-width: 105px;
+        }
+      }
+      @container (max-width: 485px) {
+        .status .stat-folder {
+          display: none;
+        }
+      }
+      @container (max-width: 395px) {
+        .status .link-control span,
+        .status .fiote-select .cut {
+          display: none;
+        }
+      }
+      @container (max-width: 260px) {
+        .status .stat-model {
+          display: none;
+        }
       }
       #compose .field {
-        padding: 6px;
+        padding: 4px 5px;
         gap: 4px;
         align-items: flex-end;
       }
@@ -755,10 +945,8 @@
         height: 31px;
         width: 31px;
       }
-      #compose .field .row {
-        gap: 3px;
-      }
       #compose .attachments {
+        margin-bottom: 5px;
         display: flex;
         gap: 4px;
         flex-wrap: wrap;
@@ -772,54 +960,6 @@
         padding: 4px 7px;
         background: var(--weak);
       }
-      main[data-layout="desk"] #compose .field {
-        display: block;
-        padding: 8px 9px;
-        border-radius: 9px;
-      }
-      main[data-layout="desk"] #compose textarea {
-        width: 100%;
-        min-height: 65px;
-        padding: 6px;
-      }
-      main[data-layout="desk"] #compose .dock {
-        margin-left: 4px;
-      }
-      main[data-layout="desk"] .status {
-        padding-left: 0;
-      }
-      main[data-layout="center"].fresh {
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1.25fr);
-      }
-      main[data-layout="center"].fresh #compose {
-        max-height: 55vh;
-        width: min(640px, calc(100% - 44px));
-      }
-      main[data-layout="center"] #compose .field {
-        padding: 9px;
-        align-items: center;
-      }
-      main[data-layout="center"] #compose .dock {
-        padding: 7px 1px;
-      }
-      main[data-layout="center"] #compose textarea {
-        min-height: 36px;
-        padding: 8px 4px;
-      }
-      main[data-layout="center"] .status {
-        border: 0;
-      }
-      main[data-layout="rail"] .head {
-        align-items: flex-start;
-      }
-      main[data-layout="rail"] .head .dock {
-        padding: 2px 0;
-      }
-      main[data-layout="rail"] .head h1 {
-        padding: 4px 0;
-      }
-
       .page {
         width: 100%;
         max-width: 1050px;
@@ -1123,9 +1263,6 @@
         width: 26px;
         height: 26px;
       }
-      #pop .layer b {
-        padding-left: 6px;
-      }
       #pop .option > svg:last-child:not(:first-child) {
         margin-left: auto;
       }
@@ -1134,37 +1271,55 @@
         color: var(--sub);
         padding: 8px 4px 3px;
       }
-      #pop .picker {
-        padding: 0 6px;
-        display: flex;
-        align-items: center;
-        gap: 5px;
-      }
-      #pop .picker > .choose {
-        padding: 9px 2px;
-        justify-content: start;
-        width: auto;
-        text-align: left;
-      }
-      #pop .picker .choose:hover,
-      #pop .picker .face:hover {
-        background: transparent;
-        color: var(--focus);
-      }
-      #pop .picker .choose b {
-        max-width: 100%;
-      }
-      #pop .groupadd {
-        display: flex;
-        gap: 5px;
-      }
-      #pop .groupadd .option {
-        margin-top: 0;
-        justify-content: center;
-        flex: 1;
-        padding: 7px 2px;
+      #pop.groups {
+        background: var(--fill);
+        color: var(--sub);
+        border-color: var(--line);
         font-size: 13px;
+        padding: 9px;
+      }
+      #pop.groups .group-title {
+        margin: 0 1px 10px 7px;
+      }
+      #pop.groups .group-title b {
+        font-weight: 600;
+      }
+      #pop.groups .layer,
+      #pop.groups .option {
+        background: var(--weak);
+        border-color: var(--line);
+        margin-top: 6px;
+        justify-content: space-between;
+        padding: 5px 6px 5px 10px;
         gap: 4px;
+      }
+      #pop.groups .layer > svg {
+        color: var(--muted);
+        margin-right: 5px;
+      }
+      #pop.groups .layer.target {
+        border-color: var(--focus);
+      }
+      #pop.groups .option {
+        padding: 9px 11px;
+      }
+      #pop.groups .layer + .groupadd {
+        margin-top: 12px;
+        border-top: 1px solid var(--line);
+        padding-top: 6px;
+      }
+      #pop.groups .option:not(:disabled):hover,
+      #pop.groups .icon:not(:disabled):hover {
+        background: var(--strong) !important;
+      }
+      #tip.brief {
+        width: max-content;
+        max-width: min(240px, calc(100% - 16px));
+        overflow-wrap: anywhere;
+        padding: 7px 10px;
+        pointer-events: none;
+        font-size: 12px;
+        line-height: 1.5;
       }
       #tip {
         font-size: 13px;
@@ -1303,12 +1458,6 @@
         #compose {
           padding-bottom: 14px;
         }
-        .status {
-          gap: 0;
-        }
-        .status > * {
-          padding: 4px;
-        }
         .rolebody {
           gap: 14px;
         }
@@ -1366,14 +1515,8 @@
           display: none;
         }
       }
-      @media (max-width: 615px) {
-        .mobile {
-          display: inline-flex;
-        }
-        aside.col {
-          display: none;
-        }
-        #castle.drawer aside {
+      @media (max-width: 940px) {
+        #castle.drawer aside.col {
           display: flex;
           position: absolute;
           inset: 0 auto 0 0;
@@ -1387,6 +1530,27 @@
           background: #0006;
           z-index: 4;
           border-radius: 0;
+        }
+        #castle.with-people .mobile {
+          display: inline-flex;
+        }
+        #castle.with-people:not(.drawer) aside.col {
+          display: none;
+        }
+      }
+      @media (max-width: 615px) {
+        #castle.with-people main {
+          display: none;
+        }
+        #participants {
+          width: 100%;
+          border-left: none;
+        }
+        .mobile {
+          display: inline-flex;
+        }
+        aside.col {
+          display: none;
         }
         .toolbar {
           height: auto;
@@ -1420,22 +1584,11 @@
         .head h1 {
           font-size: 16px;
         }
-        .head .dock {
-          flex-basis: 100%;
-          order: 2;
-          justify-content: flex-start;
-        }
         .head .crumb {
           margin-left: 0;
         }
         #compose {
           max-height: 65%;
-        }
-        .status {
-          font-size: 12px;
-        }
-        .status > * {
-          padding: 3px 5px;
         }
         .thread .check {
           margin-right: 6px;
@@ -1476,12 +1629,6 @@
           min-height: 42px;
           padding-block: 6px;
         }
-        .dock {
-          gap: 1px;
-        }
-        main[data-layout="desk"] #compose textarea {
-          min-height: 34px;
-        }
         #compose {
           padding-bottom: 8px;
         }
@@ -1497,6 +1644,7 @@
       <button id="veil" aria-label="Close sidebar" data-do="drawer"></button>
       <aside class="col" id="sidebar"></aside>
       <main id="main"></main>
+      <section id="participants" class="col" aria-label="Participants" hidden></section>
       <div id="pop" hidden></div>
       <div id="tip" role="tooltip" hidden></div>
       <dialog id="dialog" aria-labelledby="dialogtitle"></dialog>
@@ -1504,6 +1652,7 @@
     </div>
     <div id="sample" hidden></div>
     <input type="file" id="file" hidden multiple />
+    <script src="xeno-lynx.js"></script>
     <script>
       "use strict"
       const $ = (s) => document.querySelector(s)
@@ -1515,12 +1664,12 @@
         moss: "Moss",
         pink: "Comfy Pink",
       }
-      const layouts = { desk: "Composer", rail: "Compact", center: "Centered" }
       const paths = {
         plus: "M5 12h14M12 5v14",
+        minus: "M5 12h14",
+        clear: "M10 20H6l-4-4L15 3l7 7-10 10H9m-3-8 7 7m-2 1h11",
         close: "M6 6l12 12M6 18 18 6",
         up: "M12 19V5m-6 6 6-6 6 6",
-        down: "M12 5v14m-6-6 6 6 6-6",
         chevron: "m6 9 6 6 6-6",
         right: "m9 6 6 6-6 6",
         left: "m15 6-6 6 6 6",
@@ -1558,10 +1707,9 @@
         edit: "m15 5 4 4m-2-6 4 4L8 20l-5 1 1-5z",
         eye: "M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
         ring: "M20 12a8 8 0 1 1-8-8",
-        plane: "m3 4 18 8-18 8 3-8-3-8Zm3 8h14",
       }
       const icon = (name, size = 16) =>
-        `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${["dots", "grip"].includes(name) ? 3.5 : 1.8}"><path d="${paths[name]}"/></svg>`
+        `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${["dots", "grip"].includes(name) ? 2.5 : 1.45}"><path d="${paths[name]}"/></svg>`
       const esc = (x) =>
         String(x ?? "").replace(
           /[&<>"']/g,
@@ -1593,8 +1741,7 @@
           " ",
         )
       const allowed = (obj, key, fallback) => (Object.hasOwn(obj, key) ? key : fallback)
-      let theme = allowed(themes, params.get("theme"), "dark"),
-        layout = allowed(layouts, params.get("layout"), "desk")
+      let theme = allowed(themes, params.get("theme"), "dark")
       const pages = {
         general: ["organ", "General"],
         ai: ["spark", "AI"],
@@ -1725,12 +1872,29 @@
           id: 5,
           name: "Ari",
           kind: "Fiote",
-          org: 1,
+          org: 0,
           tint: "cool",
           roles: [],
           description: "Organize studio references.",
         },
       ]
+      const portrait = (background, hair, skin, shirt, long) => {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+          <path fill="${background}" d="M0 0h64v64H0z"/>
+          <path fill="${hair}" d="${long ? "M10 51Q12 7 32 7Q54 6 54 51Z" : "M16 32Q9 7 30 7T48 32Z"}"/>
+          <path fill="${skin}" d="M27 37h10l1 9q18 3 18 18H8q0-15 18-18Z"/>
+          <path fill="${shirt}" d="M7 64q1-14 18-18 7 9 14 0 17 4 18 18Z"/>
+          <ellipse cx="32" cy="28" rx="14" ry="15.5" fill="${skin}"/>
+          <path fill="${hair}" d="M17 30Q11 9 32 9q20 0 15 19-6-2-9-10-8 6-21 7Z"/>
+          <path d="M26 29v1m12-1v1m-9 5q3 3 6 0" stroke="#442d28" stroke-linecap="round" stroke-width="2" fill="none"/></svg>`
+        return "data:image/svg+xml," + encodeURIComponent(svg)
+      }
+      Object.assign(actors[0], { photo: xenoLynx("seat", true, -1.02), provider: "OpenAI", model: "GPT-5.4" })
+      Object.assign(actors[1], { photo: xenoLynx("seat", true, -0.63, "dark"), provider: "OpenAI", model: "GPT-5 mini" })
+      actors[2].photo = portrait("#8bafba", "#342d2b", "#ca8662", "#40535b", false)
+      actors[3].photo = portrait("#e3b89b", "#773d36", "#ffcfab", "#a85041", true)
+      actors[4].photo = portrait("#acbbb5", "#493730", "#eda775", "#35615e", false)
+      actors[5].photo = xenoLynx("lie", true, -1.65)
       const actor = (id) => actors.find((a) => a.id === Number(id))
       const organ = (id) => organs.find((o) => o.id === Number(id))
       const role = (id) => roles.find((r) => r.id === Number(id))
@@ -1811,7 +1975,7 @@
       const fields = {
         folder: ["folder", "Working directory", "lince"],
         branch: ["branch", "Git branch", "main"],
-        model: ["spark", "Thread model", "GPT-5.4"],
+        model: ["spark", "Model", "GPT-5.4"],
         effort: ["bolt", "Reasoning effort", "High"],
         activity: ["activity", "Thread activity", "Ready"],
         speed: ["speed", "Tokens per second", "42 tok/s"],
@@ -1819,7 +1983,7 @@
       }
       let shown = ["folder", "branch", "model", "effort", "plan"]
       const choices = {
-        folder: ["lince", "institute", "facade"],
+        folder: ["No folder", "lince", "institute", "facade"],
         model: ["GPT-5.4", "GPT-5 mini", "Local"],
         effort: ["Low", "Medium", "High"],
         branch: ["main", "design"],
@@ -1866,8 +2030,8 @@
       btn("page:" + k, v, "", "", current((k === section() && !isThread()) || (k === "draft" && isThread()))),
     )
     .join("")}</div>
-  <span class="end"></span>${isThread() ? sel("layout", "New thread layout", layouts, layout) : page === "general" ? sel("population", "Nearby sample", { 0: "None nearby", 1: "1 nearby", 4: "4 nearby", 18: "18 nearby" }, nearCount) : section() === "roles" ? sel("mode", "Example access", { edit: "Can assign", read: "Read only", hidden: "Catalog hidden" }, adminMode) : ""}
-  ${sel("theme", "Theme", themes, theme)}<div class="row links"><a href="xeno-layouts.html?theme=${theme}" aria-label="Compare layouts">${icon("split", 15)}<span class="wide">Compare</span></a><a class="wide" href="xeno-themes.html">Tokens</a></div>`
+  <span class="end"></span>${isThread() && !active ? scenarioPicker() : page === "general" ? sel("population", "Nearby sample", { 0: "None nearby", 1: "1 nearby", 4: "4 nearby", 18: "18 nearby" }, nearCount) : section() === "roles" ? sel("mode", "Example access", { edit: "Can assign", read: "Read only", hidden: "Catalog hidden" }, adminMode) : ""}
+  ${sel("theme", "Theme", themes, theme)}<div class="row links"><a href="xeno-layouts.html?theme=${theme}" aria-label="Compare threads">${icon("split", 15)}<span class="wide">Compare</span></a><a class="wide" href="xeno-themes.html">Tokens</a></div>`
       }
       function hidePop(restore = false) {
         if (restore && anchor?.isConnected) anchor.focus({ preventScroll: true })
@@ -1923,8 +2087,9 @@
         dialog.querySelector("input,textarea")?.focus()
       }
       const drawer = () => ib("menu", "drawer", "Sidebar").replace('class="icon"', 'class="icon mobile"')
-      function field(placeholder, id, value, extra = "") {
-        return `<div class="field">${icon("search", 14)}<input type="text" autocomplete="off" id="${id}" aria-label="${esc(placeholder)}" placeholder="${esc(placeholder)}" value="${esc(value)}">${ib("close", "clear:" + id, "Clear " + placeholder, value ? "" : "hidden", 13)}${extra}</div>`
+      function field(label, id, value, extra = "") {
+        const search = `<div class="field">${icon("search", 15)}<input type="text" autocomplete="off" id="${id}" aria-label="${esc(label)}" value="${esc(value)}">${ib("close", "clear:" + id, "Clear " + label, value ? "" : "hidden", 13)}</div>`
+        return extra ? `<div class="search-tools">${search}${extra}</div>` : search
       }
       function sidebar() {
         const side = $("#sidebar")
@@ -1962,14 +2127,14 @@
         }
       }
       function threadRow(t, cls = "") {
-        const id = t.who[0],
+        const id = recipients(t)[0],
           byline =
             id === undefined
-              ? "Automatic"
-              : t.who.map((x) => btn("profile:" + x, esc(actor(x).name), "View " + actor(x).name, "cut")).join(" · ")
+              ? "No participants"
+              : recipients(t).map((x) => btn("profile:" + x, esc(actor(x).name), "View " + actor(x).name, "cut")).join(" · ")
         const checked = t.state === "Checked"
         return `<div class="thread ${cls}" data-tid="${t.id}" ${current(active === t.id)}>
-    ${id !== undefined ? person(id, true) : '<span class="avatar" style="--tint:var(--sub)">' + icon("spark", 15) + "</span>"}
+    ${id !== undefined ? person(id, true) : '<span class="avatar" style="--tint:var(--sub)">' + icon("chat", 15) + "</span>"}
     <div class="grow">${btn("open:" + t.id, '<b class="cut">' + esc(t.title) + "</b>", t.title, "threadname")}
     <div class="row"><span class="byline sm">${byline}</span><time>${esc(t.time)}</time></div></div>
     ${t.state === "Working" ? '<span class="icon positive spin" aria-label="Working">' + icon("ring") + "</span>" : ib(checked ? "reset" : "check", "check:" + t.id, (checked ? "Uncheck " : "Check ") + t.title, "", 16).replace('class="icon"', 'class="icon check"')}
@@ -1981,7 +2146,7 @@
           included(
             q,
             t.title,
-            ...t.who.map((id) => actor(id).name + " " + orgname(actor(id).org)),
+            ...recipients(t).map((id) => actor(id).name + " " + orgname(actor(id).org)),
             t.state,
             t.record,
             ...t.messages.map((m) => m[1]),
@@ -1992,7 +2157,7 @@
           const by = groups[depth]
           let buckets = new Map()
           for (const t of rows) {
-            const a = actor(t.who[0])
+            const a = actor(recipients(t)[0])
             const key = by === "State" ? t.state : by === "Actor" ? a?.id : a?.org
             if (!buckets.has(key)) buckets.set(key, [])
             buckets.get(key).push(t)
@@ -2002,7 +2167,7 @@
           return [...buckets]
             .map(([k, items]) => {
               const name =
-                k === undefined ? "Automatic" : by === "Actor" ? actor(k).name : by === "Organ" ? orgname(k) : k
+                k === undefined ? "No participants" : by === "Actor" ? actor(k).name : by === "Organ" ? orgname(k) : k
               const id = path + "/" + by + "-" + k,
                 closed = folded.has(id)
               const label =
@@ -2027,25 +2192,20 @@
         return validGroup(result) ? result : null
       }
       function groupPanel(source) {
-        const free = ["Organ", "Actor", "State"].filter((g) => !groups.includes(g))
-        const rows = groups
-          .map(
-            (g, i) => `<div class="layer" draggable="true" data-idx="${i}">${icon("grip", 15)}<b class="grow">${g}</b>
-    ${ib("up", "moveup:" + i, "Move " + g + " up", disabled(!moved(i, i - 1)), 14)}
-    ${ib("down", "movedown:" + i, "Move " + g + " down", disabled(!moved(i, i + 1)), 14)}
-    ${ib("close", "removeGroup:" + i, "Remove " + g, "", 14)}</div>`,
-          )
-          .join("")
-        const choices = free
-          .map((g) => opt("plus", g, "addGroup:" + g, disabled(!validGroup([...groups, g]))))
-          .join("")
-        popup(
-          source,
-          "group",
-          `<div class="row between" style="padding:1px 4px 5px"><b>Group by</b>${btn("ungroup", "Clear", "", "sm", disabled(!groups.length))}</div>${rows}${choices ? '<div class="cap">Add level</div><div class="groupadd">' + choices + "</div>" : ""}${free.includes("Organ") && groups.includes("Actor") ? '<div class="cap">Organ must come before Actor.</div>' : ""}`,
-          "",
-          281,
-        )
+        const free = ["Organ", "Actor", "State"].filter(g => !groups.includes(g))
+        const clear = ib("clear", "ungroup", "Clear grouping", 'data-hint="Clear grouping" ' + disabled(!groups.length), 17)
+        const rows = groups.map((g, i) =>
+          `<div class="layer" draggable="true" data-idx="${i}">${icon("grip", 15)}<span class="grow">${g}</span>
+            ${ib("above", "moveup:" + i, "Move " + g + " up", disabled(!moved(i, i - 1)), 15)}
+            ${ib("chevron", "movedown:" + i, "Move " + g + " down", disabled(!moved(i, i + 1)), 15)}
+            ${ib("close", "removeGroup:" + i, "Remove " + g, "", 15)}</div>`).join("")
+        const choices = free.map(g => btn("addGroup:" + g, esc(g) + icon("plus", 15), "Add " + g, "option",
+          disabled(!validGroup([...groups, g])))).join("")
+        const title = `<div class="row between group-title"><b>Group by</b>${clear}</div>`
+        const add = choices ? `<div class="groupadd">${choices}</div>` : ""
+        const note = free.includes("Organ") && groups.includes("Actor")
+          ? '<div class="cap">Organ must come before Actor.</div>' : ""
+        popup(source, "group", title + rows + add + note, "groups", 252)
       }
       function setGroups(xs) {
         if (xs && validGroup(xs)) {
@@ -2055,49 +2215,138 @@
         }
       }
 
-      function participants(t) {
-        return `<div class="dock">${
-          t.who.length
-            ? t.who
-                .slice(0, 3)
-                .map((id) => person(id))
-                .join("")
-            : ""
-        }
-    ${btn("actors", t.who.length ? (t.who.length > 3 ? "+" + (t.who.length - 3) : icon("users", 15)) + icon("chevron", 12) : icon("spark", 14) + "Automatic" + icon("chevron", 13), "Choose Actors", "people", 'aria-haspopup="dialog"')}
-    ${t.record ? btn("record", icon("file", 14) + esc(t.record) + icon("chevron", 12), "Linked Record", "people") : ""}</div>`
+      const automaticHelp = "Lince chooses which Fiote replies. Set this in Configuration → Threads."
+      const presets = {
+        multi: "Two Fiotes",
+        one: "One Fiote",
+        users: "People only",
+        overflow: "Five participants",
+        auto: "Automatic",
+        missing: "Missing provider",
       }
-      function actorPicker(source) {
-        popup(
-          source,
-          "actors",
-          field("Find an Actor or Organ", "findActor", "") + '<div id="matches"></div>',
-          "",
-          293,
-        )
-        actorMatches("")
+      const presetIds = { multi: [0, 1, 3], one: [0], users: [3, 4], overflow: [0, 1, 3, 4, 5], auto: [], missing: [3, 5] }
+      let panelOpen = params.has("people") || (!params.has("embed") && !params.has("closed") && innerWidth >= 1000 && example === "draft")
+      let actorQuery = ""
+      let pose = params.get("pose") === "lie" ? "lie" : "seat"
+      const routes = { hierarchy: "Lince hierarchy routes it", local: "A local model decides" }
+      let automaticRoute = "hierarchy"
+      function scenarioPicker() {
+        const current = draft.auto && !draft.who.length ? "auto" : Object.keys(presets).find(key =>
+          key !== "auto" && !draft.auto && draft.who.length === presetIds[key].length &&
+          draft.who.every(id => presetIds[key].includes(id)))
+        const custom = current ? "" : '<option disabled selected>Custom</option>'
+        return `<select id="scenario" aria-label="Thread example">${custom}${options(presets, current)}</select>`
+      }
+      function choosePreset(id) {
+        draft.who = [...presetIds[id]]
+        draft.auto = id === "auto"
+        draft.modes = id === "multi" ? { 1: "mention" } : id === "overflow" ? { 5: "mention" } : {}
+        draft.settings = {}
+        draft.fiote = null
+        draft.blocked = null
+        actorQuery = ""
+      }
+      choosePreset(allowed(presets, params.get("scenario"), "multi"))
+      function routedFiote() {
+        return automaticRoute === "hierarchy" ? 0 : 1
+      }
+      function recipients(t) {
+        return t.auto ? [routedFiote(), ...t.who] : t.who
+      }
+      function fiotes(t) {
+        return recipients(t).filter(id => actor(id)?.kind === "Fiote")
+      }
+      function focusFiote(t) {
+        const ids = fiotes(t)
+        return ids.includes(t.fiote) ? t.fiote : ids[0]
+      }
+      function participantNames(t) {
+        return recipients(t).map(id => actor(id).name).join(", ") || "Add participants"
+      }
+      function participants(t) {
+        const ids = recipients(t)
+        const stack = ids.slice(0, 3).map(id => avatar(id)).join("")
+        const extra = ids.length > 3 ? `<span class="overflow">+${ids.length - 3}</span>` : ""
+        const names = esc(participantNames(t))
+        return btn("actors", stack + extra || icon("plus", 17), "Participants", "faces",
+          `aria-expanded="${panelOpen}" aria-controls="participants" aria-description="${names}" data-names="${names}"`)
+      }
+      function peoplePanel() {
+        const open = isThread() && panelOpen
+        castle.classList.toggle("with-people", open)
+        const side = $("#participants")
+        side.hidden = !open
+        if (!open) {
+          side.replaceChildren()
+          return
+        }
+        side.innerHTML = `<div class="row between"><h2>Participants</h2>${ib("close", "actors", "Close participants")}</div>
+          ${field("Search Actors and Organs", "findActor", actorQuery)}
+          <div class="grow scroll" id="matches"></div>`
+        actorMatches(actorQuery)
       }
       function actorMatches(term) {
+        actorQuery = term
         const t = currentThread()
-        const ids = [...new Set(actors.map((a) => a.org))]
-        const sections = ids
-          .map((org) => {
-            const entries = actors.filter((a) => a.org === org && included(term, a.name, a.kind, orgname(org)))
-            return !entries.length
-              ? ""
-              : `<div class="cap">${esc(orgname(org))}</div>` +
-                  entries
-                    .map((a) => {
-                      const on = t.who.includes(a.id)
-                      return `<div class="option picker">${person(a.id, true)}${btn("pick:" + a.id, `<b class="cut grow">${esc(a.name)}</b><small>${a.kind}</small>${on ? icon("check", 15) : '<span style="width:15px"></span>'}`, "Choose " + a.name, "choose grow", 'aria-pressed="' + on + '"')}</div>`
-                    })
-                    .join("")
-          })
-          .join("")
-        $("#matches").innerHTML =
-          `<div class="row between" style="padding-top:6px">${btn("auto", icon("spark", 14) + "Automatic", "", "sm", current(!t.who.length))}${btn("done", "Done" + (t.who.length ? " · " + t.who.length : ""), "", "sm")}</div>` +
-          (sections || '<p class="cap">No matching Actors</p>')
-        position(pop, anchor)
+        const matches = a => included(term, a.name, a.kind, orgname(a.org))
+        const ids = recipients(t)
+        const selected = ids.map(actor).filter(matches)
+        const available = actors.filter(a => a.id !== 2 && !ids.includes(a.id) && matches(a))
+        const entry = (a, on) => {
+          const mode = t.modes?.[a.id] === "mention" ? "When mentioned" : "Always"
+          const change = on && !t.auto && a.kind === "Fiote"
+            ? btn("reply:" + a.id, esc(mode) + icon("chevron", 12), `Reply mode for ${a.name}, ${mode}`, "reply-mode", 'aria-haspopup="true"')
+            : ""
+          return `<div class="actor-card ${on ? "joined" : ""}">
+            ${person(a.id, true)}
+            <div class="grow col">${btn("profile:" + a.id, `<span class="cut">${esc(a.name)}</span>`, `View ${a.name}`, "actor-name")}${change}</div>
+            ${ib(on ? "minus" : "plus", "pick:" + a.id, (on ? "Remove " : "Add ") + a.name, "", 17)}
+          </div>`
+        }
+        const auto = !term || included(term, "Automatic")
+          ? btn("auto", "<span>Automatic</span><span class=\"auto-state\">" + (t.auto ? "On" : "Off") + "</span>",
+            "Automatic", "auto-route", `aria-pressed="${!!t.auto}" data-hint="${esc(automaticHelp)}" aria-description="${esc(automaticHelp)}"`)
+          : ""
+        const list = [...new Set(available.map(a => a.org))].sort((a, b) => a - b).map(id => {
+          const rows = available.filter(a => a.org === id).sort((a, b) => a.kind.localeCompare(b.kind))
+          return `<div class="org-label">${esc(orgname(id))}</div>${rows.map(a => entry(a, false)).join("")}`
+        }).join("")
+        $("#matches").innerHTML = auto +
+          (selected.length ? `<h3>In this thread</h3>${selected.map(a => entry(a, true)).join("")}` : "") +
+          (list ? `<h3>Add participants</h3>${list}` : "") +
+          (!list && !selected.length && term && !auto ? '<p class="muted sm">No matching Actors</p>' : "")
+      }
+      function togglePanel() {
+        hidePop()
+        panelOpen = !panelOpen
+        actorQuery = ""
+        peoplePanel()
+        const trigger = $(".head .faces")
+        trigger.setAttribute("aria-expanded", panelOpen)
+        if (panelOpen) $("#findActor").focus()
+        else trigger.focus({ preventScroll: true })
+        resizeInput()
+      }
+      function updateParticipants(action) {
+        hidePop()
+        const t = currentThread()
+        t.blocked = null
+        const top = $("#matches")?.scrollTop || 0
+        const offset = $("#messages").scrollHeight - $("#messages").scrollTop
+        chat()
+        $("#messages").scrollTop = $("#messages").scrollHeight - offset
+        if (active) tree()
+        else lab()
+        if ($("#matches")) {
+          $("#matches").scrollTop = top
+          const sender = $("#matches").querySelector(`[data-do="${action}"]`)
+          if (sender) sender.focus({ preventScroll: true })
+          else $("#findActor").focus()
+        }
+      }
+      function routeMenu(el) {
+        popup(el, "route", Object.entries(routes).map(([id, name]) =>
+          opt(id === automaticRoute ? "check" : "", name, "route:" + id)).join(""))
       }
       const usage = () => {
         const t = currentThread()
@@ -2109,18 +2358,27 @@
           ["Draft", Math.ceil(t.text.length / 4) + t.files.length * 150, "focus"],
         ]
         const used = numbers.reduce((n, [, v]) => n + v, 0),
-          limit = 128000
+          limit = setting(t, focusFiote(t), "model") === "Local" ? 32000 : 128000
         return { numbers, used, limit, percent: Math.ceil((used / limit) * 100) + "%" }
       }
       const count = (x) => x.toLocaleString("en-US")
       function hint(el) {
-        if (!pop.hidden || dialog.open) return
+        if (dialog.open || (!pop.hidden && !pop.contains(el))) return
+        const label = el.dataset.names || el.dataset.hint
+        tip.classList.toggle("brief", !!label)
+        if (label) {
+          tip.textContent = label
+          tip.hidden = false
+          position(tip, el)
+          return
+        }
         const { used, limit, percent } = usage()
         tip.innerHTML = `<div class="row between"><b>Context</b><b>${percent}</b></div><hr class="rule"><div class="row between"><span class="dim">Used</span>${count(used)}</div><div class="row between"><span class="dim">Remaining</span>${count(limit - used)}</div><div class="row between"><span class="dim">Limit</span>${count(limit)}</div>`
         tip.hidden = false
         position(tip, el)
       }
       function context() {
+        const t = currentThread(), id = focusFiote(t)
         const { numbers, used, limit, percent } = usage()
         const bars = numbers
           .filter(([, v]) => v > 0)
@@ -2135,54 +2393,90 @@
           .join("")
         modal(
           "Context",
-          `<div class="total"><strong>${percent}</strong><span>${count(used)} of ${count(limit)} tokens</span></div><div class="bar">${bars}</div>${lines}<div class="item between" style="border:0"><b>Remaining</b><b>${count(limit - used)}</b></div><div class="muted sm" style="margin-top:14px">${fields.model[2]} · Estimated</div>`,
+          `<div class="total"><strong>${percent}</strong><span>${count(used)} of ${count(limit)} tokens</span></div><div class="bar">${bars}</div>${lines}<div class="item between" style="border:0"><b>Remaining</b><b>${count(limit - used)}</b></div><div class="muted sm" style="margin-top:14px">${esc(actor(id).name)} · ${esc(setting(t, id, "model"))} · Estimated</div>`,
           "context",
         )
       }
+      function setting(t, id, key) {
+        const a = actor(id)
+        const fallback = key === "model" ? a?.model || "Model" : key === "folder" ? "No folder" : fields[key][2]
+        return t.settings?.[id]?.[key] ?? fallback
+      }
+      function fioteSettings(t, id) {
+        t.settings ??= {}
+        t.settings[id] ??= {}
+        return t.settings[id]
+      }
+      function aiControls(t, id) {
+        const a = actor(id)
+        const controls = shown.filter(k => k !== "activity").map(k => {
+          const [i, label] = fields[k]
+          let value = setting(t, id, k)
+          if (k === "speed") {
+            value = t.state === "Working" ? value : "— tok/s"
+            return `<span class="stat stat-speed">${icon(i, 14)}${value}</span>`
+          }
+          if (k === "branch" && setting(t, id, "folder") === "No folder") return ""
+          if (k === "plan" && !a.provider) return ""
+          return btn("field:" + k, icon(i, 14) + `<span class="cut">${esc(value)}</span>`,
+            `${label} for ${a.name}, ${value}`, "stat stat-" + k, `data-hint="${esc(label + " · " + a.name)}"`)
+        }).join("")
+        const picker = btn("fioteMenu", avatar(id) + `<span class="cut">${esc(a.name)}</span>` + icon("chevron", 13),
+          "Fiote settings for " + a.name, "fiote-select", 'aria-haspopup="true"')
+        return `<div class="ai-controls">${picker}${controls}
+          ${btn("context", usage().percent, "Context usage", "context", 'aria-describedby="tip" aria-haspopup="dialog"')}</div>`
+      }
+      function fioteMenu(el) {
+        const t = currentThread(), id = focusFiote(t)
+        const names = fiotes(t).map(k => btn("focusFiote:" + k,
+          avatar(k) + `<span class="cut grow">${esc(actor(k).name)}</span>` + (k === id ? icon("check") : ""),
+          "Configure " + actor(k).name, "option", `aria-pressed="${k === id}"`)).join("")
+        const controls = ["model", "effort", "folder", "branch", "plan"].map(k => {
+          if (k === "branch" && setting(t, id, "folder") === "No folder") return ""
+          if (k === "plan" && !actor(id).provider) return ""
+          return btn("field:" + k, `<span class="grow">${esc(fields[k][1])}</span><small class="cut">${esc(setting(t, id, k))}</small>${icon("right", 14)}`,
+            "", "option")
+        }).join("")
+        popup(el, "fioteMenu", names + `<div class="cap">${esc(actor(id).name)} · This thread</div>` + controls, "model-menu", 275)
+      }
       function renderStatus() {
-        return `<div class="status">${Object.entries(fields)
-          .filter(([k]) => shown.includes(k))
-          .map(([k, [i, label, value]]) => {
-            if (k === "activity") value = currentThread().state || "Ready"
-            if (k === "speed" && !active) value = "— tok/s"
-            if (k === "activity" || k === "speed") return `<span>${icon(i, 13)}${value}</span>`
-            return btn("field:" + k, icon(i, 13) + esc(value), label + " · " + value)
-          })
-          .join(
-            "",
-          )}${btn("context", usage().percent, "Context usage", "context", 'aria-describedby="tip" aria-haspopup="dialog"')}</div>`
+        const t = currentThread(), id = focusFiote(t)
+        const linked = btn("record", icon(t.record ? "file" : "link", 15) + `<span class="cut">${esc(t.record || "Link Record")}</span>`,
+          t.record ? "Linked Record, " + t.record : "Link Record", "link-control", 'aria-haspopup="true"')
+        const activity = shown.includes("activity") ? `<span class="thread-activity">${esc(t.state || "Ready")}</span>` : ""
+        return `<div class="status"><div class="thread-controls">${linked}${activity}</div>${id === undefined ? "" : aiControls(t, id)}</div>`
       }
       function composer() {
-        const t = currentThread(),
-          desk = layout === "desk"
-        const add = ib("plus", "attach", "Add to message", "", 18)
-        const send = ib(
-          layout === "center" ? "plane" : "up",
-          "send",
-          "Send message",
-          disabled(!t.text.trim() && !t.files.length),
-          18,
-        ).replace('class="icon"', 'class="icon send"')
-        const area = `<textarea id="message" rows="1" aria-label="Message" placeholder="Message…" spellcheck="true">${esc(t.text)}</textarea>`
+        const t = currentThread()
+        const add = ib("paper", "attach", "Add attachment", 'aria-haspopup="true" data-hint="Attach files or link a Record"', 17)
+        const send = ib("up", "send", "Send message", disabled(!t.text.trim() && !t.files.length), 18)
+          .replace('class="icon"', 'class="icon send"')
+        const area = `<textarea id="message" rows="1" aria-label="Message" spellcheck="true">${esc(t.text)}</textarea>`
         const attached = t.files
-          .map((file, i) =>
-            btn(
-              "detach:" + i,
-              icon("paper", 14) + '<span class="cut">' + esc(file) + "</span>" + icon("close", 14),
-              "Remove " + file,
-            ),
-          )
+          .map((file, i) => btn("detach:" + i,
+            icon("paper", 14) + '<span class="cut">' + esc(file) + "</span>" + icon("close", 14), "Remove " + file))
           .join("")
-        return `<div id="compose" class="measure">${layout === "center" ? participants(t) : ""}${renderStatus()}<div class="attachments">${attached}</div>
-  <div class="field">${desk ? area + '<div class="row">' + add + participants(t) + '<span class="end"></span>' + send + "</div>" : add + area + send}</div></div>`
+        const failed = t.blocked != null ? actor(t.blocked) : null
+        const notice = failed && !failed.provider
+          ? `<div class="missing row" role="alert"><span class="grow">${esc(failed.name)} needs a provider.</span>
+            ${btn("providerMenu", "Connect provider", "", "control")}${ib("close", "dismissProvider", "Dismiss")}</div>` : ""
+        return `<div id="compose" class="measure">${notice}${renderStatus()}<div class="attachments">${attached}</div>
+          <div class="field">${area}${add}${send}</div></div>`
+      }
+      function lynx() {
+        const label = pose === "seat" ? "Lie down" : "Sit up"
+        return btn("pose", `<img alt="" draggable="false" src="${xenoLynx(pose)}">`, "Lynx · " + label,
+          "lynx " + pose, `data-hint="${label}"`)
       }
       function chat() {
         const t = currentThread()
-        main.dataset.layout = layout
-        main.className = active ? "" : "fresh"
+        main.className = "thread-view" + (!t.messages.length ? " fresh" : "")
+        peoplePanel()
         const heading = active ? t.title : "New thread"
-        main.innerHTML = `<div class="head">${drawer()}<h1 class="cut">${esc(heading)}</h1><span class="end"></span>${layout === "rail" ? participants(t) : ""}${ib("dots", "threadMenu", "Thread actions", "", 18)}</div>
-  <div id="messages" class="grow scroll"><div class="measure">${t.messages.map(([id, text]) => `<article class="message"><div class="row">${person(id)}<time>${esc(t.time)}</time></div><p>${esc(text)}</p></article>`).join("")}</div></div>${composer()}`
+        const history = t.messages.map(([id, text]) => `<article class="message"><div class="row">${person(id)}<time>${esc(t.time)}</time></div><p>${esc(text)}</p></article>`).join("")
+        main.innerHTML = `<div class="head">${drawer()}${participants(t)}<h1 class="cut">${esc(heading)}</h1><span class="end"></span>
+          ${ib("dots", "threadMenu", "Thread actions", "", 18)}</div>
+          <div id="messages" class="grow scroll">${history ? '<div class="measure">' + history + "</div>" : lynx()}</div>${composer()}`
         $("#messages").scrollTop = $("#messages").scrollHeight
         resizeInput()
       }
@@ -2194,16 +2488,26 @@
       }
       function send() {
         const t = currentThread(),
-          text = [t.text.trim(), ...t.files.map((n) => "⤷ " + n)].filter(Boolean).join("\n")
+          text = [t.text.trim(), ...t.files.map(n => "⤷ " + n)].filter(Boolean).join("\n")
         if (!text) return
+        const missing = fiotes(t).find(id => {
+          if (actor(id).provider) return false
+          return t.modes?.[id] !== "mention" || t.text.toLowerCase().includes("@" + actor(id).name.toLowerCase())
+        })
+        if (missing !== undefined) {
+          t.blocked = missing
+          t.fiote = missing
+          chat()
+          $('[data-do="providerMenu"]').focus()
+          return
+        }
         const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
         if (!active) {
           active = ++seq
           threads.unshift({
-            ...draft,
+            ...structuredClone(draft),
             id: active,
             title: text.slice(0, 50),
-            who: [...draft.who],
             state: "Ready",
             time,
             messages: [],
@@ -2211,12 +2515,15 @@
           draft.text = ""
           draft.files = []
           draft.record = ""
+          draft.settings = {}
+          draft.fiote = null
         }
         const row = currentThread()
         row.messages.push([2, text])
         row.time = time
         row.text = ""
         row.files = []
+        row.blocked = null
         render()
         $("#message").focus()
       }
@@ -2316,7 +2623,7 @@
         const combined = [
           ...new Set([...a.roles, inherited].filter((id) => id !== "").flatMap((id) => role(id)?.keys || [])),
         ]
-        const related = threads.filter((t) => t.who.includes(a.id) || t.messages.some((m) => m[0] === a.id))
+        const related = threads.filter((t) => recipients(t).includes(a.id) || t.messages.some((m) => m[0] === a.id))
         main.innerHTML = `<div class="page grow col">${head(a.kind, prior?.page === "draft" ? "Threads" : orgname(a.org), "return")}
     <div class="scroll content"><div class="row">${avatar(a.id, true)}<div class="grow"><h1>${esc(a.name)}</h1><span class="dim">${esc(orgname(a.org))} · ${a.kind}</span></div></div>
     <div class="section"><h3>${fiote ? "Prompt" : "Description"}</h3><p class="dim">${esc(a.description || "—")}</p></div>
@@ -2444,6 +2751,7 @@
       }
       function statusPage() {
         main.innerHTML = `<div class="page col grow">${head("Threads")}<div class="grow scroll">
+  <div class="row between wrap section"><h2>When I choose Automatic</h2>${btn("routeMenu", routes[automaticRoute] + icon("chevron", 14), "", "control")}</div>
   <div class="section"><div class="row between"><h2>Status bar</h2>${btn("configureStatus","Configure"+icon(configureStatus?"above":"chevron",14),"Configure status bar","control",'aria-controls="statusFields" aria-expanded="'+configureStatus+'"')}</div>
   <div id="barPreview">${renderStatus()}</div>
   <div id="statusFields" ${configureStatus?"":"hidden"}>${Object.entries(fields)
@@ -2506,7 +2814,7 @@
       }
       function displayPage() {
         main.className = ""
-        main.removeAttribute("data-layout")
+        if (!isThread()) peoplePanel()
         const renderers = {
           draft: chat,
           general,
@@ -2605,12 +2913,13 @@
       }
       function menuSet(el, key) {
         const opts = key === "record" ? ["No linked Record", ...recordChoices] : choices[key]
-        const selected = key === "record" ? currentThread().record || opts[0] : fields[key][2]
+        const t = currentThread(), id = focusFiote(t)
+        const selected = key === "record" ? t.record || opts[0] : setting(t, id, key)
         popup(
           el,
           key,
           '<div class="cap">' +
-            (key === "record" ? "Link Record" : fields[key][1]) +
+            (key === "record" ? "Link Record" : esc(actor(id).name) + " · " + fields[key][1]) +
             "</div>" +
             opts.map((x, i) => opt(selected === x ? "check" : null, x, "chooseField:" + key + ":" + i)).join(""),
         )
@@ -2731,33 +3040,82 @@
             )
             break
           case "actors":
-            actorPicker(inside ? anchor : el)
+            togglePanel()
             break
-          case "pick":
-          case "auto": {
-            if (key === "pick") toggleIn(currentThread().who, n)
-            else currentThread().who = []
-            const term = $("#findActor").value
-            actorMatches(term)
-            const next = pop.querySelector('[data-do="' + full + '"]')
-            if (next) next.focus({ preventScroll: true })
-            main.querySelector(".dock").outerHTML = participants(currentThread())
-            anchor = main.querySelector('[data-do="actors"]')
-            position(pop, anchor)
-            if (active) tree()
+          case "auto":
+          case "pick": {
+            const t = currentThread()
+            if (key === "auto") {
+              t.auto = !t.auto
+              t.who = t.who.filter(id => actor(id).kind === "User")
+              t.modes = {}
+            } else {
+              if (!(t.auto && routedFiote() === n)) toggleIn(t.who, n)
+              if (actor(n).kind === "Fiote") t.auto = false
+              delete t.modes?.[n]
+            }
+            updateParticipants(full)
             break
           }
-          case "done":
-            hidePop(true)
-            $("#message")?.focus()
+          case "reply": {
+            const mention = currentThread().modes?.[n] === "mention"
+            popup(el, key, ["Always", "When mentioned"].map((label, i) =>
+              opt(mention === !!i ? "check" : "", label, `replyMode:${n}:${i}`)).join(""), "", 192)
+            break
+          }
+          case "replyMode": {
+            const t = currentThread()
+            t.modes ??= {}
+            t.modes[rest[0]] = rest[1] === "1" ? "mention" : "always"
+            updateParticipants("reply:" + rest[0])
+            break
+          }
+          case "pose":
+            pose = pose === "lie" ? "seat" : "lie"
+            el.outerHTML = lynx()
+            lab()
+            break
+          case "fioteMenu":
+            fioteMenu(el)
+            break
+          case "focusFiote":
+            currentThread().fiote = n
+            hidePop()
+            refresh("fioteMenu")
+            break
+          case "providerMenu":
+            popup(el, key, opt("", "OpenAI", "setProvider:OpenAI") + opt("", "Local", "setProvider:Local"), "", 185)
+            break
+          case "dismissProvider":
+          case "setProvider": {
+            const t = currentThread()
+            if (key === "setProvider") {
+              const a = actor(t.blocked)
+              a.provider = arg
+              a.model = arg === "Local" ? "Local" : fields.model[2]
+              delete t.settings?.[a.id]?.model
+              hidePop()
+              toast("Provider set in preview. Send when ready.")
+            }
+            t.blocked = null
+            chat()
+            $("#message").focus()
+            break
+          }
+          case "routeMenu":
+            routeMenu(el)
+            break
+          case "route":
+            automaticRoute = arg
+            hidePop()
+            refresh("routeMenu")
             break
           case "attach":
             popup(
               el,
               key,
               opt("paper", "Attach files", "files") +
-                opt("file", "Link Record", "record") +
-                opt("users", "Participants", "actors"),
+                opt("file", "Link Record", "record"),
             )
             break
           case "files":
@@ -2770,7 +3128,7 @@
             else chat()
             break
           case "field":
-            menuSet(el, arg)
+            menuSet(inside ? anchor : el, arg)
             break
           case "record":
             menuSet(inside ? anchor : el, key)
@@ -2778,7 +3136,7 @@
           case "chooseField": {
             const [k, i] = rest
             if (k === "record") currentThread().record = recordChoices[Number(i) - 1] || ""
-            else fields[k][2] = choices[k][i]
+            else fioteSettings(currentThread(), focusFiote(currentThread()))[k] = choices[k][i]
             hidePop()
             refreshView()
             break
@@ -2989,7 +3347,8 @@
           currentThread().text = el.value
           resizeInput()
           main.querySelector(".send").disabled = !el.value.trim() && !currentThread().files.length
-          main.querySelector(".context").textContent = usage().percent
+          const contextButton = main.querySelector(".context")
+          if (contextButton) contextButton.textContent = usage().percent
         } else if (params.has("sample")) sampleInput(el)
         else updateQuery(el)
       })
@@ -3002,10 +3361,9 @@
           lab()
           if ($("#settingsTheme")) $("#settingsTheme").value = theme
         }
-        if (el.id === "layout") {
-          layout = value
-          hidePop()
-          chat()
+        if (el.id === "scenario") {
+          choosePreset(value)
+          render()
         }
         if (el.id === "population") {
           nearCount = Number(value)
@@ -3099,6 +3457,7 @@
           if (!pop.hidden) hidePop(true)
           else if (castle.classList.contains("drawer")) castle.classList.remove("drawer")
           else if (page === "profile") returnFromProfile()
+          else if (isThread() && panelOpen) togglePanel()
           else tip.hidden = true
         }
         if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.id === "message") {
@@ -3107,19 +3466,19 @@
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && $("#search")) {
           e.preventDefault()
-          if (matchMedia("(max-width:615px)").matches) castle.classList.add("drawer")
+          if (!$("#sidebar").offsetWidth) castle.classList.add("drawer")
           $("#search").focus()
           $("#search").select()
         }
       })
       for (const ev of ["pointerover", "focusin"])
         document.addEventListener(ev, (e) => {
-          const target = e.target.closest('[data-do="context"]')
-          if (target) hint(target)
+          const target = e.target.closest('[data-do="context"],[data-names],[data-hint]')
+          if (target && (ev === "pointerover" || target.matches(":focus-visible"))) hint(target)
         })
       for (const ev of ["pointerout", "focusout"])
         document.addEventListener(ev, (e) => {
-          if (e.target.closest('[data-do="context"]')) tip.hidden = true
+          if (e.target.closest('[data-do="context"],[data-names],[data-hint]')) tip.hidden = true
         })
       pop.addEventListener("dragstart", (e) => {
         const layer = e.target.closest(".layer")
@@ -3196,7 +3555,7 @@
     .slice(1, 4)
     .map((t, i) => threadRow(t, i === 1 ? "hover" : ""))
     .join("")}</div>
-  <div class="field section">${ib("plus", "sampleAdd", "Use example message")}<input id="sampleMessage" placeholder="Message…" aria-label="Message">${ib("up", "send", "Send example")}</div>
+  <div class="field section"><input id="sampleMessage" aria-label="Message">${ib("paper", "sampleAdd", "Use example message")}${ib("up", "send", "Send example")}</div>
   <div class="row between"><h3>Semantic colors</h3><small id="sampleNotice" role="status"></small></div>
   <div class="swatches content">${colors}</div>`
       }
@@ -3249,7 +3608,7 @@
         samples()
       } else {
         render()
-        if (params.has("context") && isThread()) context()
+        if (params.has("context") && isThread() && fiotes(currentThread()).length) context()
       }
     </script>
   </body>

@@ -438,7 +438,10 @@ wait for field "Thread title" in "Xeno"
 expect button "Participants" in "Xeno" value "Automatic"
 click button "Participants" in "Xeno"
 wait for button "Automatic" in "Xeno" checked
+wait rest
 click button "Design" in "Xeno"
+wait for button "Design" in "Xeno" checked
+wait rest
 click button "Research" in "Xeno"
 wait for button "Research" in "Xeno" checked
 expect button "Design" in "Xeno" checked
@@ -463,6 +466,24 @@ wait for label "Scripted Brisk answers*Review this*" in "Xeno"
 sleep 3
 expect label "Scripted Careful answers*Review this*" in "Xeno" count 1
 expect label "Scripted Brisk answers*Review this*" in "Xeno" count 1
+click button "Fiote settings" in "Xeno"
+click button "Configure Research" in "Fiote settings"
+wait for button "Fiote settings" in "Xeno" value "Research"
+wait for button "Thread model" in "Xeno" value "brisk-1"
+click button "Thread model" in "Xeno"
+wait for row "Scripted Careful*" in "Model choices"
+click row "Scripted Careful*" in "Model choices"
+wait for button "Thread model" in "Xeno" value "careful-2"
+expect button "Participants" in "Xeno" value "Design, Research"
+click button "Thread model" in "Xeno"
+wait for row "Scripted Brisk*" in "Model choices"
+click row "Scripted Brisk*" in "Model choices"
+wait for button "Thread model" in "Xeno" value "brisk-1"
+click button "Fiote settings" in "Xeno"
+click button "Configure Design" in "Fiote settings"
+wait for button "Fiote settings" in "Xeno" value "Design"
+wait for button "Thread model" in "Xeno" value "careful-2"
+expect button "Participants" in "Xeno" value "Design, Research"
 click field "Message" in "Xeno"
 type "Slowly, both of you."
 key Enter

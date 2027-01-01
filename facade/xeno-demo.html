@@ -1,0 +1,3930 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#111217" />
+    <title>Xeno · Lince</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font:
+          100%/1.45 Inter,
+          "SF Pro Text",
+          "Segoe UI",
+          Arial,
+          sans-serif;
+        --bg: #111217;
+        --side: #191a21;
+        --field: #202129;
+        --panel: #1b1c24;
+        --edge: #30313b;
+        --border: #41424f;
+        --fg: #f1f1f7;
+        --text: #c3c4d1;
+        --sub: #9b9dac;
+        --accent: #b9a7ff;
+        --soft: #ab90ff1c;
+        --green: #72d7b0;
+        --red: #ff999d;
+        --hover: #ffffff0c;
+        --shadow: 0 14px 52px #06070b77, 0 2px 7px #0002;
+        --rail: clamp(284px, 23vw, 326px);
+        --gap: clamp(20px, 3.3vw, 58px);
+      }
+      * {
+        box-sizing: border-box;
+        scrollbar-width: thin;
+        scrollbar-color: #474957 transparent;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        overflow: hidden;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+        min-width: 0;
+        border: none;
+        background: none;
+      }
+      button {
+        padding: 0;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        flex-shrink: 0;
+        border-radius: 8px;
+        transition:
+          background 0.12s,
+          color 0.12s;
+      }
+      button:hover:not(:disabled),
+      summary:hover {
+        background-color: var(--hover);
+        color: var(--fg);
+      }
+      button:disabled {
+        opacity: 0.47;
+        cursor: default;
+      }
+      button:focus-visible,
+      summary:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      input,
+      select,
+      textarea {
+        outline: none;
+      }
+      svg {
+        display: block;
+        flex-shrink: 0;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      h1 {
+        font-size: 1.75rem;
+        line-height: 1.25;
+        letter-spacing: -0.7px;
+      }
+      h2 {
+        font-size: 1.15rem;
+        line-height: 1.3;
+        letter-spacing: -0.3px;
+      }
+      h3 {
+        font-size: 1rem;
+      }
+      p {
+        color: var(--text);
+        line-height: 1.55;
+      }
+      small,
+      .small {
+        font-size: 0.8125rem;
+        color: var(--sub);
+        line-height: 1.45;
+      }
+      strong,
+      b {
+        font-weight: 600;
+      }
+      code,
+      pre {
+        font:
+          0.83rem/1.5 ui-monospace,
+          monospace;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        color: var(--text);
+      }
+      hr {
+        border: none;
+        width: 100%;
+        border-top: 1px solid var(--edge);
+        margin: 8px 0;
+      }
+      .flex {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .wrap {
+        flex-wrap: wrap;
+      }
+      .spread {
+        justify-content: space-between;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 16px;
+      }
+      .tight {
+        gap: 5px;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .cut {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .accent {
+        color: var(--accent);
+      }
+      .good {
+        color: var(--green);
+      }
+      .danger {
+        color: var(--red);
+      }
+      .ic {
+        height: 34px;
+        width: 34px;
+        color: var(--text);
+      }
+      .ic.compact {
+        height: 28px;
+        width: 28px;
+      }
+      .ic:hover:not(:disabled),
+      .active {
+        color: var(--accent);
+        background: var(--soft);
+      }
+      .btn {
+        min-height: 38px;
+        padding: 7px 14px;
+        background: var(--field);
+        border: 1px solid var(--border);
+        font-size: 0.9rem;
+        font-weight: 550;
+      }
+      .primary {
+        background: var(--accent);
+        color: #221a39;
+        border-color: transparent;
+      }
+      .primary:hover:not(:disabled) {
+        color: #181029;
+        background: #d0c3ff;
+      }
+      .btn.danger {
+        background: #ff777710;
+        border-color: #f8929238;
+      }
+      .btn.danger:hover {
+        background: #923740;
+      }
+      .link {
+        color: var(--accent);
+        font-size: 0.9rem;
+        padding: 4px 2px;
+      }
+      .link:hover:not(:disabled),
+      .person:hover:not(:disabled) {
+        background: none;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .face {
+        display: inline-grid;
+        place-items: center;
+        border-radius: 50%;
+        flex-shrink: 0;
+        overflow: hidden;
+        background: var(--tint, #3b3857);
+        color: white;
+        box-shadow: inset 0 0 0 1px #ffffff16;
+      }
+      .face svg,
+      .face img {
+        height: 100%;
+        width: 100%;
+        object-fit: cover;
+      }
+      .person {
+        justify-content: flex-start;
+        min-width: 0;
+        max-width: 100%;
+        flex-shrink: 1;
+        font-weight: 550;
+      }
+      .person:hover .face {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      #xeno {
+        height: 100vh;
+        height: 100dvh;
+        display: flex;
+        position: relative;
+        isolation: isolate;
+      }
+      #side {
+        background: var(--side);
+        width: var(--rail);
+        border-right: 1px solid var(--edge);
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        z-index: 4;
+      }
+      #sideTop {
+        padding: 0 18px;
+      }
+      .brand {
+        height: 78px;
+        gap: 10px;
+        font-size: 1.47rem;
+        font-weight: 650;
+        letter-spacing: -0.8px;
+      }
+      .brand .ic {
+        margin-right: -6px;
+        margin-left: auto;
+        color: var(--sub);
+      }
+      .search {
+        background: #ffffff08;
+        height: 39px;
+        padding: 0 10px 0 12px;
+        border-radius: 10px;
+        color: var(--sub);
+        border: 1px solid #ffffff14;
+        gap: 9px;
+      }
+      .search:focus-within {
+        border-color: var(--accent);
+      }
+      .search input {
+        font-size: 0.9rem;
+        color: var(--fg);
+        padding: 0;
+        width: 100%;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: var(--sub);
+        opacity: 1;
+      }
+      .search kbd {
+        line-height: 1.35;
+        font-family: inherit;
+        font-size: 0.75rem;
+        padding: 0 5px;
+        border: 1px solid #ffffff24;
+        border-radius: 4px;
+      }
+      .search:focus-within kbd,
+      .search:has(input:not(:placeholder-shown)) kbd {
+        display: none;
+      }
+      #plus {
+        width: 39px;
+        height: 39px;
+        border-radius: 10px;
+      }
+      .listHead {
+        margin: 24px 0 9px;
+        height: 32px;
+        font-size: 1.02rem;
+        font-weight: 600;
+      }
+      .groupBtn {
+        color: var(--text);
+        padding: 6px 7px;
+        margin-right: -5px;
+        gap: 6px;
+        font-size: 0.84rem;
+        font-weight: 500;
+      }
+      #sideBody {
+        flex: 1;
+        overflow: auto;
+        padding: 0 10px 16px;
+        scrollbar-gutter: stable;
+      }
+      .group {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        margin: 9px 0 5px;
+        padding: 0 2px 0 9px;
+        color: var(--sub);
+        font-size: 0.81rem;
+        font-weight: 550;
+        min-height: 28px;
+      }
+      .group:first-child {
+        margin-top: 0;
+      }
+      .group > button {
+        padding: 4px 3px;
+        color: inherit;
+      }
+      .group .grow {
+        justify-content: flex-start;
+        gap: 8px;
+      }
+      .group .count {
+        font-size: 0.75rem;
+        color: var(--sub);
+        margin-left: 4px;
+        font-weight: 400;
+      }
+      .group > button:not(.grow, .person) {
+        min-width: 48px;
+        justify-content: flex-end;
+      }
+      .group .person {
+        flex: 1;
+      }
+      .group .stateIcon {
+        display: flex;
+        align-items: center;
+        width: 15px;
+      }
+      .group .chev {
+        margin-left: auto;
+      }
+      .nested {
+        margin-left: 12px;
+        padding-left: 1px;
+        border-left: 1px solid var(--edge);
+      }
+      .threadRow {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        grid-template-rows: auto auto;
+        padding: 9px 5px 9px 10px;
+        column-gap: 11px;
+        border-radius: 10px;
+        margin: 1px 0;
+        cursor: pointer;
+      }
+      .threadRow:hover {
+        background: var(--hover);
+      }
+      .threadRow.selected {
+        background: var(--soft);
+      }
+      .threadRow > .person:first-child {
+        grid-row: 1/3;
+        z-index: 1;
+      }
+      .threadRow .rowTitle {
+        justify-content: start;
+        text-align: left;
+        font-size: 0.93rem;
+        font-weight: 500;
+        flex: 1;
+        letter-spacing: -0.15px;
+      }
+      .rowTitle::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+      }
+      .rowTitle:hover:not(:disabled),
+      .rowTitle:focus-visible {
+        background: none;
+      }
+      .threadRow .who {
+        font-size: 0.805rem;
+        color: var(--sub);
+        justify-self: start;
+        font-weight: 400;
+        z-index: 1;
+        margin-top: 2px;
+      }
+      .threadRow time {
+        color: var(--sub);
+        font-size: 0.76rem;
+        text-align: right;
+      }
+      .threadRow .i-pin {
+        margin-left: auto;
+        color: var(--accent);
+      }
+      .threadRow .more {
+        display: none;
+        position: absolute;
+        right: 1px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: var(--field);
+      }
+      .threadRow:is(:hover, :focus-within) .more {
+        display: inline-flex;
+      }
+      .threadRow:is(:hover, :focus-within) :is(time, .i-pin) {
+        visibility: hidden;
+      }
+      .account {
+        padding: 17px 16px 17px 20px;
+        border-top: 1px solid var(--edge);
+        gap: 11px;
+      }
+      .account .person {
+        gap: 10px;
+        text-align: left;
+        font-size: 0.92rem;
+        letter-spacing: -0.1px;
+      }
+      .account small {
+        font-weight: 400;
+        display: block;
+        margin-top: 1px;
+      }
+      .account .ic {
+        margin-left: auto;
+      }
+      #main {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        flex-direction: column;
+      }
+      .bar {
+        height: 74px;
+        flex-shrink: 0;
+        padding: 0 clamp(20px, 2.4vw, 40px);
+        gap: 12px;
+        border-bottom: 1px solid var(--edge);
+      }
+      .bar .organ {
+        padding: 6px;
+        margin-left: -6px;
+        color: var(--text);
+        font-size: 0.94rem;
+        max-width: 30%;
+        flex-shrink: 1;
+      }
+      .crumb {
+        color: #646573;
+        font-size: 1.12rem;
+      }
+      .title {
+        justify-content: flex-start;
+        font-size: 1.07rem;
+        font-weight: 600;
+        letter-spacing: -0.28px;
+        flex-shrink: 1;
+        min-width: 0;
+        padding: 5px;
+        margin-left: -5px;
+      }
+      .divider {
+        height: 20px;
+        width: 1px;
+        background: var(--border);
+        margin: 0 4px;
+      }
+      .recipients {
+        font-size: 0.92rem;
+        flex-shrink: 0;
+        gap: 6px;
+        max-width: 40%;
+      }
+      .recipients .person {
+        gap: 9px;
+      }
+      .recipients .person + .person {
+        margin-left: -10px;
+      }
+      .recipients .person + .person .face {
+        box-shadow: 0 0 0 2px var(--bg);
+      }
+      #opener {
+        display: none;
+      }
+      #shade {
+        display: none;
+      }
+      @media (min-width: 761px) {
+        #xeno.closed #side {
+          display: none;
+        }
+        #xeno.closed #opener {
+          display: inline-flex;
+        }
+      }
+      #timeline {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+      }
+      .empty {
+        margin: auto;
+        width: min(100%, 560px);
+        padding: 10px 20px 27px;
+        text-align: center;
+      }
+      .empty .scene {
+        width: min(100%, 450px);
+        max-height: 32vh;
+        margin: 0 auto 12px;
+      }
+      .empty h2 {
+        font-size: 1.38rem;
+        letter-spacing: -0.5px;
+        font-weight: 600;
+      }
+      .empty p {
+        font-size: 0.96rem;
+        color: var(--sub);
+        margin-top: 7px;
+      }
+      .conversation {
+        padding: 30px 3px;
+        display: flex;
+        flex-direction: column;
+        gap: 26px;
+      }
+      .message {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 5px 12px;
+        justify-items: start;
+        align-items: start;
+      }
+      .message > .person {
+        grid-row: 1/3;
+      }
+      .message p {
+        white-space: pre-wrap;
+        grid-column: 2;
+        line-height: 1.6;
+        color: #d9dae3;
+        max-width: 100%;
+      }
+      .message .flex {
+        font-size: 0.94rem;
+      }
+      .message time {
+        color: var(--sub);
+        font-size: 0.8rem;
+      }
+      .bound {
+        width: min(900px, 100% - var(--gap) * 2);
+        margin-inline: auto;
+      }
+      #compose {
+        padding: 10px 0 clamp(22px, 4vh, 52px);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+        align-items: center;
+        margin: 0 0 9px;
+      }
+      .tool {
+        font-size: 0.87rem;
+        padding: 7px 9px;
+        gap: 7px;
+        color: var(--text);
+        max-width: 220px;
+        flex-shrink: 1;
+      }
+      .tool svg {
+        color: var(--sub);
+      }
+      .tool svg:last-child:not(:first-child) {
+        color: var(--sub);
+      }
+      .tool .i-model {
+        color: var(--accent);
+      }
+      #context {
+        font-variant-numeric: tabular-nums;
+        color: var(--accent);
+        font-weight: 600;
+        font-size: 0.9rem;
+        padding: 6px 10px;
+        margin-left: auto;
+      }
+      .entry {
+        background: var(--field);
+        border: 1px solid var(--border);
+        border-radius: 17px;
+        box-shadow: 0 6px 24px #06060d33;
+        padding: 15px 15px 15px 17px;
+        gap: 12px;
+      }
+      .entry:focus-within {
+        border-color: #9684d2;
+        box-shadow: 0 0 0 2px #af97ff16;
+      }
+      .entry textarea {
+        width: 100%;
+        line-height: 24px;
+        resize: none;
+        display: block;
+        padding: 0;
+        min-height: 24px;
+        max-height: 23vh;
+      }
+      .entry .ic {
+        color: var(--sub);
+      }
+      #send {
+        width: 39px;
+        height: 39px;
+        border-radius: 12px;
+      }
+      #send:disabled {
+        opacity: 0.78;
+      }
+      .attach {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .attach button {
+        margin: 0 5px 8px 0;
+      }
+      #activity:empty {
+        display: none;
+      }
+      #activity {
+        padding: 5px;
+        font-size: 0.85rem;
+        color: var(--sub);
+      }
+      #pop,
+      #hint {
+        position: fixed;
+        z-index: 8;
+        background: #22232d;
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
+        width: min(258px, calc(100vw - 24px));
+        max-height: calc(100dvh - 24px);
+        overflow: auto;
+        padding: 6px;
+        border-radius: 13px;
+      }
+      #hint {
+        pointer-events: none;
+        font-size: 0.9rem;
+        padding: 15px;
+        width: min(278px, calc(100vw - 24px));
+      }
+      #pop.wide {
+        width: min(325px, calc(100vw - 24px));
+        padding: 14px;
+      }
+      .choice {
+        width: 100%;
+        min-height: 38px;
+        font-size: 0.91rem;
+        text-align: left;
+        justify-content: flex-start;
+        padding: 8px 10px;
+        gap: 11px;
+      }
+      .choice span {
+        overflow-wrap: anywhere;
+      }
+      .choice svg:last-child:not(:first-child) {
+        margin-left: auto;
+      }
+      .choice.sel {
+        background: var(--soft);
+        color: var(--accent);
+      }
+      .menuTitle {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--sub);
+        padding: 6px 9px;
+      }
+      #toast {
+        position: fixed;
+        bottom: 22px;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: 90%;
+        padding: 10px 14px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        background: #393748;
+        color: white;
+        border: 1px solid #636077;
+        z-index: 12;
+        box-shadow: var(--shadow);
+        pointer-events: none;
+      }
+      dialog {
+        margin: auto;
+        padding: 0;
+        width: min(512px, 94vw);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        background: var(--panel);
+        color: var(--fg);
+        box-shadow: var(--shadow);
+        max-width: unset;
+        max-height: 92dvh;
+      }
+      dialog::backdrop {
+        background: #050509af;
+        backdrop-filter: blur(4px);
+      }
+      dialog[open],
+      dialog form {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      dialog .head,
+      dialog footer {
+        padding: 18px 24px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      dialog .head {
+        border-bottom: 1px solid var(--edge);
+      }
+      dialog footer {
+        border-top: 1px solid var(--edge);
+        justify-content: flex-end;
+        flex-wrap: wrap;
+      }
+      dialog .content {
+        padding: 22px 24px;
+        overflow: auto;
+        flex: 1;
+      }
+      dialog.context {
+        width: 60%;
+        height: 60dvh;
+      }
+      dialog.context form {
+        flex: 1;
+      }
+      dialog .error {
+        margin-top: 10px;
+        color: var(--red);
+        font-size: 0.9rem;
+      }
+      dialog .error:empty {
+        display: none;
+      }
+      .meter {
+        height: 8px;
+        background: #ffffff14;
+        border-radius: 5px;
+        margin: 13px 0;
+        display: flex;
+        overflow: hidden;
+      }
+      .meter i {
+        height: 100%;
+      }
+      .dot {
+        height: 9px;
+        width: 9px;
+        display: inline-block;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .stat {
+        font-size: 0.92rem;
+        border-bottom: 1px solid var(--edge);
+        padding: 11px 0;
+        color: var(--text);
+      }
+      .stat:last-child {
+        border-bottom: none;
+      }
+      #nav {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 0 3px;
+      }
+      #nav .choice {
+        min-height: 44px;
+        gap: 12px;
+        padding: 10px 14px;
+        font-size: 0.96rem;
+        color: var(--text);
+      }
+      #nav .sel {
+        color: var(--accent);
+      }
+      #back {
+        margin: 18px 0 0;
+        align-self: flex-start;
+        font-size: 0.92rem;
+      }
+      #page {
+        overflow: auto;
+        flex: 1;
+        padding: 34px var(--gap) 55px;
+      }
+      .pageInner {
+        margin: auto;
+        max-width: 1000px;
+        display: flex;
+        gap: 26px;
+        flex-direction: column;
+        min-height: 100%;
+      }
+      .section {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .section > p {
+        font-size: 0.94rem;
+      }
+      .box,
+      details.box {
+        background: var(--side);
+        border: 1px solid var(--edge);
+        border-radius: 14px;
+        padding: 20px;
+      }
+      .box > hr {
+        margin: 0;
+      }
+      details.box > summary {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        padding: 16px 20px;
+        margin: -20px;
+        border-radius: 13px;
+        font-weight: 550;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      details[open].box > summary {
+        margin-bottom: 16px;
+        border-bottom: 1px solid var(--edge);
+        border-radius: 13px 13px 0 0;
+      }
+      details[open].box > summary svg:last-child {
+        transform: rotate(180deg);
+      }
+      .grid {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(auto-fill, minmax(min(235px, 100%), 1fr));
+      }
+      .card {
+        border: 1px solid var(--edge);
+        background: var(--side);
+        border-radius: 15px;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 12px;
+        padding: 16px 18px;
+        height: 154px;
+        cursor: pointer;
+      }
+      .card:hover,
+      .card:focus-within {
+        background: var(--field);
+        border-color: #646075;
+      }
+      .card > .tile {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+        font-size: 1.06rem;
+        letter-spacing: -0.2px;
+        text-align: left;
+        width: 100%;
+        min-width: 0;
+      }
+      .tile:hover:not(:disabled) {
+        background: none;
+      }
+      .tile::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 14px;
+      }
+      .tile .cut {
+        max-width: 100%;
+      }
+      .card .ic {
+        position: relative;
+        z-index: 1;
+      }
+      .orgLogo {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: 46px;
+        height: 46px;
+        border-radius: 14px;
+        background: var(--soft);
+        color: var(--accent);
+      }
+      .near {
+        margin-top: auto;
+        padding-top: 16px;
+        border-top: 1px solid var(--edge);
+      }
+      .near .grid {
+        max-height: 490px;
+        overflow: auto;
+        margin-top: 16px;
+        padding-right: 2px;
+        overscroll-behavior: contain;
+      }
+      .near .grid:empty {
+        margin-top: 0;
+      }
+      .nearToggle {
+        font-weight: 550;
+        font-size: 1rem;
+        justify-content: flex-start;
+        padding: 5px 0;
+      }
+      .nearToggle:hover:not(:disabled) {
+        color: var(--accent);
+        background: none;
+      }
+      .noResults {
+        padding: 25px 12px;
+        text-align: center;
+        color: var(--sub);
+        font-size: 0.94rem;
+      }
+      .row {
+        min-height: 50px;
+        padding: 11px 0;
+        border-bottom: 1px solid var(--edge);
+        gap: 14px;
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .row:first-child {
+        padding-top: 0;
+      }
+      .row:last-child {
+        border: none;
+        padding-bottom: 0;
+      }
+      .row .person {
+        flex: 1;
+        min-width: 0;
+      }
+      .row small,
+      .line small {
+        display: block;
+        margin-top: 3px;
+      }
+      .row > button.grow {
+        justify-content: start;
+        text-align: left;
+        flex-shrink: 1;
+      }
+      button.full {
+        width: 100%;
+        justify-content: start;
+        text-align: left;
+        padding: 9px 12px;
+        min-width: 0;
+      }
+      .row .btn {
+        min-height: 32px;
+        font-size: 0.85rem;
+        padding: 6px 10px;
+      }
+      .key {
+        background: var(--bg);
+        border-radius: 9px;
+        padding: 9px 12px;
+        border: 1px solid var(--edge);
+      }
+      .key code {
+        max-height: 6em;
+        overflow: auto;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        color: var(--text);
+        font-size: 0.88rem;
+        min-width: 0;
+      }
+      .field > input,
+      .field > textarea,
+      select,
+      .fieldInput {
+        font-size: 0.95rem;
+        padding: 10px 12px;
+        width: 100%;
+        border-radius: 8px;
+        color: var(--fg);
+        background-color: var(--bg);
+        border: 1px solid var(--border);
+        line-height: 1.35;
+      }
+      select {
+        appearance: none;
+        padding-right: 30px;
+        cursor: pointer;
+        text-overflow: ellipsis;
+        background: var(--bg)
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23abaeba' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+          no-repeat right 9px center;
+      }
+      .field textarea {
+        resize: vertical;
+        min-height: 76px;
+      }
+      .field > :is(input, textarea):focus,
+      select:focus,
+      .fieldInput:focus {
+        border-color: var(--accent);
+      }
+      .row select {
+        max-width: 46%;
+        width: auto;
+      }
+      input[type="checkbox"],
+      input[type="radio"] {
+        accent-color: var(--accent);
+        width: 17px;
+        height: 17px;
+        cursor: pointer;
+        flex-shrink: 0;
+        margin: 0;
+      }
+      input.switch {
+        appearance: none;
+        height: 22px;
+        width: 38px;
+        border-radius: 20px;
+        background: #484955;
+        position: relative;
+        transition: background 0.15s;
+      }
+      .switch:checked {
+        background: var(--accent);
+      }
+      .switch:before {
+        content: "";
+        position: absolute;
+        inset: 3px auto 3px 3px;
+        width: 16px;
+        border-radius: 100%;
+        background: #f4f4fc;
+        transition: transform 0.15s;
+      }
+      .switch:checked:before {
+        transform: translateX(16px);
+        background: #231b3d;
+      }
+      input:is([type="checkbox"], [type="radio"]):focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .check {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        cursor: pointer;
+        font-size: 0.93rem;
+        color: var(--text);
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.8rem;
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 3px 8px;
+        border-radius: 7px;
+        gap: 6px;
+        background: var(--field);
+        overflow-wrap: anywhere;
+        max-width: 100%;
+      }
+      .chip.inherited {
+        background: var(--soft);
+        border-color: #a48afa38;
+        color: var(--accent);
+      }
+      .tabs {
+        display: flex;
+        border-bottom: 1px solid var(--edge);
+        gap: 18px;
+        overflow: auto;
+      }
+      .tabs button {
+        padding: 9px 2px 11px;
+        color: var(--sub);
+        font-weight: 550;
+        font-size: 0.93rem;
+        border-radius: 0;
+        border-bottom: 2px solid transparent;
+      }
+      .tabs button.sel {
+        color: var(--accent);
+        border-bottom-color: var(--accent);
+      }
+      .profile {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+      .profile .meta {
+        color: var(--sub);
+        font-size: 0.9rem;
+        margin-top: 5px;
+      }
+      .profile p {
+        margin-top: 8px;
+        font-size: 0.98rem;
+        white-space: pre-wrap;
+      }
+      .profile .face {
+        align-self: flex-start;
+      }
+      .profile > .grow {
+        min-width: min(165px, 100%);
+      }
+      .profile h1 {
+        font-size: 1.6rem;
+      }
+      .pageInner > .profile .meta {
+        overflow-wrap: anywhere;
+      }
+      .configHead {
+        height: 40px;
+        margin: 16px 0;
+      }
+      #nav .choice > svg:last-child:not(:first-child) {
+        display: none;
+      }
+      .two > .check {
+        overflow-wrap: anywhere;
+      }
+      .profile .meta button {
+        color: var(--accent);
+      }
+      .profile .meta button:hover {
+        text-decoration: underline;
+      }
+      .statusNote {
+        color: var(--sub);
+        font-size: 0.89rem;
+        line-height: 1.5;
+      }
+      @media (max-width: 1050px) {
+        .bar {
+          padding: 0 18px;
+          gap: 8px;
+        }
+        .controls {
+          gap: 1px;
+        }
+        .tool {
+          padding: 6px;
+          gap: 5px;
+          font-size: 0.82rem;
+        }
+        .wideOnly {
+          display: none;
+        }
+        .divider {
+          margin: 0 2px;
+        }
+      }
+      @media (max-width: 760px) {
+        #side {
+          position: absolute;
+          inset: 0 auto 0 0;
+          transform: translateX(-100%);
+          visibility: hidden;
+          width: min(330px, 88vw);
+        }
+        #xeno.drawer #side {
+          transform: none;
+          visibility: visible;
+        }
+        #xeno.drawer #shade {
+          display: block;
+          position: absolute;
+          inset: 0;
+          z-index: 3;
+          background: #0009;
+          border-radius: 0;
+        }
+        #opener {
+          display: inline-flex;
+        }
+        #page {
+          padding: 24px 16px 36px;
+        }
+        .bar {
+          height: 62px;
+          gap: 6px;
+          padding: 0 12px;
+        }
+        .bar .title {
+          font-size: 0.98rem;
+        }
+        .bar .organ {
+          font-size: 0.87rem;
+        }
+        .empty .scene {
+          max-height: 29dvh;
+        }
+        .profile {
+          gap: 13px;
+        }
+        .profile h1 {
+          font-size: 1.42rem;
+        }
+        dialog.context .head,
+        dialog.context .content {
+          padding: 16px;
+        }
+        .row {
+          gap: 10px;
+        }
+      }
+      @media (max-width: 570px) {
+        :root {
+          --gap: 14px;
+        }
+        .bar {
+          gap: 3px;
+          padding: 0 8px;
+        }
+        .bar .ic {
+          width: 30px;
+        }
+        .bar .organ .cut,
+        .bar .divider,
+        .bar .organ svg:last-child,
+        .recipients .name,
+        .phoneHide,
+        .tool .chev,
+        .tool.branch .cut {
+          display: none;
+        }
+        .bar .organ {
+          margin: 0;
+        }
+        .bar .title {
+          margin: 0;
+          font-size: 0.95rem;
+        }
+        .recipients {
+          gap: 0;
+        }
+        .controls .tool {
+          font-size: 0.8rem;
+          max-width: 128px;
+        }
+        .tool.branch {
+          display: none;
+        }
+        .controls .divider {
+          display: none;
+        }
+        .entry {
+          padding: 10px;
+          gap: 6px;
+          border-radius: 14px;
+        }
+        #compose {
+          padding-bottom: max(14px, env(safe-area-inset-bottom));
+        }
+        .empty h2 {
+          font-size: 1.22rem;
+        }
+        .empty p {
+          font-size: 0.88rem;
+        }
+        .two {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .box,
+        details.box {
+          padding: 15px;
+        }
+        details.box > summary {
+          margin: -15px;
+          padding: 15px;
+        }
+        .row {
+          font-size: 0.9rem;
+          flex-wrap: wrap;
+        }
+        .row .grow {
+          min-width: 85px;
+        }
+        .tabs {
+          gap: 13px;
+        }
+        .tabs button {
+          font-size: 0.88rem;
+        }
+        .grid {
+          grid-template-columns: repeat(auto-fill, minmax(min(154px, 100%), 1fr));
+          gap: 10px;
+        }
+        .near .grid {
+          max-height: 482px;
+        }
+        .card {
+          padding: 14px;
+          gap: 14px;
+        }
+        .card > .tile {
+          font-size: 1rem;
+        }
+        .orgLogo {
+          width: 38px;
+          height: 38px;
+          border-radius: 11px;
+        }
+        dialog.context h2 {
+          font-size: 1rem;
+        }
+        dialog.context .content,
+        dialog.context .head {
+          padding: 12px;
+        }
+        .stat {
+          font-size: 0.8rem;
+        }
+        .photoPicker {
+          flex-wrap: wrap;
+        }
+        .photoPicker > .grow {
+          min-width: 110px;
+        }
+        .photoPicker .btn {
+          width: 100%;
+        }
+        dialog .head,
+        dialog footer,
+        dialog .content {
+          padding: 16px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="xeno">
+      <button id="shade" data-do="drawer" tabindex="-1" aria-label="Close sidebar"></button>
+      <aside id="side">
+        <div id="sideTop"></div>
+        <div id="sideBody"></div>
+        <div id="account"></div>
+      </aside>
+      <main id="main"></main>
+    </div>
+    <div id="pop" hidden></div>
+    <div id="hint" role="tooltip" hidden></div>
+    <dialog id="modal" aria-labelledby="modalTitle"></dialog>
+    <div id="toast" hidden role="status"></div>
+    <input type="file" id="file" multiple hidden />
+    <script>
+      "use strict"
+      const $ = (selector) => document.querySelector(selector)
+      const esc = (str = "") =>
+        String(str).replace(
+          /[&<>"']/g,
+          (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch],
+        )
+      let nextRecord = 1
+      const uid = () => "record-" + nextRecord++
+      const symbols = {
+        search: "M20.5 20.5 16 16 M18.5 10.8a7.7 7.7 0 1 1-15.4 0 7.7 7.7 0 0 1 15.4 0Z",
+        plus: "M12 5v14M5 12h14",
+        x: "M6 6l12 12M6 18 18 6",
+        check: "m5 12 4 4L19 6",
+        menu: "M4 6h16M4 12h16M4 18h16",
+        panel: "M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16",
+        down: "m6.5 9.5 5.5 5.5 5.5-5.5",
+        right: "m10 6 6 6-6 6",
+        back: "m14 6-6 6 6 6",
+        layers: "m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5",
+        cube: "M12 2 3.5 7v10l8.5 5 8.5-5V7ZM3.5 7l8.5 5 8.5-5M12 12v10M7.8 4.5l8.5 5",
+        org: "m12 2 8.6 5v10L12 22l-8.6-5V7ZM3.4 7l8.6 5 8.6-5M12 12v10",
+        gear: "M10 2.5h4l.6 2.4 2.2 1.3 2.5-.6 2 3.5-1.8 1.8v2.3l1.8 1.8-2 3.5-2.5-.6-2.2 1.3-.6 2.3h-4l-.6-2.3-2.2-1.3-2.5.6-2-3.5 1.8-1.8v-2.3L2.7 9l2-3.5 2.5.7 2.2-1.3ZM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0",
+        filter: "M3 7h8m4 0h6M3 17h3m4 0h11M15 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
+        phone:
+          "M7 3H4a2 2 0 0 0-2 2.2C3 14 10 21 18.8 22a2 2 0 0 0 2.2-2v-3a2 2 0 0 0-1.5-2l-3.2-.8a2 2 0 0 0-1.9.5l-1.6 1.6a15.3 15.3 0 0 1-5.1-5.1l1.6-1.6a2 2 0 0 0 .5-1.9L9 4.5A2 2 0 0 0 7 3Z",
+        clip: "m20 11-8.6 8.6a5.7 5.7 0 0 1-8-8l8.5-8.5a3.8 3.8 0 0 1 5.4 5.4l-8.5 8.4a1.9 1.9 0 0 1-2.7-2.7l8-7.9",
+        mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3",
+        send: "m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3",
+        model: "M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10ZM19 2v4M17 4h4",
+        effort: "M4 19v-4M9 19v-8M14 19V7M19 19V3",
+        folder: "M3 18V6q0-2 2-2h5l2.4 3H19q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Z",
+        branch: "M6 3v12m3 3a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM20 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM17 9c0 6-3 9-8 9",
+        pin: "M6 3h12M8 3v7l-3 4v1h14v-1l-3-4V3M12 15v7",
+        copy: "M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9q0 1 1 1h1",
+        trash: "M3 6h18M9 6V3h6v3M5.5 6l1 14q0 1 1.5 1h8q1.5 0 1.5-1l1-14m-8.5 4v7m4-7v7",
+        edit: "m16 4 4 4M4 16 17 3q1.5-1.5 3 0l1 1q1.5 1.5 0 3L8 20l-5 1Z",
+        chat: "M21 11.5a9 9 0 0 1-9 9 9.5 9.5 0 0 1-4.5-1L3 21l1.25-4.8A9 9 0 1 1 21 11.5Z",
+        user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1",
+        bot: "M12 3v4M7 7h10a3 3 0 0 1 3 3v7q0 3-3 3H7q-3 0-3-3v-7a3 3 0 0 1 3-3ZM8.5 12v3m7-3v3M2 12v3m20-3v3",
+        grid: "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
+        shield: "m12 2 8 3v6q0 7-8 11-8-4-8-11V5Zm-3 9 2 2 4-4",
+        radio:
+          "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM6.9 6.9a7.2 7.2 0 0 0 0 10.2m10.2-10.2a7.2 7.2 0 0 1 0 10.2M4.2 4.2a11 11 0 0 0 0 15.6m15.6-15.6a11 11 0 0 1 0 15.6",
+        key: "M14 15a6 6 0 1 0-5-5l-7 7v5h5v-3h3v-2Zm2-9h.1",
+        globe: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c-5 4-5 16 0 20 5-4 5-16 0-20Z",
+        working: "M12 3a9 9 0 1 1-9 9M4.1 7.6l.2-.3M7.4 4.3l.3-.2",
+        ready: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+        checked: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM8 12l3 3 5-6",
+        stop: "M6 6h12v12H6Z",
+        more: "M5 12h.01M12 12h.01M19 12h.01",
+        image: "M3 5q0-2 2-2h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2ZM3 17l5-5 4 4 3-3 6 6M16 8h.01",
+        link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 1 0-7-7l-1 1m2 7a5 5 0 0 0-7 0l-3 3a5 5 0 1 0 7 7l1-1",
+        device: "M3 4h18v13H3ZM12 17v4m-4 0h8",
+      }
+      function icon(name, size = 18) {
+        return `<svg aria-hidden="true" class="${name === "down" ? "chev" : "i-" + name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${name === "more" ? 3.6 : name === "effort" ? 2.6 : 1.75}"><path d="${symbols[name]}"/></svg>`
+      }
+      const logo = `<svg width="33" height="33" viewBox="0 0 36 36" aria-hidden="true">
+  <defs><linearGradient id="fold" x2="1" y2="1"><stop stop-color="#e0d8ff"/><stop offset=".55" stop-color="#b299ff"/><stop offset="1" stop-color="#8760ee"/></linearGradient></defs>
+  <path fill="#7957dc" d="M2 3.5h8q3 0 5 3L34 32.5h-8q-3 0-5-3Z"/>
+  <path fill="url(#fold)" d="M34 3.5h-8q-3 0-5 3L2 32.5h8q3 0 5-3z"/>
+  <path fill="#c8b7ff" d="m2 3.5 10.7 14.7 5.4-7.2-3-4.5q-2-3-5-3Z"/>
+</svg>`
+      const lynx = `<path fill="currentColor" d="M6 5 9 8l1-2 4 5 4-1 4 1 4-5 1 2 3-3-3 13 2 3-4 .4 1 2.6-5-.6-3 3h-4l-3-3-5 .6 1-2.6L3 21l2-3Z"/><path fill="#201d35" d="m8 15 6 2v2h-3zm16 0-6 2v2h3zm-10 6h4l-2 2Z"/>`
+      const faces = {
+        lynx: ["#514083", "#e0d4ff", lynx],
+        fox: [
+          "#733d2b",
+          "#ffb785",
+          `<path fill="currentColor" d="M4 5l9 6h6l9-6-2 12 2 3-12 8-12-8 2-3Z"/><path fill="#ffe5c9" d="m4 20 8-1 4 4 4-4 8 1-12 8Z"/><path fill="#402525" d="m8 15 5 2-1 2zm16 0-5 2 1 2zm-10 8h4l-2 2Z"/>`,
+        ],
+        owl: [
+          "#1a514f",
+          "#91eadb",
+          `<path fill="currentColor" d="M5 6q6 1 11 5 5-4 11-5l-1 10q0 8-10 11Q6 24 6 16Z"/><g fill="#103737"><circle cx="11" cy="16" r="4.3"/><circle cx="21" cy="16" r="4.3"/></g><g fill="white"><circle cx="12" cy="15" r="1.6"/><circle cx="20" cy="15" r="1.6"/></g><path fill="#fdce96" d="M13 20h6l-3 4Z"/>`,
+        ],
+        bot: [
+          "#294360",
+          "#afd1ff",
+          `<rect fill="currentColor" x="5" y="9" width="22" height="16" rx="6"/><path stroke="currentColor" stroke-width="2" d="M16 6v4"/><circle cx="16" cy="5" r="2" fill="currentColor"/><rect fill="#192638" x="8" y="13" width="16" height="8" rx="4"/><path stroke="currentColor" stroke-width="2" d="M13 15v4m6-4v4"/>`,
+        ],
+        ana: [
+          "#edba90",
+          "#a04d42",
+          `<path fill="#392729" d="M3 29Q8 22 6 13Q5 3 16 2t10 12q0 10 4 15Z"/><path fill="#f4b38b" d="M13 19v5l-7 5 20 2-7-8v-4Z"/><path fill="#b86048" d="M13 19v3q4 3 6-1v-4Z"/><path fill="#ffcca1" d="M9 12q6-1 9-6 1 4 5 6v2q-1 8-7 8t-7-10Z"/><path fill="currentColor" d="M3 33q1-7 10-9 3 6 6 0 10 2 10 9Z"/><path fill="none" stroke="#983f35" d="M14 18q2 2 4 0"/><path stroke="#482323" stroke-width="1.5" d="M12.5 13v2m7-2v2"/>`,
+        ],
+        teo: [
+          "#97b6da",
+          "#234574",
+          `<path fill="currentColor" d="M2 33q1-10 14-10t14 10Z"/><path fill="#bd784d" d="M13 18v7q3 4 6 0v-7Z"/><path fill="#df9b6a" d="M8 9h16q0 14-8 14T8 9Z"/><path fill="#342a2d" d="M8 14Q3 3 12 4q5-5 11 0 5 1 1 11l-3-6q-7 3-10 0ZM9 16q7 9 14 0-2 8-7 8t-7-8Z"/><path stroke="#422f32" stroke-width="1.5" d="M13 13v2m6-2v2"/>`,
+        ],
+      }
+      function avatar(actor, size = 34) {
+        const [bg, fg, path] = faces[actor.face] || faces.bot
+        const art = actor.photo
+          ? `<img alt="" src="${esc(actor.photo)}">`
+          : `<svg viewBox="0 0 32 32" aria-hidden="true" style="color:${fg}">${path}</svg>`
+        return `<span class="face" style="width:${size}px;height:${size}px;--tint:${bg}">${art}</span>`
+      }
+      function landscape() {
+        const stars = [
+          [102, 63, 1.2],
+          [201, 23, 1],
+          [244, 31, 1.5],
+          [177, 44, 0.8],
+          [225, 67, 1.4],
+          [304, 24, 1],
+          [370, 47, 1.3],
+          [332, 94, 1.2],
+          [138, 85, 1.5],
+          [115, 105, 1.2],
+          [53, 92, 1],
+          [344, 68, 0.9],
+          [427, 87, 0.8],
+          [384, 92, 1.5],
+          [270, 77, 0.8],
+          [303, 48, 0.9],
+          [200, 88, 1],
+          [163, 104, 0.7],
+          [294, 80, 1.1],
+          [68, 71, 0.8],
+          [144, 21, 1.1],
+          [221, 42, 0.6],
+          [249, 90, 1.3],
+          [239, 107, 0.8],
+          [372, 78, 0.8],
+          [314, 69, 0.7],
+          [271, 16, 0.8],
+          [124, 48, 0.9],
+        ]
+        const trees = [
+          [18, 169, 27],
+          [32, 168, 35],
+          [44, 165, 57],
+          [66, 169, 32],
+          [74, 173, 47],
+          [83, 170, 24],
+          [106, 177, 29],
+          [120, 181, 22],
+          [136, 183, 16],
+          [335, 184, 36],
+          [352, 182, 65],
+          [366, 178, 43],
+          [391, 170, 42],
+          [408, 169, 73],
+          [421, 164, 30],
+          [435, 174, 60],
+          [454, 174, 34],
+        ]
+        return `<svg class="scene" viewBox="0 0 470 218" fill="none" aria-hidden="true">
+    <defs>
+      <radialGradient id="sky"><stop stop-color="#8262ed" stop-opacity=".39"/><stop offset="1" stop-color="#6546bf" stop-opacity="0"/></radialGradient>
+      <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".18" stop-color="white"/><stop offset=".82" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+      <linearGradient id="depth" x2="0" y2="1"><stop offset=".74" stop-color="white"/><stop offset=".99" stop-color="white" stop-opacity="0"/></linearGradient>
+      <linearGradient id="fur" x2=".8" y2=".75"><stop stop-color="#eee8ff"/><stop offset=".48" stop-color="#b7a6ed"/><stop offset="1" stop-color="#7668a3"/></linearGradient>
+      <linearGradient id="rock" x2="0" y2="1"><stop stop-color="#383254"/><stop offset="1" stop-color="#161622"/></linearGradient>
+      <mask id="sides"><path fill="url(#fade)" d="M0 0h470v218H0Z"/></mask><mask id="base"><path fill="url(#depth)" d="M0 0h470v218H0Z"/></mask>
+      <path id="star" d="M0-6 1.2-1.2 5 0 1.2 1.2 0 6-1.2 1.2-5 0-1.2-1.2Z"/>
+      <path id="fir" d="M0-100-10-72-4-74-16-51-7-54-21-28-11-32-27-5-3-10-3 0H3V-10L27-5 11-32 21-28 7-54 16-51 4-74 10-72Z"/>
+    </defs>
+    <ellipse fill="url(#sky)" cx="222" cy="114" rx="209" ry="114"/>
+    <g mask="url(#base)"><g mask="url(#sides)">
+    <g fill="#c6b6ff">${stars.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("")}
+    ${[
+      [115, 77, 1],
+      [215, 46, 0.75],
+      [322, 48, 1.2],
+      [397, 76, 0.6],
+      [190, 95, 0.65],
+      [271, 56, 0.6],
+      [83, 100, 0.62],
+    ]
+      .map(([x, y, s]) => `<use href="#star" transform="translate(${x} ${y}) scale(${s})"/>`)
+      .join("")}</g>
+    <path d="M172 34a23 23 0 1 0 22 32 21.5 21.5 0 0 1-22-32Z" fill="#e3d9ff"/>
+    <path d="m225 84 76-54-57 42Z" fill="#b9a6ff" opacity=".62"/><circle cx="225" cy="84" r="2" fill="#eadfff"/>
+    <path d="M122 88Q73 127 143 119T315 67Q390 31 330 31" stroke="#aa95f2" stroke-dasharray="2 5" opacity=".5"/>
+    <path fill="#443677" d="m0 112 49 11 42-24 29 17 18-8 33 21 47-27 53 28 42-18 31 6 26-21 45 17 41-16 16 81H0Z"/>
+    <path fill="#252149" stroke="#8574cc" stroke-width="1.2" d="m-2 115 51 22 28-17 24 2 31-21 4 4 17-15 17 12 9 2 31 23 13-11 13 8 16-15 42 20 20-16 9-1 27-25 26 17 20 6 18 19 47-10 11 69H0Z"/>
+    <path fill="#64559e" d="m89 130 42-28-4 12 26-23-9 19 6-3-12 16 4-11-21 9 4-9Zm65-39 16 12 9 2 30 23-27-13-3 2-13-10v5Zm154 37 15-15 27-25-6 19-4-2-20 19 6-12Zm43-39 26 16 18 6 7 8-29-10 3 5Z"/>
+    <path fill="#393161" d="M0 142h470v59H0Z"/><path stroke="#9683cf" opacity=".65" d="M91 146h137m35 0h61m-233 4h109m-56 4h82m-67 5h29m-41 5h20m-50 4h66"/>
+    <path fill="#19182e" d="m0 113 83 27 70 8-32 3 57 5-116 4-62-5Zm470 4-66 11-81 21-53 6 82 5 118-7Z"/>
+    <g fill="#181627">${Array.from({ length: 56 }, (_, i) => `<use href="#fir" transform="translate(${i < 28 ? 25 + i * 4 : 314 + (i - 28) * 5} ${i < 28 ? 137 + i * 0.4 : 150 - (i - 28) * 0.8}) scale(${0.095 + Math.abs(Math.sin(i * 13)) * 0.18})"/>`).join("")}</g>
+    <path fill="#14141f" d="M0 147q88 1 154 35l174-9 142-37v74H0Z"/>
+    <g fill="#10111b" stroke="#7463b6" stroke-width="1.4">${trees.map(([x, y, h]) => `<use href="#fir" transform="translate(${x} ${y}) scale(${h / 100})"/>`).join("")}</g>
+    <path fill="url(#rock)" stroke="#7664b1" d="m85 212 58-20 22-16 42-11 42-3 55 7 23 17 59 23Z"/>
+    <path fill="#595087" d="m204 166 44-3 40 5-42 5-18-3-38 6 6-5-22 6Z"/>
+    <path fill="#181728" d="m154 197 49-21-8 11 53-11-25 28 12-20-42 13 2-7Zm112-19 32-6 14 15-21-8Z"/>
+    <path d="M247 159q27 0 40 18t28 4" stroke="#6e639c" stroke-width="10" stroke-linecap="round"/>
+    <path d="M307 187q5 0 9-6" stroke="#413a61" stroke-width="10" stroke-linecap="round"/>
+    <path fill="url(#fur)" stroke="#dacfff" d="M222 165q-6-9-4-18l6-22-8-5 4-1-7-6 5-1-5-6 4-3-3-23 16 15 12-2 13-15-2 26 4 7-5 1 2 5-8 3c1 9 11 15 15 27q5 14-4 19l-14 3-18-1Z"/>
+    <path fill="#514575" d="m217 88 10 9-7 4ZM247 96l6-10-3 14Z"/>
+    <path fill="#8d7fc0" d="m222 107 14 4 13-7-4 12-7 5-5-4-1 2Zm12 19 9-6 6 17-9-7 2 9-7-8-5 8Z"/>
+    <path fill="#dfd6ff" d="m221 107-7-1 7 7-5 1 10 10-3 7 5-3-3 10 8-14-5-5Zm6 38-5 17 7 5 6-4-5-1Z"/>
+    <path d="m215 85-5-13m5 11-2-14m40 15 6-16m-5 16 2-17" stroke="#e0d4ff" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M249 140q9 10 4 18" stroke="#8c7ebb" stroke-width="2"/>
+    </g></g>
+  </svg>`
+      }
+
+      const local = "lince",
+        me = "ana"
+      const states = ["Working", "Ready", "Checked"]
+      const permissions = [
+        "Read Records",
+        "Create Records",
+        "Update Records",
+        "Delete Records",
+        "Restore Records",
+        "Manage users",
+        "Manage Roles",
+        "Manage Organs",
+        "Run commands",
+      ]
+      const roles = [
+        { id: "owner", name: "Owner", allowed: permissions },
+        { id: "editor", name: "Editor", allowed: permissions.slice(0, 3) },
+        { id: "reader", name: "Reader", allowed: permissions.slice(0, 1) },
+      ]
+      const providers = [
+        {
+          id: "open",
+          name: "OpenAI",
+          models: ["GPT-5.4", "GPT-5.4 mini", "GPT-5.3 Codex"],
+          endpoint: "OpenAI Responses",
+        },
+        { id: "ant", name: "Anthropic", models: ["Claude Sonnet", "Claude Opus"], endpoint: "Anthropic API" },
+        { id: "ollama", name: "Ollama", models: ["Qwen3", "Gemma"], endpoint: "http://localhost:11434" },
+      ]
+      const mcp = [
+        {
+          id: "m1",
+          name: "Lince editor",
+          enabled: true,
+          access: ["Read Records", "Update Records"],
+          scope: "Current workspace",
+        },
+      ]
+      const settings = {
+        provider: "open",
+        include: "Last used",
+        last: ["fiote"],
+        fixed: ["fiote"],
+        route: "Lince hierarchy",
+        model: "Fiote default",
+        typing: true,
+        history: false,
+        mic: "System default",
+        speaker: "System default",
+        voice: "Local",
+        spoken: false,
+        wake: "",
+        cloud: false,
+        controls: ["Model", "Reasoning", "Folder", "Branch", "Context"],
+      }
+      function organ(id, name, addr, number, extra = {}) {
+        return {
+          id,
+          name,
+          addr,
+          node: "demo-node-" + number,
+          key: "lince-demo-" + number + "-f2a98d47750bce1f83c2bba7",
+          role: "",
+          status: id === local ? "Local" : "Unverified",
+          sync: "Off",
+          delivery: "Direct",
+          ...extra,
+        }
+      }
+      const organs = [
+        organ(local, "Lince", "127.0.0.1:7230", 100, { pin: true, device: "This computer", karma: true }),
+      ]
+      const nearby = [
+        "Aurora",
+        "Norte",
+        "Casa Azul",
+        "Horizonte",
+        "Ateliê",
+        "Mata",
+        "Pampa",
+        "Oficina",
+        "Pátio",
+        "Brisa",
+        "Estrela",
+        "Ipê",
+        "Farol",
+        "Ponte",
+        "Lagoa",
+        "Cais",
+      ].map((name, i) => organ("near" + i, name, "192.0.2." + (i + 1) + ":7230", 101 + i))
+      const fioteDefaults = {
+        provider: "open",
+        model: "GPT-5.4",
+        effort: "Medium",
+        speed: "Standard",
+        limit: 128000,
+        enabled: true,
+        tools: true,
+        skills: true,
+        folder: "lince",
+      }
+      function makeActor(id, org, type, name, face, description, extra = {}) {
+        const ai = type === "Fiote"
+        return {
+          id,
+          org,
+          type,
+          name,
+          face,
+          description,
+          roles: [],
+          active: true,
+          assertions: [],
+          ...(ai ? fioteDefaults : { username: "", publicName: name, bio: "", area: "", history: [], claims: [] }),
+          ...extra,
+        }
+      }
+      const actors = [
+        makeActor(
+          "fiote",
+          local,
+          "Fiote",
+          "Fiote",
+          "lynx",
+          "Help me build Lince. Read the relevant files, explain tradeoffs and keep changes focused.",
+          { roles: ["editor"], assertions: ["Project · Lince", "Language · English"] },
+        ),
+        makeActor(
+          "iris",
+          local,
+          "Fiote",
+          "Iris",
+          "owl",
+          "Explore maps and find evidence for design decisions. Cite each source.",
+          { provider: "ant", model: "Claude Sonnet", roles: ["reader"], assertions: ["Specialty · Research"] },
+        ),
+        makeActor(
+          "sol",
+          local,
+          "Fiote",
+          "Sol",
+          "fox",
+          "Review the interface and suggest accessible, legible alternatives.",
+          { model: "GPT-5.4 mini", roles: ["editor"], assertions: ["Specialty · Interface design"] },
+        ),
+        makeActor(me, local, "User", "Ana Silva", "ana", "I design tools for people who build and share things.", {
+          roles: ["owner"],
+          username: "ana",
+          area: "Porto Alegre",
+          bio: "Designer working on Lince and community mapping.",
+          assertions: ["Language · Português", "Team · Lince"],
+          claims: ["Community mapping · 8 field surveys", "Design · 3 workshops"],
+          history: [
+            ["teo", "Field surveys", "8 routes", "Received", "18 Dec"],
+            ["teo", "Design workshop", "3 hours", "Sent", "9 Dec"],
+          ],
+        }),
+        makeActor("teo", local, "User", "Theo Lima", "teo", "Mapping and field research.", {
+          username: "theo",
+          roles: ["editor"],
+          area: "Porto Alegre",
+          bio: "Mapping public spaces and bike routes.",
+          assertions: ["Team · Maps", "Language · Português"],
+          claims: ["Field surveys · 8 routes"],
+          history: [
+            [me, "Field surveys", "8 routes", "Sent", "18 Dec"],
+            [me, "Design workshop", "3 hours", "Received", "9 Dec"],
+          ],
+        }),
+      ]
+      const byId = (items, id) => items.find((item) => item.id === id)
+      const person = (id) => byId(actors, id)
+      const group = (id) => byId(organs, id)
+      const roleName = (id) => byId(roles, id)?.name || "None"
+      const provider = (id) => byId(providers, id)
+      const available = (a) =>
+        a.active && a.enabled !== false && !group(a.org)?.removed && group(a.org)?.status !== "Blocked"
+      const currentDefaults = () => ({
+        folder: "lince",
+        branch: "main",
+        access: "Read files",
+        effort: "Medium",
+        model: "GPT-5.4",
+        budget: "Standard",
+        source: "Own threads",
+      })
+      function fresh(to, org = local) {
+        const list =
+          to ??
+          (settings.include === "Nobody" ? [] : settings.include === "Fixed list" ? settings.fixed : settings.last)
+        const recipients = list.filter((id) => person(id)?.org === org && available(person(id)))
+        const lead = person(recipients[0])
+        const overrides =
+          settings.model === "Last used" && !to && lead?.id === settings.last[0] ? settings.lastChoice : null
+        return {
+          ...currentDefaults(),
+          org,
+          to: recipients,
+          title: "",
+          text: "",
+          files: [],
+          messages: [],
+          state: "Ready",
+          model: lead?.model || "GPT-5.4",
+          effort: lead?.effort || "Medium",
+          folder: lead?.folder || "lince",
+          ...overrides,
+        }
+      }
+      const threads = [
+        [
+          "t1",
+          "Review sync changes",
+          "fiote",
+          "Working",
+          "2m",
+          "Could you check what happens if both devices edit the same record?",
+          "I’m tracing the merge path and checking how the two revisions appear in the conflict view.",
+        ],
+        [
+          "t2",
+          "Map tile coverage",
+          "iris",
+          "Working",
+          "12m",
+          "Which areas need offline tiles for the demo?",
+          "I’m comparing the sample tiles against the route through Porto Alegre.",
+        ],
+        [
+          "t3",
+          "Thread navigation",
+          "sol",
+          "Ready",
+          "28m",
+          "How should we return from a profile?",
+          "Keep the conversation in place. Returning should restore the draft, focus and scroll position.",
+        ],
+        [
+          "t4",
+          "Weekly planning",
+          "teo",
+          "Ready",
+          "1h",
+          "Can we fit in the riverside walk this week?",
+          "Thursday works for me. I can bring the printed route.",
+        ],
+        [
+          "t5",
+          "Voice input prototype",
+          "fiote",
+          "Ready",
+          "3h",
+          "Where do the microphone controls belong?",
+          "Keep dictation by the message field and put device selection in AI settings.",
+        ],
+        [
+          "t6",
+          "Park field notes",
+          "iris",
+          "Checked",
+          "1d",
+          "Summarize the open questions from the visit.",
+          "Two things still need a field check. Are the ramps accessible in rain, and is the gate open past sunset?",
+        ],
+        [
+          "t7",
+          "Organ permissions",
+          "fiote",
+          "Checked",
+          "2d",
+          "How should we show access inherited from an Organ?",
+          "Show the inherited Role beside direct assignments and link it to its source.",
+        ],
+        [
+          "t8",
+          "Icon exploration",
+          "sol",
+          "Checked",
+          "4d",
+          "What would make the state icons easier to read?",
+          "Pair each color with a distinct shape so the states also work in grayscale.",
+        ],
+      ].map(([id, title, who, state, time, question, answer]) => ({
+        ...fresh([who]),
+        id,
+        title,
+        state,
+        time,
+        messages: [
+          { who: me, time: "10:02", text: question },
+          { who, time: "10:04", text: answer },
+        ],
+      }))
+      let draft = fresh(),
+        selected = "",
+        route = { page: "threads" },
+        historyStack = []
+      const activeThread = () => byId(threads, selected) || draft
+      const pageNames = { general: "General", ai: "AI", roles: "Roles", defaults: "Threads", advanced: "Advanced" }
+      const navIcons = { general: "grid", ai: "model", roles: "shield", defaults: "chat", advanced: "filter" }
+      let groupBy = ["State"],
+        collapsed = new Set(),
+        query = "",
+        organQuery = "",
+        nearOpen = false,
+        filters = [],
+        call = ""
+      const hasLocal = () => route.page === "organ" && route.id === local
+      const inThreads = () => route.page === "threads"
+      const organQueryPage = () => route.page === "general"
+      const num = (n) => n.toLocaleString("en-US")
+      const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
+      const matching = (q, ...values) => values.join(" ").toLocaleLowerCase().includes(q.trim().toLocaleLowerCase())
+      const action = (op, arg = "") => `data-do="${op}" data-arg="${esc(arg)}"`
+      const button = (label, op, arg = "", symbol = "", cls = "btn", extra = "") =>
+        `<button type="button" ${action(op, arg)} class="${cls}" ${extra}>${symbol ? icon(symbol) : ""}${esc(label)}</button>`
+      const ib = (symbol, label, op, arg = "", cls = "", size = 18, extra = "") =>
+        `<button type="button" ${action(op, arg)} title="${esc(label)}" aria-label="${esc(label)}" class="ic ${cls}" ${extra}>${icon(symbol, size)}</button>`
+      const choice = (label, op, arg = "", symbol = "", sel = false, cls = "", extra = "") =>
+        `<button type="button" ${action(op, arg)} class="choice ${cls} ${sel ? "sel" : ""}" ${extra}>${symbol ? icon(symbol) : ""}<span class="grow">${esc(label)}</span>${sel ? icon("check", 16) : ""}</button>`
+      const section = (name, inside, trailing = "") =>
+        `<section class="section"><div class="flex spread wrap"><h2>${esc(name)}</h2>${trailing}</div>${inside}</section>`
+      const box = (inside) => `<div class="box">${inside}</div>`
+      const detail = (title, symbol, inside, open = false) =>
+        `<details class="box" ${open ? "open" : ""}><summary>${icon(symbol)}<span class="grow">${esc(title)}</span>${icon("down", 16)}</summary><div class="stack">${inside}</div></details>`
+      const options = (items, val) =>
+        items
+          .map((it) => {
+            const [id, label, off] = Array.isArray(it) ? it : [it, it]
+            return `<option value="${esc(id)}" ${id === val ? "selected" : ""} ${off ? "disabled" : ""}>${esc(label)}</option>`
+          })
+          .join("")
+      const select = (name, label, items, val, extra = "") =>
+        `<select name="${name}" aria-label="${esc(label)}" ${extra}>${options(items, val)}</select>`
+      const pick = (name, label, items, val, extra = "") =>
+        `<label class="field">${esc(label)}${select(name, label, items, val, extra)}</label>`
+      const field = (name, label, val = "", extra = "", type = "text") =>
+        `<label class="field">${esc(label)}${type === "area" ? `<textarea name="${name}" ${extra}>${esc(val)}</textarea>` : `<input type="${type}" name="${name}" value="${esc(val)}" ${extra}>`}</label>`
+      const check = (name, label, on, value = "on", extra = "") =>
+        `<label class="check"><input type="checkbox" name="${name}" ${on ? "checked" : ""} value="${esc(value)}" ${extra}>${esc(label)}</label>`
+      const line = (name, subtitle, control = "") =>
+        `<div class="row"><div class="grow line">${esc(name)}${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</div>${control}</div>`
+      const empty = (message) => `<div class="noResults">${esc(message)}</div>`
+      function profileLink(id, kind = "both", size = 32, cls = "", extra = "") {
+        const a = person(id)
+        if (!a) return '<span class="small">Unavailable actor</span>'
+        return `<button type="button" class="person ${cls}" ${action("profile", id)} title="View ${esc(a.name)}" aria-label="View ${esc(a.name)} profile">${kind !== "name" ? avatar(a, size) : ""}${kind !== "photo" ? `<span class="cut name">${esc(a.name)}${extra}</span>` : ""}</button>`
+      }
+      let toastTimer, onSubmit, menuSource
+      function toast(message) {
+        clearTimeout(toastTimer)
+        $("#toast").textContent = message
+        $("#toast").hidden = false
+        toastTimer = setTimeout(() => ($("#toast").hidden = true), 2600)
+      }
+      function closePop(focus = false) {
+        $("#pop").hidden = true
+        $("#hint").hidden = true
+        if (focus && menuSource?.isConnected) menuSource.focus()
+        menuSource = null
+      }
+      function position(el, from, point, align = "left") {
+        el.hidden = false
+        const r = from.getBoundingClientRect()
+        const x = point?.clientX ?? (align === "right" ? r.right - el.offsetWidth : r.left)
+        const y = point?.clientY ?? r.bottom + 7
+        const top = y + el.offsetHeight > innerHeight - 12 ? (point?.clientY ?? r.top) - el.offsetHeight - 7 : y
+        el.style.left = Math.min(Math.max(x, 12), innerWidth - el.offsetWidth - 12) + "px"
+        el.style.top = Math.max(12, Math.min(top, innerHeight - el.offsetHeight - 12)) + "px"
+      }
+      function popup(from, html, wide = false, point = null, align = "left") {
+        const pop = $("#pop")
+        pop.className = wide ? "wide" : ""
+        pop.innerHTML = html
+        menuSource = from
+        position(pop, from, point, align)
+        pop.scrollTop = 0
+        pop.querySelector("button:not(:disabled),select,input")?.focus({ preventScroll: true })
+      }
+      function modal(title, body, save = "", submit = null, cls = "", destructive = false) {
+        closePop()
+        const d = $("#modal")
+        d.className = cls
+        d.innerHTML = `<form autocomplete="off"><div class="head spread"><h2 id="modalTitle">${esc(title)}</h2>${ib("x", "Close", "close")}</div>
+    <div class="content"><div class="stack">${body}</div><div role="alert" class="error"></div></div>
+    ${save ? `<footer>${button("Cancel", "close")}<button type="submit" class="btn ${destructive ? "danger" : "primary"}">${esc(save)}</button></footer>` : ""}</form>`
+        onSubmit = submit
+        if (!d.open) d.showModal()
+        const first = d.querySelector("[autofocus]") || d.querySelector("input:not([hidden]),textarea,select")
+        first?.focus({ preventScroll: true })
+      }
+      $("#modal").addEventListener("close", () => {
+        if ($("#modal").open) return
+        $("#modal").replaceChildren()
+        onSubmit = null
+        $("#hint").hidden = true
+      })
+      $("#modal").addEventListener("submit", (e) => {
+        e.preventDefault()
+        if (!onSubmit) return
+        const original = e.target
+        const fd = new FormData(original)
+        const data = Object.fromEntries([...fd].map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]))
+        const blank = [...original.querySelectorAll("[required]")].find((input) => !input.value.trim())
+        if (blank) {
+          blank.focus()
+          $("#modal .error").textContent = "Fill in the required fields."
+          return
+        }
+        const problem = onSubmit(data, fd)
+        if (problem) {
+          $("#modal .error").textContent = problem
+          $("#modal .error").scrollIntoView({ block: "nearest" })
+        } else if (original.isConnected) $("#modal").close()
+      })
+      function confirmChange(title, message, label, fn) {
+        modal(
+          title,
+          `<p>${esc(message)}</p>`,
+          label,
+          () => {
+            fn()
+          },
+          "",
+          true,
+        )
+      }
+      async function copyText(text, what) {
+        try {
+          await navigator.clipboard.writeText(text)
+          toast(what + " copied")
+        } catch {
+          modal("Copy " + what, field("copy", what, text, "readonly", "area"))
+          $("#modal textarea").select()
+        }
+      }
+
+      function showThreads(id) {
+        selected = id
+        route = { page: "threads" }
+        historyStack = []
+        render(true)
+      }
+      function startThread(who) {
+        const hasDraft = draft.text.trim() || draft.files.length || draft.title
+        if (who && hasDraft && !draft.to.includes(who)) {
+          return confirmChange(
+            "Replace unsent draft?",
+            "Starting a different conversation will clear your unsent draft.",
+            "Replace draft",
+            () => {
+              draft = fresh([who], person(who).org)
+              showThreads("")
+            },
+          )
+        }
+        if (!hasDraft) draft = who ? fresh([who], person(who).org) : fresh()
+        showThreads("")
+        $("#message").focus()
+      }
+      function navigate(page, id = "", tab = "", push = false) {
+        if (push) historyStack.push({ ...route, scroll: $("#page")?.scrollTop ?? $("#timeline")?.scrollTop ?? 0 })
+        else historyStack = []
+        route = { page, id, tab }
+        render(true)
+      }
+      function goBack() {
+        route = historyStack.pop() || { page: "threads" }
+        render(true)
+        const scroller = $("#page") || $("#timeline")
+        if (route.scroll !== undefined) scroller.scrollTop = route.scroll
+      }
+      function render(moved = false) {
+        const scroll = $("#page")?.scrollTop ?? $("#timeline")?.scrollTop
+        const openSections = moved
+          ? []
+          : [...document.querySelectorAll("#page details[open] summary")].map((s) => s.textContent)
+        closePop()
+        if (moved) $("#xeno").classList.remove("drawer")
+        drawSide()
+        if (inThreads()) drawThread()
+        else drawConfig()
+        document.querySelectorAll("#page details").forEach((node) => {
+          if (openSections.includes(node.querySelector("summary").textContent)) node.open = true
+        })
+        const scroller = $("#page") || $("#timeline")
+        if (!moved && scroll != null) scroller.scrollTop = scroll
+        else if (inThreads()) scroller.scrollTop = scroller.scrollHeight
+      }
+      function drawSide() {
+        const scroll = $("#sideBody").scrollTop
+        const label =
+          inThreads() || route.page === "defaults"
+            ? "New thread"
+            : organQueryPage()
+              ? "Add organ"
+              : hasLocal()
+                ? "Add actor"
+                : ""
+        const search = inThreads() || organQueryPage()
+        $("#sideTop").innerHTML =
+          `<div class="brand flex">${logo}Xeno${ib("panel", "Toggle sidebar", "drawer", "", "", 19)}</div>
+    <div class="flex ${search ? "" : "configHead"}">${search ? `<label class="search flex grow">${icon("search", 17)}<input type="search" id="search" aria-label="Search ${inThreads() ? "threads" : "organs"}" placeholder="Search ${inThreads() ? "threads" : "organs"}" value="${esc(inThreads() ? query : organQuery)}"><kbd>/</kbd></label>` : '<strong class="grow">Configuration</strong>'}
+      ${label ? `<button id="plus" type="button" class="primary" title="${label}" aria-label="${label}" data-do="plus">${icon("plus", 23)}</button>` : ""}</div>
+    <div class="listHead flex spread" ${search ? "" : "hidden"}>${inThreads() ? `<span class="grow">Threads</span><button class="groupBtn" data-do="grouping" aria-label="Group by" title="Group by ${groupBy.join(", ") || "none"}">${icon("layers", 16)}Group by${icon("down", 14)}</button>${ib("filter", "Filter threads", "filter", "", filters.length ? "compact active" : "compact", 16)}` : search ? "Configuration" : ""}</div>`
+        $("#account").innerHTML =
+          `<div class="account flex">${profileLink(me, "both", 37, "", `<small>${esc(group(local).name)}</small>`)}
+    ${inThreads() ? ib("gear", "Configuration", "general", "", "", 21) : ""}</div>`
+        if (inThreads()) drawList()
+        else {
+          const selectedPage = ["organ", "actor"].includes(route.page) ? "general" : route.page
+          $("#sideBody").innerHTML = `<nav id="nav" aria-label="Configuration">${Object.entries(pageNames)
+            .map(([id, label]) => choice(label, "nav", id, navIcons[id], selectedPage === id))
+            .join("")}
+    <hr>${button("Back to threads", "threads", "", "back", "choice", "id=back")}</nav>`
+        }
+        $("#sideBody").scrollTop = scroll
+      }
+      function drawList() {
+        const rows = threads.filter(
+          (t) =>
+            (!filters.length || filters.includes(t.state)) &&
+            matching(
+              query,
+              t.title,
+              group(t.org)?.name,
+              t.source,
+              ...t.to.map((id) => person(id)?.name),
+              ...t.messages.map((m) => m.text),
+            ),
+        )
+        $("#sideBody").innerHTML = rows.length ? groupRows(rows, 0, "") : empty("No matching threads")
+      }
+      function groupRows(rows, depth, path) {
+        const dimension = groupBy[depth]
+        if (!dimension)
+          return rows
+            .slice()
+            .sort((a, b) => Number(!!b.pin) - Number(!!a.pin))
+            .map(threadRow)
+            .join("")
+        const groups = new Map()
+        for (const row of rows) {
+          const key = dimension === "Organ" ? row.org : dimension === "Actor" ? row.to[0] || "none" : row.state
+          if (!groups.has(key)) groups.set(key, [])
+          groups.get(key).push(row)
+        }
+        const keys = dimension === "State" ? states.filter((s) => groups.has(s)) : [...groups.keys()]
+        return keys
+          .map((key) => {
+            const id = path + "/" + dimension + key
+            const open = !collapsed.has(id),
+              count = groups.get(key).length
+            const actor = dimension === "Actor" && person(key)
+            const name =
+              dimension === "Organ" ? group(key)?.name : dimension === "Actor" ? actor?.name || "Unaddressed" : key
+            const symbol =
+              dimension === "State"
+                ? `<span class="stateIcon ${key === "Working" ? "accent" : key === "Ready" ? "good" : ""}">${icon(key.toLowerCase(), 15)}</span>`
+                : icon("org", 15)
+            return `<div class="group">${actor ? profileLink(key, "both", 20) : ""}
+      <button class="${actor ? "" : "grow"}" ${action("collapse", id)} aria-label="${esc(name)}, ${count} threads" aria-expanded="${open}">
+        ${actor ? "" : symbol + `<span class="cut">${esc(name)}</span>`}<span class="count">${count}</span>${icon(open ? "down" : "right", 14)}</button></div>
+      ${open ? `<div class="${groupBy[depth + 1] ? "nested" : ""}">${groupRows(groups.get(key), depth + 1, id)}</div>` : ""}`
+          })
+          .join("")
+      }
+      function threadRow(t) {
+        const who = t.to[0] || me
+        return `<div class="threadRow ${selected === t.id ? "selected" : ""}" data-thread="${t.id}">
+    ${profileLink(who, "photo", 33)}
+    <button class="rowTitle" ${action("thread", t.id)}><span class="cut">${esc(t.title)}</span></button><time>${esc(t.time)}</time>
+    ${profileLink(who, "name", 0, "who")}${t.pin ? icon("pin", 13) : ""}
+    ${ib("more", "Thread menu for " + t.title, "threadMenu", t.id, "compact more")}</div>`
+      }
+      function grouping(from) {
+        const dims = ["Organ", "Actor", "State"]
+        const levels = Array.from({ length: Math.min(groupBy.length + 1, 3) }, (_, i) => {
+          const above = groupBy.slice(0, i)
+          return pick(
+            "level" + i,
+            i === 0 ? "Group by" : "Then by",
+            [
+              ["", i === 0 ? "No grouping" : "None"],
+              ...dims.map((key) => [key, key, above.includes(key) || (key === "Organ" && above.includes("Actor"))]),
+            ],
+            groupBy[i] || "",
+            `data-level="${i}"`,
+          )
+        })
+        popup(
+          from,
+          `<div class="stack">${levels.join("")}${groupBy.includes("Actor") ? "<small>Actor already identifies its organ.</small>" : ""}<div class="flex spread">${button("Clear", "clearGroup", "", "", "link")}${button("Done", "dismiss", "", "", "btn primary")}</div></div>`,
+          true,
+        )
+      }
+      function setGrouping(i, value) {
+        const result = groupBy.slice(0, i)
+        if (value) {
+          for (const key of [value, ...groupBy.slice(i + 1)]) {
+            if (!result.includes(key) && !(key === "Organ" && result.includes("Actor"))) result.push(key)
+          }
+        }
+        groupBy = result
+        collapsed.clear()
+        drawList()
+        grouping(menuSource)
+        $("#pop select[data-level='" + i + "']")?.focus()
+      }
+      const opener = () => ib("panel", "Open sidebar", "drawer", "", "", 18, "id=opener")
+      function drawThread() {
+        const t = activeThread(),
+          lead = person(t.to[0])
+        const source = group(t.org)
+        const to = t.auto ? "Automatic" : lead ? lead.name : "Nobody"
+        const callActive = call === t.id
+        const controls = [
+          ["Model", "model", t.model],
+          ["Reasoning", "effort", t.effort],
+          ["Folder", "folder", t.folder || "No folder"],
+          ["Branch", "branch", t.branch],
+          ["Activity", "working", t.state],
+          ["Speed", "radio", t.state === "Working" ? "26 t/s" : "Idle"],
+          ["Plan", "layers", "Plan"],
+        ].filter(([name]) => settings.controls.includes(name))
+        $("#main").innerHTML = `<header class="bar flex">
+    ${opener()}<button class="organ" data-do="source" aria-label="Thread source" title="Thread source">${icon("org", 19)}<span class="cut">${esc(t.source === "Own threads" ? source.name : source.name + " · " + t.source)}</span>${icon("down", 14)}</button>
+    <span class="crumb">/</span><button class="title" data-do="rename" title="Rename thread"><span class="cut">${esc(t.title || "New thread")}</span></button><span class="grow"></span>
+    <div class="flex recipients"><span class="small phoneHide">To</span>
+      ${
+        t.auto || !lead
+          ? button(to, "recipients", "", "", "tool")
+          : t.to
+              .slice(0, 3)
+              .map((id) => profileLink(id, t.to.length === 1 ? "both" : "photo", 29))
+              .join("")
+      }
+      ${ib("down", "Choose recipients", "recipients", "", "compact", 16)}
+    </div><div class="divider"></div>
+    ${ib("phone", t.id ? (callActive ? "End call" : "Start call") : "Call after first message", "call", "", callActive ? "active" : "", 18, t.id ? "" : "disabled")}
+    ${ib("more", "Thread menu", "threadMenu", t.id || "", "", 20)}
+  </header>
+  <div id="timeline" aria-label="Messages">${t.messages.length ? `<div class="bound conversation">${t.messages.map(messageHTML).join("")}</div>` : `<div class="empty">${landscape()}<h2>No messages yet</h2><p>Send the first message to create this thread.</p></div>`}</div>
+  <div id="compose" class="bound">
+    <div id="activity">${callActive ? "Demo call in progress" : t.id && t.state === "Working" ? `<div class="flex">${profileLink(t.to[0], "name")} is working ${button("Stop", "stop", t.id, "stop", "link")}</div>` : ""}</div>
+    <div class="controls" aria-label="Thread controls">${controls.map(([name, symbol, val]) => `<button class="tool ${symbol}" ${action("tool", name)} aria-label="${name}" title="${name}">${icon(symbol, 16)}<span class="cut">${esc(val)}</span>${icon("down", 13)}</button>`).join("")}
+      ${ib("filter", "Thread details", "details", "", "compact", 16)}
+      ${settings.controls.includes("Context") ? '<button id="context" data-do="context" aria-label="Context usage" aria-haspopup="dialog" aria-describedby="hint"></button>' : ""}
+    </div>
+    <div class="attach">${t.files.map((f, i) => button(f, "detach", i, "x", "chip")).join("")}</div>
+    <div class="entry flex">${ib("clip", "Attach files", "attach", "", "", 21)}
+      <textarea id="message" rows="1" aria-label="Message" placeholder="${esc(lead && !t.auto ? "Message " + to + "…" : "Write a message…")}">${esc(t.text)}</textarea>
+      ${ib("mic", "Dictate a message", "dictate", "", "", 21)}
+      <button id="send" class="primary" data-do="send" aria-label="Send message" title="Send message">${icon("send", 20)}</button>
+    </div>
+  </div>`
+        syncDraft()
+        if ($("#context")) {
+          const ctx = $("#context")
+          const preview = () => {
+            if ($("#modal").open) return
+            $("#hint").innerHTML = contextHTML(true)
+            position($("#hint"), ctx, null, "right")
+          }
+          ctx.onmouseenter = ctx.onfocus = preview
+          ctx.onmouseleave = ctx.onblur = () => ($("#hint").hidden = true)
+        }
+      }
+      function messageHTML(m) {
+        return `<article class="message">${profileLink(m.who, "photo", 36)}<div class="flex">${profileLink(m.who, "name")}<time>${esc(m.time)}</time></div>
+    <p>${esc(m.text)}${m.files?.length ? `<span class="flex wrap">${m.files.map((f) => `<span class="chip">${icon("clip", 14)}${esc(f)}</span>`).join("")}</span>` : ""}</p></article>`
+      }
+      function usage() {
+        const t = activeThread(),
+          a = person(t.to[0])
+        const size = (str) => Math.ceil((str?.length || 0) / 4)
+        const limit = Number(a?.limit) || 128000
+        const parts = [
+          ["Instructions", 1240 + size(a?.description), "#bca4ff"],
+          ["Skills", a?.skills ? 1520 : 0, "#72d7b0"],
+          ["Project and task", t.folder ? 1280 : 0, "#7d92ff"],
+          ["Tools", t.access !== "Chat only" && a?.tools ? 3470 : 0, "#d7af77"],
+          ["Messages", t.messages.filter((m) => m.who === me).reduce((v, m) => v + size(m.text), 0), "#82c0fa"],
+          ["Replies", t.messages.filter((m) => m.who !== me).reduce((v, m) => v + size(m.text), 0), "#ec92cc"],
+          ["Draft", size(t.text), "#f19396"],
+        ]
+        const used = parts.reduce((v, p) => v + p[1], 0)
+        return { used, limit, parts, percent: Math.ceil((100 * used) / limit) + "%" }
+      }
+      function contextHTML(brief) {
+        const { used, limit, parts, percent } = usage()
+        return `<div>${brief ? "<strong>Context window</strong>" : `<h1>${percent} used</h1>`}
+    <div class="meter">${parts.map(([, value, color]) => `<i style="background:${color};width:${(100 * value) / limit}%"></i>`).join("")}</div>
+    ${num(used)} of ${num(limit)} tokens
+    <div class="small">${num(Math.max(0, limit - used))} remaining · Estimate</div>
+    ${brief ? "" : `<br>${parts.map(([label, value, color]) => `<div class="stat flex"><i class="dot" style="background:${color}"></i><span class="grow">${label}</span>${num(value)}</div>`).join("")}`}</div>`
+      }
+      function syncDraft() {
+        const input = $("#message")
+        const t = activeThread()
+        t.text = input.value
+        input.style.height = "auto"
+        input.style.height = input.scrollHeight + "px"
+        $("#send").disabled = !t.text.trim() && !t.files.length
+        if ($("#context")) $("#context").textContent = usage().percent
+      }
+      function sendMessage() {
+        const t = activeThread()
+        if (!t.text.trim() && !t.files.length) return
+        if (group(t.org).removed || group(t.org).status === "Blocked") return toast("This organ is unavailable.")
+        if (t.to.some((id) => !available(person(id)))) return toast("Choose an available recipient before sending.")
+        if (!t.id) {
+          t.id = uid()
+          t.title ||= t.text.trim().split("\n")[0].slice(0, 60) || t.files[0]
+          settings.last = [...t.to]
+          settings.lastChoice = { model: t.model, effort: t.effort }
+        }
+        t.messages.push({ who: me, text: t.text.trim(), files: t.files, time: now() })
+        t.files = []
+        t.text = ""
+        t.time = "Now"
+        t.state = "Ready"
+        if (t === draft) draft = fresh()
+        else threads.splice(threads.indexOf(t), 1)
+        threads.unshift(t)
+        query = ""
+        filters = []
+        collapsed.clear()
+        showThreads(t.id)
+        $("#message").focus()
+      }
+      function chooseRecipients(from) {
+        const t = activeThread()
+        const choices = actors.filter((a) => a.org === t.org && a.id !== me && available(a))
+        popup(
+          from,
+          `<div class="stack"><strong>Recipients</strong>
+    ${choice("Automatic", "recipient", "auto", "model", t.auto)}
+    ${choices.map((a) => `<div class="flex spread">${profileLink(a.id)}${ib(t.to.includes(a.id) && !t.auto ? "check" : "plus", (t.to.includes(a.id) && !t.auto ? "Remove " : "Add ") + a.name, "recipient", a.id, t.to.includes(a.id) && !t.auto ? "active" : "")}</div>`).join("")}
+    ${!choices.length ? "<small>No actors available for this organ.</small>" : ""}
+    <div class="flex spread">${button("Nobody", "recipient", "none", "", "link")}${button("Done", "dismiss", "", "", "btn primary")}</div></div>`,
+          true,
+          null,
+          "right",
+        )
+      }
+      function recipient(id) {
+        const t = activeThread()
+        if (id === "auto")
+          t.to = actors
+            .filter((a) => a.org === t.org && a.type === "Fiote" && available(a))
+            .slice(0, 1)
+            .map((a) => a.id)
+        else if (id === "none") t.to = []
+        else t.to = t.auto ? [id] : t.to.includes(id) ? t.to.filter((v) => v !== id) : [...t.to, id]
+        t.auto = id === "auto"
+        const lead = person(t.to[0])
+        if (lead?.model) Object.assign(t, { model: lead.model, effort: lead.effort })
+        render()
+        chooseRecipients($('[data-do="recipients"].ic'))
+      }
+      function threadMenu(from, id, point) {
+        const t = byId(threads, id) || draft
+        popup(
+          from,
+          choice("Thread details", "details", id, "filter") +
+            choice("Rename", "rename", id, "edit") +
+            (id
+              ? choice(t.pin ? "Unpin" : "Pin thread", "pinThread", id, "pin") +
+                choice(t.state === "Checked" ? "Mark ready" : "Mark checked", "checkThread", id, "checked")
+              : "") +
+            choice("Thread preferences", "nav", "defaults", "gear") +
+            "<hr>" +
+            choice(id ? "Delete thread" : "Discard draft", "deleteThread", id, "trash", false, "danger"),
+          false,
+          point,
+          "right",
+        )
+      }
+      const efforts = ["Low", "Medium", "High", "Extra high"]
+      const toolChoices = {
+        Model: () => providers.flatMap((p) => p.models),
+        Reasoning: () => efforts,
+        Folder: () => ["lince", "institute", "facade", "No folder"],
+        Branch: () => ["main", "design", "maps"],
+      }
+      function threadDetails(t) {
+        const sourceList = ["Own threads", "Lince workspace", "Park field notes", "Thread navigation"]
+        modal(
+          "Thread details",
+          `<div class="two">
+    ${pick("source", "Source record", sourceList, t.source)}${pick("budget", "Reply budget", ["Short", "Standard", "Focused"], t.budget)}
+    ${pick("model", "Model", toolChoices.Model(), t.model)}${pick("effort", "Reasoning", efforts, t.effort)}
+    ${field("folder", "Working directory", t.folder)}${pick("access", "Workspace access", ["Chat only", "Read files", "Edit files", "Run commands", "Unrestricted"], t.access)}
+    </div>${field("instructions", "Thread instructions", t.instructions, "", "area")}
+    ${check("fast", "Fast replies", t.fast)}${check("outside", "Allow an outside app to use thread tools", t.outside)}`,
+          "Save changes",
+          (d) => {
+            Object.assign(t, d, { fast: !!d.fast, outside: !!d.outside })
+            render()
+          },
+        )
+      }
+
+      let scanned = false
+      function drawConfig() {
+        const { page, id } = route
+        const o = group(id),
+          a = person(id)
+        const label = page === "organ" ? o.name : page === "actor" ? a.name : pageNames[page]
+        const trail =
+          o || a
+            ? `<button class="organ" data-do="general">General</button><span class="crumb">/</span>${a ? button(group(a.org).name, "organ", a.org, "", "organ cut phoneHide") + '<span class="crumb phoneHide">/</span>' : ""}`
+            : ""
+        $("#main").innerHTML =
+          `<header class="bar flex">${opener()}${ib("back", "Go back", "back")}${trail}<strong class="cut">${esc(label)}</strong>
+    <span class="grow"></span>${ib("chat", "Back to threads", "threads", "", "", 20)}</header>
+    <div id="page"><div class="pageInner">${{ general: generalPage, organ: organPage, actor: actorPage, roles: rolesPage, ai: aiPage, defaults: defaultsPage, advanced: advancedPage }[page]()}</div></div>`
+      }
+      function organLogo(o) {
+        const colors = [
+          ["#ab90ff24", "#c3b2ff"],
+          ["#45c6a723", "#7ae1ca"],
+          ["#ffaf6321", "#ffbe8d"],
+          ["#679cff28", "#9ec7ff"],
+        ]
+        const [bg, fg] = colors[o.id === local ? 0 : o.name.charCodeAt(0) % 4]
+        return `<span class="orgLogo" style="color:${fg};background:${bg}">${o.id === local ? `<svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32">${lynx}</svg>` : icon("org", 25)}</span>`
+      }
+      function organCard(o, near = false) {
+        const buttons = near
+          ? ib("plus", "Save " + o.name, "nearAdd", o.id, "compact")
+          : ib(
+              "pin",
+              (o.pin ? "Unpin " : "Pin ") + o.name,
+              "pinOrgan",
+              o.id,
+              o.pin ? "compact active" : "compact",
+              16,
+            ) + ib("more", "Menu for " + o.name, "organMenu", o.id, "compact")
+        const actorsCount = actors.filter((a) => a.org === o.id && !a.deleted).length
+        const meta = near
+          ? o.addr
+          : o.id === local
+            ? `Local · ${actorsCount} actors`
+            : o.status + " · " + (o.addr || "No address")
+        return `<article class="card" ${near ? "" : `data-organ="${o.id}"`}>
+    <div class="flex tight">${organLogo(o)}<span class="grow"></span>${buttons}</div>
+    <button class="tile" ${action(near ? "nearAdd" : "organ", o.id)}><b class="cut">${esc(o.name)}</b><small class="cut">${esc(meta)}</small></button></article>`
+      }
+      function generalPage() {
+        const match = (o) => matching(organQuery, o.name, o.id, o.key, o.node, o.addr)
+        const saved = organs.filter((o) => !o.removed && match(o)).sort((a, b) => Number(!!b.pin) - Number(!!a.pin))
+        const near = scanned
+          ? nearby.filter((o) => match(o) && !organs.some((s) => !s.removed && s.node === o.node))
+          : []
+        return `<section class="section"><div class="flex spread wrap"><h1>Organs</h1>${button("Add organ", "plus", "", "plus", "btn primary")}</div>
+    ${saved.length ? `<div class="grid" id="saved">${saved.map((o) => organCard(o)).join("")}</div>` : empty("No saved organs match this search.")}</section>
+    <section class="near"><div class="flex spread wrap">
+    <button class="nearToggle" data-do="near" aria-expanded="${nearOpen}">${icon(nearOpen ? "down" : "right", 15)}${icon("radio", 18)}Nearby organs<span class="small">${near.length}</span></button>
+    ${button(scanned ? "Scan again" : "Scan nearby", "scan", "", "", "link")}</div>
+    ${nearOpen ? (near.length ? `<div class="grid" id="nearby">${near.map((o) => organCard(o, true)).join("")}</div>` : empty("No nearby organs match.")) : ""}</section>`
+      }
+      function organMenu(from, id, point) {
+        const o = group(id)
+        popup(
+          from,
+          choice("Open organ", "organ", id, "org") +
+            choice(o.pin ? "Unpin" : "Pin", "pinOrgan", id, "pin") +
+            choice("Edit organ", "editOrgan", id, "edit") +
+            (o.key ? choice("Copy key", "copyKey", id, "key") : "") +
+            (o.node ? choice("Copy pairing code", "copyPair", id, "copy") : "") +
+            (id === local ? "" : "<hr>" + choice("Delete organ", "deleteOrgan", id, "trash", false, "danger")),
+          false,
+          point,
+          "right",
+        )
+      }
+      function pairingCode(o) {
+        const name = btoa(String.fromCharCode(...new TextEncoder().encode(o.name)))
+        return ["lince1", o.node, o.key, name, o.addr].join("|")
+      }
+      function readPairing(text) {
+        const parts = text.trim().split("|")
+        if (parts.length !== 5 || parts[0] !== "lince1" || !parts[1]) return null
+        const [, node, key, label, addr] = parts
+        let name = ""
+        try {
+          name = new TextDecoder().decode(Uint8Array.from(atob(label), (ch) => ch.charCodeAt(0)))
+        } catch {}
+        return { name, node, key, addr }
+      }
+      function organForm(method = "pair", prev = {}) {
+        const fields = {
+          pair:
+            field("invite", "Pairing code", prev.invite, 'required placeholder="lince1|…"', "area") +
+            `<div class="flex wrap spread">${button("Use sample code", "sampleCode", "", "", "link")}${button("Read QR image", "qr", "", "image", "link")}
+      <input id="qrFile" type="file" accept="image/*" hidden></div>`,
+          key:
+            field("key", "Public identity key", prev.key, "required") +
+            field("node", "Node ID (optional)", prev.node) +
+            field("addr", "Address (optional)", prev.addr, 'placeholder="host:port"') +
+            "<small>A public key can be saved on its own. Add a node and address to connect.</small>",
+          address:
+            field("addr", "Address", prev.addr, 'required placeholder="host:port"') +
+            "<small>A saved address grants no access. You can pair it later.</small>",
+          uid:
+            field("externalUid", "Organ UID", prev.externalUid, "required") +
+            "<small>Save a reference to connect by UID.</small>",
+        }
+        modal(
+          "Add organ",
+          `<p class="small">This demo keeps changes in this tab. Connections are simulated. Use public information only.</p>
+    ${pick(
+      "method",
+      "Connection method",
+      [
+        ["pair", "Pairing code or QR"],
+        ["key", "Public key"],
+        ["address", "Register address only"],
+        ["uid", "Connect by UID"],
+      ],
+      method,
+    )}
+    ${fields[method]}${field("name", method === "pair" ? "Local name (optional)" : "Local name", prev.name, method === "pair" ? 'maxlength="80" placeholder="Use name from code"' : 'maxlength="80" required')}`,
+          "Review organ",
+          (d) => {
+            const info =
+              method === "pair"
+                ? readPairing(d.invite)
+                : { node: d.node || "", key: d.key || "", addr: d.addr || "", externalUid: d.externalUid }
+            if (!info) return "Paste the complete lince1 pairing code, including the node ID."
+            if (method === "key" && !info.key) return "Enter a public key."
+            if (method !== "pair" && !d.name) return "Enter an organ name."
+            if (info.key.includes("|") || info.node.includes("|") || info.addr.includes("|"))
+              return "Use the pairing code option for a complete invite."
+            const name = d.name || info.name || info.node
+            reviewOrgan(
+              {
+                ...info,
+                name,
+                id: uid(),
+                role: "",
+                status: info.key ? "Unverified" : method === "uid" ? "UID saved" : "Address only",
+                sync: "Off",
+                delivery: "Direct",
+              },
+              d,
+            )
+          },
+        )
+      }
+      function reviewOrgan(o, previous = null) {
+        const existing = organs.find(
+          (x) =>
+            (o.node && x.node === o.node) ||
+            (o.key && x.key === o.key) ||
+            (o.externalUid && x.externalUid === o.externalUid) ||
+            (!o.node && o.addr && x.addr === o.addr),
+        )
+        if (existing && existing.key && o.key && existing.key !== o.key) {
+          modal(
+            "Identity mismatch",
+            "<p>This node was saved with a different public key. Compare the identity before adding it again.</p>",
+          )
+          return
+        }
+        if (existing && !existing.removed) {
+          modal(
+            "Already saved",
+            `<p>${esc(existing.name)} is already in your grid.</p>${button("Open organ", "organ", existing.id, "org")}`,
+          )
+          return
+        }
+        modal(
+          "Review organ",
+          `<div class="flex">${organLogo(o)}<h2>${esc(o.name)}</h2></div>
+    <div>${[
+      ["Node ID", o.node],
+      ["Public key", o.key],
+      ["Address", o.addr],
+      ["UID", o.externalUid],
+    ]
+      .filter(([, v]) => v)
+      .map(([k, v]) => line(k, v))
+      .join("")}</div>
+    ${o.node ? check("verified", "I compared this identity with the owner", false) : ""}
+    <p class="small">Saving this contact grants no access. This prototype simulates pairing and discovery.</p>${previous ? button("Edit details", "reviseOrgan", "", "edit", "link") : ""}`,
+          "Save organ",
+          (d) => {
+            let saved = o
+            if (existing) {
+              Object.assign(existing, {
+                removed: false,
+                name: o.name,
+                addr: o.addr || existing.addr,
+                node: o.node || existing.node,
+                key: o.key || existing.key,
+                status: o.status,
+              })
+              saved = existing
+            } else {
+              organs.push(o)
+              const sample = nearby.find((n) => n.node === o.node && n.key === o.key)
+              if (sample) {
+                const i = nearby.indexOf(sample)
+                const f = makeActor(
+                  uid(),
+                  o.id,
+                  "Fiote",
+                  ["Lua", "Ari", "Nina", "Flor"][i % 4],
+                  "bot",
+                  "I help visitors find public projects and contact the team.",
+                )
+                const u = makeActor(
+                  uid(),
+                  o.id,
+                  "User",
+                  ["Lia Costa", "Rui Paz", "Luna Rocha", "Caio Luz"][i % 4],
+                  i % 2 ? "teo" : "ana",
+                  "Community coordinator.",
+                  {
+                    area: "Porto Alegre",
+                    bio: "Open workshops and community projects.",
+                    claims: ["Public workshop · 1 session"],
+                  },
+                )
+                actors.push(f, u)
+              }
+            }
+            if (d.verified) saved.status = "Trusted"
+            organQuery = ""
+            if (inThreads() && !selected) setSource(saved.id)
+            else render()
+            toast(saved.name + " saved")
+          },
+        )
+        if (previous) $('[data-do="reviseOrgan"]').onclick = () => organForm(previous.method, previous)
+      }
+      async function importQR(file) {
+        const form = $("#modal form")
+        try {
+          if (!window.BarcodeDetector)
+            throw Error("QR scanning is unavailable here. Paste the pairing code instead.")
+          const bitmap = await createImageBitmap(file)
+          const result = await new BarcodeDetector({ formats: ["qr_code"] }).detect(bitmap)
+          bitmap.close()
+          if (!result.length) throw Error("No QR code found.")
+          if (form.isConnected) form.elements.invite.value = result[0].rawValue
+        } catch (e) {
+          if (form.isConnected) $("#modal .error").textContent = e.message
+        }
+      }
+      function editOrgan(o) {
+        modal(
+          "Edit organ",
+          field("name", o.id === local ? "Organ name" : "Local name", o.name, "required maxlength=80") +
+            (o.key && !o.node ? field("node", "Node ID", o.node) : "") +
+            field("addr", "Address", o.addr, o.node || o.key || o.externalUid ? "" : "required") +
+            (o.id === local
+              ? field("device", "Device name", o.device, "required")
+              : pick(
+                  "status",
+                  "Trust",
+                  ["Unverified", "Trusted", "Blocked", "Address only", "UID saved"],
+                  o.status,
+                )) +
+            field("note", "Notes", o.note, "", "area"),
+          "Save changes",
+          (d) => {
+            if (!d.name || d.addr.includes("|") || d.node?.includes("|")) return "Check the name and address."
+            if (d.node && organs.some((other) => other !== o && other.node === d.node))
+              return "That node is already registered."
+            if (d.status === "Blocked") {
+              o.connected = false
+              o.login = false
+            }
+            Object.assign(o, d)
+            render()
+          },
+        )
+      }
+      function removeOrgan(id) {
+        const o = group(id)
+        if (!o || id === local) return
+        confirmChange(
+          "Delete organ?",
+          `Remove ${o.name} from your saved organs? Existing messages stay in your history. The other organ keeps its data.`,
+          "Delete organ",
+          () => {
+            o.removed = true
+            o.role = ""
+            o.connected = false
+            o.login = false
+            actors.filter((a) => a.org === id).forEach((a) => (a.roles = []))
+            if (draft.org === id) draft = { ...fresh([], local), text: draft.text, files: draft.files }
+            navigate("general")
+          },
+        )
+      }
+      function organPage() {
+        const o = group(route.id),
+          own = o.id === local
+        const members = actors.filter((a) => a.org === o.id && !a.deleted)
+        const roleChoices = [["", "No default role"], ...roleOptions()]
+        const groupMembers = (type) =>
+          section(
+            type + "s",
+            box(
+              members
+                .filter((a) => a.type === type)
+                .map(
+                  (a) => `<div class="row">${profileLink(a.id, "both", 37)}
+    <span class="small cut">${esc(!available(a) ? "Inactive" : [...new Set([...a.roles, o.role].filter(Boolean))].map(roleName).join(", ") || "No role")}</span>${ib("right", "Open " + a.name, "profile", a.id, "compact", 17)}</div>`,
+                )
+                .join("") || empty("No visible " + type.toLowerCase() + "s."),
+            ),
+          )
+        return `<div class="profile">${organLogo(o)}<div class="grow"><h1>${esc(o.name)}</h1><div class="meta">${esc(o.status)} · ${esc(o.addr || o.externalUid || o.id)}</div></div>
+  ${o.removed ? button("Save again", "restoreOrgan", o.id) : button("Edit", "editOrgan", o.id, "edit") + ib("more", "Organ menu", "organMenu", o.id)}</div>
+  ${box(`<div class="stack">
+    ${o.key ? `<div class="flex spread wrap"><strong>Public key</strong>${o.node ? button("Copy pairing code", "copyPair", o.id, "copy", "link") : ""}</div><div class="key flex"><code class="grow">${esc(o.key)}</code>${ib("copy", "Copy key", "copyKey", o.id)}</div>` : ""}
+    <div>${line("Default role", "Applies to all current and future actors in this organ.", select("organRole", "Default role", roleChoices, o.role, o.removed ? "disabled" : ""))}
+    ${!own && !o.removed ? line("Connection", o.connected ? "Connected in demo" : "Disconnected", button(o.connected ? "Disconnect" : "Connect", "connect", o.id, "link")) : ""}</div></div>`)}
+  ${own ? `<div class="flex spread"><h2>Actors</h2>${button("Add actor", "plus", "", "plus", "btn primary")}</div>` : ""}
+  ${o.note ? `<p class="statusNote">${esc(o.note)}</p>` : ""}${groupMembers("Fiote")}${groupMembers("User")}
+  ${o.removed ? "" : own ? localSettings(o) : contactSettings(o)}
+  ${!own && !o.removed ? button("Delete organ", "deleteOrgan", o.id, "trash", "btn danger") : ""}`
+      }
+      function toggle(target, key, title, note = "") {
+        const obj = target === "settings" ? settings : target === "actor" ? person(route.id) : group(route.id)
+        return line(
+          title,
+          note,
+          `<input type="checkbox" class="switch" role="switch" aria-label="${esc(title)}" data-target="${target}" data-key="${key}" ${obj[key] ? "checked" : ""}>`,
+        )
+      }
+      function localSettings(o) {
+        return `<div class="stack">
+  ${detail(
+    "Devices and identity",
+    "device",
+    `<div>${line(o.device, "This device · " + o.node, button("Rename", "editOrgan", o.id))}
+    ${line("Enrolled devices", o.devices?.length ? "" : "No other devices", button("Add device", "device"))}
+    ${(o.devices || []).map((name, i) => line(name, "Enrolled in this demo", button("Remove", "removeDevice", i))).join("")}
+    ${toggle("organ", "karma", "Run Karma on this device")}
+    ${line("Root key backup", o.backup || "No offline destination chosen", button("Set up", "backup"))}</div>`,
+  )}
+  ${detail(
+    "Discovery and privacy",
+    "radio",
+    `<div>${toggle("organ", "discoverable", "Visible to nearby devices")}
+    ${toggle("organ", "gossip", "Share permitted announcements")}
+    ${toggle("organ", "queries", "Accept contact queries")}
+    ${toggle("organ", "mail", "Host encrypted mail")}
+    ${line("Public announcements", o.posts?.length ? "" : "No posts yet", button("New post", "post"))}
+    ${(o.posts || []).map((post, i) => line(post.kind, post.post, button("Withdraw", "withdraw", i))).join("")}</div>`,
+  )}
+  ${detail(
+    "Sync and delivery",
+    "layers",
+    `<div>${toggle("organ", "fileSync", "File sync")}${toggle("organ", "automatic", "Automatic delivery")}
+    ${line("Outgoing copies", "0 pending", button("Sync now", "sync"))}</div>`,
+  )}
+  </div>`
+      }
+      function contactSettings(o) {
+        return `<div class="stack">${detail(
+          "Identity and login",
+          "key",
+          `<div>${line("Node ID", o.node || "Not paired")}
+    ${line("Organ UID", o.externalUid || o.id)}
+    ${!o.node || !o.key ? button("Pair by code", "upgrade", o.id, "key") : ""}
+    ${toggle("organ", "login", "Grant login access", "Allow this organ to sign in locally.")}
+    ${toggle("organ", "consent", "Allow contact queries")}
+    ${toggle("organ", "share", "Share public announcements")}</div>`,
+        )}
+    ${detail(
+      "Sharing and delivery",
+      "layers",
+      `<div>${line("Record sync", "", select("sync", "Record sync", ["Off", "Receive only", "Send only", "Two-way"], o.sync, "data-organ-field"))}
+    ${line("Delivery", "", select("delivery", "Delivery", ["Direct", "Mailbox", "Both"], o.delivery, "data-organ-field"))}
+    ${line("Sharing filter", o.protein || "All records", button("Edit", "sharing", o.id))}
+    ${toggle("organ", "fileSync", "File sync")}${toggle("organ", "carrier", "Offer to carry mail")}</div>`,
+    )}</div>`
+      }
+
+      const roleOptions = () => roles.filter((r) => r.id !== "owner").map((r) => [r.id, r.name])
+      const providerOptions = () => providers.map((p) => [p.id, p.name])
+      function modelFields(a) {
+        return `<div class="two">${pick("provider", "Provider", providerOptions(), a.provider)}${pick("model", "Model", provider(a.provider)?.models || [], a.model)}</div>`
+      }
+      function actorForm(type, actor = null) {
+        if ((!actor && !hasLocal()) || (actor && actor.org !== local)) return
+        const ai = type === "Fiote",
+          p = provider(settings.provider) || providers[0]
+        const a =
+          actor ||
+          makeActor("", local, type, "", ai ? "lynx" : "ana", "", ai ? { provider: p.id, model: p.models[0] } : {})
+        const photos = ai
+          ? [
+              ["lynx", "Lynx"],
+              ["owl", "Owl"],
+              ["fox", "Fox"],
+              ["bot", "Robot"],
+            ]
+          : [
+              ["ana", "Portrait 1"],
+              ["teo", "Portrait 2"],
+            ]
+        modal(
+          (actor ? "Edit " : "Create ") + (ai ? "Fiote" : "user"),
+          `<div class="flex photoPicker"><div id="portrait">${avatar(a, 58)}</div>
+    <div class="grow">${pick("face", "Avatar", photos, a.face)}</div>
+    ${button("Upload photo", "uploadPhoto", "", "image", "btn")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" id="photoFile" hidden></div>
+    ${actor?.photo ? check("clearPhoto", "Remove uploaded photo", false) : ""}
+    ${field("name", "Name", a.name, "required maxlength=80 autofocus")}
+    ${
+      ai
+        ? ""
+        : `<div class="two">${field("username", "Username", a.username, "required maxlength=40 pattern=[a-zA-Z0-9_.\\-]+")}
+      ${field("password", actor ? "Reset password" : "Password", "", `autocomplete="new-password" placeholder="Demo only" ${actor ? "" : "required"}`, "password")}</div><small>Use a sample password. The demo discards it.</small>`
+    }
+    ${field("description", ai ? "Prompt" : "Description", a.description, "rows=3", "area")}
+    ${ai ? modelFields(a) : ""}
+    ${!actor ? pick("role", "Initial role", ai ? [["", "Use organ default"], ...roleOptions()] : roleOptions(), ai ? "" : "reader") : ""}
+    `,
+          actor ? "Save changes" : "Create " + (ai ? "Fiote" : "user"),
+          (d) => {
+            if (!d.name) return "Enter a name."
+            if (
+              !ai &&
+              actors.some(
+                (other) =>
+                  other.org === local &&
+                  other !== actor &&
+                  other.username?.toLowerCase() === d.username.toLowerCase(),
+              )
+            )
+              return "That username is already in use."
+            const photo = $("#portrait img")?.src
+            Object.assign(
+              a,
+              { name: d.name, face: d.face, description: d.description, photo: d.clearPhoto ? "" : photo },
+              ai ? { provider: d.provider, model: d.model } : { username: d.username },
+            )
+            if (!actor) {
+              if (!hasLocal()) return "Open the local organ to create actors."
+              a.id = uid()
+              if (!ai) a.publicName = d.name
+              a.roles = d.role ? [d.role] : []
+              actors.push(a)
+              navigate("actor", a.id, "", true)
+            } else render()
+          },
+        )
+      }
+      function actorPage() {
+        const a = person(route.id),
+          o = group(a.org),
+          ai = a.type === "Fiote",
+          own = a.org === local
+        const related = threads.filter((t) => t.to.includes(a.id) || t.messages.some((m) => m.who === a.id))
+        const tabs = {
+          overview: "Profile",
+          ...(ai
+            ? own && !a.deleted
+              ? { config: "Configuration" }
+              : {}
+            : { trust: "Trust & history", public: "Public data" }),
+          threads: `Threads (${related.length})`,
+        }
+        const tab = route.tab || "overview"
+        return `<div class="profile">${avatar(a, 80)}<div class="grow"><h1>${esc(a.name)}</h1>
+    <div class="meta">${esc(a.type)} · <button ${action("organ", o.id)}>${esc(o.name)}</button>${a.username ? " · @" + esc(a.username) : ""} · ${available(a) ? "Active" : "Inactive"}</div></div>
+    <div class="flex wrap">${own && !a.deleted ? button("Edit", "editActor", a.id, "edit") : ""}${available(a) && !o.removed ? button("Message", "messageActor", a.id, "chat", "btn primary") : ""}</div></div>
+    <div class="tabs">${Object.entries(tabs)
+      .map(([key, label]) => button(label, "actorTab", key, "", key === tab ? "sel" : ""))
+      .join("")}</div>
+    ${
+      tab === "overview"
+        ? actorOverview(a, o, ai, own)
+        : tab === "threads"
+          ? section(
+              "Conversations",
+              related.length
+                ? box(
+                    related
+                      .map((t) =>
+                        line(t.title, t.state + " · " + t.time, button("Open thread", "thread", t.id, "chat")),
+                      )
+                      .join(""),
+                  )
+                : empty("No shared threads yet."),
+            )
+          : tab === "config"
+            ? fioteConfig(a)
+            : tab === "trust"
+              ? trustPage(a)
+              : publicPage(a, own)
+    }`
+      }
+      function actorOverview(a, o, ai, own) {
+        const direct = a.roles.map((id) => `<span class="chip">${esc(roleName(id))}</span>`).join("")
+        const effective = roles.filter((r) => a.roles.includes(r.id) || o.role === r.id)
+        const grants = [...new Set(effective.flatMap((r) => r.allowed))]
+        const inactive = !a.active || o.removed || o.status === "Blocked"
+        const canManage = !o.removed && a.id !== me && !a.deleted
+        return `${section(ai ? "Prompt" : "Description", `<p style="white-space:pre-wrap">${esc(a.description || "No description yet.")}</p>`)}
+  ${ai && own && !a.deleted ? box(line("Provider and model", (provider(a.provider)?.name || "No provider") + " · " + a.model, button("Configure", "actorTab", "config", "filter"))) : ""}
+  ${section(
+    "Roles",
+    box(`<div class="stack"><div class="flex wrap">${direct}${o.role ? `<button class="chip inherited" ${action("organ", o.id)}>${icon("org", 14)}${esc(roleName(o.role))} from ${esc(o.name)}</button>` : ""}${!direct && !o.role ? '<span class="small">No role assigned</span>' : ""}</div>
+    <div class="flex spread wrap"><span class="small">${inactive ? "Access disabled" : grants.length ? esc(grants.join(" · ")) : "No permissions granted"}</span>${button("Effective access", "access", a.id, "key", "link")}</div></div>`),
+    canManage ? button("Assign roles", "assign", a.id, "shield", "link") : "",
+  )}
+  ${section(
+    "Record",
+    box(`<div>${line("Record UID", a.id, ib("copy", "Copy record UID", "copyId", a.id))}
+    ${line("Organ", o.name, button("Open", "organ", o.id))}
+    ${line("Assertions", a.assertions.length ? "" : "None yet", own ? button("Add assertion", "assert", a.id, "plus") : "")}
+    ${a.assertions.map((s, i) => line(s, "", own ? ib("x", "Remove assertion", "removeAssertion", i, "compact") : "")).join("")}</div>`),
+  )}
+  ${!ai ? section("Discovery", box(line("Trust and transaction history", a.history.length + " transfers · " + a.claims.length + " public claims", button("View history", "actorTab", "trust")) + line("Public data", a.area || "No location shared", button("View public data", "actorTab", "public")))) : ""}
+  ${!ai && own && canManage ? section("Standing", box(line(a.active ? "Active" : "Access disabled", a.note, button(a.active ? "Soft-delete user" : "Restore user", "standing", a.id, "", a.active ? "btn danger" : "btn")))) : ""}`
+      }
+      function fioteConfig(a) {
+        return `${section(
+          "Model and behavior",
+          box(
+            toggle("actor", "enabled", "Enable this Fiote", "Allow it to answer messages.") +
+              line(
+                "Provider",
+                (provider(a.provider)?.name || "None") + " · " + a.model,
+                button("Change", "editModel", a.id, "edit"),
+              ) +
+              line("Reasoning and speed", a.effort + " · " + a.speed, button("Edit", "behavior", a.id)) +
+              line("Prompt", a.description || "No instructions", button("Edit", "editActor", a.id)),
+          ),
+        )}
+  ${section(
+    "Context and tools",
+    box(
+      line("Context limit", num(a.limit) + " tokens", button("Configure", "behavior", a.id, "filter")) +
+        line("Working directory", a.folder || "No folder") +
+        toggle("actor", "skills", "Use skills", a.skillDirs || "Default skill folders") +
+        toggle("actor", "tools", "Offer Lince tools", "Record queries, actions and MCP") +
+        toggle("actor", "canvas", "Allow canvas requests") +
+        toggle("actor", "project", "Read project AGENTS.md") +
+        toggle("actor", "autoWork", "Start assigned work automatically"),
+    ),
+  )}
+  ${section(
+    "Assigned work",
+    box(
+      threads
+        .filter((t) => t.to.includes(a.id) && t.state === "Working")
+        .map((t) => line(t.title, "Working", button("Stop", "stop", t.id, "stop")))
+        .join("") || "No work in progress.",
+    ),
+  )}
+  <div class="flex wrap spread">${button("Manage providers", "nav", "ai", "model", "link")}${button("Delete Fiote", "removeFiote", a.id, "trash", "btn danger")}</div>`
+      }
+      function trustPage(a) {
+        return `${section(
+          "Trust discovery",
+          box(
+            line(
+              "Evidence sources",
+              a.policy || "Visible receipts and public claims",
+              button("Source policy", "policy", a.id, "filter"),
+            ) +
+              line(
+                "Identity",
+                a.compared ? "Compared in this demo" : "Key not compared",
+                button("Compare key", "compare", a.id, "key"),
+              ) +
+              a.claims
+                .map((claim, i) => line(claim, "Public claim · Sample snapshot", button("Inspect", "evidence", i)))
+                .join(""),
+          ),
+        )}
+  ${section("Transaction history", a.history.length ? box(a.history.map(([id, title, amount, direction, date], i) => `<div class="row wrap">${profileLink(id, "both", 32)}<div class="grow line">${esc(title)}<small>${esc(direction + " · " + amount + " · " + date)}</small></div>${button("Receipt", "receipt", i)}</div>`).join("")) : empty("No permitted transactions to show."))}`
+      }
+      function publicPage(a, own) {
+        return `${section("Public profile", box(line("Display name", a.publicName || a.name) + line("Description", a.bio || "Not published") + line("Area", a.area || "Not published") + line("Contact route", a.contact || "Not published")), own ? button("Edit public data", "editPublic", a.id, "edit", "link") : "")}
+  ${section("Public claims", a.claims.length ? box(a.claims.map((c, i) => line(c, "Sample disclosure", button("Inspect", "evidence", i))).join("")) : empty("No public claims."))}
+  ${own ? box(toggle("actor", "published", "Publish profile in discovery", "Simulated in this tab.")) : ""}`
+      }
+      function accessPreview(a) {
+        const o = group(a.org)
+        const granted = roles.filter((r) => a.roles.includes(r.id) || o.role === r.id)
+        const enabled = a.active && !o.removed && o.status !== "Blocked"
+        const items = granted.map((r) => {
+          const sources = [
+            a.roles.includes(r.id) ? "Direct assignment" : "",
+            o.role === r.id ? "Inherited from " + o.name : "",
+          ].filter(Boolean)
+          return `<div class="stack"><div>${line(r.name, sources.join(" · "))}</div>
+      <div class="flex wrap">${r.allowed.map((p) => `<span class="chip">${esc(p)}</span>`).join("") || "<small>No permissions</small>"}</div>
+      ${r.policy ? `<p class="small">Record policy · ${esc(r.policy)}</p>` : ""}</div>`
+        })
+        modal(
+          "Effective access",
+          `${profileLink(a.id)}${enabled ? items.join("<hr>") || empty("No roles assigned.") : "<p>Access disabled.</p>"}
+    <small>This preview combines role assignments. The Cell checks each operation against the record policy.</small>`,
+        )
+      }
+      function editRoles(a) {
+        const inherited = group(a.org).role
+        modal(
+          "Assign roles",
+          `<p>${esc(a.name)}</p>${inherited ? `<p class="small">Also inherits ${esc(roleName(inherited))} from ${esc(group(a.org).name)}.</p>` : ""}
+    ${roles
+      .filter((r) => r.id !== "owner")
+      .map((r) => check("role", r.name, a.roles.includes(r.id), r.id))
+      .join("")}`,
+          "Save roles",
+          (_, fd) => {
+            a.roles = fd.getAll("role")
+            render()
+          },
+        )
+      }
+      function rolesPage() {
+        return `<div class="flex spread wrap"><h1>Roles</h1>${button("New role", "newRole", "", "plus", "btn primary")}</div>
+    <p>Assign a role to an entire organ or to individual actors. Their permissions add together.</p>
+    ${roles
+      .map((r) => {
+        const holders = actors.filter((a) => a.roles.includes(r.id) && !a.deleted && !group(a.org).removed)
+        const sources = organs.filter((o) => o.role === r.id)
+        return box(`<div class="stack"><div class="flex spread"><h2>${esc(r.name)}</h2>
+        ${r.id === "owner" ? '<span class="chip">Protected</span>' : `<div class="flex">${button("Edit role", "role", r.id, "edit")}${ib("trash", "Delete " + r.name, "deleteRole", r.id, "danger")}</div>`}</div>
+        <div class="flex wrap">${r.allowed.map((p) => `<span class="chip">${esc(p)}</span>`).join("") || "<small>No permissions</small>"}</div>
+        ${r.policy ? `<small>Record policy · ${esc(r.policy)}</small>` : ""}
+        <div class="flex wrap">${holders.map((a) => profileLink(a.id, "both", 25)).join("")}${sources.map((o) => button(o.name, "organ", o.id, "org", "link")).join("")}${!holders.length && !sources.length ? "<small>Unassigned</small>" : ""}</div></div>`)
+      })
+      .join("")}`
+      }
+      function roleForm(r) {
+        const existing = r || { allowed: [] }
+        modal(
+          r ? "Edit role" : "New role",
+          field("name", "Role name", r?.name, "required maxlength=50 autofocus") +
+            `<h3>Permissions</h3><div class="two">${permissions.map((p) => check("permission", p, existing.allowed.includes(p), p)).join("")}</div>` +
+            detail(
+              "Record policy",
+              "shield",
+              field("selector", "Read selector", r?.selector, 'placeholder="All readable records"') +
+                pick("operation", "Operation", ["Read", "Create", "Update", "Delete", "Restore"], r?.operation) +
+                field("properties", "Properties", r?.properties, 'placeholder="Head, body, quantity"') +
+                field("assertion", "Assertion rule", r?.assertion, 'placeholder="Concept UID and target"'),
+            ),
+          r ? "Save role" : "Create role",
+          (d, fd) => {
+            if (!d.name || roles.some((role) => role !== r && role.name.toLowerCase() === d.name.toLowerCase()))
+              return "Choose a unique role name."
+            const data = {
+              ...d,
+              policy: [d.selector, d.properties ? d.operation + " · " + d.properties : "", d.assertion]
+                .filter(Boolean)
+                .join(" · "),
+              allowed: fd.getAll("permission"),
+            }
+            if (r) Object.assign(r, data)
+            else roles.push({ id: uid(), ...data })
+            render()
+          },
+        )
+      }
+
+      const settingPicker = (key, title, items, note = "") =>
+        line(title, note, select(key, title, items, settings[key], "data-setting"))
+      function aiPage() {
+        return `<h1>AI</h1>
+    ${section(
+      "Providers",
+      box(
+        providers.map((p) => line(p.name, p.models.join(" · "), button("Manage", "provider", p.id))).join("") +
+          settingPicker("provider", "Default provider", providerOptions(), "Used by new Fiotes."),
+      ),
+      button("Add provider", "addProvider", "", "plus", "link"),
+    )}
+    ${section("MCP", box(mcp.length ? mcp.map((agent) => line(agent.name, (agent.enabled ? "Connected" : "Disconnected") + " · " + agent.scope, button("Manage", "manageMcp", agent.id))).join("") : empty("No agents paired.")), button("Pair agent", "addMcp", "", "plus", "link"))}
+    ${section(
+      "Voice",
+      box(
+        settingPicker("mic", "Microphone", ["System default", "Built-in microphone", "Headset"]) +
+          settingPicker("speaker", "Speaker", ["System default", "Built-in speakers", "Headset"]) +
+          settingPicker("voice", "Dictation", ["Local", "Moonshine Small", "Moonshine Tiny", "Saved endpoint"]) +
+          toggle("settings", "spoken", "Read replies aloud") +
+          toggle("settings", "cloud", "Allow cloud transcription") +
+          line("Wake phrase", settings.wake || "Disabled", button("Configure", "wake")) +
+          line("Audio devices", "Device checks are simulated.", button("Test", "testAudio", "", "mic")),
+      ),
+    )}
+    <small>Provider, MCP and voice controls use demo connections. No credentials, audio or messages leave this tab.</small>`
+      }
+      function providerForm(p) {
+        modal(
+          p ? "Manage provider" : "Add provider",
+          field("name", "Provider name", p?.name, 'required placeholder="OpenAI, Ollama, custom…"') +
+            field("endpoint", "Service or endpoint", p?.endpoint, "required") +
+            pick("auth", "Sign-in method", ["API key", "Browser", "No key", "Agent program"], p?.auth) +
+            field("models", "Models, one per line", p?.models.join("\n"), "required", "area") +
+            `<small>This demo simulates sign-in and never asks for a real secret.</small>
+    ${p ? button("Remove provider", "dropProvider", p.id, "trash", "btn danger") : ""}`,
+          p ? "Save changes" : "Connect provider",
+          (d) => {
+            const models = [
+              ...new Set(
+                d.models
+                  .split("\n")
+                  .map((v) => v.trim())
+                  .filter(Boolean),
+              ),
+            ]
+            if (!models.length || !d.name) return "Enter a provider name and one model."
+            if (p && actors.some((a) => a.provider === p.id && !models.includes(a.model)))
+              return "A Fiote still uses a model you removed."
+            if (p) Object.assign(p, d, { models })
+            else providers.push({ ...d, id: uid(), models })
+            render()
+          },
+        )
+      }
+      function mcpForm(agent) {
+        const item = agent || { access: ["Read Records"], enabled: true }
+        modal(
+          agent ? "Manage MCP agent" : "Pair MCP agent",
+          field("name", "Agent name", item.name, "required") +
+            pick("scope", "Scope", ["Current workspace", "Selected records", "All records"], item.scope) +
+            [
+              "Read Records",
+              "Update Records",
+              "Execute commands",
+              "Manage Karma and Frequencies",
+              "Access active workspace",
+            ]
+              .map((name) => check("access", name, item.access.includes(name), name))
+              .join("") +
+            check("enabled", "Allow connections", item.enabled) +
+            (agent
+              ? `<div class="flex spread wrap">${button("Copy JSON", "copyMcp", agent.id, "copy", "link")}${button("Revoke", "dropMcp", agent.id, "trash", "btn danger")}</div>`
+              : ""),
+          agent ? "Save access" : "Pair agent",
+          (d, fd) => {
+            if (!d.name) return "Enter the agent name."
+            const data = { ...d, enabled: !!d.enabled, access: fd.getAll("access") }
+            if (agent) Object.assign(agent, data)
+            else mcp.push({ ...data, id: uid() })
+            render()
+          },
+        )
+      }
+      function defaultsPage() {
+        const potential = actors.filter((a) => a.org === local && a.type === "Fiote" && available(a))
+        return `<h1>Threads</h1>
+    ${section(
+      "New threads",
+      box(
+        settingPicker("include", "Include", ["Last used", "Fixed list", "Nobody"]) +
+          (settings.include === "Fixed list"
+            ? `<div class="row wrap">${potential.map((a) => `<div class="flex">${profileLink(a.id, "both", 24)}<input type="checkbox" aria-label="Include ${esc(a.name)}" name="fixed" data-list value="${a.id}" ${settings.fixed.includes(a.id) ? "checked" : ""}></div>`).join("")}</div>`
+            : "") +
+          settingPicker("route", "Automatic routing", ["Lince hierarchy", "Local model"]) +
+          settingPicker("model", "Model", ["Fiote default", "Last used"]) +
+          toggle("settings", "typing", "Show others when I’m writing"),
+      ),
+    )}
+    ${section(
+      "Controls above the message",
+      box(
+        ["Model", "Reasoning", "Folder", "Branch", "Activity", "Speed", "Plan", "Context"]
+          .map((label) =>
+            line(
+              label,
+              "",
+              `<input type="checkbox" role="switch" aria-label="${label}" class="switch" name="controls" data-list value="${label}" ${settings.controls.includes(label) ? "checked" : ""}>`,
+            ),
+          )
+          .join("") + toggle("settings", "history", "Keep usage history locally"),
+      ),
+    )}`
+      }
+      function advancedPage() {
+        return `<h1>Advanced</h1>
+    ${section(
+      "Permissions",
+      box(
+        actors
+          .filter((a) => a.org === local && a.type === "Fiote" && !a.deleted)
+          .map(
+            (a) =>
+              `<div class="row">${profileLink(a.id)}<span class="small">${a.tools ? esc(a.folder || "Tools enabled") : "No tools"}</span>${button(a.tools ? "Revoke" : "Enable", "revokeTools", a.id)}</div>`,
+          )
+          .join("") +
+          threads
+            .filter((t) => t.outside)
+            .map((t) => line(t.title, "Outside app access", button("Revoke", "revokeOutside", t.id)))
+            .join("") +
+          line(
+            "Stop all work",
+            "End active replies, calls and outside access.",
+            button("Stop all", "stopAll", "", "stop", "btn danger"),
+          ),
+      ),
+    )}
+    ${section(
+      "Connections",
+      box(
+        line("Provider diagnostics", providers.length + " demo connections", button("Check", "diagnostics")) +
+          line("Agent programs", settings.program || "No external program selected", button("Set up", "program")),
+      ),
+    )}
+    ${section(
+      "About Xeno",
+      box(
+        line("Browser prototype", "Sample data only. Reloading resets the session.", button("Credits", "credits")) +
+          line(
+            "Reset all demo data",
+            "Discard the changes made in this tab.",
+            button("Reset", "reset", "", "", "btn danger"),
+          ),
+      ),
+    )}`
+      }
+      function editValues(title, target, fields, after) {
+        modal(title, fields, "Save changes", (d) => {
+          Object.assign(target, d)
+          after?.()
+          render()
+        })
+      }
+      function activeActor() {
+        return person(route.id)
+      }
+      function chooseSource(from) {
+        const t = activeThread()
+        const all = organs.filter((o) => !o.removed && o.status !== "Blocked")
+        popup(
+          from,
+          `<div class="menuTitle">Organ</div>${all.map((o) => choice(o.name, "setSource", o.id, "org", t.org === o.id, "", t.id ? "disabled" : "")).join("")}<hr>
+    ${choice("Open organ", "organ", t.org, "org")}${choice(t.source, "details", "", "folder")}${t.id ? "" : choice("Add organ", "addOrgan", "", "plus")}`,
+        )
+      }
+      function setSource(org) {
+        if (selected || draft.org === org) return
+        const to = actors
+          .filter((a) => a.org === org && available(a) && a.id !== me)
+          .slice(0, 1)
+          .map((a) => a.id)
+        draft = { ...fresh(to, org), text: draft.text, files: draft.files, title: draft.title }
+        render()
+      }
+      function newActor(from) {
+        if (hasLocal())
+          popup(
+            from,
+            choice("Create Fiote", "makeActor", "Fiote", "bot") +
+              choice("Create user", "makeActor", "User", "user"),
+          )
+      }
+      const commands = {
+        drawer: () => $("#xeno").classList.toggle(innerWidth > 760 ? "closed" : "drawer"),
+        plus: (_, from) =>
+          inThreads() || route.page === "defaults"
+            ? startThread()
+            : organQueryPage()
+              ? organForm()
+              : newActor(from),
+        back: goBack,
+        general: () => navigate("general"),
+        threads: () => showThreads(selected),
+        thread: showThreads,
+        nav: (id) => navigate(id),
+        organ: (id) => navigate("organ", id, "", true),
+        profile: (id) => navigate("actor", id, "", true),
+        close: () => $("#modal").close(),
+        dismiss: () => {},
+        collapse: (path) => {
+          if (collapsed.has(path)) collapsed.delete(path)
+          else collapsed.add(path)
+          drawList()
+        },
+        grouping: (_, from) => grouping(from),
+        clearGroup: () => {
+          groupBy = []
+          collapsed.clear()
+          drawList()
+        },
+        filter: (_, from) =>
+          popup(
+            from,
+            `<div class="menuTitle">Show states</div>${states.map((s) => choice(s, "stateFilter", s, s.toLowerCase(), filters.includes(s))).join("")}<hr>${choice("Show all", "clearFilter", "", "layers", !filters.length)}`,
+          ),
+        stateFilter: (id) => {
+          filters = filters.includes(id) ? filters.filter((s) => s !== id) : [...filters, id]
+          drawSide()
+        },
+        clearFilter: () => {
+          filters = []
+          drawSide()
+        },
+        threadMenu: (id, from) => threadMenu(from, id),
+        details: (id) => threadDetails(byId(threads, id) || activeThread()),
+        rename: (id) => {
+          const t = byId(threads, id) || activeThread()
+          editValues(
+            "Rename thread",
+            t,
+            field("title", "Thread title", t.title, "required maxlength=256 autofocus"),
+          )
+        },
+        pinThread: (id) => {
+          const t = byId(threads, id)
+          t.pin = !t.pin
+          drawList()
+        },
+        checkThread: (id) => {
+          const t = byId(threads, id)
+          t.state = t.state === "Checked" ? "Ready" : "Checked"
+          render()
+        },
+        stop: (id) => {
+          byId(threads, id).state = "Ready"
+          render()
+          toast("Work stopped")
+        },
+        deleteThread: (id) =>
+          confirmChange(
+            id ? "Delete thread?" : "Discard this draft?",
+            id
+              ? "Remove this conversation and its messages from the demo?"
+              : "Clear unsent text, attachments and choices?",
+            id ? "Delete" : "Discard",
+            () => {
+              if (!id) draft = fresh()
+              else
+                threads.splice(
+                  threads.findIndex((t) => t.id === id),
+                  1,
+                )
+              if (id === call) call = ""
+              if (selected === id) selected = ""
+              render()
+            },
+          ),
+        send: sendMessage,
+        attach: () => $("#file").click(),
+        detach: (i) => {
+          activeThread().files.splice(i, 1)
+          render()
+        },
+        dictate: () =>
+          modal(
+            "Voice input",
+            `<p class="small">Preview dictation with a sample transcript. The microphone stays off.</p>${field("text", "Transcript", "Can you summarize our last conversation?", "required", "area")}`,
+            "Insert text",
+            (d) => {
+              activeThread().text += (activeThread().text ? " " : "") + d.text
+              render()
+            },
+          ),
+        source: (_, from) => chooseSource(from),
+        setSource,
+        tool: (name, from) => {
+          const t = activeThread(),
+            key = name === "Reasoning" ? "effort" : name.toLowerCase()
+          if (!toolChoices[name])
+            return modal(
+              name,
+              `<p>${esc(name === "Plan" ? "Demo plan · 75% remaining" : name === "Speed" ? "Last measured speed · 26 tokens per second" : t.state)}</p>`,
+            )
+          popup(
+            from,
+            `<div class="menuTitle">${name}</div>${toolChoices[name]()
+              .map((v) => choice(v, "setTool", JSON.stringify([key, v]), "", v === (t[key] || "No folder")))
+              .join("")}`,
+          )
+        },
+        setTool: (arg) => {
+          const [key, val] = JSON.parse(arg)
+          activeThread()[key] = val === "No folder" ? "" : val
+          render()
+        },
+        context: () => modal("Context window", contextHTML(false), "", null, "context"),
+        call: () => {
+          call = call === selected ? "" : selected
+          render()
+        },
+        recipients: (_, from) => chooseRecipients(from),
+        recipient,
+        near: () => {
+          if (!scanned) scanned = true
+          nearOpen = !nearOpen
+          render()
+        },
+        scan: () => {
+          scanned = nearOpen = true
+          render()
+          toast("Nearby scan complete · Demo data")
+        },
+        nearAdd: (id) => reviewOrgan({ ...byId(nearby, id) }),
+        addOrgan: () => organForm(),
+        sampleCode: () => {
+          const sample = nearby.find((n) => !organs.some((o) => !o.removed && o.node === n.node)) || nearby[0]
+          $("#modal [name=invite]").value = pairingCode(sample)
+        },
+        qr: () => $("#qrFile").click(),
+        organMenu: (id, from) => organMenu(from, id),
+        editOrgan: (id) => editOrgan(group(id)),
+        copyKey: (id) => copyText(group(id).key, "Public key"),
+        copyPair: (id) => copyText(pairingCode(group(id)), "Pairing code"),
+        copyId: (id) => copyText(id, "Record UID"),
+        pinOrgan: (id) => {
+          group(id).pin = !group(id).pin
+          render()
+        },
+        deleteOrgan: removeOrgan,
+        restoreOrgan: (id) => {
+          group(id).removed = false
+          render()
+        },
+        connect: (id) => {
+          const o = group(id)
+          if (o.status === "Blocked") return toast("Unblock this organ before connecting.")
+          if (!o.connected && o.key && (!o.addr || !o.node)) return commands.upgrade(id)
+          o.connected = !o.connected
+          render()
+          toast(o.connected ? "Demo connection opened" : "Disconnected")
+        },
+        device: () =>
+          modal(
+            "Enroll a device",
+            field("device", "Device name", "", "required maxlength=80") +
+              "<small>Device enrollment uses a private one-time code. This demo saves only the device name.</small>",
+            "Add device",
+            (d) => {
+              const o = group(local)
+              o.devices ??= []
+              if (o.devices.includes(d.device) || o.device === d.device) return "Choose a different device name."
+              o.devices.push(d.device)
+              render()
+            },
+          ),
+        removeDevice: (i) =>
+          confirmChange("Remove device?", "This device will lose access to the organ.", "Remove device", () => {
+            group(local).devices.splice(i, 1)
+            render()
+          }),
+        backup: () =>
+          editValues(
+            "Root key backup",
+            group(local),
+            field("backup", "Offline backup destination", group(local).backup, "required") +
+              "<small>Demo only. No key will be exported.</small>",
+          ),
+        post: () =>
+          modal(
+            "New announcement",
+            pick("kind", "Type", ["Need", "Contribution", "Transport"]) +
+              field("post", "Public description", "", "required", "area") +
+              "<small>Public announcements remain in this demo.</small>",
+            "Publish in demo",
+            (d) => {
+              const o = group(local)
+              o.posts ??= []
+              o.posts.unshift(d)
+              render()
+            },
+          ),
+        withdraw: (i) =>
+          confirmChange(
+            "Withdraw announcement?",
+            "Remove the announcement from public discovery.",
+            "Withdraw",
+            () => {
+              group(local).posts.splice(i, 1)
+              render()
+            },
+          ),
+        sync: () => toast("Demo sync complete"),
+        upgrade: (id) =>
+          modal("Pair by code", field("invite", "Pairing code", "", "required", "area"), "Pair organ", (d) => {
+            const info = readPairing(d.invite)
+            if (!info) return "Enter a valid lince1 code."
+            if (organs.some((o) => o.id !== id && (o.node === info.node || (info.key && o.key === info.key))))
+              return "This organ is already saved."
+            if (group(id).key && group(id).key !== info.key) return "This code does not match the saved public key."
+            const o = group(id)
+            Object.assign(o, info, { name: o.name, status: "Unverified" })
+            render()
+          }),
+        sharing: (id) => {
+          const o = group(id)
+          editValues(
+            "Record sharing",
+            o,
+            field("protein", "Protein filter", o.protein) +
+              pick("incoming", "Incoming fields", ["Minimum only", "All fields", "Named fields"], o.incoming) +
+              pick("outgoing", "Outgoing fields", ["Minimum only", "All fields", "Named fields"], o.outgoing) +
+              field("fields", "Field names", o.fields),
+          )
+        },
+        makeActor: (type) => actorForm(type),
+        editActor: (id) => actorForm(person(id).type, person(id)),
+        uploadPhoto: () => $("#photoFile").click(),
+        actorTab: (tab) => {
+          route.tab = tab
+          render(true)
+        },
+        messageActor: (id) => startThread(id),
+        assign: (id) => editRoles(person(id)),
+        access: (id) => accessPreview(person(id)),
+        assert: (id) =>
+          modal(
+            "Add assertion",
+            field("concept", "Concept", "", "required") +
+              field("target", "Value or target") +
+              field("quantity", "Quantity and unit"),
+            "Add assertion",
+            (d) => {
+              if (!d.concept) return "Enter a concept."
+              person(id).assertions.push([d.concept, d.target, d.quantity].filter(Boolean).join(" · "))
+              render()
+            },
+          ),
+        removeAssertion: (i) => {
+          activeActor().assertions.splice(i, 1)
+          render()
+        },
+        editModel: (id) => editValues("Provider and model", person(id), modelFields(person(id))),
+        behavior: (id) => {
+          const a = person(id)
+          editValues(
+            "Behavior and context",
+            a,
+            pick("effort", "Reasoning", efforts, a.effort) +
+              pick("speed", "Speed", ["Standard", "Fast"], a.speed) +
+              field("limit", "Context limit in tokens", a.limit, "min=2731 max=174762 required", "number") +
+              field("folder", "Working directory", a.folder) +
+              field("skillDirs", "Additional skill folders", a.skillDirs),
+            () => {
+              a.limit = Number(a.limit)
+            },
+          )
+        },
+        standing: (id) => {
+          const a = person(id)
+          if (!a.active) {
+            a.active = true
+            a.note = ""
+            render()
+            return
+          }
+          modal(
+            "Soft-delete user",
+            `<p>Disable access for ${esc(a.name)} while retaining their record and messages?</p>${field("note", "Standing note")}`,
+            "Disable access",
+            (d) => {
+              a.active = false
+              a.note = d.note
+              render()
+            },
+            "",
+            true,
+          )
+        },
+        removeFiote: (id) => {
+          const a = person(id)
+          if (threads.some((t) => t.to.includes(id) && t.state === "Working"))
+            return toast("Stop assigned work first.")
+          if (actors.filter((f) => f.org === local && f.type === "Fiote" && !f.deleted).length < 2)
+            return toast("Keep at least one local Fiote.")
+          confirmChange(
+            "Delete Fiote?",
+            `Remove ${a.name} from the roster? Message history will be kept.`,
+            "Delete Fiote",
+            () => {
+              a.active = false
+              a.deleted = true
+              a.roles = []
+              draft.to = draft.to.filter((x) => x !== id)
+              navigate("organ", local)
+            },
+          )
+        },
+        policy: (id) =>
+          editValues(
+            "Source policy",
+            person(id),
+            pick(
+              "policy",
+              "Count evidence from",
+              ["Visible receipts and public claims", "Confirmed receipts only", "Selected issuers"],
+              person(id).policy,
+            ) + field("issuers", "Issuer IDs", person(id).issuers),
+          ),
+        compare: (id) => {
+          const a = person(id)
+          modal(
+            "Compare identity",
+            `<p>Compare this sample fingerprint with the person independently.</p><code>demo-person-${esc(a.id)}-4419-37bc</code>`,
+            "Mark compared",
+            () => {
+              a.compared = true
+              render()
+            },
+          )
+        },
+        evidence: (i) => {
+          const a = activeActor()
+          modal(
+            "Public claim",
+            `<h3>${esc(a.claims[i])}</h3>${profileLink(a.id)}<div>${line("Source", "Public profile · Sample snapshot")}${line("Policy", a.policy || "Visible receipts and public claims")}${line("Supporting receipts", a.history.filter((h) => h[1].toLowerCase().includes(a.claims[i].split(" ")[0].toLowerCase())).length + " in visible history")}</div><small>This sample is not independently verified.</small>`,
+          )
+        },
+        receipt: (i) => {
+          const [id, title, amount, direction, date] = activeActor().history[i]
+          modal(
+            "Transfer receipt",
+            `${profileLink(id)}<div>${line("Activity", title)}${line(direction, amount)}${line("Settled", date)}${line("Evidence", "Sample receiver confirmation")}</div>`,
+          )
+        },
+        editPublic: (id) => {
+          const a = person(id)
+          editValues(
+            "Edit public data",
+            a,
+            field("publicName", "Public name", a.publicName, "required") +
+              field("bio", "Public description", a.bio, "", "area") +
+              field("area", "Declared area", a.area) +
+              field("contact", "Public contact route", a.contact),
+          )
+        },
+        newRole: () => roleForm(),
+        role: (id) => roleForm(byId(roles, id)),
+        deleteRole: (id) => {
+          if (id === "owner" || actors.some((a) => a.roles.includes(id)) || organs.some((o) => o.role === id))
+            return toast("Reassign every actor and organ using this role first.")
+          confirmChange("Delete role?", `Remove ${roleName(id)} and its permissions?`, "Delete role", () => {
+            roles.splice(
+              roles.findIndex((r) => r.id === id),
+              1,
+            )
+            render()
+          })
+        },
+        provider: (id) => providerForm(provider(id)),
+        addProvider: () => providerForm(),
+        dropProvider: (id) => {
+          if (providers.length < 2 || actors.some((a) => !a.deleted && a.provider === id)) {
+            $("#modal .error").textContent = "Switch the Fiotes using this provider first."
+            return
+          }
+          providers.splice(
+            providers.findIndex((p) => p.id === id),
+            1,
+          )
+          if (settings.provider === id) settings.provider = providers[0].id
+          $("#modal").close()
+          render()
+        },
+        manageMcp: (id) => mcpForm(byId(mcp, id)),
+        addMcp: () => mcpForm(),
+        copyMcp: (id) => copyText(JSON.stringify(byId(mcp, id), null, 2), "Demo configuration"),
+        dropMcp: (id) => {
+          mcp.splice(
+            mcp.findIndex((a) => a.id === id),
+            1,
+          )
+          $("#modal").close()
+          render()
+        },
+        wake: () =>
+          editValues(
+            "Wake phrase",
+            settings,
+            field("wake", "Phrase", settings.wake, 'placeholder="Hey Fiote"') +
+              "<small>Leave blank to disable activation.</small>",
+          ),
+        testAudio: () =>
+          modal(
+            "Audio check",
+            line("Input", settings.mic) +
+              line("Output", settings.speaker) +
+              "<small>Simulation only. No microphone or speaker was accessed.</small>",
+          ),
+        revokeTools: (id) => {
+          person(id).tools = !person(id).tools
+          render()
+        },
+        revokeOutside: (id) => {
+          byId(threads, id).outside = false
+          render()
+        },
+        stopAll: () => {
+          threads.forEach((t) => {
+            if (t.state === "Working") t.state = "Ready"
+            t.outside = false
+          })
+          call = ""
+          render()
+          toast("Stopped all work")
+        },
+        diagnostics: () =>
+          modal(
+            "Provider diagnostics",
+            providers.map((p) => line(p.name, p.models.length + " models · Demo connection")).join(""),
+          ),
+        program: () =>
+          editValues(
+            "Agent program",
+            settings,
+            field("program", "Executable", settings.program) +
+              field("directory", "Session directory", settings.directory) +
+              "<small>These paths are only displayed. No commands run.</small>",
+          ),
+        credits: () =>
+          modal(
+            "Xeno",
+            "<p>Part of Lince. This browser demo uses original inline illustrations and sample data.</p>",
+          ),
+        reset: () =>
+          confirmChange("Reset demo?", "Discard all changes made in this tab?", "Reset", () => location.reload()),
+      }
+
+      document.addEventListener("click", (e) => {
+        const from = e.target.closest("[data-do]")
+        if (!from) {
+          if (!e.target.closest("#pop")) closePop()
+          if (e.target === $("#modal") && !e.target.closest("form")) {
+            const rect = e.target.getBoundingClientRect()
+            if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)
+              e.target.close()
+          }
+          return
+        }
+        const { do: op, arg = "" } = from.dataset
+        if (op === "reviseOrgan") return
+        if (["profile", "organ", "thread"].includes(op)) $("#modal").close()
+        if (menuSource === from) {
+          closePop(true)
+          return
+        }
+        const source = menuSource
+        closePop()
+        if (op === "dismiss") source?.focus()
+        commands[op](arg, from)
+      })
+      document.addEventListener("contextmenu", (e) => {
+        const card = e.target.closest("[data-organ]")
+        const row = e.target.closest("[data-thread]")
+        if (!card && !row) return
+        e.preventDefault()
+        closePop()
+        if (card) organMenu(card, card.dataset.organ, e)
+        else threadMenu(row, row.dataset.thread, e)
+      })
+      document.addEventListener("input", (e) => {
+        const el = e.target
+        if (el.id === "message") syncDraft()
+        if (el.id === "search") {
+          if (inThreads()) {
+            query = el.value
+            drawList()
+          } else {
+            organQuery = el.value
+            drawConfig()
+          }
+        }
+      })
+      document.addEventListener("change", (e) => {
+        const el = e.target
+        if (el.id === "file") {
+          activeThread().files.push(...Array.from(el.files, (f) => f.name))
+          el.value = ""
+          render()
+        }
+        if (el.id === "photoFile" && el.files.length) {
+          const file = el.files[0]
+          if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+            $("#modal .error").textContent = "Choose a PNG, JPEG, WebP or GIF image."
+            return
+          }
+          $("#portrait").innerHTML = avatar({ photo: URL.createObjectURL(file) }, 58)
+          const clear = $("#modal [name=clearPhoto]")
+          if (clear) clear.checked = false
+        }
+        if (el.id === "qrFile" && el.files.length) importQR(el.files[0])
+        if (el.name === "face") $("#portrait").innerHTML = avatar({ face: el.value }, 58)
+        if (el.name === "method") organForm(el.value, Object.fromEntries(new FormData(el.form)))
+        if (el.name === "provider" && el.form) el.form.elements.model.innerHTML = options(provider(el.value).models)
+        if (el.dataset.level !== undefined) setGrouping(Number(el.dataset.level), el.value)
+        if (el.name === "organRole") {
+          group(route.id).role = el.value
+          render()
+          toast("Default role updated")
+        }
+        if (el.hasAttribute("data-organ-field")) group(route.id)[el.name] = el.value
+        if (el.dataset.target) {
+          const obj =
+            el.dataset.target === "actor"
+              ? activeActor()
+              : el.dataset.target === "organ"
+                ? group(route.id)
+                : settings
+          obj[el.dataset.key] = el.checked
+          if (el.dataset.key === "enabled") render()
+        }
+        if (el.hasAttribute("data-setting")) {
+          settings[el.name] = el.value
+          if (el.name === "include") render()
+        }
+        if (el.hasAttribute("data-list")) {
+          const list = settings[el.name]
+          settings[el.name] = el.checked ? [...list, el.value] : list.filter((v) => v !== el.value)
+        }
+      })
+      document.addEventListener("keydown", (e) => {
+        if ($("#modal").open || e.isComposing) return
+        if (e.key === "Escape") {
+          if (!$("#pop").hidden || !$("#hint").hidden) closePop(true)
+          else if ($("#xeno").classList.contains("drawer")) $("#xeno").classList.remove("drawer")
+          else if (e.target.id === "search") e.target.blur()
+          else if (!inThreads()) goBack()
+        }
+        if (e.key === "Enter" && !e.shiftKey && e.target.id === "message") {
+          e.preventDefault()
+          sendMessage()
+          return
+        }
+        const typing = e.target.matches("textarea,input,select")
+        const ctrl = e.ctrlKey || e.metaKey
+        if (((!typing && e.key === "/") || (ctrl && e.key === "f")) && $("#search")) {
+          e.preventDefault()
+          $("#xeno").classList.remove("closed")
+          if (innerWidth <= 760) $("#xeno").classList.add("drawer")
+          $("#search").focus()
+        }
+        if (ctrl && e.key === "n" && $("#plus")) {
+          e.preventDefault()
+          $("#plus").click()
+        }
+      })
+      window.addEventListener("resize", () => {
+        closePop()
+        if (innerWidth > 760) $("#xeno").classList.remove("drawer")
+      })
+      document.addEventListener(
+        "scroll",
+        (e) => {
+          if (e.target !== $("#pop") && !$("#pop").hidden && !$("#pop").contains(e.target)) closePop()
+        },
+        true,
+      )
+      render()
+    </script>
+  </body>
+</html>

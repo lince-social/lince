@@ -939,7 +939,12 @@ fn earth_mesh(
     };
     let mut upgrades = Vec::new();
     let mut assigned = std::collections::HashMap::new();
-    let mut available = 202000usize.saturating_sub(vertices);
+    let map_budget: usize = if globe.city || globe.strokes.iter().any(|b| b.city == Some(true)) {
+        202000
+    } else {
+        247000
+    };
+    let mut available = map_budget.saturating_sub(vertices);
     for (i, &patch) in plan.patches.iter().enumerate() {
         let city = painted(&globe, patch.at(0.5, 0.5)) && map.image(patch, true).is_some();
         let Some((parent, data)) = map.image(patch, city) else {
@@ -958,7 +963,15 @@ fn earth_mesh(
         assigned.insert(key, coarse);
         let centre = parent.at(0.5, 0.5);
         let side = 40_075_017. * centre.latitude.to_radians().cos() / f64::from(1u32 << parent.z);
-        let distance = point(centre).length().max(0.1);
+        let centre = point(centre);
+        let distance = centre.length().max(0.1);
+        let half = side * 0.72;
+        let outside = -centre.z < -half
+            || (centre.x.abs() - half) * focal > (-centre.z + half) * width * 0.5
+            || (centre.y.abs() - half) * focal > (-centre.z + half) * height * 0.5;
+        if outside && i >= 3 {
+            continue;
+        }
         let pixels = (side * focal / distance).max(if i < 3 { 256. } else { 0. });
         for level in (0..coarse).rev() {
             let next = 32usize << (coarse - level);
@@ -1316,6 +1329,9 @@ fn earth_mesh(
             }
         };
         let length = text.em[0] * 0.5 * em;
+        if l.symbol && text.em[0] * pixels > (width * 0.21).min(245.) {
+            continue;
+        }
         if !l.road.fits(length as f32) {
             continue;
         }

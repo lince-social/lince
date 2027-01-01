@@ -24,6 +24,23 @@ fn kind(feature: &galileo_mvt::MvtFeature) -> &str {
     }
 }
 
+fn flag(f: &galileo_mvt::MvtFeature, key: &str) -> bool {
+    matches!(
+        f.properties.get(key),
+        Some(galileo_mvt::MvtValue::Bool(true))
+    )
+}
+
+fn road_scale(f: &galileo_mvt::MvtFeature, rank: u8) -> f32 {
+    if flag(f, "link") {
+        0.48
+    } else if rank <= 2 && flag(f, "oneway") {
+        0.64
+    } else {
+        1.
+    }
+}
+
 fn street_rank(kind: &str) -> u8 {
     match kind {
         "motorway" | "trunk" | "primary" => 1,
@@ -578,8 +595,20 @@ impl Frame {
                 if matches!(name, "streets" | "bridges" | "street_labels") {
                     order.extend(0..layer.features.len());
                     order.sort_by_cached_key(|&i| {
-                        let r = street_rank(kind(&layer.features[i]));
-                        if name == "street_labels" { r } else { 6 - r }
+                        let feature = &layer.features[i];
+                        let r = street_rank(kind(feature));
+                        let elevation = if flag(feature, "bridge") {
+                            2
+                        } else if flag(feature, "tunnel") {
+                            0
+                        } else {
+                            1
+                        };
+                        if name == "street_labels" {
+                            r
+                        } else {
+                            elevation * 6 + 6 - r
+                        }
                     });
                 }
                 let selection = buildings.filter(|_| name == "buildings");
@@ -604,9 +633,8 @@ impl Frame {
                                 "forest" | "wood" | "scrub" => {
                                     mix(palette.nature, palette.land, 0.18)
                                 }
-                                "grass" | "meadow" | "garden" | "park" | "recreation_ground" => {
-                                    palette.nature
-                                }
+                                "grass" | "grassland" | "meadow" | "village_green" | "garden"
+                                | "park" | "recreation_ground" | "playground" => palette.nature,
                                 "farmland" | "orchard" | "vineyard" | "allotments" => {
                                     mix(palette.land, palette.nature, 0.55)
                                 }
@@ -628,12 +656,9 @@ impl Frame {
                         ),
                         _ => (1., c),
                     };
-                    if matches!(name, "streets" | "bridges")
-                        && matches!(
-                            f.properties.get("tunnel"),
-                            Some(galileo_mvt::MvtValue::Bool(true))
-                        )
-                    {
+                    let street_line = matches!(name, "streets" | "bridges");
+                    let bridge = name == "bridges" || street_line && flag(f, "bridge");
+                    if street_line && flag(f, "tunnel") {
                         c = mix(c, palette.land, 0.45);
                     }
                     let fill = paint(c);
@@ -714,7 +739,7 @@ impl Frame {
                                 }
                             }
                             if let Some(path) = path.finish() {
-                                let stroke = if matches!(name, "streets" | "bridges") {
+                                let stroke = if street_line {
                                     let metres_per_px = crate::geometry::WORLD_METERS
                                         * self.camera.center.latitude.to_radians().cos()
                                         / world;
@@ -722,9 +747,13 @@ impl Frame {
                                         .get("width")
                                         .and_then(|v| v.to_string().parse::<f32>().ok())
                                         .filter(|m| (0.2..=100.).contains(m))
-                                        .map_or(line * weight * stroke_scale, |m| {
-                                            m / metres_per_px as f32
-                                        })
+                                        .map_or_else(
+                                            || {
+                                                (line * weight * road_scale(f, rank) * stroke_scale)
+                                                    .max(0.68)
+                                            },
+                                            |m| m / metres_per_px as f32,
+                                        )
                                 } else {
                                     if name == "water_lines" {
                                         line * stroke_scale.max(0.7)
@@ -732,26 +761,38 @@ impl Frame {
                                         line
                                     }
                                 };
-                                if outside(&path, stroke) {
+                                let casing = if bridge {
+                                    1.65 * stroke_scale.sqrt()
+                                } else {
+                                    0.
+                                };
+                                if outside(&path, stroke + casing) {
                                     continue;
                                 }
-                                if let Some(mesh) = &mut self.vector
-                                    && !mesh.path(&path, c, stroke)
-                                {
-                                    self.vector = None;
+                                let mut draw = |colour, brush: &Paint<'_>, width| {
+                                    if let Some(mesh) = &mut self.vector
+                                        && !mesh.path(&path, colour, width)
+                                    {
+                                        self.vector = None;
+                                    }
+                                    self.image.stroke_path(
+                                        &path,
+                                        brush,
+                                        &Stroke {
+                                            width,
+                                            line_join: tiny_skia::LineJoin::Round,
+                                            line_cap: tiny_skia::LineCap::Round,
+                                            ..Default::default()
+                                        },
+                                        transform,
+                                        Some(&mask),
+                                    );
+                                };
+                                if bridge {
+                                    let outline = mix(palette.land, palette.roads, 0.24);
+                                    draw(outline, &paint(outline), stroke + casing);
                                 }
-                                self.image.stroke_path(
-                                    &path,
-                                    &fill,
-                                    &Stroke {
-                                        width: stroke,
-                                        line_join: tiny_skia::LineJoin::Round,
-                                        line_cap: tiny_skia::LineCap::Round,
-                                        ..Default::default()
-                                    },
-                                    transform,
-                                    Some(&mask),
-                                );
+                                draw(c, &fill, stroke);
                             }
                         }
                         MvtGeometry::Polygon(polygons) => {
@@ -821,6 +862,38 @@ impl Frame {
         Ok(())
     }
 }
+
+#[test]
+fn stonehenge_starts_on_mapped_grassland_at_street_zoom() {
+    let tile = Tile {
+        z: 14,
+        x: 8108,
+        y: 5472,
+    };
+    let palette = Palette {
+        water: [22, 65, 117, 255],
+        land: [16, 20, 21, 255],
+        roads: [90, 100, 120, 255],
+        nature: [31, 60, 45, 255],
+        ink: [242, 242, 255, 255],
+    };
+    let patch = Frame::ground(
+        tile,
+        4,
+        [14, 0],
+        crate::samples::earth("osm", tile).unwrap(),
+        palette,
+        SurfaceLayers::default(),
+    )
+    .unwrap();
+    let grass = u32::from_le_bytes(palette.nature);
+    let count = (133..154)
+        .flat_map(|y| (41..62).map(move |x| y * 256 + x))
+        .filter(|&i| patch.pixels[i] == grass)
+        .count();
+    assert!(count > 220);
+}
+
 #[test]
 fn a_street_patch_uses_the_same_building_shapes_as_the_whole_tile() {
     let tile = Tile {
@@ -853,6 +926,22 @@ fn a_street_patch_uses_the_same_building_shapes_as_the_whole_tile() {
         .unwrap()
         .features
         .len();
+    let streets = &source
+        .data
+        .layers
+        .iter()
+        .find(|l| l.name == "streets")
+        .unwrap()
+        .features;
+    let ramp = streets
+        .iter()
+        .find(|f| flag(f, "link") && kind(f) == "primary")
+        .unwrap();
+    let deck = streets
+        .iter()
+        .find(|f| flag(f, "bridge") && kind(f) == "primary")
+        .unwrap();
+    assert!(road_scale(ramp, 1) < road_scale(deck, 1) && road_scale(deck, 1) < 1.);
     let nearby = source.footprints.get().unwrap().query(4, q);
     assert!(!nearby.is_empty() && nearby.len() < n / 10);
     let all = GroundSource {

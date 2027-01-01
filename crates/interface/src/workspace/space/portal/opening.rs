@@ -1,6 +1,6 @@
 use super::*;
 use lince_content::{
-    rows::{NodeIdx, NodeKind},
+    rows::{NodeIdx, NodeKind, Role, Semantics},
     style::{
         Align, Dir, LayoutStyle as Layout,
         Sizing::{Fill, Fit, Fixed},
@@ -218,9 +218,9 @@ fn paint(
     size: [u32; 2],
     radius: f64,
     background: bool,
-) {
+) -> bool {
     let Some((view, plan)) = viewpoint(h, at, height, size, radius) else {
-        return;
+        return false;
     };
     let (mix, range) = {
         let m = h.earth.borrow();
@@ -233,33 +233,69 @@ fn paint(
         .borrow_mut()
         .set_mix(&h.data.borrow().globe, plan.as_ref());
     let layer = render::scene_pass(h, &view, size, false, plan.as_ref(), false);
-    {
+    let detailed = {
         let mut m = h.earth.borrow_mut();
+        let globe = m.style_for(&h.data.borrow().globe);
+        let detailed = plan.as_ref().is_none_or(|p| {
+            p.patches.iter().take(4).all(|&patch| {
+                let city = earth::painted(&globe, patch.at(0.5, 0.5));
+                let level = patch.z.min(if city { 14 } else { 12 });
+                m.image(patch, city)
+                    .is_some_and(|(tile, _)| tile.z >= level)
+            })
+        });
         m.city_mix = mix;
         m.range = range;
-    }
+        detailed
+    };
     w.update_scale_view(node, layer);
+    detailed
+}
+
+#[derive(Clone, PartialEq)]
+pub(in crate::workspace::space) struct Opening {
+    index: usize,
+    entry: Entrance,
+    rect: [f32; 4],
+    local: Option<(Pid, u8)>,
+    coordinates: bool,
+}
+
+pub(in crate::workspace::space) fn visible(h: &Surface, screen: [f32; 2]) -> Vec<Opening> {
+    let data = h.data.borrow();
+    let view = h.camera.borrow();
+    h.doors
+        .frames
+        .borrow()
+        .iter()
+        .filter_map(|f| {
+            let e = data.globe.entrances.get(f.index)?;
+            let dist = f.site.apply(V::Y * (e.height * 0.5)).length();
+            if dist > e.reveal.max(12.) {
+                return None;
+            }
+            Some(Opening {
+                index: f.index,
+                entry: e.clone(),
+                rect: aperture(f, e, &view, screen)?.map(f32::round),
+                local: f.local.filter(|_| !h.editing.get()),
+                coordinates: e.organ.is_empty() || f.shapes.is_some(),
+            })
+        })
+        .collect()
 }
 
 pub(in crate::workspace::space) fn mounted(
     w: &mut World,
     parent: NodeIdx,
     h: &Rc<Surface>,
-    v: &View,
-    f: &Frame,
-    e: &Entrance,
+    opening: &Opening,
     screen: [f32; 2],
 ) {
-    let Some([left, top, width, height]) = aperture(f, e, v, screen) else {
-        return;
-    };
-    let index = f.index;
-    let dist = f.site.apply(V::Y * (e.height * 0.5)).length();
-    if dist > e.reveal.max(12.) {
-        return;
-    }
-    if let Some((pid, stage)) = f.local
-        && !h.editing.get()
+    let [left, top, width, height] = opening.rect;
+    let index = opening.index;
+    let e = &opening.entry;
+    if let Some((pid, stage)) = opening.local
         && width >= 50.
         && height >= 60.
     {
@@ -278,17 +314,29 @@ pub(in crate::workspace::space) fn mounted(
             w.set_layout(node, Layout::default().w(Fill(1.)).h(Fill(1.)));
             let [a, b, _] = e.arrival;
             let range = e.radius;
-            let distance = local_lens(h, e, index);
             let other = pid != h.pid;
-            if other {
-                let target = child.clone();
-                w.effect(move |w| {
-                    w.get(target.generation);
-                    paint(w, node, &target, [a, b], distance, size, range, true);
-                });
-            } else {
-                paint(w, node, &child, [a, b], distance, size, range, false);
-            }
+            let owner = h.clone();
+            let entry = e.clone();
+            let readiness = Cell::new(None);
+            w.effect(move |w| {
+                w.get(owner.generation);
+                if other {
+                    w.get(child.generation);
+                }
+                let distance = local_lens(&owner, &entry, index);
+                let ready = paint(w, node, &child, [a, b], distance, size, range, other);
+                if readiness.replace(Some(ready)) != Some(ready) {
+                    let suffix = if ready { "" } else { " · limited detail" };
+                    w.semantics(
+                        node,
+                        Semantics {
+                            role: Role::Button,
+                            name: Some(format!("Focus {}{suffix}", entry.name).into()),
+                            ..Default::default()
+                        },
+                    );
+                }
+            });
             let owner = h.clone();
             w.rows.handlers.entry(node).or_default().wheel = Some(Rc::new(move |w, _, [_, dy]| {
                 let mut lenses = owner.doors.lenses.borrow_mut();
@@ -325,7 +373,7 @@ pub(in crate::workspace::space) fn mounted(
             );
         }
     }
-    let coords = (e.organ.is_empty() || f.shapes.is_some()).then_some(e.arrival);
+    let coords = opening.coordinates.then_some(e.arrival);
     let span = if e.arrival.iter().any(|a| a.fract().abs() > 0.00001) {
         276.
     } else {

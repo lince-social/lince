@@ -1,6 +1,6 @@
 mod opening;
 mod window;
-pub(super) use opening::{mounted, single_door, views};
+pub(super) use opening::{mounted, single_door, views, visible};
 
 use super::*;
 use lince_sync::{Page, Panel, Request, workspace::Command};

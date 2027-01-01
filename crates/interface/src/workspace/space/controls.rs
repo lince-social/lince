@@ -661,12 +661,6 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
     let s = h.data.borrow();
     let v = h.camera.borrow();
     let refs = h.frames(&s, &v);
-    for f in h.doors.frames.borrow().iter() {
-        let Some(e) = s.globe.entrances.get(f.index) else {
-            continue;
-        };
-        portal::mounted(w, parent, h, &v, f, e, [width, height]);
-    }
     let map = h.earth.borrow();
     let focal = 0.5 * height as f64 / (v.fov.to_radians() * 0.5).tan();
     if s.markers && !s.grids[1] {
@@ -990,12 +984,26 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             tool_input(w, tools, &c);
         }
     });
+    let openings = w.signal(Vec::new());
     let c = h.clone();
     w.effect(move |w| {
         if w.get(drawn) && w.get(c.visiting).is_none() && c.placing.get().is_none() {
-            let [x, y] = w.item_size(c.item);
-            w.untrack(|w| mounted(w, area, &c, x, y));
+            let size = w.item_size(c.item);
+            w.untrack(|w| mounted(w, area, &c, size[0], size[1]));
+            w.set(openings, portal::visible(&c, size));
+        } else {
+            w.set(openings, Vec::new());
         }
+    });
+    let c = h.clone();
+    w.effect(move |w| {
+        let screen = w.item_size(c.item);
+        let portals = w.get(openings);
+        w.untrack(|w| {
+            for door in &portals {
+                portal::mounted(w, area, &c, door, screen);
+            }
+        });
     });
     corner(w, area, h);
     let notice = w.signal(true);

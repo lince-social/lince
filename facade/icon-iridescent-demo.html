@@ -730,14 +730,14 @@
       }
       .quantity button {
         height: 29px;
-        width: 26px;
+        width: 24px;
       }
       .quantity svg {
         width: 14px;
         height: 14px;
       }
       #batchSize {
-        width: 46px;
+        width: 36px;
         height: 26px;
         color: var(--Ink);
         text-align: center;
@@ -748,14 +748,50 @@
       #batchSize::-webkit-outer-spin-button {
         appearance: none;
       }
+      .loopControls {
+        display: flex;
+        margin-left: auto;
+      }
       #loop {
-        min-width: 74px;
-        padding: 6px 8px;
+        min-width: 66px;
+        padding: 0 6px;
         height: 31px;
         border: 1px solid var(--TableGrid);
+        border-radius: var(--radius) 0 0 var(--radius);
         color: var(--Ink);
-        gap: 6px;
+        gap: 4px;
       }
+      .loopSpeed {
+        min-width: 50px;
+        gap: 2px;
+        border: 1px solid var(--TableGrid);
+        border-left: 0;
+        border-radius: 0 var(--radius) var(--radius) 0;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .loopSpeed svg {
+        width: 13px;
+        height: 13px;
+      }
+      @media (min-width: 761px) and (max-width: 1320px) {
+        .batchControls {
+          gap: 4px;
+        }
+        .quantity button {
+          width: 22px;
+        }
+        #batchSize {
+          width: 32px;
+        }
+        #loop {
+          min-width: 46px;
+        }
+        #loop svg {
+          display: none;
+        }
+      }
+      #roll[aria-pressed="true"],
       #loop[aria-pressed="true"] {
         color: var(--Connections);
         border-color: color-mix(in srgb, var(--Connections) 55%, var(--TableGrid));
@@ -773,7 +809,21 @@
         gap: 6px;
         font-size: 13px;
       }
+      #roll::before {
+        content: "";
+        flex: none;
+        width: 22px;
+        height: 13px;
+        border-radius: 999px;
+        background: radial-gradient(circle at 6.5px center, var(--Surface) 4px, transparent 4.8px)
+          var(--muted);
+      }
+      #roll[aria-pressed="true"]::before {
+        background: radial-gradient(circle at 15.5px center, var(--Surface) 4px, transparent 4.8px)
+          var(--Connections);
+      }
       #roll svg {
+        display: none;
         width: 18px;
         height: 18px;
       }
@@ -1394,9 +1444,6 @@
           justify-content: flex-start;
           gap: 12px;
         }
-        #loop {
-          margin-left: auto;
-        }
         .progress {
           font-size: 11px;
         }
@@ -1547,6 +1594,10 @@
           width: 34px;
           padding: 0;
         }
+        #roll svg {
+          display: block;
+        }
+        #roll::before,
         #roll span {
           display: none;
         }
@@ -2080,6 +2131,45 @@
       #watchPhoto svg {
         color: var(--Connections);
       }
+      .liveControls {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        margin: 4px 0 0;
+        color: var(--quiet);
+        font-size: 12px;
+      }
+      .isLive .liveControls {
+        display: flex;
+      }
+      .liveControls label {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        white-space: nowrap;
+      }
+      .liveControls input {
+        width: 54px;
+        height: 31px;
+        padding: 0 3px 0 6px;
+        border: 1px solid var(--TableGrid);
+        border-radius: var(--radius);
+        color: var(--Ink);
+        font: 13px var(--mono);
+      }
+      #tickMs {
+        width: 65px;
+      }
+      @media (max-width: 760px) {
+        .liveControls {
+          flex-basis: 100%;
+          order: 3;
+          margin: 0;
+          justify-content: flex-start;
+          gap: 18px;
+        }
+      }
       .isLive :is(.batchControls, #holdLine, #undo, #redo, #done, #batches, .memory svg, .reloadLabel) {
         display: none;
       }
@@ -2100,6 +2190,7 @@
       }
       #liveStage {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr) auto;
         gap: 12px;
         width: 100%;
@@ -2133,6 +2224,7 @@
         font-variant-numeric: tabular-nums;
       }
       #liveStage .row {
+        flex: none;
         gap: 8px;
       }
       #liveStage .control {
@@ -2347,15 +2439,63 @@
                 <svg><use href="#add" /></svg>
               </button>
             </div>
-            <button id="loop" aria-pressed="false" title="Generate batches continuously until stopped">
-              <svg><use href="#loopIcon" /></svg><span>Loop</span>
-            </button>
+            <div class="loopControls">
+              <button id="loop" aria-pressed="false" title="Generate batches continuously until stopped">
+                <svg><use href="#loopIcon" /></svg><span>Loop</span>
+              </button>
+              <label
+                class="select loopSpeed"
+                title="Wait between completed batches. Max starts the next batch immediately."
+              >
+                <span>1s</span><svg><use href="#down" /></svg>
+                <select id="loopSpeed" aria-label="Loop speed">
+                  <option value="0">Max</option>
+                  <option value="250">0.25s</option>
+                  <option value="500">0.5s</option>
+                  <option value="1000" selected>1s</option>
+                  <option value="2000">2s</option>
+                  <option value="5000">5s</option>
+                  <option value="10000">10s</option>
+                  <option value="30000">30s</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="liveControls">
+            <label
+              title="Maximum points to queue per slider, from 1 to 200. Each idle, unlocked slider has a 1% chance per second of starting a move."
+            >
+              Max move
+              <input
+                id="maxMove"
+                aria-label="Maximum move in points"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="200"
+                step="1"
+                value="10"
+              />
+            </label>
+            <label title="Each tick advances every moving slider by one point.">
+              Tick
+              <input
+                id="tickMs"
+                aria-label="Tick duration in milliseconds"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                step="1"
+                value="100"
+              />
+              ms
+            </label>
           </div>
           <div class="generateRow">
             <button class="control primary" id="generate">
               <svg><use href="#shuffle" /></svg><span>Generate</span>
             </button>
-            <button class="control" id="roll" title="Randomize parameters" aria-label="Randomize parameters">
+            <button class="control" id="roll" aria-pressed="false" aria-label="Randomize parameters">
               <svg><use href="#dice" /></svg><span>Randomize</span>
             </button>
           </div>
@@ -2453,10 +2593,7 @@
           <div class="line">
             <div id="liveInfo">
               <span id="liveSeed" title="The wave seed moves to its next value over four minutes."></span>
-              <div
-                id="liveChange"
-                title="Every second each unlocked slider has a 1% chance of moving 1–10 points."
-              ></div>
+              <div id="liveChange"></div>
             </div>
             <div class="row">
               <button class="control primary" id="pauseLive">
@@ -4773,11 +4910,11 @@
         ],
         weights: [
           "Weights",
-          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Hold a slider to prepare all 201 values. Light marks show which values are ready. Release to discard the previews. Double-click a slider to reset it to zero. Randomize changes all unlocked sliders, including hidden ones, with most fine adjustments kept small.",
+          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Hold a slider to prepare all 201 values. Light marks show which values are ready. Release to discard the previews. Double-click a slider to reset it to zero. Turn on Randomize to vary unlocked sliders on Generate and each Loop batch, including sliders hidden by filters.",
         ],
         hold: [
           "Keep seeds",
-          "Sliders always update the same photos. Keep seeds also preserves their seeds and colors when you click Randomize. Generate picks new seeds.",
+          "Sliders always update the same photos. With Randomize on, Keep seeds reuses the current seeds and colors for Generate and Loop.",
         ],
         ...Object.fromEntries(controls.map(([key, name, , help]) => [key, [name, help]])),
       };
@@ -5526,6 +5663,7 @@
         dragTimer,
         refineTimer;
       const steps = new WeakMap();
+      let randomizing = false;
       let looping = false;
       let loopTimer;
       let loopStep;
@@ -5534,53 +5672,84 @@
       let liveSerial = 0;
 
       function pickChanges(state) {
-        state.changes.clear();
-        const labels = [];
-        for (const [id, name] of controls) {
+        for (const [id] of controls) {
           if (
+            state.changes.has(id) ||
             requiredColors(id) > state.keys.length ||
             locks.has(id) ||
-            unit() >= 0.01 ||
-            $(id + "Value") === document.activeElement
+            $(id + "Value") === document.activeElement ||
+            unit() >= 0.01
           )
             continue;
           const from = settings[id];
-          let delta = (unit() < 0.5 ? -1 : 1) * (1 + Math.floor(unit() * 10));
-          if (from + delta < minWeight || from + delta > maxWeight) delta *= -1;
-          state.changes.set(id, { from, delta });
-          labels.push(name + " " + from + " → " + (from + delta));
+          const direction = from === minWeight ? 1 : from === maxWeight ? -1 : unit() < 0.5 ? -1 : 1;
+          const room = direction > 0 ? maxWeight - from : from - minWeight;
+          const distance = 1 + Math.floor(unit() * Math.min(state.maxMove, room));
+          state.changes.set(id, from + direction * distance);
         }
-        state.label = labels.join(" · ");
-        showLiveStatus();
+        updateMoves(state);
       }
-      function moveWeights(state, fraction) {
-        const eased = fraction * fraction * (3 - 2 * fraction);
-        for (const [id, { from, delta }] of state.changes) {
-          const value = from + delta * eased;
-          state.params[id] = value;
-          if (settings[id] !== Math.round(value)) {
-            settings[id] = Math.round(value);
-            updateWeight(id);
-          }
+      function tickMoves(state) {
+        for (const [id, target] of state.changes) {
+          settings[id] += Math.sign(target - settings[id]);
+          state.params[id] = settings[id];
+          updateWeight(id);
+          if (settings[id] === target) state.changes.delete(id);
         }
+        updateMoves(state);
       }
-      function advancePhoto(state, dt) {
-        state.drift += dt / 240000;
-        state.progress += dt;
-        if (state.progress >= 1000) {
-          moveWeights(state, 1);
-          pickChanges(state);
-          state.progress -= 1000;
+      function updateMoves(state) {
+        if (!state.changes.size || !state.pickTimer) {
+          clearInterval(state.tickTimer);
+          state.tickTimer = null;
+        } else if (!state.tickTimer) {
+          state.tickTimer = setInterval(() => tickMoves(state), state.tickMs);
         }
-        moveWeights(state, state.progress / 1000);
+        const labels = Array.from(
+          state.changes,
+          ([id, target]) => explanations[id][0] + " " + settings[id] + " → " + target,
+        );
+        if (state.paused) labels.unshift("Paused");
+        else if (labels.length > 1) labels.unshift(labels.length + " moving");
+        const status = $("liveChange");
+        status.textContent = labels.join(" · ") || "Seed drift";
+        status.title = status.textContent;
+      }
+      function cancelMove(id) {
+        if (motion?.changes.delete(id)) updateMoves(motion);
       }
       function showLiveStatus() {
-        const { paused, label } = motion;
-        $("pauseLive").querySelector("span").textContent = paused ? "Resume" : "Pause";
+        $("pauseLive").querySelector("span").textContent = motion.paused ? "Resume" : "Pause";
         $("pauseLive")
           .querySelector("use")
-          .setAttribute("href", paused ? "#playIcon" : "#pauseIcon");
-        $("liveChange").textContent = paused ? "Paused" : label || "Seed drift";
+          .setAttribute("href", motion.paused ? "#playIcon" : "#pauseIcon");
+        updateMoves(motion);
+      }
+      for (const id of ["maxMove", "tickMs"]) {
+        const input = $(id);
+        input.onfocus = () => input.select();
+        input.onkeydown = (event) => {
+          if (event.key === "Escape") input.value = motion[id];
+          if (event.key === "Enter" || event.key === "Escape") input.blur();
+        };
+        input.onchange = () => {
+          const limit = id === "maxMove" ? maxWeight - minWeight : 2147483647;
+          const value = Math.round(input.valueAsNumber);
+          input.value = Number.isFinite(value) ? Math.max(1, Math.min(limit, value)) : motion[id];
+          motion[id] = input.valueAsNumber;
+          if (id === "tickMs") {
+            clearInterval(motion.tickTimer);
+            motion.tickTimer = null;
+          } else {
+            for (const [key, target] of motion.changes) {
+              const delta = target - settings[key];
+              if (Math.abs(delta) > motion.maxMove) {
+                motion.changes.set(key, settings[key] + Math.sign(delta) * motion.maxMove);
+              }
+            }
+          }
+          updateMoves(motion);
+        };
       }
       function showLiveSeed({ seed, drift }) {
         const whole = Math.floor(drift);
@@ -5594,6 +5763,9 @@
       function stopFrame() {
         if (!motion) return;
         cancelAnimationFrame(motion.animation);
+        clearInterval(motion.pickTimer);
+        clearInterval(motion.tickTimer);
+        motion.pickTimer = motion.tickTimer = null;
         if (motion.job) jobs.delete(motion.job.key);
         motion.job = null;
         motion.last = null;
@@ -5602,6 +5774,11 @@
         if (!motion) return;
         stopFrame();
         if (pending || document.hidden || $("studio").hidden || $("person").open) return;
+        if (!motion.paused) {
+          const state = motion;
+          state.pickTimer = setInterval(() => pickChanges(state), 1000);
+          updateMoves(state);
+        }
         motion.animation = requestAnimationFrame(drawLive);
       }
       function liveSize(maximum) {
@@ -5615,7 +5792,7 @@
             state.animation = requestAnimationFrame(drawLive);
             return;
           }
-          advancePhoto(state, Math.min(1000, dt));
+          state.drift += Math.min(1000, dt) / 240000;
         }
         state.last = now;
         const canvas = $("liveCanvas");
@@ -5659,10 +5836,12 @@
             mode === "resize" ? state.keys : [],
           ).map((k) => theme[k] || k);
         }
-        state.changes.clear();
-        state.progress = 0;
+        if (mode === "fresh" || mode === "reset") state.changes.clear();
+        for (const id of state.changes.keys()) {
+          if (state.params[id] !== settings[id] || requiredColors(id) > state.keys.length)
+            state.changes.delete(id);
+        }
         state.params = parametersOf(settings);
-        state.label = "";
         showLiveStatus();
         updateControls();
         refreshMotion();
@@ -5708,7 +5887,8 @@
           drift: 0,
           params: { ...photo.params },
           changes: new Map(),
-          progress: 0,
+          maxMove: $("maxMove").valueAsNumber,
+          tickMs: $("tickMs").valueAsNumber,
           paused,
         };
         settings = structuredClone(batch.settings);
@@ -5785,6 +5965,12 @@
           loopStep = null;
         }
       }
+      function scheduleLoop() {
+        if (!looping || loopStep?.finishedAt == null) return;
+        clearTimeout(loopTimer);
+        const elapsed = performance.now() - loopStep.finishedAt;
+        loopTimer = setTimeout(runLoop, Math.max(0, Number($("loopSpeed").value) - elapsed));
+      }
       function runLoop() {
         if (!looping) return;
         if (
@@ -5796,7 +5982,7 @@
           loopTimer = setTimeout(runLoop, 500);
           return;
         }
-        commit("fresh", true);
+        generate(true);
       }
 
       function photoAt(step, index) {
@@ -5897,7 +6083,10 @@
             if (step.ready.size === step.batch.total) {
               $("update").textContent =
                 "Batch " + step.batch.number + " complete. " + step.progress.textContent + ".";
-              if (looping && step === loopStep) loopTimer = setTimeout(runLoop, 1100);
+              if (looping && step === loopStep) {
+                step.finishedAt = performance.now();
+                scheduleLoop();
+              }
             } else if (step.next < step.batch.total && !step.queued) {
               step.queued = true;
               queueMicrotask(() => {
@@ -6100,10 +6289,15 @@
       }
       function updateRandomize() {
         const count = activeColors();
-        $("roll").disabled = !controls.some(([id]) => requiredColors(id) <= count && !locks.has(id));
-        $("roll").title = $("roll").disabled
+        const roll = $("roll");
+        roll.setAttribute("aria-pressed", String(randomizing));
+        roll.disabled =
+          !randomizing && !controls.some(([id]) => requiredColors(id) <= count && !locks.has(id));
+        roll.title = roll.disabled
           ? "Unlock a slider to randomize"
-          : "Randomize all unlocked sliders, including filtered ones";
+          : randomizing
+            ? "Randomize is on. Click to keep the current weights."
+            : "Randomize unlocked sliders on Generate, Loop and New seed";
       }
       function sliderLock(id, name) {
         const button = document.createElement("button");
@@ -6122,7 +6316,7 @@
           if (locks.has(id)) locks.delete(id);
           else {
             locks.add(id);
-            if (motion?.changes.delete(id)) motion.params[id] = settings[id];
+            cancelMove(id);
           }
           update();
           updateRandomize();
@@ -6284,7 +6478,7 @@
             output.title = "Type a weight from " + minWeight + " to " + maxWeight;
             output.setAttribute("aria-label", name + " value");
             output.onfocus = () => {
-              if (motion?.changes.delete(id)) motion.params[id] = settings[id];
+              cancelMove(id);
               output.select();
             };
             output.onkeydown = (event) => {
@@ -6415,6 +6609,11 @@
         $("decrease").onclick = () => setCount(count.valueAsNumber - 1);
         $("increase").onclick = () => setCount(count.valueAsNumber + 1);
         $("loop").onclick = () => toggleLoop(!looping);
+        $("loopSpeed").onchange = (event) => {
+          const speed = event.currentTarget;
+          speed.parentElement.querySelector("span").textContent = speed.selectedOptions[0].textContent;
+          scheduleLoop();
+        };
         setupColorCount($("colorCount"), true);
         $("colorCount").onchange = () => {
           settings.colorCount = Number($("colorCount").value);
@@ -6424,7 +6623,7 @@
               settings.colors,
             );
           }
-          generate("resize");
+          commit("resize");
         };
         $("paintSet").oninput = () => {
           selectFixedColors();
@@ -6438,12 +6637,12 @@
         $("source").onchange = () => {
           settings.source = $("source").value;
           if (settings.source === "fixed") selectFixedColors();
-          generate("colors");
+          commit("colors");
         };
         $("recolor").onclick = () => {
           if (settings.source === "fixed")
             settings.colors = paletteFor({ source: "random", colorCount: settings.colorCount });
-          generate("colors");
+          commit("colors");
         };
         setupWeights();
         $("hold").onchange = () => {
@@ -6486,18 +6685,8 @@
           navigateHistory(key === "y" || event.shiftKey);
         });
         $("roll").onclick = () => {
-          for (const [index, [id, , initial]] of controls.entries()) {
-            if (requiredColors(id) > activeColors() || locks.has(id)) continue;
-            const direction = 2 * unit() - 1;
-            const distance = Math.abs(direction);
-            const amount =
-              index < baseControls.length ? distance ** 1.65 : 0.048 * distance + 0.952 * distance ** 15;
-            const target = direction < 0 ? minWeight : maxWeight;
-            const next = Math.round(initial + (target - initial) * amount);
-            settings[id] =
-              next !== settings[id] ? next : next + (next === minWeight || next < target ? 1 : -1);
-          }
-          generate("weights");
+          randomizing = !randomizing;
+          updateRandomize();
         };
         $("generate").onclick = () => generate();
         $("defaults").onclick = () => {
@@ -6505,7 +6694,7 @@
           $("weightGroup").value = "";
           $("filterWeights").value = "";
           filterWeights();
-          generate(motion ? "reset" : "fresh");
+          commit(motion ? "reset" : "fresh");
         };
       }
       function summarize(s, row, origin, before = selection.batch?.settings) {
@@ -6623,7 +6812,7 @@
           toggleLoop(false);
           setCount(batch.total);
           loadSettings(batch);
-          generate();
+          commit("fresh");
           toast("Used settings from batch " + pad(batch.number));
         };
         const step = {
@@ -6755,7 +6944,10 @@
         else for (const button of step.visible) requestSample(step, button);
       }
       function commitSlider(id, clickStart) {
-        if (motion) return commit("weights");
+        if (motion) {
+          cancelMove(id);
+          return commit("weights");
+        }
         toggleLoop(false);
         const { batch } = selection;
         const to = settings[id];
@@ -6813,8 +7005,22 @@
         redoSteps.length = 0;
         attach(step);
       }
-      function generate(mode = "fresh") {
-        commit(mode);
+      function randomizeWeights() {
+        const count = activeColors();
+        for (const [index, [id, , initial]] of controls.entries()) {
+          if (requiredColors(id) > count || locks.has(id)) continue;
+          const direction = 2 * unit() - 1;
+          const distance = Math.abs(direction);
+          const amount =
+            index < baseControls.length ? distance ** 1.65 : 0.048 * distance + 0.952 * distance ** 15;
+          const target = direction < 0 ? minWeight : maxWeight;
+          const next = Math.round(initial + (target - initial) * amount);
+          settings[id] = next !== settings[id] ? next : next + (next === minWeight || next < target ? 1 : -1);
+        }
+      }
+      function generate(continuous = false) {
+        if (randomizing) randomizeWeights();
+        commit(randomizing && !motion ? "weights" : "fresh", continuous);
       }
 
       let samplePixels = null,
@@ -6943,7 +7149,7 @@
         settings.colorCount = settings.colors.length;
         settings.source = "fixed";
         $("photo").close();
-        generate();
+        commit("fresh");
       };
       $("applyPhoto").onclick = () => {
         const chosen = inspecting.photos[photoIndex];
@@ -6954,7 +7160,7 @@
           source: "fixed",
         };
         $("photo").close();
-        generate();
+        commit("fresh");
         toast("Used photo settings and colors");
       };
       $("assign").onclick = () => {
@@ -7065,7 +7271,7 @@
         for (const name of Object.keys(themes)) $("theme").add(new Option(name, name));
         $("theme").onchange = () => {
           setTheme();
-          if (settings.source === "tokens" && !$("studio").hidden) generate("colors");
+          if (settings.source === "tokens" && !$("studio").hidden) commit("colors");
         };
         setupColorCount($("personColorCount"), false);
         $("personColorCount").onchange = () => {
@@ -7083,11 +7289,11 @@
         setTheme();
         configure();
         settings = { ...defaults(), twist: 82, refraction: 21, gloss: 24, curvature: 17, intensity: 92 };
-        generate();
+        commit("fresh");
         settings = { ...defaults(), ribbons: 68, curvature: 86, refraction: 81, gloss: 86, fluting: 32 };
-        generate();
+        commit("fresh");
         settings = defaults();
-        generate();
+        commit("fresh");
         undoSteps.length = 0;
         $("undo").disabled = true;
       }

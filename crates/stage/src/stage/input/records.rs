@@ -106,7 +106,7 @@ fn crosses(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
 
 impl<H: Host> Stage<H> {
     pub(crate) fn record_command(&mut self, command: u32) {
-        if self.seat.mode == Mode::Normal && !self.session_locked {
+        if self.active_mode() == Mode::Normal && !self.session_locked {
             self.send_ui(UiEvent::Command {
                 seq: self.next_input_seq(),
                 item: None,
@@ -142,7 +142,7 @@ impl<H: Host> Stage<H> {
             }
             return true;
         }
-        if self.seat.mode != Mode::Normal
+        if self.active_mode() != Mode::Normal
             || self.key_owner().is_some()
             || self.seat.program_drag
             || self.seat.grab != Grab::None
@@ -185,7 +185,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(super) fn record_click(&mut self, row: Row) -> bool {
-        if self.seat.mode != Mode::Normal {
+        if self.active_mode() != Mode::Normal {
             return false;
         }
         if self.seat.mods.has(Mods::SHIFT) {
@@ -210,7 +210,7 @@ impl<H: Host> Stage<H> {
         if self.seat.records.amount.is_some() {
             self.cancel_record_input();
         }
-        if self.seat.mode != Mode::Normal
+        if self.active_mode() != Mode::Normal
             || self.seat.grab != Grab::None
             || self.key_owner().is_some()
         {
@@ -372,7 +372,7 @@ impl<H: Host> Stage<H> {
     }
 
     pub(super) fn record_wheel(&mut self, o: usize, pos: [f64; 2], frame: &AxisFrame) -> bool {
-        if self.seat.mode != Mode::Normal
+        if self.output_mode(o) != Mode::Normal
             || self.key_owner().is_some()
             || self
                 .seat

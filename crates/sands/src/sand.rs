@@ -3,7 +3,7 @@ use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{ItemId, Visible};
-use lince_content::world::{Builder, FieldBinding, ShellEvent, World};
+use lince_content::world::{Builder, FieldBinding, World};
 use lince_controls::look;
 use lince_controls::theme::Token;
 use std::cell::{Cell, RefCell};
@@ -225,7 +225,7 @@ struct Kept {
     version: Cell<u64>,
     shape: Signal<u32>,
     shown: Rc<Cell<bool>>,
-    edit: Option<Signal<bool>>,
+    edit: Signal<bool>,
 }
 
 impl Kept {
@@ -250,7 +250,6 @@ pub struct Store {
     kept: PerItem<Kept>,
     placed: RefCell<std::collections::BTreeMap<ItemId, (u128, u8)>>,
     inventory: Cell<Option<Signal<u32>>>,
-    edit: Cell<Option<Signal<bool>>>,
 }
 
 impl std::fmt::Debug for Store {
@@ -350,25 +349,14 @@ impl Store {
                 version: Cell::new(0),
                 shape: w.signal(0),
                 shown,
-                edit: self.edit.get(),
+                edit: w.edit_signal(
+                    self.placed
+                        .borrow()
+                        .get(&item)
+                        .map_or(w.location.workspace, |&(_, ws)| ws),
+                ),
             }
         })
-    }
-
-    pub fn follow_mode(&self, w: &mut World) {
-        if self.edit.get().is_some() {
-            return;
-        }
-        let root = w.rt.root();
-        let edit = w.within(root, |w| w.signal(false));
-        self.edit.set(Some(edit));
-        w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
-            if let ShellEvent::Mode { edit: on } = *ev
-                && w.peek(edit) != Some(on)
-            {
-                w.set(edit, on);
-            }
-        }));
     }
 
     pub fn declare(self: &Rc<Self>, w: &mut World, item: ItemId, def: SandDef) -> Builder {
@@ -541,9 +529,8 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>, store: Rc<Sto
     if let Some(layer) = w.ext::<Presentation>() {
         (layer.0)(w, item, frame);
     }
-    let edit = k.edit;
     for (index, a) in d.areas.iter().enumerate() {
-        area(w, frame, k, index, a, edit);
+        area(w, frame, k, index, a);
     }
     if let Some(hook) = w.ext::<FaceMounted>() {
         (hook.0)(w, item, frame);
@@ -556,8 +543,8 @@ fn area(
     k: &Rc<Kept>,
     index: usize,
     a: &TextArea,
-    edit: Option<Signal<bool>>,
 ) {
+    let edit = k.edit;
     let grow = a.overflow == TextOverflow::Grow;
     let (at, size, inset) = match a.rect {
         Some([x, y, width, height]) => ([x, y], [Sizing::Fixed(width), Sizing::Fixed(height)], 0.0),
@@ -613,9 +600,7 @@ fn area(
         },
         rest,
     );
-    if let Some(edit) = edit
-        && !a.editable
-    {
+    if !a.editable {
         w.effect(move |w| {
             let on = w.get(edit);
             w.untrack(|w| w.set_visual(host, if on { AREA_MARK } else { rest }));
@@ -646,7 +631,7 @@ fn area(
             w.set_field_text(field, &a.text);
         }
         w.effect(move |w| {
-            let active = w.focus_tracked() == Some(field) || edit.is_some_and(|s| w.get(s));
+            let active = w.focus_tracked() == Some(field) || w.get(edit);
             w.set_visual(host, if active { AREA_MARK } else { FIELD_VISUAL });
         });
         let k = k.clone();

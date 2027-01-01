@@ -61,7 +61,7 @@ pub(super) fn exercise(stage:&mut StageDouble,cases:&mut Cases) {
         ("pin-to-window",json!({"window":window,"anchor":anchor,"offset":offset}),
             Shell::PinToWindow{item:1,window:7,anchor,offset}),
         ("layer",json!({"index":3}),Shell::Layer{item:1,layer:3}),
-        ("edit",json!({"on":true}),Shell::SetEditMode(true)),
+        ("edit",json!({"on":true}),Shell::SetEditMode{workspace:0,on:true}),
     ] {
         let key=if matches!(member,"close"|"mount"){&window}else{&uid};
         deliver(stage,cases,"presentation",member,key,args,expected);

@@ -242,6 +242,7 @@ pub struct Location {
 
 pub struct World {
     pub location: Location,
+    edit_modes: FxHashMap<u8, crate::reactive::Signal<bool>>,
     pub mounted_windows: FxHashMap<lince_wire::WindowId, u8>,
     pub rt: Rt<World>,
     pub rows: Rows,
@@ -396,7 +397,10 @@ pub enum ShellEvent {
         text: Option<Arc<str>>,
         anchored: bool,
     },
-    Mode { edit: bool },
+    Mode {
+        workspace: u8,
+        edit: bool,
+    },
     DeleteRequest {
         items: Vec<ItemId>,
         windows: Vec<lince_wire::WindowId>,
@@ -592,6 +596,7 @@ impl World {
         World {
             rt: Rt::new(),
             location: Location::default(),
+            edit_modes: FxHashMap::default(),
             mounted_windows: FxHashMap::default(),
             rows: Rows::new(),
             styles,
@@ -1944,8 +1949,15 @@ impl World {
     }
 
     pub fn shell_event(&mut self, ev: &ShellEvent) {
-        if let ShellEvent::WorkspaceActive { output, workspace } = *ev {
-            self.location = Location { output, workspace };
+        match *ev {
+            ShellEvent::WorkspaceActive { output, workspace } => {
+                self.location = Location { output, workspace };
+            }
+            ShellEvent::Mode { workspace, edit } => {
+                let mode = self.edit_signal(workspace);
+                self.set(mode, edit);
+            }
+            _ => {}
         }
         let ls: Vec<ShellFn> = self
             .shell_listeners
@@ -2055,8 +2067,27 @@ impl World {
         self.gate_popup_closed(popup);
     }
 
+    pub fn edit_signal(&mut self, workspace: u8) -> crate::reactive::Signal<bool> {
+        if let Some(&mode) = self.edit_modes.get(&workspace) {
+            return mode;
+        }
+        let mode = self.within(self.rt.root(), |w| w.signal(false));
+        self.edit_modes.insert(workspace, mode);
+        mode
+    }
+
+    pub fn is_editing(&self, workspace: u8) -> bool {
+        self.edit_modes
+            .get(&workspace)
+            .is_some_and(|&mode| self.peek(mode) == Some(true))
+    }
+
     pub fn set_edit_mode(&mut self, on: bool) {
-        self.shell.push(ShellRequest::SetEditMode(on));
+        self.set_workspace_edit_mode(self.location.workspace, on);
+    }
+
+    pub fn set_workspace_edit_mode(&mut self, workspace: u8, on: bool) {
+        self.shell.push(ShellRequest::SetEditMode { workspace, on });
     }
 
     pub fn workspace_control(

@@ -82,7 +82,7 @@ pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, item: ItemId)
         ] {
             small(w, col, name, move |w| w.stage_command(cmd));
         }
-        let tab = t.panel.tab;
+        let tab = t.panel(w).tab;
         small(w, col, EDIT_BINDING, move |w| {
             w.set(tab, crate::edit::Tab::Areas)
         });
@@ -154,7 +154,8 @@ pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, item: ItemId)
         },
     );
     steps(w, col, Some(&host), item);
-    appearance(w, col, &host, item, t.panel.item.get());
+    let panel = t.panel(w);
+    appearance(w, col, &host, item, panel.item.get());
     rooms(w, col, &host, item);
 }
 

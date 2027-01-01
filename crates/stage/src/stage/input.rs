@@ -320,7 +320,6 @@ pub(crate) struct ModeTrial {
 pub(crate) struct Seat {
     records: records::Gestures,
     pub router: Router<RoutedEv>,
-    pub mode: Mode,
     pub mods: Mods,
     pub output: usize,
     pub pos: [f64; 2],
@@ -504,7 +503,6 @@ impl Default for Seat {
             program_drag: false,
             before: Target::None,
             router: Router::default(),
-            mode: Mode::Normal,
             mods: Mods::default(),
             output: 0,
             pos: [0.0, 0.0],
@@ -788,7 +786,7 @@ impl<H: Host> Stage<H> {
                 return Some(h);
             }
             if !view.is_overlay() {
-                if self.seat.mode == Mode::Normal
+                if self.output_mode(o) == Mode::Normal
                     && let Some(hv) = self.hole_view_at(o, pos)
                     && let Some(h) = self.hit_in_view(o, hv, self.view_point(hv, pos), test, held)
                     && (test != HitTest::Wheel
@@ -920,6 +918,7 @@ impl<H: Host> Stage<H> {
                     .items
                     .get(item as usize)
                     .and_then(|it| it.hits.for_flipped(flipped));
+                let edit = self.workspace_mode(self.row_workspace(row)) == Mode::Edit;
                 let drag_interior = test == HitTest::Drag
                     && map.is_some_and(|m| m.flags() & hit_flags::DRAG_INTERIOR != 0);
                 let below_live = lod < Lod::Live;
@@ -932,7 +931,7 @@ impl<H: Host> Stage<H> {
                         }
                         let body = match map {
                             Some(map) if !map.is_empty() => {
-                                self.region_at(map, local, false, held).is_some()
+                                self.region_at(map, local, edit, false, held).is_some()
                             }
                             _ => true,
                         };
@@ -950,10 +949,10 @@ impl<H: Host> Stage<H> {
                     }
                 };
                 let region = if test == HitTest::Wheel {
-                    self.region_at(map, local, true, None)
-                        .or_else(|| self.region_at(map, local, false, None))
+                    self.region_at(map, local, edit, true, None)
+                        .or_else(|| self.region_at(map, local, edit, false, None))
                 } else {
-                    self.region_at(map, local, false, held)
+                    self.region_at(map, local, edit, false, held)
                 };
                 if region.is_none() && !picker && !drag_interior {
                     return None;
@@ -980,7 +979,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn edit_grab(&self, o: usize, hit: &Hit) -> bool {
-        self.seat.mode == Mode::Edit
+        self.output_mode(o) == Mode::Edit
             && match *hit {
                 Hit::Item { item, .. } => !self.has_edit_body(o, item),
                 Hit::Window { window, .. } => !self.window_focused_or_panel(window),
@@ -992,6 +991,7 @@ impl<H: Host> Stage<H> {
         &self,
         map: &HitMap,
         p: [f32; 2],
+        edit: bool,
         wheel: bool,
         held: Option<&HeldBack>,
     ) -> Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)> {
@@ -1007,7 +1007,6 @@ impl<H: Host> Stage<H> {
                 .and_then(|xf| invert(&xf))
                 .map(|inv| apply(&inv, p))
         };
-        let edit = self.seat.mode == Mode::Edit;
         for r in map.regions().iter().rev() {
             if r.flags & hit_flags::PASS != 0 {
                 continue;
@@ -2749,7 +2748,7 @@ impl<H: Host> Stage<H> {
                         }
                     }
                     Some(Hit::Item { .. })
-                        if self.seat.mode == Mode::Edit
+                        if self.output_mode(o) == Mode::Edit
                             && self.seat.grab == Grab::None
                             && !self
                                 .seat
@@ -3367,7 +3366,7 @@ impl<H: Host> Stage<H> {
         self.seat.drag_button = 0;
         let drag = self.seat.bindings.drag(self.seat.mods, btn);
         let test = if (btn == button::RIGHT && self.seat.mods.0 & Mods::CTRL == 0)
-            || (btn == button::LEFT && self.seat.mode == Mode::Edit)
+            || (btn == button::LEFT && self.output_mode(o) == Mode::Edit)
             || drag.is_some()
         {
             HitTest::Drag
@@ -3418,7 +3417,7 @@ impl<H: Host> Stage<H> {
         let g = if matches!(hit, Hit::Item { row, .. } if self.workspace_control_locked(row)) {
             Gesture::Content
         } else {
-            gesture::decide(self.seat.mode, btn, self.seat.mods, under, drag)
+            gesture::decide(self.output_mode(o), btn, self.seat.mods, under, drag)
         };
         let menu = btn == button::RIGHT
             && drag.is_none()
@@ -4024,7 +4023,7 @@ impl<H: Host> Stage<H> {
             Grab::Look { view, .. } => self.camera_looking(view, false),
             Grab::Pan { .. } => {
                 if btn == button::LEFT
-                    && self.seat.mode == Mode::Edit
+                    && self.output_mode(o) == Mode::Edit
                     && self.released_as_click(pos)
                 {
                     self.clear_selection();
@@ -5458,13 +5457,6 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn send_ui(&mut self, ev: UiEvent) {
         self.links.ui_tx.send(ev);
-    }
-
-    pub fn set_mode(&mut self, mode: Mode) {
-        if self.seat.mode != mode {
-            self.cancel_record_input();
-        }
-        self.seat.mode = mode;
     }
 
     pub fn set_mods(&mut self, mods: Mods) {

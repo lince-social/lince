@@ -86,7 +86,8 @@ impl<H: Host> Stage<H> {
     }
 
     pub(super) fn step_command(&mut self, cmd: u32) {
-        let edit_size = self.screen.edit && cmd != command::ROW_HEIGHT_NEXT;
+        let edit_size = self.active_mode() == crate::input::gesture::Mode::Edit
+            && cmd != command::ROW_HEIGHT_NEXT;
         let Some(row) = self.command_target(edit_size) else {
             return;
         };

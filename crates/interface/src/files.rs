@@ -469,7 +469,8 @@ fn run_command(w: &mut World, path: &str) -> Result<(), Arc<str>> {
         .ok_or_else(|| Arc::<str>::from(operation::EXACT))?;
     let m = p.workspace.model();
     if let Some((_, _, tab)) = palette::COMMANDS.iter().find(|(c, _, _)| *c == path) {
-        w.set(p.workspace.panel_state().tab, *tab);
+        let panel = p.workspace.panel_state(w);
+        w.set(panel.tab, *tab);
         w.set_edit_mode(true);
         return Ok(());
     }

@@ -1,4 +1,5 @@
 use crate::host::Host;
+use crate::input::gesture::Mode;
 use crate::input::route::Target;
 use crate::shell::placements::{Authority, ContentRef, Pose, Row, pl_flags};
 use crate::stage::{ProgramEv, Stage};
@@ -78,7 +79,6 @@ pub(crate) struct Screen {
     popups: Vec<PopupRec>,
     tooltips: Vec<TooltipRec>,
     tip_hover: Option<(ItemId, NodeRef, u32, bool)>,
-    pub edit: bool,
     pub modal: Option<ItemId>,
     pub capture: Option<ItemId>,
     pub grants: crate::shell::declare::ItemGrants,
@@ -196,7 +196,7 @@ impl<H: Host> Stage<H> {
 
     pub fn work_rect(&self, output: usize) -> Option<[f32; 4]> {
         let mut r = self.screen_rect(output, CoverRect::Usable)?;
-        if self.screen.edit {
+        if self.output_mode(output) == Mode::Edit {
             let panel = self.screen.controls.iter().find_map(|(&row, role)| {
                 if !matches!(role, WorkspaceControl::Panel { .. })
                     || self.output_for_row(row, None) != Some(output)
@@ -884,7 +884,7 @@ impl<H: Host> Stage<H> {
         };
         let shown = match v {
             Visible::Always => true,
-            Visible::EditMode => self.screen.edit,
+            Visible::EditMode => self.workspace_mode(self.row_workspace(row)) == Mode::Edit,
             Visible::Shown(b) => b,
         };
         let shown = shown && !self.hidden_with_window(row) && !self.held_hidden(row);
@@ -1050,15 +1050,13 @@ impl<H: Host> Stage<H> {
                 r.until = None;
                 self.screen.reveals.insert(row, r);
             }
+            let edit = self.workspace_mode(self.row_workspace(row)) == Mode::Edit;
             let held = match self.screen.controls.get(&row) {
                 Some(WorkspaceControl::Drawer) => focus.is_some() && focus == item,
-                Some(WorkspaceControl::Toolbar) => self.screen.edit,
+                Some(WorkspaceControl::Toolbar) => edit,
                 _ => {
-                    self.screen.edit
-                        || focus.is_some()
-                            && (focus == item
-                                || focus == Some(r.trigger)
-                                || sibling == Some(r.trigger))
+                    edit || focus.is_some()
+                        && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger))
                 }
             };
             let shown =
@@ -1172,35 +1170,62 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn edit_workspace_controls(&mut self, workspace: Option<u8>) {
-        self.screen.editing_controls = workspace.filter(|_| self.screen.edit);
+        self.screen.editing_controls =
+            workspace.filter(|&ws| self.workspace_mode(ws) == Mode::Edit);
         let rows = self.seat.selection.rows().to_vec();
         if self.set_selected(&rows) {
             self.selection_changed();
         }
     }
 
+    pub(crate) fn workspace_mode(&self, workspace: u8) -> Mode {
+        self.shell
+            .workspaces
+            .get(workspace as usize)
+            .map_or(Mode::Normal, |ws| ws.mode)
+    }
+
+    pub(crate) fn output_mode(&self, output: usize) -> Mode {
+        self.shown_workspace(output)
+            .map_or(Mode::Normal, |ws| self.workspace_mode(ws))
+    }
+
+    pub(crate) fn active_mode(&self) -> Mode {
+        self.output_mode(self.active_output())
+    }
+
     pub fn set_edit_mode(&mut self, on: bool) {
-        if !on && self.screen.edit && !self.spatial_may_leave_edit() {
+        if let Some(workspace) = self.active_workspace() {
+            self.set_workspace_edit_mode(workspace, on);
+        }
+    }
+
+    pub(crate) fn set_workspace_edit_mode(&mut self, workspace: u8, on: bool) {
+        let mode = if on { Mode::Edit } else { Mode::Normal };
+        if self
+            .shell
+            .workspaces
+            .get(workspace as usize)
+            .is_none_or(|ws| ws.mode == mode)
+            || !on && !self.spatial_may_leave_edit(workspace)
+        {
             return;
         }
-        self.set_mode(if on {
-            crate::input::gesture::Mode::Edit
-        } else {
-            crate::input::gesture::Mode::Normal
-        });
-        if self.screen.edit == on {
-            return;
+        self.shell.workspaces[workspace as usize].mode = mode;
+        if self.active_workspace() == Some(workspace) {
+            self.cancel_record_input();
+            if on {
+                self.release_workspace_focus();
+            }
         }
-        self.screen.edit = on;
-        if on {
-            self.release_workspace_focus();
+        if self.screen.editing_controls == Some(workspace) {
+            self.edit_workspace_controls(None);
         }
-        self.edit_workspace_controls(None);
         let rows: Vec<Row> = self
             .screen
             .visible
             .iter()
-            .filter(|(_, v)| **v == Visible::EditMode)
+            .filter(|(r, v)| **v == Visible::EditMode && self.row_workspace(**r) == workspace)
             .map(|(r, _)| *r)
             .collect();
         for row in rows {
@@ -1208,7 +1233,10 @@ impl<H: Host> Stage<H> {
         }
         self.update_reveals(now_ns());
         self.work_rect_changed();
-        self.send_ui(UiEvent::Mode { edit: on });
+        self.send_ui(UiEvent::Mode {
+            workspace,
+            edit: on,
+        });
         self.area_watch_follow();
     }
 
@@ -2388,6 +2416,68 @@ mod tests {
             s.set_reveal(panel, handle, 100);
             assert!(s.shell.placements.hidden(row));
             assert!(!s.shell.placements.hidden(mark));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn edit_panels_and_work_areas_follow_each_canvas_across_monitors() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let mut cfg = NullStageConfig::default();
+        let mut other = cfg.outputs[0].clone();
+        other.name = "External".into();
+        cfg.outputs.push(other);
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _, ()) = spawn_null(cfg, ends, |s| {
+            let (a, b, c) = (s.add_workspace(), s.add_workspace(), s.add_workspace());
+            let left = s.add_view(0, a);
+            s.add_view(1, b);
+            let [first, second] = [a, b].map(|ws| {
+                let panel = s
+                    .add_item(
+                        ws,
+                        Pose::flat(0., 0.),
+                        [210., 320., 0.],
+                        0,
+                        Authority::Authored,
+                    )
+                    .unwrap();
+                s.set_item_pin(panel, Some(ScreenPin::at([0., 0.])));
+                s.set_workspace_control(
+                    panel,
+                    WorkspaceControl::Panel {
+                        width: 420,
+                        reserve: 52,
+                    },
+                );
+                s.set_visible(panel, Visible::EditMode);
+                s.item_row(panel).unwrap()
+            });
+            let full = s.work_rect(0).unwrap();
+            s.activate_output(0);
+            s.set_edit_mode(true);
+            assert!(!s.shell.placements.hidden(first));
+            assert!(s.shell.placements.hidden(second));
+            assert!(s.work_rect(0).unwrap()[2] < full[2]);
+            assert_eq!(s.work_rect(1), Some(full));
+            s.activate_output(1);
+            assert_eq!(s.active_mode(), Mode::Normal);
+            s.set_edit_mode(true);
+            assert!(!s.shell.placements.hidden(first));
+            assert!(!s.shell.placements.hidden(second));
+            assert!(s.set_view_workspace(left, c));
+            assert_eq!(s.active_mode(), Mode::Normal);
+            assert_eq!(s.work_rect(0), Some(full));
+            assert_eq!(s.output_mode(1), Mode::Edit);
+            assert!(s.set_view_workspace(left, a));
+            assert_eq!(s.active_mode(), Mode::Edit);
+            s.set_edit_mode(false);
+            assert!(s.shell.placements.hidden(first));
+            assert!(!s.shell.placements.hidden(second));
+            assert_eq!(s.work_rect(0), Some(full));
+            assert!(s.work_rect(1).unwrap()[2] < full[2]);
         })
         .unwrap();
         stage.stop().unwrap();

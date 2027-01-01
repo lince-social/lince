@@ -268,7 +268,8 @@ fn op_commands_open_the_edit_panel_or_run_and_escape_closes() {
     rig.focus(f);
     rig.press(keysym::RETURN);
     assert!(ws.edit_mode(&rig.d.c.w));
-    assert_eq!(rig.d.c.w.peek(ws.panel_state().tab), Some(Tab::Shortcuts));
+    let panel = ws.panel_state(rig.w());
+    assert_eq!(rig.w().peek(panel.tab), Some(Tab::Shortcuts));
     assert!(!rig.shown(items.palette));
     ws.open_palette(rig.w(), items.palette);
     rig.pump();

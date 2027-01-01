@@ -389,7 +389,8 @@ impl<H: Host> Stage<H> {
         let t0 = now_ns();
         let aspect = size[0] / size[1].max(1.0);
         let input = self.take_camera_input(vi, t_present);
-        let edit = self.seat.mode == Mode::Edit;
+        let workspace = self.shell.views[vi as usize].workspace;
+        let edit = self.workspace_mode(workspace) == Mode::Edit;
         let Spatial { views, worlds, .. } = &mut self.spatial;
         let sv = &mut views[k];
         sv.ctl.calls += 1;
@@ -422,7 +423,6 @@ impl<H: Host> Stage<H> {
         let dt = (t_present.saturating_sub(since).min(MAX_STEP_NS) as f64 * 1e-9) as f32;
         let s = step(&sv.camera, &input, dt, px_per_logical);
         let previous = sv.camera;
-        let workspace = self.shell.views[vi as usize].workspace;
         let scene = worlds.get(sv.world);
         let colliders = scene.and_then(|w| w.colliders.as_deref());
         let loading = scene
@@ -556,7 +556,7 @@ impl<H: Host> Stage<H> {
             } else {
                 command::CAMERA_FORWARD + held.trailing_zeros()
             };
-            self.set_edit_mode(true);
+            self.set_workspace_edit_mode(workspace, true);
             self.send_ui(UiEvent::CommandRefused {
                 command: cmd,
                 reason: NO_CLEAR_POSITION.into(),
@@ -666,12 +666,15 @@ impl<H: Host> Stage<H> {
         changed
     }
 
-    pub(crate) fn spatial_may_leave_edit(&mut self) -> bool {
+    pub(crate) fn spatial_may_leave_edit(&mut self, workspace: u8) -> bool {
         let now = now_ns();
         let mut stuck = false;
         let mut moved: Vec<u32> = Vec::new();
         let Spatial { views, worlds, .. } = &mut self.spatial;
         for sv in views.iter_mut() {
+            if self.shell.views[sv.view as usize].workspace != workspace {
+                continue;
+            }
             let Some(c) = worlds.get(sv.world).and_then(|w| w.colliders.as_deref()) else {
                 continue;
             };

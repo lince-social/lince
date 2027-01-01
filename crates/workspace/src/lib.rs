@@ -109,7 +109,6 @@ pub struct DefaultElement {
 struct Shared {
     env: Env,
     model: Rc<model::Model>,
-    panel: Rc<edit::PanelState>,
     palettes: PerItem<palette::PaletteState>,
     dialogs: PerItem<confirm::ConfirmState>,
     tooltips: PerItem<tooltip::TooltipState>,
@@ -151,7 +150,6 @@ impl Workspace {
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
         let model = Rc::new(model::Model::new(w, scope));
-        let panel = w.within(scope, |w| Rc::new(edit::PanelState::new(w)));
         let next_sub = Cell::new(env.catalogue_sub);
         let tutorial = w.within(scope, tutorial::TutorialState::new);
         let responding = w.within(scope, |w| Rc::new(responding::RespondingState::new(w)));
@@ -162,7 +160,6 @@ impl Workspace {
             shared: Rc::new(Shared {
                 env,
                 model,
-                panel,
                 palettes: PerItem::default(),
                 dialogs: PerItem::default(),
                 tooltips: PerItem::default(),
@@ -184,7 +181,6 @@ impl Workspace {
             w,
             scope,
             &ws.shared.model,
-            &ws.shared.panel,
             &ws.shared.tabs,
         );
         let (m, st) = (ws.shared.model.clone(), ws.shared.responding.clone());
@@ -355,7 +351,7 @@ impl Workspace {
             (Kind::Toolbar, Some(bell)) => {
                 let m = self.model();
                 m.toolbar_bells.borrow_mut().insert(item);
-                toolbar::toolbar(m.clone(), m.edit, workspace, Some(bell))
+                toolbar::toolbar(m, workspace, Some(bell))
             }
             _ => self.builder_in(kind, workspace),
         };
@@ -375,19 +371,28 @@ impl Workspace {
             .map(|(_, i, _)| *i)
     }
 
-    fn local(&self, w: &World, f: impl Fn(Kind) -> bool) -> Option<ItemId> {
+    fn in_workspace(&self, workspace: u8, f: impl Fn(Kind) -> bool) -> Option<ItemId> {
         self.shared
             .declared
             .borrow()
             .iter()
-            .find(|(k, _, ws)| *ws == w.location.workspace && f(*k))
+            .find(|(k, _, ws)| *ws == workspace && f(*k))
             .map(|(_, i, _)| *i)
     }
 
     fn listen(&self, w: &mut World) {
         let ws = self.clone();
         w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
-            ShellEvent::Mode { edit } => ws.set_edit_mode(w, *edit),
+            ShellEvent::Mode { workspace, edit } => {
+                if *edit {
+                    let panel = ws.in_workspace(*workspace, |k| k == Kind::EditPanel);
+                    if let Some(panel) = panel {
+                        w.build_item(panel);
+                    }
+                } else if w.peek(ws.shared.model.editing_controls) == Some(Some(*workspace)) {
+                    w.set(ws.shared.model.editing_controls, None);
+                }
+            }
             ShellEvent::CanvasView { workspace, zoom, tiled, .. } => {
                 let m = &ws.shared.model;
                 let view = (*zoom, *tiled);
@@ -487,7 +492,9 @@ impl Workspace {
         w.on_command(
             command::OPEN_OPERATION,
             Rc::new(move |w: &mut World, item, _seq| {
-                if let Some(p) = item.or_else(|| ws.local(w, |k| k == Kind::Palette)) {
+                if let Some(p) =
+                    item.or_else(|| ws.in_workspace(w.location.workspace, |k| k == Kind::Palette))
+                {
                     ws.open_palette(w, p);
                 }
             }),
@@ -496,7 +503,9 @@ impl Workspace {
         w.on_command(
             command::OPEN_OVERVIEW,
             Rc::new(move |w: &mut World, item, _seq| {
-                if let Some(o) = item.or_else(|| ws.local(w, |k| matches!(k, Kind::Overview { .. }))) {
+                if let Some(o) = item.or_else(|| {
+                    ws.in_workspace(w.location.workspace, |k| matches!(k, Kind::Overview { .. }))
+                }) {
                     ws.open_overview(w, o);
                 }
             }),
@@ -505,7 +514,9 @@ impl Workspace {
         let (root, opened) = (w.rt.root(), w.rt.event_name(overview::OPEN_EVENT));
         w.within(root, |w| {
             w.listen(opened, move |w, _| {
-                if let Some(o) = ws.local(w, |k| matches!(k, Kind::Overview { .. })) {
+                if let Some(o) =
+                    ws.in_workspace(w.location.workspace, |k| matches!(k, Kind::Overview { .. }))
+                {
                     ws.open_overview(w, o);
                 }
             });
@@ -637,10 +648,19 @@ impl Workspace {
             Show::Always => w.set_visible(item, Visible::Always),
             Show::EditMode => w.set_visible(item, Visible::EditMode),
             Show::OnRequest => w.set_visible(item, Visible::Shown(false)),
-            Show::RevealedBy(kind, ms) => match self.first(|k| k == kind) {
-                Some(trigger) => w.reveal(item, trigger, ms),
-                None => w.set_visible(item, Visible::Always),
-            },
+            Show::RevealedBy(kind, ms) => {
+                let workspace = self
+                    .shared
+                    .declared
+                    .borrow()
+                    .iter()
+                    .find(|d| d.1 == item)
+                    .map_or(w.location.workspace, |d| d.2);
+                match self.in_workspace(workspace, |k| k == kind) {
+                    Some(trigger) => w.reveal(item, trigger, ms),
+                    None => w.set_visible(item, Visible::Always),
+                }
+            }
         }
     }
 
@@ -652,13 +672,14 @@ impl Workspace {
         let s = self.shared.clone();
         let m = s.model.clone();
         match kind {
-            Kind::Toolbar => toolbar::toolbar(m.clone(), m.edit, workspace, None),
+            Kind::Toolbar => toolbar::toolbar(m, workspace, None),
             Kind::ToolbarButton(control) => toolbar::standalone(m, workspace, control, None),
-            Kind::CornerMark => toolbar::corner(toolbar::CORNER_COLOUR),
-            Kind::EditPanel => edit::panel(m.clone(), m.edit, s.panel.clone(), workspace),
+            Kind::CornerMark => toolbar::corner(toolbar::CORNER_COLOUR, workspace),
+            Kind::EditPanel => edit::panel(m, workspace),
             Kind::Palette => Rc::new(move |w: &mut World, item, root| {
                 let st = s.palette(w, item);
-                palette::palette(s.model.clone(), s.panel.clone(), st)(w, item, root)
+                let panel = s.model.panel(w, workspace);
+                palette::palette(s.model.clone(), panel, st)(w, item, root)
             }),
             Kind::DeleteDialog => Rc::new(move |w: &mut World, item, root| {
                 let st = s.dialog(w, item);
@@ -678,17 +699,14 @@ impl Workspace {
     }
 
     pub fn set_edit_mode(&self, w: &mut World, on: bool) {
-        if on && let Some(panel) = self.local(w, |k| k == Kind::EditPanel) {
-            w.build_item(panel);
-        }
-        if !on {
-            w.set(self.shared.model.editing_controls, None);
-        }
-        w.set(self.shared.model.edit, on);
+        w.shell_event(&ShellEvent::Mode {
+            workspace: w.location.workspace,
+            edit: on,
+        });
     }
 
     pub fn edit_mode(&self, w: &World) -> bool {
-        w.peek(self.shared.model.edit).unwrap_or(false)
+        w.is_editing(w.location.workspace)
     }
 
     pub fn open_palette(&self, w: &mut World, item: ItemId) {
@@ -822,11 +840,12 @@ impl Workspace {
     }
 
     pub fn capture_key(&self, w: &mut World, chord: keys::Chord) {
-        shortcuts::capture(w, &self.shared.panel.editor, &self.shared.model, chord);
+        let panel = self.panel_state(w);
+        shortcuts::capture(w, &panel.editor, &self.shared.model, chord);
     }
 
-    pub fn panel_state(&self) -> Rc<edit::PanelState> {
-        self.shared.panel.clone()
+    pub fn panel_state(&self, w: &mut World) -> Rc<edit::PanelState> {
+        self.shared.model.panel(w, w.location.workspace)
     }
 
     pub fn forget_controls(&self, w: &mut World, items: &[ItemId]) {

@@ -25,15 +25,13 @@ impl Default for AreaWatch {
 
 impl<H: Host> Stage<H> {
     pub(crate) fn area_watch_follow(&mut self) {
-        let want = if self.screen.edit && super::overlay::enabled() {
+        let want = if super::overlay::enabled() {
             self.selection().into_iter().find_map(|item| {
                 let area = self.cards.drawn_area_of(item)?;
                 let row = self.item_row(item)?;
-                Some((
-                    item,
-                    area,
-                    *self.shell.placements.workspace.get(row as usize)?,
-                ))
+                let ws = self.row_workspace(row);
+                (self.workspace_mode(ws) == crate::input::gesture::Mode::Edit)
+                    .then_some((item, area, ws))
             })
         } else {
             None

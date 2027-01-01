@@ -23,11 +23,9 @@ pub struct Sands {
 }
 
 impl Sands {
-    pub fn install(w: &mut World) -> Sands {
-        let sands: Rc<sand::Store> = Rc::default();
-        sands.follow_mode(w);
+    pub fn install(_w: &mut World) -> Sands {
         Sands {
-            sands,
+            sands: Rc::default(),
             media: Rc::default(),
         }
     }

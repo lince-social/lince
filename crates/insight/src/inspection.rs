@@ -54,7 +54,8 @@ impl State {
     pub fn inspected(&self, w: &mut World, workspace: u8) -> Option<ItemId> {
         let t = self.toggles(w, workspace);
         let on = w.get(t);
-        if !w.get(self.selection.edit) {
+        let edit = w.edit_signal(workspace);
+        if !w.get(edit) {
             return None;
         }
         if on[CLICK]
@@ -176,7 +177,8 @@ pub fn marks(w: &mut World, st: &State, workspace: u8) -> Vec<OverlayShape> {
     let t = st.toggles(w, workspace);
     let on = w.get(t);
     let mut shapes = Vec::new();
-    if !w.get(st.selection.edit) {
+    let edit = w.edit_signal(workspace);
+    if !w.get(edit) {
         return shapes;
     }
     let inspected = if on[CLICK] || on[HOVER] {
@@ -291,7 +293,8 @@ pub fn toggles(w: &mut World, st: &Rc<State>, row: NodeIdx, workspace: u8) {
         move |w| {
             let on = w.get(t);
             let mut lines: Vec<(Arc<str>, bool)> = Vec::new();
-            if !w.get(st1.selection.edit) {
+            let edit = w.edit_signal(workspace);
+            if !w.get(edit) {
                 return lines;
             }
             if on[CLICK] || on[HOVER] {

@@ -385,7 +385,7 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     let root = w.rt.root();
     let edit_opened = w.rt.event_name(notifications::EDIT_MODE_OPENED);
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
-        if let ShellEvent::Mode { edit: true } = ev {
+        if let ShellEvent::Mode { edit: true, .. } = ev {
             w.emit(root, edit_opened, Rc::new(()));
         }
     }));
@@ -397,7 +397,7 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     w.within(root, |w| {
         w.listen(information, |w, _| {
             if let Some(p) = w.ext::<crate::store::Placing>() {
-                let panel = p.workspace.panel_state();
+                let panel = p.workspace.panel_state(w);
                 w.set(panel.tab, lince_workspace::edit::Tab::Information);
             }
             w.set_edit_mode(true);

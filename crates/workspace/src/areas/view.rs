@@ -450,7 +450,7 @@ fn remove_button(
     let glyph = icon::glyph(w, button, Icon::Delete, 0.0, 0);
     let a = areas.clone();
     look::make_button(w, button, Some(REMOVE_BEHAVIOUR.into()), move |w| {
-        if w.peek(a.edit).unwrap_or(false) {
+        if a.entry(item).is_some_and(|e| w.is_editing(e.workspace)) {
             a.edit(w, item, |s| b.remove(s));
         }
     });
@@ -482,7 +482,7 @@ pub const REMOVE_BEHAVIOUR: &str = "Remove behavior";
 
 pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        let edit = areas.edit;
+        let edit = w.edit_signal(entry.workspace);
         w.effect(move |w| {
             let body = if w.get(edit) {
                 BodyHit::Whole
@@ -519,7 +519,7 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
             let spec = w.get(e.spec);
             let size = w.item_size(item);
             let selected = w.with(a.selection, |s| s.contains(&item));
-            let strokes: Rc<[Stroke]> = if w.get(a.edit) {
+            let strokes: Rc<[Stroke]> = if w.get(edit) {
                 lines(&spec, size, selected).into()
             } else {
                 Rc::from(Vec::new())
@@ -541,7 +541,7 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
         w.effect(move |w| {
             let spec = w.get(e.spec);
             let size = w.item_size(item);
-            if !w.get(a.edit) {
+            if !w.get(edit) {
                 return;
             }
             let rows = behaviour_rows(&spec);
@@ -622,9 +622,8 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
             .gap(2.0),
             Visual::NONE,
         );
-        let a = areas.clone();
         w.effect(move |w| {
-            let on = w.get(a.edit);
+            let on = w.get(edit);
             w.untrack(|w| {
                 w.set_visual(
                     plate,
@@ -635,13 +634,13 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
                 )
             });
         });
-        let (a, e) = (areas.clone(), entry.clone());
+        let e = entry.clone();
         let label = w.bound_label(
             plate,
             LayoutStyle::default(),
             look::text(SMALL, LINE),
             move |w| {
-                if w.get(a.edit) {
+                if w.get(edit) {
                     w.with(e.spec, |s| format!("{} · {}", s.name, s.effects()).into())
                 } else {
                     Arc::from("")

@@ -327,10 +327,8 @@ fn configure(w: &mut World, shared: &Live, slot: usize) {
     let areas = crate::areas::install(w);
     w.set(areas.chosen, Some(item));
     w.select(vec![item]);
-    w.set(
-        placing.workspace.panel_state().tab,
-        lince_workspace::edit::Tab::Areas,
-    );
+    let panel = placing.workspace.panel_state(w);
+    w.set(panel.tab, lince_workspace::edit::Tab::Areas);
     placing.workspace.set_edit_mode(w, true);
     w.set_edit_mode(true);
 }

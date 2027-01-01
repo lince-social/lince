@@ -1976,7 +1976,10 @@ fn shell_events_modifier_keys_and_the_tracked_focus() {
     d.attach();
     d.click(Role::Button, "First").unwrap();
     d.press_key(lince_content::text::keys::keysym::TAB, Mods(Mods::SHIFT));
-    d.send(UiEvent::Mode { edit: true });
+    d.send(UiEvent::Mode {
+        workspace: 0,
+        edit: true,
+    });
     d.send(UiEvent::PopupDismissed { popup: 9 });
     d.send(UiEvent::DeleteRequest {
         items: vec![4, 5],
@@ -1991,7 +1994,8 @@ fn shell_events_modifier_keys_and_the_tracked_focus() {
             "the tracked read ran on the focus change: {seen:?}"
         );
         assert!(
-            seen.iter().any(|s| s.contains("Mode { edit: true }")),
+            seen.iter()
+                .any(|s| s.contains("Mode { workspace: 0, edit: true }")),
             "{seen:?}"
         );
         assert!(
@@ -2019,11 +2023,13 @@ fn shell_events_modifier_keys_and_the_tracked_focus() {
     d.pump();
     let (_, slot, rect) = d.c.w.region_of(first).unwrap();
     assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Popup { popup: 30, anchor: 1, slot: s, rect: q, .. } if *s == slot && *q == rect)), "{:?}", d.shell);
-    assert!(
-        d.shell
-            .iter()
-            .any(|r| matches!(r, lince_wire::ShellRequest::SetEditMode(true)))
-    );
+    assert!(d.shell.iter().any(|r| matches!(
+        r,
+        lince_wire::ShellRequest::SetEditMode {
+            workspace: 0,
+            on: true
+        }
+    )));
     let map = d.items[&1].hit.last().unwrap().0.clone();
     assert!(
         map.regions()

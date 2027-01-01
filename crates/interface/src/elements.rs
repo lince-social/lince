@@ -974,7 +974,10 @@ mod tests {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
             let components = declare(&mut c.w, &declared, 0);
             c.w.on_shell(Rc::new(move |w, ev| {
-                if matches!(ev, lince_content::world::ShellEvent::Mode { edit: true }) {
+                if matches!(
+                    ev,
+                    lince_content::world::ShellEvent::Mode { edit: true, .. }
+                ) {
                     components.model().edit_controls(w, Some(0));
                 }
             }));

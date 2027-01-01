@@ -278,7 +278,7 @@ fn buttons(
         controls::open_page(w, &item_controls, controls::Page::Controls)
     });
     if let Placed::Item(item) = target {
-        let panel = t.panel.clone();
+        let panel = t.panel(w);
         button(w, card, Icon::Palette, CUSTOMIZE, move |w| {
             panel.customize_sand(w, item)
         });
@@ -288,7 +288,7 @@ fn buttons(
         Placed::Window(_) => false,
     };
     if area {
-        let tab = t.panel.tab;
+        let tab = t.panel(w).tab;
         button(w, card, Icon::General, AREA.1, move |w| {
             w.set(tab, Tab::Areas)
         });

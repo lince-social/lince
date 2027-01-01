@@ -392,13 +392,16 @@ fn shell_items_cover_the_usable_rectangle_follow_edit_mode_stack_by_layer_and_an
     let visible = |stage: &mut StageHandle| stage.probe(1).expect("probe").visible.len();
     wait("panel hidden", || visible(&mut stage) == 2);
     send(&mut content, 4, |t| {
-        t.shell.push(ShellRequest::SetEditMode(true))
+        t.shell.push(ShellRequest::SetEditMode {
+            workspace: 0,
+            on: true,
+        })
     });
     wait("panel shown", || visible(&mut stage) == 3);
     let mut mode = false;
     wait("the mode event", || {
         while let Some(e) = content.ui_rx.recv() {
-            mode |= matches!(e, UiEvent::Mode { edit: true });
+            mode |= matches!(e, UiEvent::Mode { edit: true, .. });
         }
         mode
     });
@@ -497,11 +500,14 @@ fn the_edit_panel_takes_the_left_of_the_work_rectangle_and_camera_follow_centres
     let centre = |stage: &mut StageHandle| stage.probe(0).expect("probe").centre;
     let near = |c: [f64; 2], x: f64, y: f64| (c[0] - x).abs() < 0.6 && (c[1] - y).abs() < 0.6;
     send(&mut content, 2, |t| {
-        t.shell.push(ShellRequest::SetEditMode(true))
+        t.shell.push(ShellRequest::SetEditMode {
+            workspace: 0,
+            on: true,
+        })
     });
     wait("edit mode released the previous focus", || {
         while let Some(ev) = content.ui_rx.recv() {
-            if matches!(ev, UiEvent::Mode { edit: true }) {
+            if matches!(ev, UiEvent::Mode { edit: true, .. }) {
                 return true;
             }
         }
@@ -512,7 +518,10 @@ fn the_edit_panel_takes_the_left_of_the_work_rectangle_and_camera_follow_centres
         near(centre(&mut stage), -210.0, 0.0)
     });
     send(&mut content, 3, |t| {
-        t.shell.push(ShellRequest::SetEditMode(false))
+        t.shell.push(ShellRequest::SetEditMode {
+            workspace: 0,
+            on: false,
+        })
     });
     wait("centred", || near(centre(&mut stage), 0.0, 0.0));
     stage.send(StageCtl::Usable {

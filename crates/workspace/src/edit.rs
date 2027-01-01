@@ -166,8 +166,10 @@ pub fn panel_control(width: f32) -> lince_content::vocab::WorkspaceControl {
     }
 }
 
-pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace: u8) -> Builder {
+pub fn panel(model: Rc<Model>, workspace: u8) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        let edit = w.edit_signal(workspace);
+        let st = model.panel(w, workspace);
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
@@ -284,7 +286,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
             head,
             Icon::Close,
             look::tr(look::Tr::CloseEditMode),
-            |w| w.set_edit_mode(false),
+            move |w| w.set_workspace_edit_mode(workspace, false),
         );
         w.set_navigates(close, true);
         let body = w.node(
@@ -410,7 +412,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         let mut was = false;
         w.effect(move |w| {
             let on = w.get(edit);
-            if on && !was {
+            if on && !was && w.location.workspace == workspace {
                 let t = w.untrack(|w| w.peek(s.tab).unwrap_or(Tab::General));
                 if let Some(b) = s.tab_button(t) {
                     w.untrack(|w| w.set_focus(Some(b)));
@@ -962,7 +964,10 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8, tab: Sign
     w.effect(move |w| {
         let sel = w.get(m1.selection);
         let wins = w.get(m1.selection_windows);
-        if sel.is_empty() && wins.is_empty() {
+        if w.get(m1.selection_workspace)
+            .is_some_and(|ws| ws != workspace)
+            || sel.is_empty() && wins.is_empty()
+        {
             look::paragraph(w, holder, SMALL, MUTED, NOTHING_SELECTED);
             return;
         }

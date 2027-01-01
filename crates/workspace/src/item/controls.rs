@@ -136,7 +136,7 @@ pub fn open_behavior(w: &mut World) -> Result<(), &'static str> {
     if w.ext::<properties::Behaviors>().is_none() {
         return Err("The behavior editor is unavailable in this view.");
     }
-    if !w.peek(t.model.edit).unwrap_or(false) || t.subject(w).is_none() {
+    if !w.is_editing(t.model.selected_workspace(w)) || t.subject(w).is_none() {
         return Err(unavailable);
     }
     open_page(w, &t, Page::Behavior);

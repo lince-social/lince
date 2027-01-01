@@ -52,6 +52,14 @@ impl<H: Host> Stage<H> {
         if let Some(workspace) = self.shown_workspace(o)
             && self.shell.focus.active != Some((o, workspace))
         {
+            if self
+                .shell
+                .focus
+                .active
+                .is_some_and(|(_, ws)| self.workspace_mode(ws) != self.workspace_mode(workspace))
+            {
+                self.cancel_record_input();
+            }
             self.shell.focus.active = Some((o, workspace));
             self.send_ui(UiEvent::WorkspaceActive {
                 output: o as u8,
@@ -183,7 +191,7 @@ impl<H: Host> Stage<H> {
         self.shell.focus.warp = None;
         let pl = &self.shell.placements;
         let last = match self.active_workspace() {
-            Some(ws) if self.key_owner().is_none() => {
+            Some(ws) if self.workspace_mode(ws) == Mode::Normal && self.key_owner().is_none() => {
                 self.shell.recent.order.iter().copied().find(|&r| {
                     self.switch_entry(r).is_some_and(|e| e.workspace == ws)
                         && !pl.hidden(r)
@@ -204,7 +212,7 @@ impl<H: Host> Stage<H> {
         let Some(row) = row else {
             return;
         };
-        if self.seat.mode == Mode::Edit
+        if self.workspace_mode(self.row_workspace(row)) == Mode::Edit
             || self.key_owner().is_some()
             || self.shell.recent.session.is_some()
             || self.seat.gesture.is_some()

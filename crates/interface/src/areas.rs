@@ -974,7 +974,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         &spec.name,
         ui::view::area(areas.clone(), entry.clone()),
     );
-    if w.peek(areas.edit) == Some(true) {
+    if w.is_editing(entry.workspace) {
         w.set(areas.chosen, Some(item));
     }
     let scope = w.kept_scope(item);

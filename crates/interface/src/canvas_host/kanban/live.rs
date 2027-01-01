@@ -445,7 +445,7 @@ fn in_edit_mode(
     let Some(full) = w.items.get(&item).and_then(|p| p.builder.clone()) else {
         return;
     };
-    let (edit, spec) = (crate::areas::install(w).edit, entry.spec);
+    let (edit, spec) = (w.edit_signal(entry.workspace), entry.spec);
     w.set_builder(
         item,
         Rc::new(move |w, i, root| {

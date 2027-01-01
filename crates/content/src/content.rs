@@ -477,7 +477,9 @@ impl Content {
                 self.covers_input = self.covers_input.max(seq);
                 self.w.command(command, item, seq);
             }
-            UiEvent::Mode { edit } => self.w.shell_event(&crate::world::ShellEvent::Mode { edit }),
+            UiEvent::Mode { workspace, edit } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::Mode { workspace, edit }),
             UiEvent::PopupDismissed { popup } => self
                 .w
                 .shell_event(&crate::world::ShellEvent::PopupDismissed { popup }),

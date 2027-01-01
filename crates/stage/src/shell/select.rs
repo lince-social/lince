@@ -652,7 +652,7 @@ impl<H: Host> Stage<H> {
         on_screen: bool,
         btn: u32,
     ) {
-        match self.seat.mode {
+        match self.active_mode() {
             Mode::Edit => {
                 if (btn == button::LEFT || btn == button::RIGHT)
                     && matches!(g, Gesture::Move | Gesture::Resize(_))

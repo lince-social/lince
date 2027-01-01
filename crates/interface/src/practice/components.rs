@@ -154,7 +154,8 @@ pub(crate) fn reconcile(
             Feature::Area => {
                 let areas = Areas::of(w);
                 w.set(areas.chosen, Some(item));
-                w.set(components.panel_state().tab, Tab::Areas);
+                let panel = components.panel_state(w);
+                w.set(panel.tab, Tab::Areas);
                 components.set_edit_mode(w, true);
                 w.set_edit_mode(true);
             }

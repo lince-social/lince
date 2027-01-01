@@ -113,7 +113,7 @@ pub fn install(w: &mut World) -> Rc<Installed> {
         });
     });
     w.on_shell(Rc::new(|w: &mut World, ev: &ShellEvent| {
-        if let ShellEvent::Mode { edit: true } = *ev {
+        if let ShellEvent::Mode { edit: true, .. } = *ev {
             w.report_operation(0, OP_OPEN_EDIT);
         }
     }));

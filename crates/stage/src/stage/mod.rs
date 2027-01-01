@@ -2735,7 +2735,9 @@ impl<H: Host> Stage<H> {
                     layer,
                 } => self.open_popup(popup, anchor, slot, rect, size, side, layer),
                 ShellRequest::ClosePopup { popup } => self.close_popup(popup),
-                ShellRequest::SetEditMode(on) => self.set_edit_mode(on),
+                ShellRequest::SetEditMode { workspace, on } => {
+                    self.set_workspace_edit_mode(workspace, on)
+                }
                 ShellRequest::WorkspaceControl { item, control } => {
                     self.set_workspace_control(item, control);
                 }

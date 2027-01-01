@@ -1,5 +1,5 @@
 use crate::model::{Model, Op, Setting};
-use lince_content::reactive::{RtExt, Signal};
+use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Overflow, Sizing, Visual};
 pub use lince_content::vocab::ZOOM_STEP;
@@ -103,8 +103,9 @@ fn strip_group(item: ItemId) -> u64 {
     0x5442_0000_0000_0000 | u64::from(item)
 }
 
-pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option<Bell>) -> Builder {
+pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        let edit = w.edit_signal(workspace);
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
@@ -144,7 +145,7 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option
             look::tr(look::Tr::EditMode),
             move |w| {
                 let on = w.peek(edit).unwrap_or(false);
-                w.set_edit_mode(!on);
+                w.set_workspace_edit_mode(workspace, !on);
             },
         );
         look::tip(w, toggle, look::tr(look::Tr::EditMode), true);
@@ -160,7 +161,7 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option
         let mut was = w.untrack(|w| w.get(edit));
         w.effect(move |w| {
             let on = w.get(edit);
-            if was && !on {
+            if was && !on && w.location.workspace == workspace {
                 w.untrack(|w| w.set_focus(Some(toggle)));
             }
             was = on;
@@ -454,9 +455,9 @@ pub const VIEW_TIP: &str = "Switch between the flat canvas and the 3D view.";
 pub const FLOOR: &str =
     "Edit floor topology: hills, valleys, slopes and other ground-height effects.";
 
-pub fn corner(colour: u32) -> Builder {
-    corner_button(Align::Start, colour, "Show controls", |w| {
-        w.set_edit_mode(true)
+pub fn corner(colour: u32, workspace: u8) -> Builder {
+    corner_button(Align::Start, colour, "Show controls", move |w| {
+        w.set_workspace_edit_mode(workspace, true)
     })
 }
 

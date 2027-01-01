@@ -979,10 +979,10 @@ pub fn declare_drawn_protein(
     crate::areas::declare(w, item, n, ws);
     if relation {
         crate::boards::note_area(w, ws, item, n.placement.pid, &title, &def.query);
-        let areas = lince_workspace::areas::Areas::of(w);
+        let edit = w.edit_signal(ws);
         w.set_builder(
             item,
-            lince_components::protein::relation_area(def.clone(), areas.edit),
+            lince_components::protein::relation_area(def.clone(), edit),
         );
         if !def.link_names
             && let Some(i) = w.ext::<Installed>()

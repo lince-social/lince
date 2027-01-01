@@ -616,7 +616,6 @@ pub struct Areas {
     pub notice: Signal<Arc<str>>,
     pub lost: Signal<Vec<ItemId>>,
     pub selection: Signal<Vec<ItemId>>,
-    pub edit: Signal<bool>,
     host: RefCell<Option<Rc<dyn Host>>>,
     zooms: RefCell<Vec<(u8, f64)>>,
     shown: Cell<u8>,
@@ -653,7 +652,6 @@ impl Areas {
                 notice: w.signal(Arc::from("")),
                 lost: w.signal(Vec::new()),
                 selection: w.signal(Vec::new()),
-                edit: w.signal(false),
                 host: RefCell::new(None),
                 zooms: RefCell::new(Vec::new()),
                 shown: Cell::new(0),
@@ -669,12 +667,12 @@ impl Areas {
         w.within(scope, |w| {
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
                 ShellEvent::Selection { items, .. } => w.set(heard.selection, items.clone()),
-                ShellEvent::Mode { edit } => {
-                    w.set(heard.edit, *edit);
-                    if !*edit {
-                        w.set(heard.tool, None);
-                        w.set(heard.targeting, None);
-                    }
+                ShellEvent::Mode {
+                    workspace,
+                    edit: false,
+                } if *workspace == w.location.workspace => {
+                    w.set(heard.tool, None);
+                    w.set(heard.targeting, None);
                 }
                 ShellEvent::CanvasView {
                     workspace, zoom, ..

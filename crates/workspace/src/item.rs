@@ -14,7 +14,6 @@ use std::rc::Rc;
 
 pub struct ItemControls {
     pub model: Rc<Model>,
-    pub panel: Rc<PanelState>,
     pub tabs: Rc<TabsState>,
     pub target: Signal<Option<Placed>>,
     pub count: Signal<usize>,
@@ -49,6 +48,10 @@ impl std::fmt::Debug for ItemControls {
 }
 
 impl ItemControls {
+    fn panel(&self, w: &mut World) -> Rc<PanelState> {
+        self.model.panel(w, self.model.selected_workspace(w))
+    }
+
     pub fn is_own(&self, item: ItemId) -> bool {
         self.bar.item.get() == Some(item)
             || self.controls.item.get() == Some(item)
@@ -64,13 +67,11 @@ pub fn install(
     w: &mut World,
     scope: ScopeId,
     model: &Rc<Model>,
-    panel: &Rc<PanelState>,
     tabs: &Rc<TabsState>,
 ) -> Rc<ItemControls> {
     let item_controls = w.within(scope, |w| {
         Rc::new(ItemControls {
             model: model.clone(),
-            panel: panel.clone(),
             tabs: tabs.clone(),
             target: w.signal(None),
             count: w.signal(0),
@@ -85,7 +86,8 @@ pub fn install(
     w.within(scope, |w| {
         w.effect(move |w| {
             let m = &t.model;
-            w.with(m.edit, |_| ());
+            let edit = w.edit_signal(m.selected_workspace(w));
+            w.with(edit, |_| ());
             w.with(m.selection, |_| ());
             w.with(m.selection_windows, |_| ());
             w.with(m.selection_workspace, |_| ());
@@ -124,7 +126,7 @@ pub fn install(
 
 pub fn sync(w: &mut World, t: &Rc<ItemControls>) {
     let m = &t.model;
-    let edit = w.peek(m.edit).unwrap_or(false);
+    let edit = w.is_editing(m.selected_workspace(w));
     let items = w.peek(m.selection).unwrap_or_default();
     let windows = w.peek(m.selection_windows).unwrap_or_default();
     let before = t.subject(w);

@@ -850,7 +850,10 @@ impl<H: Host> Stage<H> {
                 }
             }
             WorldCtl::MayLeaveEdit { reply } => {
-                let _ = reply.send(self.spatial_may_leave_edit());
+                let _ = reply.send(
+                    self.active_workspace()
+                        .is_none_or(|ws| self.spatial_may_leave_edit(ws)),
+                );
             }
             WorldCtl::Change { workspace, change } => self.world_change(workspace, *change),
             WorldCtl::Remove { workspace } => self.world_remove(workspace),

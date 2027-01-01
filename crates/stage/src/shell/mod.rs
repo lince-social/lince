@@ -91,6 +91,7 @@ pub struct MarksSrc {
 
 #[derive(Debug, Default)]
 pub struct Workspace {
+    pub(crate) mode: crate::input::gesture::Mode,
     pub view3d: lince_scene::View3d,
     pub z_list: Vec<Row>,
     pub members: Vec<u64>,

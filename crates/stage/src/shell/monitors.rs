@@ -73,7 +73,8 @@ impl<H: Host> Stage<H> {
         match (cmd - command::FOCUS_MONITOR_LEFT) >> 2 {
             0 => {
                 self.pointer_to_output(to);
-                if self.seat.mode == crate::input::gesture::Mode::Edit {
+                if self.workspace_mode(ws_there) == crate::input::gesture::Mode::Edit {
+                    self.release_workspace_focus();
                     return true;
                 }
                 if self.key_owner().is_none()
@@ -505,7 +506,7 @@ mod tests {
             s.set_edit_mode(true);
             assert!(s.monitor_command(command::FOCUS_MONITOR_RIGHT));
             assert_eq!(s.active_workspace(), Some(b));
-            assert_eq!(s.keyboard_target(), Target::None);
+            assert_eq!(s.keyboard_target(), Target::Program(app));
             assert!(s.monitor_command(command::FOCUS_MONITOR_LEFT));
             assert_eq!(s.active_workspace(), Some(a));
             assert_eq!(s.keyboard_target(), Target::None);

@@ -179,7 +179,8 @@ impl<H: Host> Stage<H> {
         }
         if self.is_graph_body(row) {
             let placing = self.shell.area_bodies.is_body(row)
-                && (self.seat.mode == crate::input::gesture::Mode::Edit
+                && (self.workspace_mode(self.row_workspace(row))
+                    == crate::input::gesture::Mode::Edit
                     || matches!(self.seat.grab, Grab::Resize { .. }));
             self.hold_body(row, placing);
         }
@@ -462,7 +463,6 @@ mod tests {
     #[test]
     fn an_edit_drop_stays_put_even_if_edit_mode_closes_before_the_receipt() {
         use crate::harness::{NullStageConfig, spawn_null};
-        use crate::input::gesture::Mode;
         use lince_wire::DynCmd;
 
         let (ends, _content, mut dynamics) = lince_wire::channels().unwrap();
@@ -479,9 +479,9 @@ mod tests {
                 .unwrap();
             let row = s.item_row(item).unwrap();
             s.area_body_enrol(row);
-            s.set_mode(Mode::Edit);
+            s.set_workspace_edit_mode(ws, true);
             s.hold_drag_body(row);
-            s.set_mode(Mode::Normal);
+            s.set_workspace_edit_mode(ws, false);
             s.finish_body(row, true);
             s.hold_drag_body(row);
             s.finish_body(row, true);

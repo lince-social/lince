@@ -410,7 +410,7 @@ impl<H: Host> Stage<H> {
     pub fn asked_command_busy(&self) -> bool {
         self.seat.grab != Grab::None
             || self.seat.program_drag
-            || self.seat.mode == crate::input::gesture::Mode::Edit
+            || self.active_mode() == crate::input::gesture::Mode::Edit
     }
 
     pub fn canvas_workspaces(&self) -> &[u8] {

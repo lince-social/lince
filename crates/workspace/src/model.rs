@@ -3,6 +3,7 @@ use lince_content::vocab::{ItemId, Placed, WindowId};
 use lince_content::world::{Location, World};
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -279,7 +280,8 @@ pub enum Op {
 }
 
 pub struct Model {
-    pub edit: Signal<bool>,
+    scope: ScopeId,
+    panels: RefCell<rustc_hash::FxHashMap<u8, Rc<crate::edit::PanelState>>>,
     pub editing_controls: Signal<Option<u8>>,
     pub controls: Signal<Vec<(ItemId, crate::Kind, u8)>>,
     pub(crate) toolbar_bells: RefCell<rustc_hash::FxHashSet<ItemId>>,
@@ -324,7 +326,8 @@ impl std::fmt::Debug for Model {
 impl Model {
     pub fn new(w: &mut World, scope: ScopeId) -> Model {
         w.within(scope, |w| Model {
-            edit: w.signal(false),
+            scope,
+            panels: RefCell::default(),
             editing_controls: w.signal(None),
             controls: w.signal(Vec::new()),
             toolbar_bells: RefCell::default(),
@@ -396,6 +399,14 @@ impl Model {
         w.peek(self.settings).unwrap_or_default()
     }
 
+    pub fn panel(&self, w: &mut World, workspace: u8) -> Rc<crate::edit::PanelState> {
+        self.panels
+            .borrow_mut()
+            .entry(workspace)
+            .or_insert_with(|| w.within(self.scope, |w| Rc::new(crate::edit::PanelState::new(w))))
+            .clone()
+    }
+
     pub fn selected_workspace(&self, w: &World) -> u8 {
         w.peek(self.selection_workspace)
             .flatten()
@@ -440,7 +451,7 @@ impl Model {
     }
 
     pub fn edit_controls(&self, w: &mut World, workspace: Option<u8>) {
-        let unlocked = workspace.filter(|_| w.peek(self.edit) == Some(true));
+        let unlocked = workspace.filter(|&ws| w.is_editing(ws));
         w.set(self.editing_controls, unlocked);
         w.edit_workspace_controls(unlocked);
     }

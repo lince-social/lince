@@ -243,8 +243,13 @@ pub enum UiEvent {
         item: ItemId,
         area: crate::dynamics::AreaId,
     },
-    Mode { edit: bool },
-    PopupDismissed { popup: ItemId },
+    Mode {
+        workspace: u8,
+        edit: bool,
+    },
+    PopupDismissed {
+        popup: ItemId,
+    },
     Tooltip {
         item: ItemId,
         node: NodeRef,

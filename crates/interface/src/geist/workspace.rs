@@ -157,7 +157,7 @@ pub(super) fn read(w: &World) -> Result<Value, String> {
         json!({"active":crate::workspace::active(w).map(Pid::ulid),"workspaces":workspaces,"trash":trash,
         "lesson":w.peek(m.lesson).flatten().as_ref().map(lesson_state),
         "desktop_preferences":preferences::read(w),
-        "selected":selected,"windows":presentation::list(w)?,"settings":m.settings_now(w),"edit":w.peek(m.edit),"bindings":w.peek(m.bindings)}),
+        "selected":selected,"windows":presentation::list(w)?,"settings":m.settings_now(w),"edit":w.is_editing(w.location.workspace),"bindings":w.peek(m.bindings)}),
     )
 }
 

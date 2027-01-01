@@ -243,9 +243,13 @@ fn edit_mode_off_tests_the_camera_first() {
     }
     let (mut stage, mut content, _card) = start(wall(), DVec3::new(0.0, -200.0, 100.0));
     stage.send(StageCtl::EditMode { on: true });
-    events(&mut content, |e| matches!(e, UiEvent::Mode { edit: true }));
+    events(&mut content, |e| {
+        matches!(e, UiEvent::Mode { edit: true, .. })
+    });
     stage.send(StageCtl::EditMode { on: false });
-    events(&mut content, |e| matches!(e, UiEvent::Mode { edit: false }));
+    events(&mut content, |e| {
+        matches!(e, UiEvent::Mode { edit: false, .. })
+    });
     let c = camera(&mut stage);
     assert!(
         wall().is_clear(c.pos, CAMERA_RADIUS),
@@ -255,7 +259,9 @@ fn edit_mode_off_tests_the_camera_first() {
     stage.stop().expect("clean stop");
     let (mut stage, mut content, _card) = start(block(), DVec3::new(3.0, -5.0, 1002.0));
     stage.send(StageCtl::EditMode { on: true });
-    events(&mut content, |e| matches!(e, UiEvent::Mode { edit: true }));
+    events(&mut content, |e| {
+        matches!(e, UiEvent::Mode { edit: true, .. })
+    });
     stage.send(StageCtl::EditMode { on: false });
     let seen = events(&mut content, |e| {
         matches!(e, UiEvent::CommandRefused { .. })
@@ -266,7 +272,7 @@ fn edit_mode_off_tests_the_camera_first() {
     assert!(
         !seen
             .iter()
-            .any(|e| matches!(e, UiEvent::Mode { edit: false })),
+            .any(|e| matches!(e, UiEvent::Mode { edit: false, .. })),
         "edit mode stays: {seen:?}"
     );
     hold(&mut stage, &[KEY_W], 300);
@@ -283,7 +289,7 @@ fn a_blocked_start_opens_edit_mode_with_the_products_message_once() {
     while !(edit && refused > 0) {
         while let Some(e) = content.ui_rx.recv() {
             match e {
-                UiEvent::Mode { edit: true } => edit = true,
+                UiEvent::Mode { edit: true, .. } => edit = true,
                 UiEvent::CommandRefused { command: c, reason } if c == command::CAMERA_FORWARD => {
                     assert_eq!(&*reason, NO_CLEAR_POSITION);
                     refused += 1;

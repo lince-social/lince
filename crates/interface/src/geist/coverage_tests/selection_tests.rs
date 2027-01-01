@@ -23,7 +23,8 @@ fn behavior_editor_follows_the_selected_occurrence_and_refuses_an_empty_selectio
     stage.pump();
     for (id, pid) in [(7, first), (8, second)] {
         let w = stage.w();
-        w.set(model.edit, true);
+        let edit = w.edit_signal(w.location.workspace);
+        w.set(edit, true);
         w.set(model.selection, vec![id]);
         item::sync(w, &t);
         assert_eq!(t.subject(w), Some(Placed::Item(id)));

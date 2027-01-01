@@ -142,9 +142,12 @@ impl Rig {
                 self.shown.retain(|i| *i != item);
                 self.show_covers();
             }
-            ShellRequest::SetEditMode(on) => {
+            ShellRequest::SetEditMode { workspace, on } => {
                 self.edit = on;
-                self.d.send(lince_wire::UiEvent::Mode { edit: on });
+                self.d.send(lince_wire::UiEvent::Mode {
+                    workspace,
+                    edit: on,
+                });
                 self.show_covers();
             }
             ShellRequest::Modal { item, on } => {

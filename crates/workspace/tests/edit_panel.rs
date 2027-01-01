@@ -272,10 +272,8 @@ fn em_opening_gives_the_keyboard_to_the_tab_and_closing_to_the_toggle() {
     rig.click(Role::Button, "Licenses and credits");
     rig.click(Role::Button, toolbar::EDIT_ON);
     rig.click(Role::Button, toolbar::EDIT_OFF);
-    assert_eq!(
-        Some(rig.d.c.w.peek(ws.panel_state().tab)),
-        Some(Some(Tab::Licenses))
-    );
+    let panel = ws.panel_state(rig.w());
+    assert_eq!(rig.w().peek(panel.tab), Some(Tab::Licenses));
     assert!(rig.focused_is(Role::Button, "Licenses and credits"));
 }
 
@@ -337,7 +335,8 @@ fn the_sand_palette_opens_customization_for_its_own_sand() {
     rig.click(Role::Button, toolbar::EDIT_OFF);
     rig.select(&[101]);
     rig.click(Role::Button, CUSTOMIZE);
-    assert_eq!(rig.w().peek(ws.panel_state().tab), Some(Tab::Customization));
+    let panel = ws.panel_state(rig.w());
+    assert_eq!(rig.w().peek(panel.tab), Some(Tab::Customization));
     assert!(rig.d.visible(rig.find(Role::TextInput, background)));
     rig.set_value(Role::TextInput, background, "#4A90E2");
 
@@ -436,6 +435,50 @@ fn em_the_general_tabs_settings_follow_the_model_and_ask_the_program() {
 }
 
 #[test]
+fn each_workspace_keeps_its_own_edit_toggle_and_panel_tab() {
+    use lince_wire::UiEvent;
+    use lince_workspace::Kind;
+
+    let (mut rig, ws, items) = start([1600., 900.], 1.);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Sand store");
+    let first = ws.panel_state(rig.w());
+    rig.d.send(UiEvent::WorkspaceActive {
+        output: 1,
+        workspace: 7,
+    });
+    rig.item(
+        102,
+        "Second toolbar",
+        [850., 600.],
+        toolbar::SIZE,
+        ws.builder_in(Kind::Toolbar, 7),
+    );
+    assert!(!ws.edit_mode(rig.w()));
+    assert!(rig.w().is_editing(0));
+    assert!(rig.shown(items.panel));
+    assert_eq!(rig.find_all(Role::Button, toolbar::EDIT_OFF).len(), 1);
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert!(ws.edit_mode(rig.w()));
+    assert_eq!(rig.find_all(Role::Button, toolbar::EDIT_ON).len(), 2);
+    let second = ws.panel_state(rig.w());
+    assert_eq!(rig.w().peek(second.tab), Some(Tab::General));
+    rig.w().set(second.tab, Tab::Workspaces);
+    rig.w().set_edit_mode(false);
+    rig.pump();
+    assert!(!ws.edit_mode(rig.w()));
+    assert!(rig.shown(items.panel));
+    rig.d.send(UiEvent::WorkspaceActive {
+        output: 0,
+        workspace: 0,
+    });
+    rig.pump();
+    assert!(ws.edit_mode(rig.w()));
+    assert_eq!(rig.w().peek(first.tab), Some(Tab::Store));
+    assert!(rig.has(Role::TextInput, "Filter Sand store"));
+}
+
+#[test]
 fn em_area_interiors_are_edit_targets_only_in_edit_mode() {
     use lince_content::world::BodyHit;
     use lince_workspace::areas::{Areas, Outline, Spec, view};
@@ -448,11 +491,20 @@ fn em_area_interiors_are_edit_targets_only_in_edit_mode() {
         "Area",
         [800.0, 200.0],
         [320.0, 240.0],
-        view::area(areas, entry),
+        view::area(areas.clone(), entry),
+    );
+    let other = areas.insert(rig.w(), 103, 7, Spec::new(Outline::Square));
+    rig.item(
+        103,
+        "Other area",
+        [800.0, 500.0],
+        [320.0, 240.0],
+        view::area(areas, other),
     );
     assert_eq!(rig.w().items[&102].body, BodyHit::Band(view::BAND));
     rig.click(Role::Button, toolbar::EDIT_OFF);
     assert_eq!(rig.w().items[&102].body, BodyHit::Whole);
+    assert_eq!(rig.w().items[&103].body, BodyHit::Band(view::BAND));
     rig.click(Role::Button, toolbar::EDIT_ON);
     assert_eq!(rig.w().items[&102].body, BodyHit::Band(view::BAND));
 }
@@ -484,6 +536,12 @@ fn em_castle_controls_and_delete_follow_the_selected_workspace() {
     });
     rig.pump();
     let controls = rig.w().ext::<ItemControls>().unwrap();
+    assert!(controls.bar.item.get().is_none());
+    rig.d.send(UiEvent::Mode {
+        workspace: 7,
+        edit: true,
+    });
+    rig.pump();
     let actions = controls.bar.item.get().unwrap();
     let panel = controls.controls.item.get().unwrap();
     assert!(rig.declares.contains(&(actions, 7)));
@@ -1354,10 +1412,8 @@ fn em_the_information_tab_hosts_the_page_another_component_builds() {
     rig.w().set_edit_mode(true);
     rig.pump();
     rig.click(Role::Button, "Information");
-    assert_eq!(
-        Some(rig.d.c.w.peek(ws.panel_state().tab)),
-        Some(Some(Tab::Information))
-    );
+    let panel = ws.panel_state(rig.w());
+    assert_eq!(rig.w().peek(panel.tab), Some(Tab::Information));
     assert!(rig.has(Role::Label, "Information"));
     assert!(!rig.has(Role::Label, "Version 1.2.3"));
     rig.click(Role::Button, "General");
@@ -1643,7 +1699,7 @@ fn orbit_physics_edits_the_same_area_without_entering_edit_mode() {
             .charge,
         -483.5
     );
-    assert_eq!(rig.w().peek(areas.edit), Some(false));
+    assert!(!rig.w().is_editing(entry.workspace));
     let slider = rig.find(Role::Slider, "Link distance");
     rig.focus(slider);
     rig.press(keysym::END);

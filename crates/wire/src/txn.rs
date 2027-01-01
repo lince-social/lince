@@ -333,7 +333,10 @@ pub enum ShellRequest {
     ClosePopup {
         popup: ItemId,
     },
-    SetEditMode(bool),
+    SetEditMode {
+        workspace: u8,
+        on: bool,
+    },
     WorkspaceControl {
         item: ItemId,
         control: crate::screen::WorkspaceControl,

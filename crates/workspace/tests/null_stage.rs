@@ -150,7 +150,7 @@ fn run() -> Run {
         let root = c.w.rt.root();
         c.w.within(root, |w| {
             w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| {
-                if let ShellEvent::Mode { edit } = ev {
+                if let ShellEvent::Mode { edit, .. } = ev {
                     heard.lock().unwrap().push(*edit);
                 }
             }))
@@ -357,7 +357,7 @@ fn only_an_unlocked_toolbar_is_grabbed_between_its_controls_in_edit_mode() {
         let root = c.w.rt.root();
         c.w.within(root, |w| {
             w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| match ev {
-                ShellEvent::Mode { edit } => h.lock().unwrap().0.push(*edit),
+                ShellEvent::Mode { edit, .. } => h.lock().unwrap().0.push(*edit),
                 ShellEvent::Selection { items, .. } => h.lock().unwrap().1.push(items.clone()),
                 _ => {}
             }))

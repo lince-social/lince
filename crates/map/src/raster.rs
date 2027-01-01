@@ -157,13 +157,11 @@ impl Footprints {
             for polygon in polygons.polygons() {
                 for contour in polygon.iter_contours() {
                     for p in Contour::iter_points(contour) {
-                        let [x, y] = p
-                            .coords()
-                            .map(|v| (v * 16.).floor().clamp(0., 15.) as usize);
-                        l = l.min(x);
-                        r = r.max(x);
-                        t = t.min(y);
-                        b = b.max(y);
+                        let [x, y] = p.coords().map(|v| v * 16.);
+                        l = l.min((x.ceil() - 1.).clamp(0., 15.) as usize);
+                        r = r.max(x.floor().clamp(0., 15.) as usize);
+                        t = t.min((y.ceil() - 1.).clamp(0., 15.) as usize);
+                        b = b.max(y.floor().clamp(0., 15.) as usize);
                     }
                 }
             }
@@ -991,6 +989,7 @@ fn a_street_patch_uses_the_same_building_shapes_as_the_whole_tile() {
     assert!(indexed.pixels == flat.pixels);
     assert_eq!(indexed.outlines.len(), flat.outlines.len());
     assert_eq!(indexed.mesh.indices, flat.mesh.indices);
+    assert!(indexed.mesh.vertices == flat.mesh.vertices);
 }
 
 impl Drop for Frame {

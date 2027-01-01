@@ -134,7 +134,7 @@ pub(super) fn preview(
     source: Pid,
     e: &Entrance,
     eye: V,
-    feed: &Feed,
+    (world, feed): (&World, &Feed),
     steps: usize,
     budget: &mut Budget,
 ) -> Option<Window> {
@@ -214,9 +214,9 @@ pub(super) fn preview(
                 continue;
             }
             let area = link.width * link.height / viewer.length_squared().max(0.001);
-            if budget.admit(area).is_none() {
+            let Some(count) = budget.admit(area) else {
                 break;
-            }
+            };
             let quad = |x: f64, y: f64, w: f64, h: f64, z: f64| {
                 [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]]
                     .map(|[a, b]| site.apply(V::new(x + a * w * 0.5, y + b * h * 0.5, z)))
@@ -225,6 +225,25 @@ pub(super) fn preview(
                 quad(0., link.height * 0.5, link.width, link.height, 0.),
                 0x203349,
             );
+            if let Some(grandchild) = host(world, ws.pid) {
+                let mut final_link = link.clone();
+                final_link.depth = 1;
+                if let Some(nested) = preview(
+                    &grandchild,
+                    child.pid,
+                    &final_link,
+                    viewer,
+                    (world, feed),
+                    count.min(steps).min(8),
+                    budget,
+                ) {
+                    for (face, colour) in nested.faces {
+                        let [a, b, c] = face.map(|p| site.apply(p));
+                        window.face([a, b, c, c], colour);
+                    }
+                }
+                continue;
+            }
             let k = link.width.min(link.height) / (2. * link.radius);
             for &[x, y, w, h] in ws.preview.iter().filter(|p| inside(link, **p)).take(64) {
                 let px = (x - link.arrival[0]) * k;
@@ -234,6 +253,90 @@ pub(super) fn preview(
         }
     }
     Some(window)
+}
+
+#[test]
+fn the_second_opening_can_show_a_globe_but_never_a_cycle_or_third_view() {
+    use crate::workspace::{
+        self,
+        space::{KEY, tests::sample},
+    };
+    use lince_content::harness::{StageDouble, headless_content};
+    use lince_scene::{NewWorkspace, Scene, SceneOp, Value, Workspace};
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (content, block) = headless_content(fonts).unwrap();
+    let mut d = StageDouble::new(content, block, [1280., 720.]);
+    let ids = [
+        Pid::generate(),
+        Pid::generate(),
+        Pid::generate(),
+        Pid::generate(),
+    ];
+    let mut scene = Scene::new();
+    for (i, pid) in ids.into_iter().enumerate() {
+        let mut earth = sample();
+        let e = &mut earth.globe.entrances[0];
+        e.target = ids[(i + 1) % ids.len()].ulid();
+        e.site = [51.17890, -1.8262];
+        e.arrival = [51.17886, -1.8262, 1.68];
+        e.heading = 0.;
+        e.depth = 2;
+        e.radius = 40.;
+        e.reveal = 12.;
+        e.one_way = true;
+        scene
+            .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+                workspace: Workspace::new(pid, "Doors", i as _),
+                settings: vec![(
+                    KEY.into(),
+                    Value::Text(serde_json::to_string(&earth).unwrap().into()),
+                )],
+            })))
+            .unwrap();
+    }
+    let mut feed = Feed::from_scene(&scene, ids[0], crate::commands::table(), Default::default());
+    for (i, pid) in ids.into_iter().enumerate() {
+        feed.placed(pid, i as u8, Default::default());
+    }
+    let (_ext, adder) = crate::adding::Ext::new(None, 0, ids[0], None).unwrap();
+    let components = lince_workspace::Workspace::install(d.w(), Default::default());
+    let _ops = workspace::install(d.w(), &components, feed, adder);
+    d.send(lince_wire::UiEvent::ItemBlock {
+        first: 100,
+        count: 128,
+    });
+    d.pump();
+    d.w().run_timers(lince_wire::now_ns() + 20_000_000);
+    let w = d.w();
+    let sh = w.ext::<Shared>().unwrap();
+    let child = host(w, ids[1]).unwrap();
+    let entrance = host(w, ids[0]).unwrap().data.borrow().globe.entrances[0].clone();
+    let inspect = || {
+        let mut budget = Budget::default();
+        let result = preview(
+            &child,
+            ids[0],
+            &entrance,
+            V::new(0., 1.68, 3.),
+            (w, &sh.feed.borrow()),
+            6,
+            &mut budget,
+        )
+        .unwrap();
+        (result.faces.len(), budget.openings)
+    };
+    let (chain, additional) = inspect();
+    assert_eq!(additional, 1);
+    child.data.borrow_mut().globe.entrances[0].target = ids[0].ulid();
+    let (cycle, additional) = inspect();
+    assert_eq!(additional, 0);
+    assert!(chain > cycle);
+    for pid in ids {
+        let view = host(w, pid).unwrap();
+        assert!(!view.moving.get());
+        assert!(view.islands.borrow().is_empty());
+        assert!(view.doors.preview.borrow().is_none());
+    }
 }
 
 #[test]

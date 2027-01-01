@@ -119,6 +119,32 @@ impl Island {
         self.remaining = 480;
         self.last = lince_wire::now_ns();
     }
+    fn compatible(&self, before: &Space, after: &Space) -> bool {
+        let Some(anchor) = after.nodes.get(self.root) else {
+            return false;
+        };
+        anchor.uid == before.nodes[self.root].uid
+            && anchor.mount == Some(Mount::Ground)
+            && self.members.iter().skip(1).all(|&i| {
+                after.nodes.get(i).is_some_and(|node| {
+                    let old = &before.nodes[i];
+                    node.uid == old.uid
+                        && node.parent == self.root
+                        && node.mount == old.mount
+                        && node.size == old.size
+                        && node.angles == old.angles
+                        && node.position == old.position
+                })
+            })
+            && after
+                .nodes
+                .iter()
+                .filter(|n| n.mount.is_some() && n.parent == self.root)
+                .count()
+                + 1
+                == self.members.len()
+    }
+
     fn advance(&mut self) {
         let now = lince_wire::now_ns();
         self.debt += (now.saturating_sub(self.last) as f64 * 1e-9).min(0.08);
@@ -303,42 +329,61 @@ impl Surface {
                 });
             }
         }
-        if let Some(rig) = &*self.rig.borrow() {
-            rig.project(s, &mut frames);
+        for island in self.islands.borrow().values() {
+            island.project(s, &mut frames);
         }
         frames
     }
+    pub(super) fn update_islands(&self, next: &Space) {
+        let before = self.data.borrow();
+        if before.nodes != next.nodes {
+            self.islands
+                .borrow_mut()
+                .retain(|_, rig| rig.compatible(&before, next));
+        }
+    }
+
     pub(super) fn physics(&self, w: &mut World) {
-        let mut active = self.rig.borrow_mut();
-        if let Some(rig) = active.as_mut()
-            && rig.remaining > 0
+        if w.item_demand(self.item).0 == lince_wire::Lod::Hidden
+            || w.peek(self.visiting).flatten().is_some()
         {
-            if w.item_demand(self.item).0 == lince_wire::Lod::Hidden
-                || w.peek(self.visiting).flatten().is_some()
-            {
-                return;
+            return;
+        }
+        let mut changed = false;
+        let mut awake = false;
+        for island in self.islands.borrow_mut().values_mut() {
+            if island.remaining > 0 {
+                island.advance();
+                changed = true;
+                awake |= island.remaining > 0;
             }
-            rig.advance();
-            if rig.remaining > 0 {
-                w.request_frame(self.item);
-            }
-            drop(active);
+        }
+        if awake {
+            w.request_frame(self.item);
+        }
+        if changed {
             self.refresh(w);
         }
     }
+
     fn push(&self, w: &mut World, s: &Space, index: usize, frames: &[Rel], ray: V) {
         let n = &s.nodes[index];
         if let Some(mode @ (Mount::Hinge | Mount::Ball)) = n.mount {
-            let mut rig = self.rig.borrow_mut();
-            if rig.as_ref().is_none_or(|r| r.root != n.parent) {
-                *rig = Island::new(s, n.parent);
-            }
-            if let Some(rig) = rig.as_mut() {
-                rig.push(index, mode, frames[n.parent].inverse().apply_vector(ray));
-                w.request_frame(self.item);
-            }
+            let mut islands = self.islands.borrow_mut();
+            let island = match islands.entry(n.parent) {
+                std::collections::btree_map::Entry::Occupied(slot) => slot.into_mut(),
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    let Some(rig) = Island::new(s, n.parent) else {
+                        return;
+                    };
+                    slot.insert(rig)
+                }
+            };
+            island.push(index, mode, frames[n.parent].inverse().apply_vector(ray));
+            w.request_frame(self.item);
         }
     }
+
     pub(super) fn pick_on_earth(&self, w: &mut World, v: &View, ray: V) -> Option<usize> {
         let s = self.data.borrow();
         let refs = self.frames(&s, v);
@@ -412,6 +457,25 @@ impl Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn adding_another_room_and_refining_support_keep_the_first_joint_state() {
+        let mut first = super::super::tests::sample();
+        let root = add(&mut first, [51.18, -1.82, 0.], Form::Frame).unwrap() - 1;
+        let mut island = Island::new(&first, root).unwrap();
+        island.push(root + 7, Mount::Hinge, -V::Z);
+        for _ in 0..20 {
+            island.rig.step();
+        }
+        let pose = island.rig.state(7);
+        let mut next = first.clone();
+        add(&mut next, [51.17, -1.82, 0.], Form::Frame).unwrap();
+        next.nodes[root].surface = Some([51.18, -1.82, 1.5]);
+        assert!(island.compatible(&first, &next));
+        assert_eq!(island.rig.state(7), pose);
+        next.nodes[root + 7].size[0] *= 2.;
+        assert!(!island.compatible(&first, &next));
+    }
+
     #[test]
     fn earth_room_keeps_walls_fixed_while_door_and_ball_move() {
         let mut s = super::super::tests::sample();

@@ -115,7 +115,7 @@ struct Surface {
     radius: Cell<f64>,
     alignment: Cell<lince_wire::scale::SurfaceAlignment>,
     doors: portal::Doors,
-    rig: RefCell<Option<objects::Island>>,
+    islands: RefCell<std::collections::BTreeMap<usize, objects::Island>>,
     visiting: Signal<Option<portal::Entrance>>,
     journey: RefCell<Option<journey::Projection>>,
     pin: Signal<Option<journey::Pin>>,
@@ -166,18 +166,29 @@ pub(super) fn preview_changed(w: &mut World, sh: &Shared, pid: Pid) {
         return;
     };
     let feed = sh.feed.borrow();
-    let Some(dest) = feed.workspaces.iter().find(|d| d.pid == pid) else {
-        return;
-    };
-    for h in surfaces.mounted.borrow().iter() {
-        if h.data
-            .borrow()
-            .globe
-            .entrances
-            .iter()
-            .any(|e| portal::local(dest, e, !h.temporary.get()))
-        {
-            h.refresh(w);
+    let mounted = surfaces.mounted.borrow();
+    let mut changed = vec![pid];
+    for depth in 1..=2 {
+        let mut parents = Vec::new();
+        for h in mounted.iter().filter(|h| !changed.contains(&h.pid)) {
+            if h.data.borrow().globe.entrances.iter().any(|e| {
+                e.organ.is_empty()
+                    && e.depth >= depth
+                    && changed.iter().any(|&id| {
+                        Pid::from_ulid(&e.target) == Some(id)
+                            || e.target == "square"
+                                && feed.workspaces.iter().any(|ws| {
+                                    ws.pid == id && portal::local(ws, e, !h.temporary.get())
+                                })
+                    })
+            }) {
+                h.refresh(w);
+                parents.push(h.pid);
+            }
+        }
+        changed = parents;
+        if changed.is_empty() {
+            break;
         }
     }
 }
@@ -237,7 +248,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 );
                 old.seek.set(true);
                 *old.camera.borrow_mut() = view;
-                old.rig.borrow_mut().take();
+                old.update_islands(&s);
                 *old.data.borrow_mut() = s;
                 w.set(old.menu, Menu::None);
                 old.refresh(w);
@@ -292,7 +303,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 radius: Cell::new(0.),
                 alignment: Cell::default(),
                 doors: Default::default(),
-                rig: Default::default(),
+                islands: RefCell::default(),
                 visiting: w.signal(None),
                 journey: RefCell::new(None),
                 pin: w.signal(ws.earth_pin.as_deref().and_then(journey::restore)),
@@ -465,9 +476,7 @@ impl Surface {
             ws.space = Some(raw.clone());
         }
         *self.raw.borrow_mut() = raw;
-        if self.data.borrow().nodes != next.nodes {
-            self.rig.borrow_mut().take();
-        }
+        self.update_islands(&next);
         *self.data.borrow_mut() = next;
         self.constrain();
         self.remember();
@@ -561,6 +570,18 @@ impl Surface {
         );
         if let Some(i) = self.hit_door(ray) {
             self.enter(w, i);
+            return;
+        }
+        let picked = self
+            .data
+            .borrow()
+            .nodes
+            .iter()
+            .any(|n| n.mount.is_some())
+            .then(|| self.pick_on_earth(w, &self.camera.borrow(), ray))
+            .flatten();
+        if let Some(i) = picked {
+            self.change(w, |v| v.selected = Some(i));
             return;
         }
         if target.is_none() {

@@ -364,7 +364,10 @@ impl Surface {
             self.remember();
             if target.is_some() {
                 crate::workspace::show(w, dest);
-            } else if !sh.adder.arrive(self.pid, dest, w.location.output, e.arrival, w.poster()) {
+            } else if !sh
+                .adder
+                .arrive(self.pid, dest, w.location.output, e.arrival, w.poster())
+            {
                 w.set(self.message, "Cannot reach this workspace.".into());
             }
         } else if e.target == "square" {
@@ -402,16 +405,24 @@ impl Surface {
         }
     }
 
-    pub(super) fn inspect(self: &Rc<Self>, w: &mut World, plan: Option<&earth::Plan>) {
+    pub(super) fn inspect(
+        self: &Rc<Self>,
+        w: &mut World,
+        plan: Option<&earth::Plan>,
+        camera: &View,
+        size: [u32; 2],
+        primary: bool,
+    ) {
         let Some(plan) = plan else {
-            self.doors.clear();
+            if primary {
+                self.doors.clear();
+            }
             return;
         };
         let s = self.data.borrow();
         let mut frames = Vec::new();
-        let [width, height] = w.item_size(self.item);
-        let half = (self.camera.borrow().fov.to_radians() * 0.5).tan();
-        let aspect = f64::from(width / height.max(1.));
+        let half = (camera.fov.to_radians() * 0.5).tan();
+        let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
         let mut request = None;
         let mut budget = window::Budget::default();
         let sh = w.ext::<Shared>();
@@ -440,7 +451,8 @@ impl Surface {
                 e.width * e.height / (4. * half * half * aspect * distance.powi(2)).max(0.001);
             if e.depth > 0
                 && distance <= e.reveal
-                && (e.organ.is_empty() || self.doors.approved.borrow().as_ref() == Some(e))
+                && (e.organ.is_empty()
+                    || primary && self.doors.approved.borrow().as_ref() == Some(e))
                 && let Some(steps) = budget.admit(area)
             {
                 if e.organ.is_empty() {
@@ -450,17 +462,15 @@ impl Surface {
                         if let Some(ws) = feed
                             .workspaces
                             .iter()
-                            .find(|ws| local(ws, e, !self.temporary.get()))
+                            .find(|ws| ws.pid != self.pid && local(ws, e, !self.temporary.get()))
                         {
-                            if ws.pid != self.pid
-                                && let Some(child) = host(w, ws.pid)
-                            {
+                            if let Some(child) = host(w, ws.pid) {
                                 window = window::preview(
                                     &child,
                                     self.pid,
                                     e,
                                     site.inverse().trans,
-                                    &feed,
+                                    (w, &feed),
                                     if self.moving.get() {
                                         steps.min(8)
                                     } else {
@@ -500,12 +510,14 @@ impl Surface {
             });
         }
         drop(s);
-        if let Some(e) = request {
-            if self.doors.epoch.get() == 0 {
-                self.request(w, e)
+        if primary {
+            if let Some(e) = request {
+                if self.doors.epoch.get() == 0 {
+                    self.request(w, e)
+                }
+            } else {
+                self.doors.clear();
             }
-        } else {
-            self.doors.clear();
         }
         *self.doors.frames.borrow_mut() = frames;
     }

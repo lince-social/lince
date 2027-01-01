@@ -607,7 +607,7 @@ fn editor(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             );
         });
         button(w, row, "Reset motion", h, |h, w| {
-            h.rig.borrow_mut().take();
+            h.islands.borrow_mut().clear();
             h.refresh(w);
         });
     }
@@ -952,6 +952,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
                 c.earth
                     .borrow_mut()
                     .set_mix(&c.data.borrow().globe, plan.as_ref());
+                c.inspect(w, plan.as_ref(), &camera, size, false);
                 let view = render::scene(&c, &camera, size, true, plan.as_ref());
                 c.submit(w, view, &camera, Some(observer));
                 *c.doors.frames.borrow_mut() = primary_frames;
@@ -961,8 +962,8 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         c.earth
             .borrow_mut()
             .set_mix(&c.data.borrow().globe, plan.as_ref());
-        c.inspect(w, plan.as_ref());
         let camera = c.camera.borrow();
+        c.inspect(w, plan.as_ref(), &camera, size, true);
         let view = render::scene(&c, &camera, size, first || c.moving.get(), plan.as_ref());
         if c.flat.get() {
             w.update_scale_view(picture, view.clone());
@@ -1001,8 +1002,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         w.get(c.menu);
         if c.placing.get().is_some()
             || c.brush.get().is_some()
-            || (!c.editing.get()
-                && (c.data.borrow().diorama(c.camera.borrow().node) || c.rig.borrow().is_some()))
+            || (!c.editing.get() && c.data.borrow().diorama(c.camera.borrow().node))
         {
             tool_input(w, tools, &c);
         }

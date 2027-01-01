@@ -107,11 +107,36 @@ pub(super) fn marble(lat: f64, lon: f64) -> u32 {
     u32::from_be_bytes([0, r, g, b])
 }
 
+fn backdrop_depth(clearance: f64) -> f64 {
+    1. + 32_000. / clearance.max(50_000.)
+}
+
+#[test]
+fn the_backdrop_keeps_the_globes_outline_behind_every_regional_vertex() {
+    use lince_world::scale::geodesy::Ellipsoid;
+    let body = Ellipsoid(V::new(6378137., 6356752., 6378137.));
+    for height in [50_000., 830_000., 4_400_000., 6_000_000.] {
+        let frame = Rel {
+            trans: V::new(0., 0., -6378137. - height),
+            ..Rel::IDENTITY
+        };
+        let ground = overview(body, frame, height, 1.);
+        let background = overview(body, frame, height, backdrop_depth(height));
+        assert_eq!(ground.indices, background.indices);
+        for (a, b) in ground.vertices.iter().zip(background.vertices.iter()) {
+            let a = V::from_array(a.pos.map(f64::from));
+            let b = V::from_array(b.pos.map(f64::from));
+            assert!(((a / a.z) - (b / b.z)).length() < 1e-5);
+            assert!((a.z - b.z) * height > 31_900.);
+        }
+    }
+}
+
 fn overview(
     body: lince_world::scale::geodesy::Ellipsoid,
     frame: Rel,
     unit: f64,
-    inset: f64,
+    depth_scale: f64,
 ) -> ScaleMesh {
     let mut vertices = Vec::with_capacity(193 * 97);
     let mut indices = Vec::with_capacity(192 * 96 * 6);
@@ -119,7 +144,7 @@ fn overview(
         let v = j as f64 / 96.;
         for i in 0..=192 {
             let u = i as f64 / 192.;
-            let site = body.site([90. - v * 180., u * 360. - 180., -inset]);
+            let site = body.site([90. - v * 180., u * 360. - 180., 0.]);
             let point = frame.apply(site.trans);
             let normal = frame.rot.rotate(site.rot.rotate(V::Y));
             let rim = (1. + normal.dot(point.normalize_or_zero()))
@@ -127,7 +152,7 @@ fn overview(
                 .powi(6);
             let colour = pack(V::new(246., 248., 255.).lerp(rgb(0x83c1fa), rim * 0.83));
             vertices.push(Vertex {
-                pos: (point / unit).as_vec3().to_array(),
+                pos: (point * (depth_scale / unit)).as_vec3().to_array(),
                 uv: [u as f32, v as f32],
                 colour,
                 normal: 0,
@@ -729,7 +754,10 @@ fn render(
     };
     let mut instances = vec![instance];
     if let Some((body, frame)) = globe {
-        let mesh = overview(body, frame, unit, if plan.is_some() { 6000. } else { 0. });
+        let mesh = match plan {
+            Some(p) => overview(p.body, p.frame, unit, backdrop_depth(p.clearance)),
+            None => overview(body, frame, unit, 1.),
+        };
         if !mesh.indices.is_empty()
             && instances[0].mesh.vertices.len() + mesh.vertices.len() + planet().len().div_ceil(7)
                 < 300000
@@ -940,7 +968,9 @@ fn earth_mesh(
             let d = point(centre).length().max(0.1);
             let projected = 40_075_017. * centre.latitude.to_radians().cos() * focal
                 / (d * f64::from(1u32 << parent.z));
-            let level = if i < 8 || projected > 176. {
+            let level = if orbital && i >= 8 && projected > 80. {
+                1
+            } else if i < 8 || projected > 176. {
                 0
             } else if projected > 80. {
                 1
@@ -949,7 +979,11 @@ fn earth_mesh(
             } else {
                 3
             };
-            let allowance = 185000 + i.min(64) * 1100;
+            let allowance = if orbital {
+                192000 + i.min(64) * 1250
+            } else {
+                185000 + i.min(64) * 1100
+            };
             std::iter::once(&data.pixels)
                 .chain(data.smaller.iter())
                 .skip(level)
@@ -970,7 +1004,7 @@ fn earth_mesh(
         } else {
             6
         };
-        let side = side.max(144_usize >> patch.z);
+        let side = side.max((192_usize >> patch.z).min(64));
         let [columns, rows] = patch.grid(side, plan, &s.globe, &field);
         let count = columns.len() * rows.len();
         let grid_indices = (columns.len() - 1) * (rows.len() - 1) * 12;

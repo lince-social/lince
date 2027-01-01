@@ -291,6 +291,7 @@ fn earth_starts_at_stonehenge_and_refreshes_after_horizontal_travel() {
     shape
         .strokes
         .push(nucleus::canvas::declaration::space::Brush {
+            profile: Default::default(),
             latitude: lat,
             longitude: lon,
             radius: 3.,
@@ -327,6 +328,7 @@ fn topology_and_geographic_brush_share_support_across_the_dateline() {
     assert_eq!(map.height(&s, &field, 51.1789, -1.8262), 2.5);
     s.globe.city = true;
     s.globe.strokes.push(Brush {
+        profile: Default::default(),
         latitude: 0.,
         longitude: -179.99999,
         radius: 10.,
@@ -425,4 +427,42 @@ fn hosted_area_requires_confirmation_and_clears_on_workspace_change() {
     });
     d.pump();
     assert!(!d.w().items.contains_key(&item));
+}
+
+#[test]
+fn registered_survey_and_brush_use_one_support_with_soft_edges() {
+    use nucleus::canvas::declaration::space::{Brush, BrushProfile, Survey};
+    let mut s = sample();
+    s.globe.relief = true;
+    s.globe.surveys.push(Survey {
+        source: "Survey fixture".into(),
+        acquired: "2026".into(),
+        licence: "test".into(),
+        centre: [0., 0.],
+        pitch_m: 2.,
+        size: [5, 5],
+        msl_m: std::sync::Arc::new(vec![50.; 25]),
+    });
+    let map = earth::Map::default();
+    let m = 360. / lince_map::geometry::WORLD_METERS;
+    let height = |s: &Space, x: f64| map.height(s, &Default::default(), 0., x * m);
+    assert!((height(&s, 3.) - 25.).abs() < 0.001);
+    assert_eq!(height(&s, 5.), 0.);
+    s.globe.strokes.push(Brush {
+        latitude: 0.,
+        longitude: 0.,
+        radius: 2.,
+        height: -2.,
+        city: None,
+        profile: BrushProfile {
+            aspect: 0.25,
+            ..Default::default()
+        },
+    });
+    assert_eq!(height(&s, 1.), 48.);
+    s.globe.strokes[0].profile.heading_deg = 90.;
+    assert_eq!(height(&s, 1.), 50.);
+    s.validate().unwrap();
+    s.globe.surveys[0].size[0] = 6;
+    assert!(s.validate().is_err());
 }

@@ -7,10 +7,8 @@ use lince_map::{
     geometry::{MAX_LATITUDE, WORLD_METERS},
     raster::{Frame, Label, SurfaceLayers},
 };
-use lince_world::{
-    scale::frame::Rel,
-    terrain::{Effect, Field, Preset},
-};
+use lince_world::{scale::frame::Rel, terrain::Field};
+pub(super) use nucleus::canvas::declaration::space::BrushProfile;
 use nucleus::canvas::declaration::space::{Brush, Globe};
 use std::{
     collections::{HashMap, HashSet},
@@ -185,6 +183,17 @@ impl Patch {
                 },
                 b.radius,
             );
+        }
+        if globe.relief {
+            for survey in &globe.surveys {
+                refine(
+                    Coordinate {
+                        latitude: survey.centre[0],
+                        longitude: survey.centre[1],
+                    },
+                    f64::from(survey.size[0].max(survey.size[1])) * 0.5 * survey.pitch_m,
+                );
+            }
         }
         let [a, b] = globe.floor_origin;
         for effect in field.effects.iter().filter(|e| e.enabled) {
@@ -565,28 +574,49 @@ pub(super) fn metres(lat: f64, lon: f64, a: f64, b: f64) -> [f64; 2] {
     ]
 }
 
+fn weight(b: &Brush, c: Coordinate) -> f64 {
+    let [x, y] = metres(c.latitude, c.longitude, b.latitude, b.longitude);
+    let (sin, cos) = b.profile.heading_deg.to_radians().sin_cos();
+    let major = x * cos + y * sin;
+    let minor = (y * cos - x * sin) / b.profile.aspect;
+    let t = ((1. - major.hypot(minor) / b.radius) / b.profile.feather).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+fn survey_height(
+    s: &nucleus::canvas::declaration::space::Survey,
+    lat: f64,
+    lon: f64,
+    base: f64,
+) -> f64 {
+    let [dx, dy] = metres(lat, lon, s.centre[0], s.centre[1]);
+    let [w, h] = s.size.map(|n| f64::from(n) - 1.);
+    let x = dx / s.pitch_m + w * 0.5;
+    let y = dy / s.pitch_m + h * 0.5;
+    let edge = x.min(w - x).min(y).min(h - y);
+    if edge <= 0. {
+        return base;
+    }
+    let i = y.floor() as usize * usize::from(s.size[0]) + x.floor() as usize;
+    let row =
+        |j: usize| f64::from(s.msl_m[j]) * (1. - x.fract()) + f64::from(s.msl_m[j + 1]) * x.fract();
+    let z = row(i) * (1. - y.fract()) + row(i + usize::from(s.size[0])) * y.fract();
+    let t = edge.min(1.);
+    base + (z - base) * t * t * (3. - 2. * t)
+}
+
 pub(super) fn mix_at(globe: &Globe, c: Coordinate, mix: u8) -> f64 {
     let mut value = f64::from(mix) / 16.;
     for b in &globe.strokes {
         if let Some(city) = b.city {
-            let [x, y] = metres(c.latitude, c.longitude, b.latitude, b.longitude);
-            let t = ((1. - x.hypot(y) / b.radius) * 12.).clamp(0., 1.);
-            value += (f64::from(u8::from(city)) - value) * t * t * (3. - 2. * t);
+            value += (f64::from(u8::from(city)) - value) * weight(b, c);
         }
     }
     value
 }
 
 pub(super) fn painted(globe: &Globe, c: Coordinate) -> bool {
-    for b in globe.strokes.iter().rev() {
-        if let Some(city) = b.city {
-            let [x, y] = metres(c.latitude, c.longitude, b.latitude, b.longitude);
-            if x * x + y * y <= b.radius * b.radius {
-                return city;
-            }
-        }
-    }
-    globe.city
+    mix_at(globe, c, if globe.city { 16 } else { 0 }) >= 0.5
 }
 
 impl Map {
@@ -629,6 +659,11 @@ impl Map {
                 }
             }
         }
+        if s.globe.relief {
+            for survey in &s.globe.surveys {
+                h = survey_height(survey, lat, lon, h);
+            }
+        }
         if !field.effects.is_empty() {
             let a = s.globe.floor_origin;
             let [x, y] = metres(lat, lon, a[0], a[1]);
@@ -636,8 +671,14 @@ impl Map {
         }
         for b in &s.globe.strokes {
             if b.height != 0. {
-                let [x, y] = metres(lat, lon, b.latitude, b.longitude);
-                h += Effect::preset(Preset::Hill, [0., 0.], b.height, [b.radius; 2]).height(x, y);
+                h += b.height
+                    * weight(
+                        b,
+                        Coordinate {
+                            latitude: lat,
+                            longitude: lon,
+                        },
+                    );
             }
         }
         h
@@ -975,9 +1016,14 @@ impl Surface {
             Tool::Raise => (1., None),
             Tool::Lower => (-1., None),
         };
-        let radius = (b * 0.07).clamp(3., 100000.);
+        let radius = if self.radius.get() > 0. {
+            self.radius.get()
+        } else {
+            (b * 0.07).clamp(3., 100000.)
+        };
         self.edit(w, |s| {
             s.globe.strokes.push(Brush {
+                profile: self.profile.get(),
                 latitude,
                 longitude,
                 radius,

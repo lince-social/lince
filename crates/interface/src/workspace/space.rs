@@ -115,6 +115,8 @@ struct Surface {
     earth: RefCell<earth::Map>,
     terrain: RefCell<lince_world::terrain::Field>,
     brush: Cell<Option<earth::Tool>>,
+    profile: Cell<nucleus::canvas::declaration::space::BrushProfile>,
+    radius: Cell<f64>,
     alignment: Cell<lince_wire::scale::SurfaceAlignment>,
     doors: portal::Doors,
     rig: RefCell<Option<objects::Island>>,
@@ -287,6 +289,8 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                     map
                 }),
                 brush: Cell::new(None),
+                profile: Cell::default(),
+                radius: Cell::new(0.),
                 alignment: Cell::default(),
                 doors: Default::default(),
                 rig: Default::default(),

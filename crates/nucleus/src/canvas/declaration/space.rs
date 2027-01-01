@@ -149,6 +149,7 @@ pub struct Globe {
     pub detail: u8,
     pub fog: bool,
     pub range: u32,
+    pub surveys: Vec<Survey>,
     pub strokes: Vec<Brush>,
     pub entrances: Vec<Entrance>,
 }
@@ -169,6 +170,7 @@ impl Default for Globe {
             detail: 17,
             fog: false,
             range: 0,
+            surveys: vec![],
             strokes: vec![],
             entrances: vec![],
         }
@@ -182,7 +184,54 @@ impl Globe {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct Survey {
+    pub source: String,
+    pub licence: String,
+    pub acquired: String,
+    pub centre: [f64; 2],
+    pub pitch_m: f64,
+    pub size: [u16; 2],
+    pub msl_m: std::sync::Arc<Vec<f32>>,
+}
+
+impl Survey {
+    fn valid(&self) -> bool {
+        let [width, height] = self.size;
+        [width, height].into_iter().all(|n| (3..=257).contains(&n))
+            && (0.05..=100.).contains(&self.pitch_m)
+            && (-85.0..=85.).contains(&self.centre[0])
+            && (-180.0..=180.).contains(&self.centre[1])
+            && self.msl_m.len() == usize::from(width) * usize::from(height)
+            && self.msl_m.iter().all(|&h| (-12000.0..=10000.).contains(&h))
+            && [&self.source, &self.licence, &self.acquired]
+                .iter()
+                .all(|v| !v.trim().is_empty() && v.len() <= 256 && !v.chars().any(char::is_control))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct BrushProfile {
+    pub heading_deg: f64,
+    pub aspect: f64,
+    pub feather: f64,
+}
+
+impl Default for BrushProfile {
+    fn default() -> Self {
+        Self {
+            heading_deg: 0.,
+            aspect: 1.,
+            feather: 0.25,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Brush {
+    #[serde(default)]
+    pub profile: BrushProfile,
     pub latitude: f64,
     pub longitude: f64,
     pub radius: f64,
@@ -257,11 +306,16 @@ impl Space {
             || !(-180.0..=180.).contains(&g.floor_origin[1])
             || !(6..=18).contains(&g.detail)
             || !(g.range == 0 || (500..=100000).contains(&g.range))
+            || g.surveys.len() > 8
+            || g.surveys.iter().any(|survey| !survey.valid())
             || g.strokes.len() > 256
             || g.strokes.iter().any(|s| {
                 !(-90.0..=90.).contains(&s.latitude)
                     || !(-180.0..=180.).contains(&s.longitude)
                     || !(0.5..=200000.).contains(&s.radius)
+                    || !(0.05..=1.).contains(&s.profile.aspect)
+                    || !(-360.0..=360.).contains(&s.profile.heading_deg)
+                    || !(0.01..=1.).contains(&s.profile.feather)
                     || !(-1000.0..=1000.).contains(&s.height)
             })
         {

@@ -1129,6 +1129,76 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             (open.0)(w, h.stage);
         }
     });
+    let profile = h.profile.get();
+    let row = look::row(w, panel, 3.);
+    let radius = h.radius.get();
+    button(
+        w,
+        row,
+        &if radius == 0. {
+            "Auto size".into()
+        } else {
+            format!("{radius} m")
+        },
+        h,
+        move |h, w| {
+            h.radius.set(if radius < 1. {
+                1.
+            } else if radius < 1000. {
+                radius * 10.
+            } else {
+                0.
+            });
+            w.set_always(h.menu, Menu::Layers);
+        },
+    );
+    button(
+        w,
+        row,
+        if profile.aspect == 1. {
+            "Round"
+        } else {
+            "Oval"
+        },
+        h,
+        move |h, w| {
+            h.profile.set(earth::BrushProfile {
+                aspect: if profile.aspect == 1. { 0.35 } else { 1. },
+                ..profile
+            });
+            w.set_always(h.menu, Menu::Layers);
+        },
+    );
+    button(
+        w,
+        row,
+        &format!("{}°", profile.heading_deg),
+        h,
+        move |h, w| {
+            h.profile.set(earth::BrushProfile {
+                heading_deg: (profile.heading_deg + 30.) % 180.,
+                ..profile
+            });
+            w.set_always(h.menu, Menu::Layers);
+        },
+    );
+    button(
+        w,
+        row,
+        &format!("Soft {}%", (profile.feather * 100.).round()),
+        h,
+        move |h, w| {
+            h.profile.set(earth::BrushProfile {
+                feather: if profile.feather >= 1. {
+                    0.125
+                } else {
+                    (profile.feather * 2.).min(1.)
+                },
+                ..profile
+            });
+            w.set_always(h.menu, Menu::Layers);
+        },
+    );
     let row = look::row(w, panel, 3.);
     for (name, tool) in [
         ("Photo", Tool::Terrain),
@@ -1207,6 +1277,18 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             "Offline · saved tiles and bundled regions"
         },
     );
+    for survey in &g.surveys {
+        look::label(
+            w,
+            panel,
+            12.,
+            SUB,
+            &format!(
+                "{} · {} · {} m MSL grid · {}",
+                survey.source, survey.acquired, survey.pitch_m, survey.licence
+            ),
+        );
+    }
     if !info.status.is_empty() {
         let status = if info.online {
             info.status.as_str()

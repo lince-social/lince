@@ -173,25 +173,53 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
         w.effect(move |w| {
             if w.read(grouped) {
                 w.untrack(|w| strip(w, row, item, &model, workspace, bell.as_ref()));
+            } else {
+                let spatial = model.is_spatial(w, workspace);
+                w.untrack(|w| {
+                    let base = EDIT_W + 2. * PAD + voice_width(w);
+                    w.control_size(
+                        item,
+                        [base + if spatial { TRAVEL_WIDTH } else { 0. }, ROW_H],
+                    );
+                    if spatial {
+                        spatial_controls(w, row, item, workspace, &model, base);
+                    }
+                });
             }
         });
     })
 }
 
-fn spatial_controls(w: &mut World, row: NodeIdx, item: ItemId, workspace: u8) {
+const TRAVEL_WIDTH: f32 = 396.;
+
+fn voice_width(w: &World) -> f32 {
+    if w.ext::<VoiceIndicator>().is_some() {
+        CONTROL_H + GAP
+    } else {
+        0.
+    }
+}
+
+fn spatial_controls(
+    w: &mut World,
+    row: NodeIdx,
+    item: ItemId,
+    workspace: u8,
+    model: &Model,
+    base: f32,
+) {
     use lince_content::vocab::SpatialTravel::{Fly, Orbit, Walk};
-    let state = w.signal((Fly, 1_f64));
-    w.on_shell(Rc::new(move |w, event| {
-        if let lince_content::world::ShellEvent::TravelChanged {
-            workspace: stage,
-            mode,
-            speed,
-        } = *event
-            && stage == workspace
-        {
-            w.set(state, (mode, speed));
+    let travel = model.travel;
+    let state = w.signal(
+        w.peek(travel)
+            .and_then(|m| m.get(&workspace).copied())
+            .unwrap_or((Fly, 1.)),
+    );
+    w.effect(move |w| {
+        if let Some(value) = w.with(travel, |m| m.get(&workspace).copied()) {
+            w.set(state, value);
         }
-    }));
+    });
     for mode in [Walk, Fly, Orbit] {
         let n = look::button(w, row, mode.name(), move |w| {
             let Some((_, speed)) = w.peek(state) else {
@@ -215,7 +243,7 @@ fn spatial_controls(w: &mut World, row: NodeIdx, item: ItemId, workspace: u8) {
             );
         });
     }
-    let roomy = w.memo(move |w| w.item_size(item)[0] >= strip_width() + 320.);
+    let roomy = w.memo(move |w| w.item_size(item)[0] >= base + TRAVEL_WIDTH - 4.);
     w.effect(move |w| {
         if w.read(roomy) {
             for (label, multiplier) in [("Slower", 0.5), ("Faster", 2.)] {
@@ -237,6 +265,23 @@ fn spatial_controls(w: &mut World, row: NodeIdx, item: ItemId, workspace: u8) {
                 "Movement speed",
                 move |w| Arc::from(format!("{}×", w.get(state).1)),
             );
+        } else {
+            let n = look::button(w, row, "Speed", move |w| {
+                let Some((mode, speed)) = w.peek(state) else {
+                    return;
+                };
+                let speed = if speed >= 4. {
+                    0.25
+                } else {
+                    (speed * 2.).min(4.)
+                };
+                w.camera(item, CameraOp::Travel { mode, speed });
+                w.set(state, (mode, speed));
+            });
+            w.effect(move |w| {
+                let v = w.get(state).1;
+                w.untrack(|w| rename(w, n, format!("{}×", v).into()));
+            });
         }
     });
 }
@@ -277,19 +322,17 @@ fn strip(
         let button = bell(w, strip);
         w.rows.handlers.entry(button).or_default().wheel = Some(wheel);
     }
-    let base = SIZE[0]
-        + if w.ext::<VoiceIndicator>().is_some() {
-            CONTROL_H + GAP
-        } else {
-            0.
-        };
+    let base = SIZE[0] + voice_width(w) - if bell.is_some() { 0. } else { CONTROL_H + GAP };
     let m = model.clone();
     w.effect(move |w| {
         let spatial = m.is_spatial(w, workspace);
         w.untrack(|w| {
-            w.control_size(item, [base + if spatial { 396. } else { 0. }, ROW_H]);
+            w.control_size(
+                item,
+                [base + if spatial { TRAVEL_WIDTH } else { 0. }, ROW_H],
+            );
             if spatial {
-                spatial_controls(w, strip, item, workspace);
+                spatial_controls(w, strip, item, workspace, &m, base);
             }
         });
     });

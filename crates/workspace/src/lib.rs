@@ -393,6 +393,15 @@ impl Workspace {
                     w.set(ws.shared.model.editing_controls, None);
                 }
             }
+            ShellEvent::TravelChanged {workspace,mode,speed} => {
+                let state = ws.shared.model.travel;
+                let value = (*mode, *speed);
+                if w.with(state, |m| m.get(workspace) != Some(&value)) {
+                    let mut modes = w.peek(state).unwrap_or_default();
+                    modes.insert(*workspace,value);
+                    w.set(state,modes);
+                }
+            }
             ShellEvent::CanvasView { workspace, zoom, tiled, .. } => {
                 let m = &ws.shared.model;
                 let view = (*zoom, *tiled);

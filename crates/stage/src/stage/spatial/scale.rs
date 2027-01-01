@@ -35,6 +35,9 @@ pub(crate) struct Layers {
     batch: Batch,
     atoms: Option<Arc<[[u32; 2]]>>,
     recorded_atoms: Option<Arc<[[u32; 2]]>>,
+    submitted_surface: Weak<ScaleView>,
+    recorded_surface: Weak<ScaleView>,
+    prepared_surface: Weak<ScaleView>,
 }
 
 pub(crate) struct Entry {
@@ -316,6 +319,7 @@ impl Layers {
     }
 
     pub(crate) fn committed(&mut self, serial: u64, latch: u64) {
+        self.submitted_surface = std::mem::take(&mut self.recorded_surface);
         self.atoms = self.recorded_atoms.take();
         if self.recorded_bytes != 0 {
             if self.uploaded.len() == 4096 {
@@ -899,6 +903,37 @@ impl Batch {
     }
 }
 
+fn align_surface(
+    view: &ScaleView,
+    pose: &lince_wire::scale::SurfacePose,
+    camera: Camera,
+) -> ([[f32; 4]; 4], [f32; 3]) {
+    let mut projection = view.projection;
+    let mut offset = view.off;
+    let unit = 100. * view.metres_per_unit;
+    projection[3][2] = (f64::from(camera.near) / unit).max(1e-38) as f32;
+    if view.projection[2][3] == -1. && view.projection[1][1] < 0. {
+        let basis = lince_world::math::Quat::from_array(pose.rotation).normalize();
+        let delta = basis
+            .conjugate()
+            .rotate_d(camera.pos - DVec3::from_array(pose.position))
+            / unit;
+        offset = (Vec3::from_array(offset) + DVec3::new(delta.x, -delta.y, delta.z).as_vec3())
+            .to_array();
+        let orient = camera.orient.conjugate() * basis;
+        for (column, axis) in projection.iter_mut().zip([Vec3::X, -Vec3::Y, Vec3::Z]) {
+            let p = orient.rotate(axis);
+            *column = [
+                camera.focal() * p.x / camera.aspect,
+                camera.focal() * p.y,
+                0.,
+                -p.z,
+            ];
+        }
+    }
+    (projection, offset)
+}
+
 pub(super) fn ground(
     enc: &mut FrameEncoder<'_>,
     layers: &mut Layers,
@@ -913,8 +948,13 @@ pub(super) fn ground(
     };
     let view = &frame.view;
     let b = &mut layers.batch;
-    if !b.prepare(view) || b.commands.is_empty() {
-        return Ok(None);
+    let key = Arc::downgrade(view);
+    if !layers.prepared_surface.ptr_eq(&key) {
+        layers.prepared_surface = Weak::new();
+        if !b.prepare(view) || b.commands.is_empty() {
+            return Ok(None);
+        }
+        layers.prepared_surface = key.clone();
     }
     let lighting = layers
         .lighting
@@ -927,8 +967,7 @@ pub(super) fn ground(
     block.off = view.off;
     block.rel_to_clip = view.projection;
     if !frame.samples.is_empty() {
-        block.rel_to_clip[3][2] =
-            (f64::from(camera.near) / (100. * view.metres_per_unit)).max(1e-38) as f32;
+        (block.rel_to_clip, block.off) = align_surface(view, &frame.pose, camera);
     }
     let view_off = enc.staging().push_pod(&[block], 256)?;
     let material = [
@@ -939,23 +978,30 @@ pub(super) fn ground(
         }
         .gpu(),
     ];
-    for (dst, bytes) in [
-        (&wb.vertices, bytemuck::cast_slice::<_, u8>(&b.vertices)),
-        (&wb.indices, bytemuck::cast_slice(&b.indices)),
-        (&wb.objects, bytemuck::cast_slice(&b.objects)),
-        (&wb.materials, bytemuck::cast_slice(&material)),
-    ] {
-        if !bytes.is_empty() {
-            let src = enc.staging().push_pod(bytes, 16)?;
-            enc.copy_into(
-                dst,
-                &[CopyRegion {
-                    src,
-                    dst: 0,
-                    len: bytes.len() as u32,
-                }],
-            )?;
+    if !layers.recorded_surface.ptr_eq(&key) {
+        for (dst, bytes) in [
+            (&wb.vertices, bytemuck::cast_slice::<_, u8>(&b.vertices)),
+            (&wb.indices, bytemuck::cast_slice(&b.indices)),
+            (&wb.objects, bytemuck::cast_slice(&b.objects)),
+            (&wb.materials, bytemuck::cast_slice(&material)),
+        ] {
+            if !bytes.is_empty() {
+                let src = enc.staging().push_pod(bytes, 16)?;
+                enc.copy_into(
+                    dst,
+                    &[CopyRegion {
+                        src,
+                        dst: 0,
+                        len: bytes.len() as u32,
+                    }],
+                )?;
+            }
         }
+        layers.recorded_bytes += b.vertices.len() * size_of::<lince_world::gpu::Vertex>()
+            + b.indices.len() * size_of::<u32>()
+            + b.objects.len() * size_of::<ObjectGpu>()
+            + std::mem::size_of_val(&material);
+        layers.recorded_surface = key;
     }
     layers.recorded_atoms = None;
     let commands = enc.staging().push_pod(&b.commands, 4)?;
@@ -984,6 +1030,7 @@ pub(crate) fn record(
     let b = &mut layers.batch;
     layers.recorded_bytes = 0;
     layers.recorded_atoms = layers.atoms.clone();
+    layers.recorded_surface = layers.submitted_surface.clone();
     for (&slot, entry) in layers.views.iter_mut().filter(|(_, e)| e.dirty) {
         if entry.submitted.is_none() && entry.recording.is_some() {
             surfaces.write(slot, SurfaceGpu::default());
@@ -1002,6 +1049,8 @@ pub(crate) fn record(
             continue;
         }
         let view = &entry.target;
+        layers.prepared_surface = Weak::new();
+        layers.recorded_surface = Weak::new();
         if !b.prepare(view) {
             eprintln!("lince-stage: invalid mesh or scale layer capacity exceeded");
             continue;
@@ -1174,6 +1223,38 @@ mod tests {
             near: 0.05,
             size: [960, 480],
         }
+    }
+
+    #[test]
+    fn pending_earth_mesh_tracks_the_latest_camera_until_streaming_catches_up() {
+        use lince_wire::scale::SurfacePose;
+        let mut view = band_view(1);
+        view.off = [0.; 3];
+        view.metres_per_unit = 0.5;
+        view.projection[1][1] = -1.;
+        view.projection[2][3] = -1.;
+        let mut camera =
+            Camera::from_yaw_pitch(DVec3::new(-2.3e8, 9.1e8, 155.), 0.35, -0.6, 1., 1., 1.6);
+        let pose = SurfacePose {
+            position: camera.pos.to_array(),
+            rotation: camera.orient.to_array(),
+            fov: camera.fov_y,
+            travel: Default::default(),
+            speed: 1.,
+        };
+        let point = Vec3::new(2., 1., -9.);
+        let world = camera.pos + camera.orient.rotate_d(DVec3::new(2., -1., -9.)) * 50.;
+        camera.pos += DVec3::new(12., 44., -15.);
+        camera.orient = lince_world::camera::yaw_pitch_orient(0.18, -0.31);
+        let (m, off) = align_surface(&view, &pose, camera);
+        let v = point - Vec3::from_array(off);
+        let clip = |i: usize| m[0][i] * v.x + m[1][i] * v.y + m[2][i] * v.z + m[3][i];
+        let check = camera.to_view((world - camera.pos).as_vec3());
+        assert!(
+            (clip(0) / clip(3) - camera.focal() * check.x / (check.z * camera.aspect)).abs() < 1e-5
+        );
+        assert!((clip(1) / clip(3) - camera.focal() * check.y / check.z).abs() < 1e-5);
+        assert!((clip(2) / clip(3) - camera.near / check.z).abs() < 1e-5);
     }
 
     #[test]

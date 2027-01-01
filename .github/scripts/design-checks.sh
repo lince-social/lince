@@ -6,7 +6,7 @@ results=${2:-target/design}
 mkdir -p "$results"
 status=0
 if [[ ${SCALE_ONLY:-false} == true ]]; then
-  "$desktop" drive --host headless --pictures "$results/frames" --report "$results/results.json" crates/interface/cases/scale-workspace{,-reopen}.case
+  "$desktop" drive --host headless --pictures "$results/frames" --report "$results/results.json" crates/interface/cases/scale-{workspace,workspace-reopen,portal}.case
   exit 0
 fi
 cases=(

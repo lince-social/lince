@@ -132,6 +132,15 @@ fn inside(e: &Entrance, [x, y, w, h]: [f64; 4]) -> bool {
 }
 
 impl Doors {
+    pub fn obscures(&self, s: &Space, point: V) -> bool {
+        self.frames.borrow().iter().any(|frame| {
+            let Some(door) = s.globe.entrances.get(frame.index) else {
+                return false;
+            };
+            let inv = frame.site.inverse();
+            frame.shapes.is_some() && through(door, inv.trans, inv.apply(point))
+        })
+    }
     pub fn clear(&self) {
         self.epoch.set(0);
         self.frames.borrow_mut().clear();

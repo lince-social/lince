@@ -744,7 +744,7 @@ This expands the original Earth proposal, from orbit to the front door. Explore 
 
 [Browser demo](../facade/index.html) · [Controls and limits](../facade/README.md) · [Source credits](../facade/SOURCES.md) · [Interaction plan](../facade/PLAN.md) · [Browser checks](../facade/smoke.cjs)
 
-The checks here are **open for Rust**. The browser demonstrates the experience, including a deliberately small room experiment. Use the results below to evaluate native designs. The browser's tile tree, storage format, renderer and contact calculations can all change.
+See [what runs in Rust](scale.md#what-runs-in-rust) and the [native walkthrough](../../crates/interface/workspaces/Scale.sandbox/README.md). The unchecked items below remain end-to-end acceptance goals, including cases that already have partial native coverage. The browser demonstrates the experience, including a deliberately small room experiment. Use the results below to evaluate native designs. The browser's tile tree, storage format, renderer and contact calculations can all change.
 
 ##### Make the world the workspace
 

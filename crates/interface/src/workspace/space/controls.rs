@@ -802,6 +802,16 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             w.untrack(|w| mounted(w, area, &c, x, y));
         }
     });
+    if h.has_toolbar
+        && let Some(sh) = w.ext::<Shared>()
+    {
+        let model = sh.components.model();
+        let (stage, grouped) = (h.stage, h.grouped);
+        w.effect(move |w| {
+            let split = model.toolbar_split(w, stage);
+            w.set(grouped, !split);
+        });
+    }
     let bar = block(
         w,
         area,
@@ -917,9 +927,7 @@ pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) -> bool {
     else {
         return false;
     };
-    let group = h.grouped;
-    w.set(group, true);
-    w.on_cleanup(move |w| w.set(group, false));
+    w.set(h.grouped, true);
     button(w, row, "Scale", &h, |h, w| toggle(w, h, Menu::Navigate));
     for m in [Travel::Walk, Travel::Fly, Travel::Orbit] {
         let c = h.clone();
@@ -1146,13 +1154,21 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         },
     );
     if !info.status.is_empty() {
-        look::label(w, panel, 12., SUB, &info.status);
+        let status = if info.online {
+            info.status.as_str()
+        } else {
+            "Coverage ends outside saved regions"
+        };
+        look::label(w, panel, 12., SUB, status);
     }
     let row = look::row(w, panel, 4.);
     button(w, row, "Stonehenge", h, |h, w| {
         h.goto(w, 51.1789, -1.8262, 4., Travel::Walk)
     });
     button(w, row, "Porto Alegre", h, |h, w| {
+        if !h.data.borrow().globe.city {
+            h.edit(w, |s| s.globe.city = true);
+        }
         h.goto(w, -30.047, -51.17429, 2400., Travel::Orbit)
     });
     button(w, row, "Alps", h, |h, w| {

@@ -16,6 +16,7 @@ Extension @scale "lince.workspace" {
             ]
             globe {
                 floor_origin [51.1789 -1.8262]
+                city false
                 dioramas [38]
                 entrances [
                     { name "Square" site [51.178915 -1.8262] heading 0 width 2.2 height 3 target "square" arrival [0 0 0] reveal 14 radius 800 depth 2 }
@@ -806,6 +807,6 @@ Extension @scale "lince.workspace" {
         }
     }
     items [
-        { id "field-notes" kind "editable-sand" center [600 -220] size [320 190] state { text "Scale · Field notes\nWhat changes as you fly from the park to orbit? Record a discovery here." } }
+        { id "field-notes" kind "editable-sand" visibility "edit-mode" center [600 -220] size [320 190] state { text "Scale · Field notes\nWhat changes as you fly from the park to orbit? Record a discovery here." } }
     ]
 }

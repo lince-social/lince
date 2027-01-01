@@ -502,6 +502,7 @@ fn render(
         if !draw.visible(f.trans, b.max(a)) {
             continue;
         }
+        let focal = draw.focal;
         let mut rect = |left: f64, low: f64, right: f64, top: f64, z: f64, c: u32| {
             draw.quad(
                 [[left, low], [left, top], [right, top], [right, low]]
@@ -522,14 +523,15 @@ fn render(
             let scale = a.min(b * 0.5) / e.radius;
             let viewer = f.inverse().trans;
             let shift = viewer.x.clamp(-a, a) * 0.15;
+            let stroke = (viewer.z.abs() / focal).clamp(0.004, 0.015);
             for i in -6..=6 {
                 let x = (i as f64 + 0.5) * a / 5. + shift;
                 let y = (i as f64 + 0.5) * b / 10. + b * 0.5;
                 if x.abs() < a - 0.01 {
-                    rect(x, 0., x + 0.004, b, 0.002, 0x30435a)
+                    rect(x, 0., x + stroke, b, 0.002, 0x30435a)
                 }
                 if (0.0..b - 0.01).contains(&y) {
-                    rect(-a, y, a, y + 0.004, 0.002, 0x30435a)
+                    rect(-a, y, a, y + stroke, 0.002, 0x30435a)
                 }
             }
             for &[x, y, width, height] in shapes {
@@ -739,7 +741,7 @@ fn earth_mesh(
                     continue;
                 }
                 let p = point(c);
-                if p.z >= 0. || p.length() > plan.range.min(18000.) {
+                if p.z >= 0. || p.length() > plan.range.min(18000.) || h.doors.obscures(&s, p) {
                     continue;
                 }
                 let x = (0.5 + p.x * focal / (-p.z * width)) as f32;

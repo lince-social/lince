@@ -304,6 +304,7 @@ fn topology_and_geographic_brush_share_support_across_the_dateline() {
     mount.surface = Some([10., 10., 0.]);
     s.nodes.push(mount);
     assert_eq!(map.height(&s, &field, 51.1789, -1.8262), 2.5);
+    s.globe.city = true;
     s.globe.strokes.push(Brush {
         latitude: 0.,
         longitude: -179.99999,

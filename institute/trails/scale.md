@@ -1,8 +1,23 @@
 # Scale as a Lince workspace
 
-**Native design proposal · 31 December 2026**
+**Native Scale · 31 December 2026**
 
-Status · Planning. The types, controls and budgets below are proposals unless linked as existing code.
+[Open the native walkthrough](../../crates/interface/workspaces/Scale.sandbox/README.md) · [Desktop replay](../../crates/interface/cases/scale-workspace.case) · [Offline sources](../../crates/map/data/earth/README.md)
+
+## What runs in Rust
+
+Fresh desktop profiles seed Scale and a linked Square. Existing profiles can import Scale from Sand store. The [workspace host](../../crates/interface/src/workspace/space.rs) owns the view and persists the camera separately from authored changes. Stage fits a protected base to the workspace viewport. Ordinary 2D controls and items can still be drawn above it. A split toolbar has a fallback on the surface. See [navigation](../../crates/interface/src/workspace/space/ground.rs) and [Stage controls](../../crates/stage/src/stage/spatial/camera.rs).
+
+| Path | Native implementation | Boundary to test or extend |
+| --- | --- | --- |
+| [Earth](../../crates/interface/src/workspace/space/earth.rs) | Camera-relative WGS 84 frames, a coarse global land mask, visible detail rings and ancestor fallback. Up to four requests per surface with 64 wanted keys and an 80-entry decoded cache. Samples work offline. New requests require enabling downloads. | The detailed surface covers Web Mercator latitudes up to about 85° and camera altitude up to 180 km. The patch budget can leave gaps outside sampled or cached areas. Source imagery and DEM stop at z12, OSM at z14. Rendering vectors through z18 reveals detail present in source data. |
+| [City](../../crates/map/src/raster.rs) | Theme roles MapWater, MapGreen, MapRoad, MapBuilding, MapRoute and MapLive use existing token overrides. Independent names, places, footprints, optional walls from height tags, terrain and photo masks. | A height tag can be an estimate. Buildings without usable heights stay flat. Tagged walls have no inferred roofs. Street labels use sparse screen-space placement. There is no photogrammetry. The older authored park and studio are kept out of the geographic layer. |
+| [Ground](../../crates/interface/src/workspace/space/objects.rs) | Floor effects evaluate in centimetres around a fixed geodetic origin. Surface strokes, camera clearance and ground anchors query the combined height. A room groups anchored walls, a revolute door and a dynamic sphere in an existing jointed rig. | Height fields allow digging without caves. A surface simulates one active group for up to 480 fixed steps per push. Moving bodies use local flat support. General Sands still use their original placement model. |
+| [Journeys](../../crates/interface/src/workspace/space/journey.rs) | Transfer promises use the existing saved and live map feed. Choose the dashboard, Earth, or both. Explicitly request a road route from the configured provider. Ambiguous or approximate stops disable routing. Live fixes expire independently. | A panel owns its projection. One itinerary can be active per Scale view. A provider and disclosed records are needed for real road matching. Long route segments and narrow terrain occluders need more testing. |
+| [Doors](../../crates/interface/src/workspace/space/portal.rs) | A swept segment detects crossing. A local link can land on the canvas or on another Earth. A flat return is a control at the arrival point. Remote preview is opt-in per session and checks the existing host policy. Joining uses the signed-in shared workspace replica after confirmation. | The opening displays a bounded geometry preview, up to 64 outlines with a second local level. A remote preview has a 2.5 s lease, one level and no record payload. Remote entry displays the hosted replica. Full scene rendering across hosts, deeper scene interaction and a walk-through return on the flat canvas remain open. |
+| Position Areas | A local area can target a workspace by ID and arrival XYZ. World-pinned placements are excluded from area pushes. | Cross-organ access is implemented on Scale doors. Arbitrary remote Area actions still need an authorized protocol. |
+
+The rest of this document is the design and acceptance plan. Performance targets require separate measurements. Retain the behavior under the checks below as the renderer and storage evolve.
 
 [Ground](#coordinates-motion-and-ground) · [Maps](#draw-earth-for-the-pixels-in-use) · [Transfers](#a-journey-with-two-views) · [Portals](#position-areas-across-workspaces-and-organs) · [Budgets](#performance-contract) · [Milestones](#implementation-order-and-exit-tests) · [Demo comparison](#check-the-design-against-the-demo)
 

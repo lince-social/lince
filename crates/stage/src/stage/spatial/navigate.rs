@@ -10,7 +10,7 @@ use lince_world::collide::{CAMERA_RADIUS, Colliders, NO_CLEAR_POSITION};
 use lince_world::field::extract::Products;
 use lince_world::field::query::{Figure, Route, drop_figure, walk};
 use lince_world::field::{DistanceField, UNITS_PER_METRE};
-use lince_world::math::{DVec3, Vec3};
+use lince_world::math::{DVec3, Quat, Vec3};
 
 pub mod observe;
 pub mod reach;

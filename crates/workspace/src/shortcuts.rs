@@ -24,8 +24,8 @@ pub const MAX_SEARCH: usize = 120;
 
 pub const CAPTURE: &str = "Press the combination. Escape cancels capture.";
 pub const REVIEW: &str = "Review the combination, then Validate (Enter) or Cancel (Escape).";
-pub const ADDED: &str = "Combination added to draft. Review all affected commands before Save.";
-pub const CANCELLED: &str = "Capture cancelled; the draft is unchanged.";
+pub const ADDED: &str = "Shortcut added to draft. Save to apply.";
+pub const CANCELLED: &str = "Capture cancelled. The draft is unchanged.";
 pub const UNBOUND_MSG: &str = "Binding removed in draft.";
 pub const DEFAULT_MSG: &str = "Default restored in draft.";
 pub const ALL_DEFAULTS: &str =
@@ -67,7 +67,9 @@ impl EditorState {
         w.set(self.draft, active.clone());
         w.set(self.base, active);
         w.set(self.affected, Vec::new());
-        w.set(self.capturing, None);
+        if w.peek(self.capturing).flatten().is_some() {
+            end_capture(w, self);
+        }
         self.review.close(w);
     }
 }
@@ -79,13 +81,13 @@ fn say(w: &mut World, st: &EditorState, msg: &str) {
 fn mark_affected(w: &mut World, st: &EditorState, cmds: &[CommandDef]) {
     let d = w.peek(st.draft).unwrap_or_default();
     let base = w.peek(st.base).unwrap_or_default();
-    let mut a = w.peek(st.affected).unwrap_or_default();
-    for c in cmds {
-        if (d.changed(&base, c) || !d.others(cmds, &c.id).is_empty()) && !a.contains(&c.id) {
-            a.push(c.id.clone());
-        }
-    }
-    w.set(st.affected, a);
+    let conflicts = d.conflicts(cmds);
+    let affected = cmds
+        .iter()
+        .filter(|c| d.changed(&base, c) || conflicts.iter().any(|ids| ids.contains(&c.id)))
+        .map(|c| c.id.clone())
+        .collect();
+    w.set(st.affected, affected);
 }
 
 fn names(cmds: &[CommandDef], ids: &[Arc<str>]) -> String {
@@ -196,18 +198,23 @@ pub fn validate(w: &mut World, st: &EditorState, m: &Model) {
 }
 
 pub fn problem(d: &Bindings, cmds: &[CommandDef]) -> Option<String> {
+    let conflicts = d.conflicts(cmds);
     for c in cmds {
         if let Some(ch) = d.of(c)
             && let Err(e) = keys::check(&ch, c.scope, c.mouse, d.mod_key)
         {
             return Some(format!("{}: {e}", c.name));
         }
-        let o = d.others(cmds, &c.id);
-        if !o.is_empty() {
+        if let Some(group) = conflicts.iter().find(|ids| ids.contains(&c.id)) {
+            let others = group
+                .iter()
+                .filter(|id| **id != c.id)
+                .cloned()
+                .collect::<Vec<_>>();
             return Some(format!(
                 "{} has a conflicting shortcut: {}",
                 c.name,
-                names(cmds, &o)
+                names(cmds, &others)
             ));
         }
     }
@@ -253,11 +260,12 @@ fn filtered(
     Rc::new(
         hays.iter()
             .filter(|(c, hay)| {
-                if only {
-                    affected.contains(&c.id)
-                } else {
-                    scope.is_none_or(|v| c.scope == v) && hay.contains(&q)
-                }
+                hay.contains(&q)
+                    && if only {
+                        affected.contains(&c.id)
+                    } else {
+                        scope.is_none_or(|v| c.scope == v)
+                    }
             })
             .map(|(c, _)| c.clone())
             .collect(),
@@ -283,6 +291,7 @@ fn capture_bar(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>
             },
             Visual::NONE,
         );
+        w.reveal_after_layout(scroll);
         let cap = look::column(w, scroll, 4.);
         let name = w
             .with(m1.command_table, |v| {
@@ -341,9 +350,6 @@ fn options(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>) {
     });
     let (s, m1) = (st.clone(), m.clone());
     look::button(w, row, "Cancel draft", move |w| {
-        if w.peek(s.capturing).flatten().is_some() {
-            end_capture(w, &s);
-        }
         let active = w.peek(m1.bindings).unwrap_or_default();
         s.begin(w, active);
         say(w, &s, "");
@@ -359,6 +365,7 @@ fn footer(
     m: &Rc<Model>,
     st: &Rc<EditorState>,
     advanced: Signal<bool>,
+    wide: bool,
 ) {
     let (s, m1) = (st.clone(), m.clone());
     look::status(w, page, "Shortcuts status", move |w| {
@@ -371,19 +378,23 @@ fn footer(
         } else if let Some(p) = problem(&d, &cmds) {
             parts.push(p);
         }
-        if !msg.is_empty() {
+        if !msg.is_empty() && !parts.iter().any(|p| p == msg.as_ref()) {
             parts.push(msg.to_string());
         }
-        let mut t = parts.join(" ");
         if w.get(s.affected_only) {
-            t.push_str(" · showing affected commands");
+            parts.push("showing affected commands".into());
         }
+        let mut t = parts.join(" · ");
         if t.is_empty() {
             t = "Select a shortcut to change it. Save applies across workspaces.".into();
         }
         t.into()
     });
-    let row = look::wrap_row(w, page);
+    let row = if wide {
+        look::row(w, page, 8.)
+    } else {
+        look::wrap_row(w, page)
+    };
     let (s1, m1) = (st.clone(), m.clone());
     look::toggle(
         w,
@@ -412,10 +423,22 @@ fn footer(
         },
     );
 
+    let s = st.clone();
     let more = look::button(w, row, "Options", move |w| {
+        if w.peek(s.capturing).flatten().is_some() {
+            return say(w, &s, FINISH_CAPTURE);
+        }
         w.set(advanced, !w.peek(advanced).unwrap_or_default());
     });
     look::flat_choice(w, more, move |w| w.get(advanced));
+    if wide {
+        w.node(
+            row,
+            NodeKind::Box,
+            LayoutStyle::default().w(Sizing::Fill(1.)),
+            Visual::NONE,
+        );
+    }
     let (s, m1) = (st.clone(), m.clone());
     look::named_button(w, row, "Reload", "Reload active bindings", move |w| {
         if w.peek(s.capturing).flatten().is_some() {
@@ -458,10 +481,15 @@ fn filters(
     st: &EditorState,
     scope: Signal<Option<Scope>>,
     cols: usize,
-) -> Memo<String> {
+) -> (NodeIdx, Memo<String>) {
     let row = look::row(w, page, 6.);
     let scopes = if cols == 1 {
-        look::wrap_row(w, page)
+        w.node(
+            page,
+            NodeKind::Box,
+            LayoutStyle::wrap().w(Sizing::Fill(1.)).gap(2.),
+            Visual::NONE,
+        )
     } else {
         row
     };
@@ -494,7 +522,12 @@ fn filters(
         "",
         MAX_SEARCH,
     );
-    look::filter_text(w, search)
+    w.effect(move |w| {
+        if w.get(only) {
+            w.set_field_text(search, "");
+        }
+    });
+    (row, look::filter_text(w, search))
 }
 
 pub fn editor(
@@ -546,11 +579,20 @@ pub fn editor(
                 let body = look::column(w, scroll, 8.);
                 options(w, body, &model, &s);
             } else {
-                let query = filters(w, page, &s, scope, cols);
+                let (row, query) = filters(w, page, &s, scope, cols);
                 capture_bar(w, page, &model, &s, item);
                 let (s, model) = (s.clone(), model.clone());
                 let state = s.clone();
                 let shown = w.memo(move |w| filtered(w, &state, scope, query, hays));
+                w.bound_label(
+                    row,
+                    LayoutStyle::default(),
+                    look::text(SMALL, MUTED),
+                    move |w| match w.read(shown).len() {
+                        1 => "1 command".into(),
+                        n => format!("{n} commands").into(),
+                    },
+                );
                 grid::show(w, page, &model, &s, shown, cols, list_h);
                 w.effect(move |w| {
                     if w.read(shown).is_empty() {
@@ -558,7 +600,7 @@ pub fn editor(
                     }
                 });
             }
-            footer(w, page, &model, &s, advanced);
+            footer(w, page, &model, &s, advanced, cols > 1);
         });
     });
 }

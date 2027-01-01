@@ -40,6 +40,7 @@ pub fn button(w: &mut World, parent: NodeIdx, model: &Rc<Model>, workspace: u8) 
         }
     });
     trigger.button.set(button);
+    w.rows.handlers.entry(button).or_default().tooltip = None;
     popup::picker_trigger(w, button);
     let binding = w.rows.ver[button as usize];
     let timer = Cell::new(None);
@@ -65,15 +66,18 @@ pub fn button(w: &mut World, parent: NodeIdx, model: &Rc<Model>, workspace: u8) 
 
 fn open(w: &mut World, trigger: &Rc<Trigger>, build: &Builder, pinned: bool) {
     let button = trigger.button.get();
+    let binding = w.rows.ver[button as usize];
     let t = trigger.clone();
     let closed = Rc::new(move |w: &mut World| {
         t.popup.set(None);
-        dropdown::set_expanded(w, button, false);
-        w.set_visual(button, toolbar::BUTTON);
+        if w.rows.is_live(button) && w.rows.ver[button as usize] == binding {
+            dropdown::set_expanded(w, button, false);
+            w.set_visual(button, toolbar::BUTTON);
+        }
     });
     let def = popup::PopupDef {
         title: TITLE.into(),
-        size: [1096., 520.],
+        size: [1096., 498.],
         side: PopupSide::AboveCentred,
         layer: layer::MENU,
     };

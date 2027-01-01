@@ -976,6 +976,7 @@ mod tests {
         let declared = placed.clone();
         let content = std::thread::spawn(move || {
             let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
+            crate::boards::install(&mut c.w, 0);
             let components = declare(&mut c.w, &declared, 0);
             c.w.on_shell(Rc::new(move |w, ev| {
                 if matches!(
@@ -1066,6 +1067,14 @@ mod tests {
         let (mut s, ws) = scene_with_workspace();
         let ops = seed(&s, ws).expect("seeded");
         apply(&mut s, &ops);
+        apply(
+            &mut s,
+            &[SceneOp::Setting {
+                pid: ws,
+                key: Text::from(crate::boards::TOOLBAR_BELL),
+                value: Some(Value::Bool(true)),
+            }],
+        );
         let mut r = run(&s, ws);
         assert_eq!(
             r.placed.len(),

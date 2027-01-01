@@ -454,7 +454,7 @@ fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, rep
     false
 }
 
-pub const SHORTCUTS_FIXED_H: f32 = 560.0;
+pub const SHORTCUTS_FIXED_H: f32 = 540.0;
 
 fn refresh_page_access(w: &mut World, root: NodeIdx) {
     let mut stack = vec![root];

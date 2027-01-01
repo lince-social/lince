@@ -1,0 +1,47 @@
+case park_shortcuts
+tags interface park
+output 1280x800
+timeout 5
+
+hover button "Show controls"
+wait for button "Park shortcuts"
+hover button "Park shortcuts"
+wait for dialog "Park shortcuts"
+click button "Park shortcuts"
+expect dialog "Park shortcuts" inside
+expect button "Edit mode" showing 1
+expect button "Change Open the chosen terminal: Mod+N" showing 1
+settle 0.3
+snapshot "grid"
+wheel list "Commands" 22
+settle 0.3
+snapshot "scroll"
+expect button "Change Focus the monitor on the left: Mod+Y" painted
+expect button "Save all changes" showing 1
+wheel list "Commands" -22
+expect button "Change Open the chosen terminal: Mod+N" showing 1
+click button "Change Open the chosen terminal: Mod+N"
+wait for button "Cancel capture"
+key Ctrl+Shift+Y
+wait for label "Open the chosen terminal: Ctrl+Shift+Y"
+settle 0.3
+snapshot "capture"
+key Enter
+wait for button "Change Open the chosen terminal: Ctrl+Shift+Y"
+click button "Close Park shortcuts"
+wait gone dialog "Park shortcuts"
+wait for button "Park shortcuts"
+click button "Park shortcuts"
+wait for button "Change Open the chosen terminal: Ctrl+Shift+Y"
+click button "Edit mode"
+wait gone dialog "Park shortcuts"
+settle 0.4
+wait for group "Edit panel"
+click button "Shortcuts"
+wait for button "Change Open the chosen terminal: Ctrl+Shift+Y"
+settle 0.3
+snapshot "edit"
+click button "Save all changes"
+wait for label "Shortcuts status" value "Shortcuts saved."
+click button "Done editing"
+wait gone group "Edit panel"

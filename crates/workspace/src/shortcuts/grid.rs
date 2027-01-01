@@ -71,7 +71,18 @@ fn keycaps(w: &mut World, parent: NodeIdx, chord: &str) {
                 "+",
             );
         }
-        let label = key.strip_prefix("XF86").unwrap_or(key);
+        let label = match key {
+            "XF86AudioRaiseVolume" => "Volume up",
+            "XF86AudioLowerVolume" => "Volume down",
+            "XF86AudioMute" => "Mute",
+            "XF86AudioMicMute" => "Mic mute",
+            "XF86AudioPlay" => "Play / Pause",
+            "XF86AudioNext" => "Next track",
+            "XF86AudioPrev" => "Previous track",
+            "XF86MonBrightnessDown" => "Brightness down",
+            "XF86MonBrightnessUp" => "Brightness up",
+            _ => key,
+        };
         let cap = w.label(
             parent,
             LayoutStyle::default().pad_xy(6., 2.),
@@ -144,7 +155,22 @@ fn card(
     } else {
         group(c).1.to_string()
     };
-    let tag = look::label(w, card, 12., ACCENT, &note);
+    let caption = look::row(w, card, 6.);
+    w.node(
+        caption,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(6., 6.),
+        Visual {
+            fill: if conflicts.is_empty() {
+                ACCENT
+            } else {
+                look::DANGER
+            },
+            radius: 3.,
+            ..Visual::NONE
+        },
+    );
+    let tag = look::label(w, caption, 12., MUTED, &note);
     w.set_layout(
         tag,
         LayoutStyle::default()
@@ -158,7 +184,7 @@ fn card(
             .w(Sizing::Fill(1.))
             .h(Sizing::Fill(1.))
             .clip(),
-        look::text(BODY, INK),
+        look::text(BODY + 1., INK),
         name,
     );
     let line = look::row(w, card, 4.);
@@ -192,13 +218,18 @@ fn card(
         },
     ));
     for (glyph, label, message) in [
-        (Icon::Close, "Unbind", UNBOUND_MSG),
+        (Icon::Minus, "Unbind", UNBOUND_MSG),
         (Icon::Reset, "Restore default", DEFAULT_MSG),
     ] {
+        if (glyph == Icon::Minus && chord == "Unbound")
+            || (glyph == Icon::Reset && !d.set.contains_key(&c.id))
+        {
+            continue;
+        }
         let (s, model, id) = (st.clone(), m.clone(), c.id.clone());
         action(w, line, glyph, label, move |w| {
             let mut d = w.peek(s.draft).unwrap_or_default();
-            if glyph == Icon::Close {
+            if glyph == Icon::Minus {
                 d.set.insert(id.clone(), None);
             } else {
                 d.set.remove(&id);

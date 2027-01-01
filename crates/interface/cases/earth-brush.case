@@ -1,0 +1,64 @@
+case earth_brush
+tags workspace scale
+output 1600x1200
+timeout 260
+patience 20
+data "earth-brush-workspace"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Earth.sandbox"
+wait for button "Add Earth to my workspaces"
+click button "Add Earth to my workspaces"
+edit off
+click button "Earth settings"
+wait for label "Spatial position" value "*Walk*"
+click button "Layers"
+click button "Use local data only"
+wait for button "Enable visible downloads"
+click button "Porto Alegre"
+click button "Earth settings"
+wait for label "Spatial position" value "*Porto Alegre*Orbit*"
+wait for label "Map coverage" value "City · z15*"
+settle 1.8
+click button "Close"
+settle 0.5
+snapshot "before"
+click button "Earth settings"
+click button "Layers"
+click button "Auto size"
+click button "1 m"
+click button "10 m"
+click button "100 m"
+click button "Photo"
+wait for image "Spatial workspace"
+drag image "Spatial workspace" from 776 556 to 777 556
+settle 1.4
+snapshot "Photo"
+click button "Earth settings"
+click button "Layers"
+wait for button "Undo last stroke"
+click button "Undo last stroke"
+settle 1.3
+click button "Close"
+settle 0.4
+snapshot "undo-Photo"
+click button "Earth settings"
+click button "Layers"
+click button "1000 m"
+click button "Raise"
+wait for image "Spatial workspace"
+drag image "Spatial workspace" from 776 556 to 777 556
+settle 1.4
+snapshot "Raise"
+click button "Earth settings"
+click button "Layers"
+wait for button "Undo last stroke"
+click button "Undo last stroke"
+settle 1.3
+click button "Close"
+settle 0.4
+snapshot "undo-Raise"
+tree

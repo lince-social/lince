@@ -1274,7 +1274,7 @@
           padding: 0 17px;
         }
         .slider {
-          grid-template-columns: 97px minmax(48px, 1fr) 34px 26px;
+          grid-template-columns: 102px minmax(46px, 1fr) 34px 26px;
           gap: 5px;
         }
         .samples {
@@ -1574,6 +1574,77 @@
       }
       #weights > .line {
         margin-bottom: 7px;
+      }
+      #weightTools {
+        position: sticky;
+        top: var(--headHeight, 0);
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 4px 0 10px;
+        background: color-mix(in srgb, var(--Ink) 2.2%, var(--Surface));
+        font-size: 13px;
+      }
+      #weightTools .select {
+        gap: 4px;
+        padding: 6px 3px;
+      }
+      #weightTools svg {
+        width: 15px;
+        height: 15px;
+        color: var(--quiet);
+      }
+      .weightSearch {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        gap: 7px;
+        border-radius: var(--radius);
+        border: 1px solid var(--TableGrid);
+        padding: 6px 8px;
+      }
+      .weightSearch:focus-within {
+        border-color: var(--Accent);
+      }
+      #filterWeights {
+        width: 100%;
+        outline: none;
+      }
+      #filterWeights::placeholder {
+        color: var(--quiet);
+      }
+      #panel {
+        scroll-padding-top: calc(var(--headHeight, 0px) + 54px);
+      }
+      .weightSection h3 {
+        margin: 17px 0 6px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .weightSection h3::after {
+        content: "";
+        background: var(--line);
+        height: 1px;
+        flex: 1;
+      }
+      .weightSection:first-child h3 {
+        margin-top: 10px;
+      }
+      #emptyWeights {
+        color: var(--quiet);
+        font-size: 13px;
+        margin-top: 14px;
+      }
+      @media (max-height: 640px) and (max-width: 760px) {
+        #weightTools {
+          position: static;
+        }
       }
       .weightGuide {
         display: flex;
@@ -2131,9 +2202,30 @@
                 <label><input type="checkbox" id="hold" />Keep seeds</label>
               </div>
             </div>
+            <div id="weightTools">
+              <label class="weightSearch">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <circle cx="10" cy="10" r="7" />
+                  <path d="m15 15 6 6" />
+                </svg>
+                <input
+                  type="search"
+                  id="filterWeights"
+                  aria-label="Find a slider"
+                  placeholder="Find a slider"
+                  autocomplete="off"
+                />
+              </label>
+              <label class="select">
+                <span></span><svg aria-hidden="true"><use href="#down" /></svg>
+                <select id="weightGroup" aria-label="Slider group"></select>
+              </label>
+            </div>
             <div class="weightGuide">
               <span>−100 Suppress</span><span>0 Neutral</span><span>200 Boost</span>
             </div>
+            <div id="weightList"></div>
+            <p id="emptyWeights" role="status" hidden>No matching sliders</p>
           </div>
         </div>
       </aside>
@@ -2313,34 +2405,6 @@
     </dialog>
     <div id="toast" role="status"></div>
     <script id="portraitShader" type="text/wgsl">
-      const K_SATURATION = 0u;
-      const K_DISPERSION = 1u;
-      const K_INTENSITY = 2u;
-      const K_RADIUS = 3u;
-      const K_LOOPS = 4u;
-      const K_DUST = 5u;
-      const K_TWIST = 6u;
-      const K_RIBBONS = 7u;
-      const K_TURBULENCE = 8u;
-      const K_DETAIL = 9u;
-      const K_CURVATURE = 10u;
-      const K_RIPPLES = 11u;
-      const K_FLUTING = 12u;
-      const K_REFRACTION = 13u;
-      const K_GLOSS = 14u;
-      const K_GRAVITY = 15u;
-      const K_SYMMETRY = 16u;
-      const K_VISCOSITY = 17u;
-      const K_CELLS = 18u;
-      const K_FACETS = 19u;
-      const K_DIFFUSION = 20u;
-      const K_HEAT = 21u;
-      const K_POLARIZATION = 22u;
-      const K_SHADOW = 23u;
-      const K_BLOOM = 24u;
-      const K_PAINTINESS = 25u;
-      const K_MARBLING = 26u;
-      const WAVE_COUNT = K_MARBLING + 1u;
       struct Dye {
         r: f32, g: f32, b: f32,
         dx: f32, dy: f32, phase: f32,
@@ -2376,6 +2440,17 @@
         wellY: f32,
         cellScale: f32,
         facetScale: f32,
+        panX: f32,
+        panY: f32,
+        scaleX: f32,
+        scaleY: f32,
+        lean: f32,
+        perspective: f32,
+        bulge: f32,
+        brushCos: f32,
+        brushSin: f32,
+        brushWidth: f32,
+        brushLength: f32,
         waves: array<Wave, WAVE_COUNT>,
         dyes: array<Dye, 4>
       }
@@ -2461,12 +2536,50 @@
         let wellY = scenes[tile].wellY;
         let cellScale = scenes[tile].cellScale;
         let facetScale = scenes[tile].facetScale;
+        let panX = scenes[tile].panX;
+        let panY = scenes[tile].panY;
+        let scaleX = scenes[tile].scaleX;
+        let scaleY = scenes[tile].scaleY;
+        let lean = scenes[tile].lean;
+        let perspective = scenes[tile].perspective;
+        let bulge = scenes[tile].bulge;
+        let brushCos = scenes[tile].brushCos;
+        let brushSin = scenes[tile].brushSin;
+        let brushWidth = scenes[tile].brushWidth;
+        let brushLength = scenes[tile].brushLength;
         var pigment: array<f32, 4>;
         var weights: array<f32, WAVE_COUNT>;
         let z = sqrt(max(0, 1 - u * u - v * v));
-        let depth = 1.11 - 0.2 * z;
-        let axis = (u * ct + v * st) * depth;
-        let transverse = (v * ct - u * st) * depth;
+        let viewX = (u - panX) * scaleX + lean * (v - panY);
+        let viewY = (v - panY) * scaleY;
+        let depth = (1.11 - 0.2 * z) * (1 + bulge * (0.5 - z)) / (1 + perspective * v);
+        var axis = (viewX * ct + viewY * st) * depth;
+        var transverse = (viewY * ct - viewX * st) * depth;
+        let mirrorFold = scenes[tile].waves[K_KALEIDOSCOPE].strength;
+        if (mirrorFold != 0) {
+          let distanceToCenter = sqrt(axis * axis + transverse * transverse);
+          let sides = select(3.0, 6.0, mirrorFold > 0);
+          let sector = 6.2831853 / sides;
+          let angle = atan2(transverse, axis + 0.000001) / sector;
+          let segment = abs(angle - floor(angle + 0.5)) * sector;
+          let amount = tanh(2 * abs(mirrorFold));
+          axis += amount * (distanceToCenter * cos(segment) - axis);
+          transverse += amount * (distanceToCenter * sin(segment) - transverse);
+        }
+        let repeat = scenes[tile].waves[K_REPEAT].strength;
+        if (repeat != 0) {
+          axis += tanh(2 * abs(repeat)) * (0.72 * sin(5.5 * axis) - axis);
+          transverse += tanh(2 * max(0, repeat)) * (0.72 * sin(5.5 * transverse) - transverse);
+        }
+        let mosaic = scenes[tile].waves[K_MOSAIC].strength;
+        if (mosaic != 0) {
+          let tiles = select(25.0, 9.0, mosaic > 0);
+          let snapX = axis * tiles - floor(axis * tiles) - 0.5;
+          let snapY = transverse * tiles - floor(transverse * tiles) - 0.5;
+          let amount = tanh(2.6 * abs(mosaic)) / tiles;
+          axis += amount * (0.5 * tanh(24 * snapX) - snapX);
+          transverse += amount * (0.5 * tanh(24 * snapY) - snapY);
+        }
         let sx = axis +
           mirror * (sqrt(axis * axis + 0.00064) - 0.32 - axis) +
           0.37 * shear * sin(3.6 * transverse + phase);
@@ -2501,6 +2614,7 @@
         var pressure = 0.0;
         for (var j = 0u; j < WAVE_COUNT; j++) {
           let w = scenes[tile].waves[j];
+          if (w.strength == 0) { continue; }
           let phaseX = w.kx * x + w.ky * y + w.phase;
           let envelope = w.sx * x + w.sy * y + w.bias + 0.51 * wind - 0.37 * tide;
           let oscillation = sin(phaseX);
@@ -2518,7 +2632,10 @@
           weights[j] *= gain;
         }
         let mobility = (1 + 1.9 * (1 - transmission(weights[K_VISCOSITY]))) / (1 + 4.8 * drive(weights[K_VISCOSITY]));
-        let paint = tanh(3.2 * drive(weights[K_PAINTINESS]));
+        let brushForce = abs(weights[K_BRUSHWIDTH]) + abs(weights[K_LENGTH]) + abs(weights[K_SLANT]) +
+          abs(weights[K_SPLAY]) + abs(weights[K_TAPER]) + abs(weights[K_BRISTLES]) +
+          abs(weights[K_DRYNESS]) + abs(weights[K_IMPASTO]);
+        let paint = tanh(3.2 * drive(weights[K_PAINTINESS]) + 1.9 * brushForce * transmission(weights[K_PAINTINESS]));
         let texture = (0.23 + 0.77 * transmission(weights[K_PAINTINESS])) * (1 - 0.5 * paint);
         let fine = transmission(weights[K_DETAIL]) * (0.5 + 0.5 * transmission(weights[K_DUST])) * texture;
         let roundness = transmission(weights[K_CELLS]) * transmission(weights[K_LOOPS]);
@@ -2595,19 +2712,40 @@
         let curlY = cloud(px * scale + 2.8 * turbulence * eddy, py * scale + 28);
         px += 0.15 * eddy * turbulence;
         py += 0.15 * eddy * curlY;
+        if (weights[K_BRAID] != 0 || weights[K_WHORLS] != 0 || weights[K_PINCH] != 0 ||
+            weights[K_PLEATS] != 0 || weights[K_FINGERS] != 0 || weights[K_DRIPS] != 0) {
+          let braid = 0.24 * tanh(3 * weights[K_BRAID]);
+          let orbit = 1.7 * tanh(3 * weights[K_WHORLS]) * sin(4 * px + phase) * sin(4 * py - phase);
+          let pinch = 0.8 * tanh(3 * weights[K_PINCH]) * exp(-4 * py * py);
+          let pleats = 0.19 * tanh(3 * weights[K_PLEATS]);
+          let fingers = 0.32 * tanh(3 * weights[K_FINGERS]);
+          let drip = 0.72 * tanh(3 * weights[K_DRIPS]);
+          let runX = px * (1 + pinch) + braid * sin(7 * py + h) * cos(4 * px) +
+            pleats * tanh(3 * sin(13 * px + 1.8 * py + phase)) + fingers * noise(2 * px, 14 * py + h);
+          let rivulet = noise(11 * gx, 1.1 * gy + phase);
+          let runY = py + braid * cos(7 * px - h) * sin(4 * py) -
+            drip * exp(-12 * rivulet * rivulet);
+          px = runX * cos(orbit) - runY * sin(orbit);
+          py = runX * sin(orbit) + runY * cos(orbit);
+        }
         var drag = 0.0;
         var relief = 0.0;
         var veinX = 0.0;
         var veinY = 0.0;
         if (paint > 0) {
-          let along = gx * ca + gy * sa;
-          let across = gy * ca - gx * sa;
+          let along = gx * brushCos + gy * brushSin;
+          let across = gy * brushCos - gx * brushSin;
+          let splay = tanh(3 * weights[K_SPLAY]);
+          let tapering = tanh(3 * weights[K_TAPER]);
+          let teeth = tanh(3 * weights[K_BRISTLES]);
+          let dryness = tanh(3 * weights[K_DRYNESS]);
+          let impasto = tanh(3 * weights[K_IMPASTO]);
           let turn = along + 0.12 * sin(3.8 * across + phase + 0.65 * h) + 0.07 * h;
           let track = across + 0.13 * sin(3.9 * turn + phase + 0.94 * h) +
             0.09 * noise(3.1 * turn + phase, 2.8 * across) + 0.075 * h;
           let brushScale = 0.68 + 0.016 * ridges;
-          let bx = 4.9 * brushScale * turn;
-          let by = 9.8 * brushScale * track;
+          let bx = 4.9 * brushScale * brushLength * turn;
+          let by = 9.8 * brushScale * brushWidth * track;
           var deposit = 0.0;
           for (var j = -1.0; j <= 1.0; j += 1.0) {
             for (var i = -1.0; i <= 1.0; i += 1.0) {
@@ -2622,12 +2760,14 @@
               let dx = cx - 0.29 * knots[noiseBase + ((index + 2u) & 65535u)];
               let dy = cy - 0.29 * knots[noiseBase + ((index + 3u) & 65535u)];
               let run = dx + 0.31 * slant * dy;
-              let span = dy - 1.38 * slant * dx + 0.5 * colorLoad * dx * dx;
+              let span = (dy - 1.38 * slant * dx + 0.5 * colorLoad * dx * dx) *
+                (1 - 0.72 * splay * tanh(2 * run));
               let tuft = noise(1.22 * run + col, 3 * span + 11 * row);
-              let hairline = 12 * span + 0.64 * tuft + 17 * row;
+              let hairline = (12 + 8.7 * teeth) * span + 0.64 * tuft + 17 * row;
               let bristle = noise(col + 1.87 * run, hairline);
               let edge = noise(col + 1.87 * run, hairline - 0.51) - bristle;
-              let footprint = 0.85 * run * run + 1.28 * span * span;
+              let footprint = 0.85 * run * run + 1.28 * span * span *
+                (1 + 0.92 * tapering * tanh(6 * run * run));
               let weight = taper * taper * exp(-17 * footprint + 2.3 * tuft + 1.6 * bristle);
               deposit += weight;
               drag += weight * (1.26 * colorLoad + 0.32 * tuft + 0.11 * bristle);
@@ -2641,17 +2781,37 @@
           let strength = paint / max(deposit, 1e-25);
           drag *= strength;
           relief *= strength;
-          px += 0.12 * ca * drag;
-          py += 0.12 * sa * drag;
+          let skip = dryness * (0.5 + 0.5 * tanh(6 * (noise(92 * gx, 92 * gy) + 0.38 * relief - 0.22)));
+          drag *= 1 - 0.87 * skip;
+          relief = (1 + 0.88 * impasto) * relief + impasto * tanh(4 * drag) - 1.65 * skip;
+          px += (0.12 + 0.08 * impasto) * brushCos * drag;
+          py += (0.12 + 0.08 * impasto) * brushSin * drag;
           veinX *= strength;
           veinY *= strength;
         }
-        let dx = px * ca + py * sa + offset;
-        let dy = (py * ca - px * sa) * tilt;
+        let elongation = exp(0.71 * tanh(2.2 * weights[K_OVAL]));
+        let dx = (px * ca + py * sa + offset + 0.76 * tanh(2.3 * weights[K_OFFSET])) / elongation;
+        let dy = (py * ca - px * sa) * tilt * elongation;
+        let twins = tanh(3 * weights[K_TWINS]);
+        let coreX = abs(dx) - 0.63 * max(0, twins);
+        let coreY = abs(dy) - 0.63 * max(0, -twins);
         let dist = sqrt(dx * dx + dy * dy + 0.00001);
         let radial = (dx * lc + dy * ls) / dist;
         let tangent = (dy * lc - dx * ls) / dist;
-        let height = dist - radius;
+        let petals = sin(6 * radial + phase) * cos(5 * tangent);
+        let corner = tanh(3 * weights[K_SQUARE]);
+        let doubleCore = sqrt(coreX * coreX + coreY * coreY + 0.00001) - dist;
+        let outline = doubleCore + max(0, corner) * (max(abs(dx), abs(dy)) - dist) +
+          max(0, -corner) * (abs(dx) + abs(dy) - dist);
+        var corona = 0.0;
+        if (weights[K_SPIRAL] != 0 || weights[K_SPIKES] != 0) {
+          let arc = atan2(dy, dx + 0.000001);
+          let arm = tanh(3 * weights[K_SPIRAL]);
+          let point = 1 - cos(12 * arc + phase);
+          corona = 0.32 * abs(arm) * sin(3 * arc + 13 * arm * dist) -
+            0.36 * tanh(3 * weights[K_SPIKES]) * exp(-4.7 * point);
+        }
+        let height = dist - radius + outline + corona + 0.37 * tanh(3 * weights[K_SCALLOPS]) * petals;
         let facing = 0.66 * nx + 0.59 * ny + 0.29 * gy - 0.14 * gx;
         let radialPull = 0.11 +
           (0.34 + flare + drive(weights[K_RADIUS]) + loops + 0.24 * abs(twist)) *
@@ -2675,10 +2835,68 @@
           transmission(weights[K_TURBULENCE]) *
           (0.4 + 0.6 * swirl) *
           cloud(4 * px + 3 * curlY + 17, 4 * py + 3 * turbulence + phase);
-        let thickness = coarse + 0.079 * eddy * thin + 0.123 * loops * vortex + 0.137 * ribbons * filament;
+        var thickness = coarse + 0.079 * eddy * thin + 0.123 * loops * vortex + 0.137 * ribbons * filament;
+        let frost = tanh(3 * weights[K_FROST]);
+        if (weights[K_CROSSING] != 0) {
+          let lattice = cos(10 * gx + phase + h) * cos(13 * gy + tide);
+          thickness += 0.27 * tanh(3 * weights[K_CROSSING]) * lattice;
+        }
+        if (weights[K_BUBBLES] != 0 || weights[K_HAMMER] != 0) {
+          let beadsX = gx * 6 + 0.44 * tide + phase;
+          let beadsY = gy * 6 + 0.47 * wind;
+          let ax = beadsX - floor(beadsX) - 0.5;
+          let ay = beadsY - floor(beadsY) - 0.5;
+          let shell = ax * ax + ay * ay - 0.092 - 0.05 * noise(floor(beadsX),floor(beadsY));
+          let bubble = tanh(3 * weights[K_BUBBLES]);
+          let dent = noise(8 * gx + 0.51 * wind, 8 * gy + 0.67 * tide);
+          let hammer = tanh(3 * weights[K_HAMMER]);
+          thickness += 0.12 * bubble * (1 - tanh(49 * shell)) - 0.14 * hammer * dent;
+          relief += 1.6 * bubble * exp(-1400 * shell * shell) * (ax - ay + 0.64) + 1.28 * hammer * dent;
+        }
+        if (weights[K_SCRAPE] != 0) {
+          let knife = tanh(3 * weights[K_SCRAPE]);
+          let blade = 0.22 * gx - 0.13 * gy + 0.07 * noise(3 * gx,16 * gy);
+          let shaved = max(0, (thickness - blade) * knife);
+          thickness -= knife * shaved;
+          relief -= 1.7 * shaved;
+        }
+        if (weights[K_STRATA] != 0) {
+          let level = thickness * 8;
+          let stepped = floor(level) + 0.5 + 0.5 * tanh(15 * (level - floor(level) - 0.5));
+          thickness += tanh(3 * drive(weights[K_STRATA])) * (stepped - level) / 8;
+          thickness *= 0.37 + 0.63 * transmission(weights[K_STRATA]);
+          relief += 0.84 * tanh(3 * weights[K_STRATA]) * cos(6.2831853 * level);
+        }
+        if (weights[K_CANVAS] != 0 || weights[K_CRACKLE] != 0 || weights[K_FIBERS] != 0 || frost != 0) {
+          let warp = sin(201 * u + 0.8 * v + 1.3 * wind);
+          let weft = sin(184 * v + 1.2 * tide);
+          let weave = tanh(3 * weights[K_CANVAS]) * (0.6 * (warp + weft) + 0.69 * warp * weft);
+          let splitLine = noise(8.6 * gx + 0.75 * h, 8.6 * gy + tide) + 0.12 * thin;
+          let fissure = tanh(3 * weights[K_CRACKLE]) * exp(-220 * splitLine * splitLine);
+          let fiber = tanh(3 * weights[K_FIBERS]) * noise(12 * gx + phase, 106 * gy + 6 * tide);
+          let haze = noise(83 * gx + h, 83 * gy + thin);
+          thickness += 0.011 * weave - 0.04 * fissure + 0.028 * fiber + 0.054 * max(0, frost) * haze;
+          relief += 0.63 * weave - 2.34 * fissure + 1.48 * fiber + 0.6 * frost * haze;
+        }
         let pathLight = iridescence * (4.1 * facing + 2.4 * arcSinh(15 * thickness) + 0.74 * thin + 0.68 * h);
         let polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
         let polarFilter = drive(weights[K_POLARIZATION]) * polarAxis;
+        let settling = 6.4 * tanh(3 * weights[K_POOLING]) * tanh(4 * thickness + 0.5 * relief);
+        var flecks = 0.0;
+        var capillary = 0.0;
+        if (weights[K_GRANULES] != 0 || weights[K_STIPPLE] != 0 || weights[K_BLEED] != 0) {
+          let grains = tanh(3 * drive(weights[K_GRANULES]));
+          let dotX = gx * 19 + 0.6 * wind;
+          let dotY = gy * 19 + 0.7 * tide;
+          let knotX = dotX - floor(dotX) - 0.5;
+          let knotY = dotY - floor(dotY) - 0.5;
+          let dotInk = noise(floor(dotX),floor(dotY)) * (1 - tanh(22 * (knotX * knotX + knotY * knotY - 0.097)));
+          let wick = noise(3.2 * gx, 31 * gy + 3.7 * h + 1.7 * thin);
+          flecks = 4.5 * grains * noise(129 * gx, 130 * gy) + 3.8 * tanh(3 * drive(weights[K_STIPPLE])) * dotInk;
+          capillary = 4.5 * grains * noise(167 * gy, 174 * gx) + 4.7 * tanh(3 * weights[K_BLEED]) * wick;
+          flecks += 1.9 * (1 - transmission(weights[K_STIPPLE])) * noise(5 * gx, 5 * gy);
+          mixing *= (0.36 + 0.64 * transmission(weights[K_GRANULES])) * (0.58 + 0.42 * transmission(weights[K_STIPPLE]));
+        }
         if (marbling > 0) {
           let flow = gx * ca + gy * sa + 0.12 * biasX + 0.08 * wind;
           let foldLine = gy * ca - gx * sa + 0.25 * h + 0.14 * sweep + 0.13 * biasY + 0.17 * thickness;
@@ -2703,6 +2921,8 @@
         for (var j = 0u; j < 4u; j++) {
           let dye = scenes[tile].dyes[j];
           let affinity = px * dye.dx + py * dye.dy + 0.68 * drag * (ca * dye.dx + sa * dye.dy);
+          let preference = weights[K_PIGMENT1 + j];
+          let pigmentLift = 5.4 * tanh(2.1 * preference) + settling * (0.52 - (0.26 * dye.r + 0.62 * dye.g + 0.12 * dye.b)) + dye.dx * flecks + dye.dy * capillary;
           let phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
           let resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + f32(j) * 1.5707963268);
           let balance = 1.45 * affinity +
@@ -2710,7 +2930,7 @@
           2.6 * polarFilter * dye.polar +
           1.7 * thermal * (dye.r - dye.b) +
           (veinX * dye.dx + veinY * dye.dy);
-          let mass = pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh(balance / 12));
+          let mass = pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh((balance + pigmentLift) / 12));
           total += mass;
           r += dye.r * mass;
           g += dye.g * mass;
@@ -2748,10 +2968,31 @@
         let bloom = (1 + 3.9 * drive(weights[K_BLOOM])) * (0.33 + 0.67 * transmission(weights[K_BLOOM]));
         let lineWidth = (0.021 * bloom * (1.24 + 0.49 * thin + 0.26 * radial + 0.27 * polar + 0.28 * gloss)) /
           (0.48 + 0.66 * coherence + 0.37 * flare);
-        let gap = arcSinh(film / lineWidth);
+        let gap = arcSinh(film / (lineWidth * exp(1.65 * tanh(3 * weights[K_SOFTNESS]) + 0.69 * frost)));
         let glancing = angleFilter * (radial + 0.72 * wind + 0.59 * facing - 0.37 * polar);
         let fringes = transmission(weights[K_RIPPLES]) * sin(gap * 5.1 + pathLight + 5 * thin);
         let concentrationLight = 1 / sqrt(1 + 1.2 * gap * gap);
+        var light = 0.0;
+        if (weights[K_PRISM] != 0 || weights[K_CAUSTICS] != 0 || weights[K_DIFFRACTION] != 0 || weights[K_PEARL] != 0) {
+          let caustic = sin(13 * optical + 4 * thin) + 0.7 * cos(9 * py + h + 4 * wind);
+          let pearl = tanh(3 * weights[K_PEARL]) * (0.65 - 0.35 * cos(5 * facing + h));
+          let fringe = 55 * film + 2.5 * pathLight + 1.6 * thin;
+          let spectrum = 1.38 * tanh(3 * weights[K_DIFFRACTION]);
+          let spectral = 1.67 * tanh(3 * weights[K_PRISM]) * tanh(3 * glancing + 1.4 * gap) + 0.52 * pearl * sin(6 * facing);
+          r *= exp(spectral + spectrum * sin(fringe));
+          g *= exp(spectrum * sin(fringe + 2.0944));
+          b *= exp(-spectral + spectrum * sin(fringe - 2.0944));
+          light += 2.44 * tanh(3 * weights[K_CAUSTICS]) * exp(-23 * caustic * caustic) + 0.7 * pearl;
+        }
+        if (weights[K_ECHOES] != 0 || weights[K_RAYS] != 0 || weights[K_STARBURST] != 0 || weights[K_FLAKES] != 0) {
+          let beam = min(abs(dx * lc + dy * ls), abs(dy * lc - dx * ls));
+          let shard = noise(floor(39 * gx + 2 * wind), floor(39 * gy + 2 * tide));
+          let flash = exp(-32 * (shard - 0.48) * (shard - 0.48)) * (0.74 + 0.54 * grain);
+          light += 1.16 * tanh(3 * weights[K_ECHOES]) * cos(33 * height + 2.4 * h) / (1 + 3 * abs(height)) +
+            1.8 * tanh(3 * weights[K_RAYS]) * noise(11 * tangent, 11 * radial) +
+            2.75 * tanh(3 * weights[K_STARBURST]) * exp(-20 * beam) / (1 + 0.64 * (dx * dx + dy * dy)) +
+            2.46 * tanh(3 * weights[K_FLAKES]) * flash;
+        }
         let terminator = 0.5 - 0.5 * tanh(3.1 * (gx * lc + gy * ls + 0.15 * z + 0.13 * facing));
         let absorption = 2.9 * terminator * weights[K_SHADOW] +
           1.4 * drive(weights[K_POLARIZATION]) * (1 - polarAxis * polarAxis);
@@ -2766,13 +3007,17 @@
           0.37 * z +
           1.74 * sheen * exp(-10 * z);
         let falloff = (0.47 + 0.21 * coherence) / sqrt(0.63 + 0.37 * bloom);
+        let rimLight = 2.22 * tanh(3 * weights[K_RIM]) * exp(-3 * z);
+        let backlight = 1.3 * tanh(3 * weights[K_BACKLIGHT]) * z * z / (1 + 2 * abs(focus));
+        let vignette = 1.52 * tanh(3 * weights[K_VIGNETTE]) * (1 - z * z);
+        let exposure = 1.48 * tanh(2.7 * weights[K_EXPOSURE]);
+        let fillLight = 1.6 * tanh(3 * weights[K_FILL]) * (1 - concentrationLight);
+        let contrast = 1 + 0.78 * tanh(3 * weights[K_CONTRAST]);
+        let tone = -falloff * abs(gap) - absorption + 1.8 * tanh(energy * 0.55) +
+          (0.07 + 0.72 * coherence - 2.9 * (1 - streak)) * concentrationLight * concentrationLight;
+        let lighting = exposure + rimLight + backlight + fillLight + light - vignette;
         let radiance = (0.57 + 0.69 * coherence + 0.54 * flare + 0.27 * (1 - streak)) *
-          exp(
-          -falloff * abs(gap) -
-            absorption +
-            1.8 * tanh(energy * 0.55) +
-            (0.07 + 0.72 * coherence - 2.9 * (1 - streak)) * concentrationLight * concentrationLight,
-          );
+          exp(contrast * tone + 0.65 * (contrast - 1) + 3 * tanh(lighting / 3));
         let richness = square(transmission(weights[K_SATURATION])) *
           (1 - exp(-(0.66 + saturation * 7) * (1 + 0.64 * concentration + 0.43 * iridescence)));
         let white = 0.021 +
@@ -2783,11 +3028,57 @@
           (0.04 + flare) *
           exp(-3.85 * iridescence * concentration - 0.78 * polar);
         let warmth = thermal * (0.54 + 0.79 * concentrationLight);
-        r *= exp(warmth);
-        b *= exp(-warmth);
+        let tint = tanh(3 * weights[K_TINT]);
+        let splitTone = tanh(3 * weights[K_SPLIT]) * tanh(1.45 * (tone + 0.69));
+        r *= exp(warmth - 0.68 * tint + splitTone);
+        g *= exp(0.88 * tint);
+        b *= exp(-warmth - 0.68 * tint - splitTone);
+        if (weights[K_HUE] != 0) {
+          let hueAngle = 2.86 * tanh(2.55 * weights[K_HUE]);
+          let spin = sin(hueAngle) * 0.577350269;
+          let cosine = cos(hueAngle);
+          let gray = (r + g + b) * (1 - cosine) / 3;
+          let red = max(0, gray + cosine * r + spin * (b - g));
+          let green = max(0, gray + cosine * g + spin * (r - b));
+          b = max(0, gray + cosine * b + spin * (g - r));
+          r = red;
+          g = green;
+        }
+        if (weights[K_VIBRANCE] != 0) {
+          let vivid = tanh(3 * weights[K_VIBRANCE]);
+          let gray = 0.26 * r + 0.62 * g + 0.12 * b;
+          let chroma = max(r, max(g, b)) - min(r, min(g, b));
+          let lift = max(0, vivid) * 2.7 / (1 + 4 * chroma) + min(0, vivid) * tanh(3 * chroma);
+          r = max(0, r + (r - gray) * lift);
+          g = max(0, g + (g - gray) * lift);
+          b = max(0, b + (b - gray) * lift);
+        }
+        if (weights[K_DUOTONE] != 0) {
+          let pair = tanh(3 * weights[K_DUOTONE]);
+          let shade = 0.5 + 0.5 * tanh(1.4 * (tone + 0.68));
+          let pairStart = select(2u, 0u, pair > 0);
+          let low = scenes[tile].dyes[pairStart];
+          let high = scenes[tile].dyes[pairStart + 1u];
+          r += abs(pair) * (low.r + (high.r - low.r) * shade - r);
+          g += abs(pair) * (low.g + (high.g - low.g) * shade - g);
+          b += abs(pair) * (low.b + (high.b - low.b) * shade - b);
+        }
+        let chalk = tanh(3 * weights[K_CHALK]);
+        let milk = 0.42 * max(0, chalk) + 0.26 * max(0, frost) + 0.32 * max(0, tanh(3 * weights[K_PEARL]));
+        let ink = 1.46 * tanh(3 * weights[K_INK]) * (1 - 0.77 * concentration);
+        let binder = exp(0.65 * min(0, chalk) - ink);
+        r = r * binder + milk;
+        g = g * binder + milk;
+        b = b * binder + milk;
         let neutral = (0.26 * r + 0.62 * g + 0.12 * b) * (1 - richness) + white;
         let factor = radiance / (1 + white);
-        let rgb = vec3f(1.0) - exp(-factor * (vec3f(neutral) + richness * vec3f(r, g, b)));
+        var rgb = vec3f(1.0) - exp(-factor * (vec3f(neutral) + richness * vec3f(r, g, b)));
+        if (weights[K_POSTER] != 0) {
+          let steps = 4.0;
+          let levels = floor(rgb * steps + vec3f(0.5)) / steps;
+          let amount = tanh(3 * weights[K_POSTER]);
+          rgb += max(0, amount) * (levels - rgb) + min(0, amount) * 0.64 * (rgb - vec3f(0.5));
+        }
         return vec4f(rgb * coverage, coverage);
       }
     </script>
@@ -2889,7 +3180,7 @@
         const local = seeded(seed ^ 0x91c25a28);
         const waves = [];
         const strengths = {};
-        for (const [key, band] of waveBands) {
+        for (const [key, band, bandGain] of waveBands) {
           const draw = random(),
             strength = weights[key] * 0.01 * draw;
           const angle = random() * Math.PI * 2,
@@ -2906,7 +3197,10 @@
             sx: scale * Math.cos(direction),
             sy: scale * Math.sin(direction),
             bias: local() * Math.PI * 2,
-            falloff: 1 / (1 + 0.11 * frequency * frequency),
+            falloff: bandGain / (1 + 0.11 * frequency * frequency),
+            here: 0,
+            drive: 0,
+            pass: 1,
           });
           strengths[key] = strength;
         }
@@ -2934,10 +3228,10 @@
           frequency = 1.6 + random() * 4.4;
         const ridges = 10 + random() * 18,
           focal = random() * 0.46 - 0.23;
-        const turn = random() * tau,
+        const turn = random() * tau + 2.5 * tanh(1.5 * field.rotation.strength),
           ct = cos(turn),
           st = sin(turn);
-        const lightAngle = random() * tau,
+        const lightAngle = random() * tau + 3.1 * tanh(1.6 * field.azimuth.strength),
           lc = cos(lightAngle),
           ls = sin(lightAngle);
         const tintAngle = random() * tau;
@@ -2945,6 +3239,9 @@
           wellY = 0.39 * ct - 0.19 * sa;
         const cellScale = 5.6 + 4.8 * tilt;
         const facetScale = 2.4 + 3.1 * offset;
+        const zoom = exp(-0.83 * tanh(1.6 * field.magnify.strength));
+        const aspect = exp(0.58 * tanh(1.5 * field.stretch.strength));
+        const bearing = angle + 1.56 * tanh(1.5 * field.slant.strength);
         const dyes = colors.map((hex, j) => {
           const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
           const direction = tintAngle + (tau * (j + (random() - 0.5) * 0.56)) / 4;
@@ -2989,6 +3286,17 @@
             wellY,
             cellScale,
             facetScale,
+            panX: 0.7 * tanh(1.7 * field.panx.strength),
+            panY: 0.7 * tanh(1.7 * field.pany.strength),
+            scaleX: zoom / aspect,
+            scaleY: zoom * aspect,
+            lean: 0.76 * tanh(1.4 * field.skew.strength),
+            perspective: 0.34 * tanh(1.6 * field.perspective.strength),
+            bulge: 0.68 * tanh(1.6 * field.barrel.strength),
+            brushCos: cos(bearing),
+            brushSin: sin(bearing),
+            brushWidth: exp(-0.96 * tanh(1.55 * field.brushwidth.strength)),
+            brushLength: exp(-0.98 * tanh(1.55 * field.length.strength)),
           },
         };
       }
@@ -2998,8 +3306,9 @@
         return knots;
       }
       function material(data) {
-        const { sqrt, sin, cos, abs, floor, exp, min, max, PI, pow, tanh, asinh } = Math;
+        const { sqrt, sin, cos, abs, floor, exp, min, max, PI, pow, tanh, asinh, atan2 } = Math;
         const { waves, field, dyes, random, constants } = prepareScene(data);
+        const active = waves.filter((w) => w.strength !== 0);
         const {
           mirror,
           shear,
@@ -3023,6 +3332,17 @@
           wellY,
           cellScale,
           facetScale,
+          panX,
+          panY,
+          scaleX,
+          scaleY,
+          lean,
+          perspective,
+          bulge,
+          brushCos,
+          brushSin,
+          brushWidth,
+          brushLength,
         } = constants;
         const knots = makeNoise(random);
         function noise(x, y) {
@@ -3046,17 +3366,52 @@
             noise(8.7 * x, 8.7 * y) * 0.06
           );
         }
+        function posterize(value, amount) {
+          return (
+            value +
+            max(0, amount) * (floor(4 * value + 0.5) / 4 - value) +
+            min(0, amount) * 0.64 * (value - 0.5)
+          );
+        }
         function plane(v) {
           const scaled = v * facetScale;
           const a = floor(scaled);
           return (a + 0.5 + 0.5 * tanh((scaled - a - 0.5) * 9)) / facetScale;
         }
         const pigment = new Float64Array(4);
+        const swatches = [field.pigment1, field.pigment2, field.pigment3, field.pigment4];
         function sample(u, v, output, k) {
           const z = sqrt(max(0, 1 - u * u - v * v));
-          const depth = 1.11 - 0.2 * z;
-          const axis = (u * ct + v * st) * depth;
-          const transverse = (v * ct - u * st) * depth;
+          const viewX = (u - panX) * scaleX + lean * (v - panY);
+          const viewY = (v - panY) * scaleY;
+          const depth = ((1.11 - 0.2 * z) * (1 + bulge * (0.5 - z))) / (1 + perspective * v);
+          let axis = (viewX * ct + viewY * st) * depth;
+          let transverse = (viewY * ct - viewX * st) * depth;
+          const mirrorFold = field.kaleidoscope.strength;
+          if (mirrorFold !== 0) {
+            const distanceToCenter = sqrt(axis * axis + transverse * transverse);
+            const sides = mirrorFold > 0 ? 6 : 3;
+            const sector = 6.2831853 / sides;
+            const angle = atan2(transverse, axis + 0.000001) / sector;
+            const segment = abs(angle - floor(angle + 0.5)) * sector;
+            const amount = tanh(2 * abs(mirrorFold));
+            axis += amount * (distanceToCenter * cos(segment) - axis);
+            transverse += amount * (distanceToCenter * sin(segment) - transverse);
+          }
+          const repeat = field.repeat.strength;
+          if (repeat !== 0) {
+            axis += tanh(2 * abs(repeat)) * (0.72 * sin(5.5 * axis) - axis);
+            transverse += tanh(2 * max(0, repeat)) * (0.72 * sin(5.5 * transverse) - transverse);
+          }
+          const mosaic = field.mosaic.strength;
+          if (mosaic !== 0) {
+            const tiles = mosaic > 0 ? 9 : 25;
+            const snapX = axis * tiles - floor(axis * tiles) - 0.5;
+            const snapY = transverse * tiles - floor(transverse * tiles) - 0.5;
+            const amount = tanh(2.6 * abs(mosaic)) / tiles;
+            axis += amount * (0.5 * tanh(24 * snapX) - snapX);
+            transverse += amount * (0.5 * tanh(24 * snapY) - snapY);
+          }
           const sx =
             axis +
             mirror * (sqrt(axis * axis + 0.00064) - 0.32 - axis) +
@@ -3090,8 +3445,8 @@
             slopeX = 0,
             slopeY = 0,
             pressure = 0;
-          for (let j = 0; j < waves.length; j++) {
-            const w = waves[j];
+          for (let j = 0; j < active.length; j++) {
+            const w = active[j];
             const phaseX = w.kx * x + w.ky * y + w.phase;
             const envelope = w.sx * x + w.sy * y + w.bias + 0.51 * wind - 0.37 * tide;
             const oscillation = sin(phaseX);
@@ -3105,14 +3460,23 @@
             slopeY += w.ky * gradient;
           }
           const gain = 1 / (1 + 0.088 * pressure);
-          for (let j = 0; j < waves.length; j++) {
-            const w = waves[j];
+          for (let j = 0; j < active.length; j++) {
+            const w = active[j];
             w.here *= gain;
             w.drive = max(0, w.here);
             w.pass = 1 / (1 + 7 * max(0, -w.here));
           }
           const mobility = (1 + 1.9 * (1 - field.viscosity.pass)) / (1 + 4.8 * field.viscosity.drive);
-          const paint = tanh(3.2 * field.paintiness.drive);
+          const brushForce =
+            abs(field.brushwidth.here) +
+            abs(field.length.here) +
+            abs(field.slant.here) +
+            abs(field.splay.here) +
+            abs(field.taper.here) +
+            abs(field.bristles.here) +
+            abs(field.dryness.here) +
+            abs(field.impasto.here);
+          const paint = tanh(3.2 * field.paintiness.drive + 1.9 * brushForce * field.paintiness.pass);
           const texture = (0.23 + 0.77 * field.paintiness.pass) * (1 - 0.5 * paint);
           const fine = field.detail.pass * (0.5 + 0.5 * field.dust.pass) * texture;
           const roundness = field.cells.pass * field.loops.pass;
@@ -3192,13 +3556,42 @@
           const curlY = cloud(px * scale + 2.8 * turbulence * eddy, py * scale + 28);
           px += 0.15 * eddy * turbulence;
           py += 0.15 * eddy * curlY;
+          if (
+            field.braid.here !== 0 ||
+            field.whorls.here !== 0 ||
+            field.pinch.here !== 0 ||
+            field.pleats.here !== 0 ||
+            field.fingers.here !== 0 ||
+            field.drips.here !== 0
+          ) {
+            const braid = 0.24 * tanh(3 * field.braid.here);
+            const orbit = 1.7 * tanh(3 * field.whorls.here) * sin(4 * px + phase) * sin(4 * py - phase);
+            const pinch = 0.8 * tanh(3 * field.pinch.here) * exp(-4 * py * py);
+            const pleats = 0.19 * tanh(3 * field.pleats.here);
+            const fingers = 0.32 * tanh(3 * field.fingers.here);
+            const drip = 0.72 * tanh(3 * field.drips.here);
+            const runX =
+              px * (1 + pinch) +
+              braid * sin(7 * py + h) * cos(4 * px) +
+              pleats * tanh(3 * sin(13 * px + 1.8 * py + phase)) +
+              fingers * noise(2 * px, 14 * py + h);
+            const rivulet = noise(11 * gx, 1.1 * gy + phase);
+            const runY = py + braid * cos(7 * px - h) * sin(4 * py) - drip * exp(-12 * rivulet * rivulet);
+            px = runX * cos(orbit) - runY * sin(orbit);
+            py = runX * sin(orbit) + runY * cos(orbit);
+          }
           let drag = 0,
             relief = 0;
           let veinX = 0,
             veinY = 0;
           if (paint > 0) {
-            const along = gx * ca + gy * sa;
-            const across = gy * ca - gx * sa;
+            const along = gx * brushCos + gy * brushSin;
+            const across = gy * brushCos - gx * brushSin;
+            const splay = tanh(3 * field.splay.here);
+            const tapering = tanh(3 * field.taper.here);
+            const teeth = tanh(3 * field.bristles.here);
+            const dryness = tanh(3 * field.dryness.here);
+            const impasto = tanh(3 * field.impasto.here);
             const turn = along + 0.12 * sin(3.8 * across + phase + 0.65 * h) + 0.07 * h;
             const track =
               across +
@@ -3206,8 +3599,8 @@
               0.09 * noise(3.1 * turn + phase, 2.8 * across) +
               0.075 * h;
             const brushScale = 0.68 + 0.016 * ridges;
-            const bx = 4.9 * brushScale * turn;
-            const by = 9.8 * brushScale * track;
+            const bx = 4.9 * brushScale * brushLength * turn;
+            const by = 9.8 * brushScale * brushWidth * track;
             let deposit = 0;
             for (let j = -1; j <= 1; j++) {
               for (let i = -1; i <= 1; i++) {
@@ -3222,12 +3615,14 @@
                 const dx = cx - 0.29 * knots[(index + 2) & 65535];
                 const dy = cy - 0.29 * knots[(index + 3) & 65535];
                 const run = dx + 0.31 * slant * dy;
-                const span = dy - 1.38 * slant * dx + 0.5 * colorLoad * dx * dx;
+                const span =
+                  (dy - 1.38 * slant * dx + 0.5 * colorLoad * dx * dx) * (1 - 0.72 * splay * tanh(2 * run));
                 const tuft = noise(1.22 * run + col, 3 * span + 11 * row);
-                const hairline = 12 * span + 0.64 * tuft + 17 * row;
+                const hairline = (12 + 8.7 * teeth) * span + 0.64 * tuft + 17 * row;
                 const bristle = noise(col + 1.87 * run, hairline);
                 const edge = noise(col + 1.87 * run, hairline - 0.51) - bristle;
-                const footprint = 0.85 * run * run + 1.28 * span * span;
+                const footprint =
+                  0.85 * run * run + 1.28 * span * span * (1 + 0.92 * tapering * tanh(6 * run * run));
                 const weight = taper * taper * exp(-17 * footprint + 2.3 * tuft + 1.6 * bristle);
                 deposit += weight;
                 drag += weight * (1.26 * colorLoad + 0.32 * tuft + 0.11 * bristle);
@@ -3241,17 +3636,40 @@
             const strength = paint / max(deposit, 1e-25);
             drag *= strength;
             relief *= strength;
-            px += 0.12 * ca * drag;
-            py += 0.12 * sa * drag;
+            const skip = dryness * (0.5 + 0.5 * tanh(6 * (noise(92 * gx, 92 * gy) + 0.38 * relief - 0.22)));
+            drag *= 1 - 0.87 * skip;
+            relief = (1 + 0.88 * impasto) * relief + impasto * tanh(4 * drag) - 1.65 * skip;
+            px += (0.12 + 0.08 * impasto) * brushCos * drag;
+            py += (0.12 + 0.08 * impasto) * brushSin * drag;
             veinX *= strength;
             veinY *= strength;
           }
-          const dx = px * ca + py * sa + offset,
-            dy = (py * ca - px * sa) * tilt;
+          const elongation = exp(0.71 * tanh(2.2 * field.oval.here));
+          const dx = (px * ca + py * sa + offset + 0.76 * tanh(2.3 * field.offset.here)) / elongation;
+          const dy = (py * ca - px * sa) * tilt * elongation;
+          const twins = tanh(3 * field.twins.here);
+          const coreX = abs(dx) - 0.63 * max(0, twins);
+          const coreY = abs(dy) - 0.63 * max(0, -twins);
           const distance = sqrt(dx * dx + dy * dy + 0.00001);
           const radial = (dx * lc + dy * ls) / distance;
           const tangent = (dy * lc - dx * ls) / distance;
-          const height = distance - radius;
+          const petals = sin(6 * radial + phase) * cos(5 * tangent);
+          const corner = tanh(3 * field.square.here);
+          const doubleCore = twins === 0 ? 0 : sqrt(coreX * coreX + coreY * coreY + 0.00001) - distance;
+          const outline =
+            doubleCore +
+            max(0, corner) * (max(abs(dx), abs(dy)) - distance) +
+            max(0, -corner) * (abs(dx) + abs(dy) - distance);
+          let corona = 0.0;
+          if (field.spiral.here !== 0 || field.spikes.here !== 0) {
+            const arc = atan2(dy, dx + 0.000001);
+            const arm = tanh(3 * field.spiral.here);
+            const point = 1 - cos(12 * arc + phase);
+            corona =
+              0.32 * abs(arm) * sin(3 * arc + 13 * arm * distance) -
+              0.36 * tanh(3 * field.spikes.here) * exp(-4.7 * point);
+          }
+          const height = distance - radius + outline + corona + 0.37 * tanh(3 * field.scallops.here) * petals;
           const facing = 0.66 * nx + 0.59 * ny + 0.29 * gy - 0.14 * gx;
           const radialPull =
             0.11 +
@@ -3279,12 +3697,70 @@
             field.turbulence.pass *
             (0.4 + 0.6 * swirl) *
             cloud(4 * px + 3 * curlY + 17, 4 * py + 3 * turbulence + phase);
-          const thickness =
-            coarse + 0.079 * eddy * thin + 0.123 * loops * vortex + 0.137 * ribbons * filament;
+          let thickness = coarse + 0.079 * eddy * thin + 0.123 * loops * vortex + 0.137 * ribbons * filament;
+          const frost = tanh(3 * field.frost.here);
+          if (field.crossing.here !== 0) {
+            const lattice = cos(10 * gx + phase + h) * cos(13 * gy + tide);
+            thickness += 0.27 * tanh(3 * field.crossing.here) * lattice;
+          }
+          if (field.bubbles.here !== 0 || field.hammer.here !== 0) {
+            const beadsX = gx * 6 + 0.44 * tide + phase;
+            const beadsY = gy * 6 + 0.47 * wind;
+            const ax = beadsX - floor(beadsX) - 0.5;
+            const ay = beadsY - floor(beadsY) - 0.5;
+            const shell = ax * ax + ay * ay - 0.092 - 0.05 * noise(floor(beadsX), floor(beadsY));
+            const bubble = tanh(3 * field.bubbles.here);
+            const dent = noise(8 * gx + 0.51 * wind, 8 * gy + 0.67 * tide);
+            const hammer = tanh(3 * field.hammer.here);
+            thickness += 0.12 * bubble * (1 - tanh(49 * shell)) - 0.14 * hammer * dent;
+            relief += 1.6 * bubble * exp(-1400 * shell * shell) * (ax - ay + 0.64) + 1.28 * hammer * dent;
+          }
+          if (field.scrape.here !== 0) {
+            const knife = tanh(3 * field.scrape.here);
+            const blade = 0.22 * gx - 0.13 * gy + 0.07 * noise(3 * gx, 16 * gy);
+            const shaved = max(0, (thickness - blade) * knife);
+            thickness -= knife * shaved;
+            relief -= 1.7 * shaved;
+          }
+          if (field.strata.here !== 0) {
+            const level = thickness * 8;
+            const stepped = floor(level) + 0.5 + 0.5 * tanh(15 * (level - floor(level) - 0.5));
+            thickness += (tanh(3 * field.strata.drive) * (stepped - level)) / 8;
+            thickness *= 0.37 + 0.63 * field.strata.pass;
+            relief += 0.84 * tanh(3 * field.strata.here) * cos(6.2831853 * level);
+          }
+          if (field.canvas.here !== 0 || field.crackle.here !== 0 || field.fibers.here !== 0 || frost !== 0) {
+            const warp = sin(201 * u + 0.8 * v + 1.3 * wind);
+            const weft = sin(184 * v + 1.2 * tide);
+            const weave = tanh(3 * field.canvas.here) * (0.6 * (warp + weft) + 0.69 * warp * weft);
+            const splitLine = noise(8.6 * gx + 0.75 * h, 8.6 * gy + tide) + 0.12 * thin;
+            const fissure = tanh(3 * field.crackle.here) * exp(-220 * splitLine * splitLine);
+            const fiber = tanh(3 * field.fibers.here) * noise(12 * gx + phase, 106 * gy + 6 * tide);
+            const haze = noise(83 * gx + h, 83 * gy + thin);
+            thickness += 0.011 * weave - 0.04 * fissure + 0.028 * fiber + 0.054 * max(0, frost) * haze;
+            relief += 0.63 * weave - 2.34 * fissure + 1.48 * fiber + 0.6 * frost * haze;
+          }
           const pathLight =
             iridescence * (4.1 * facing + 2.4 * asinh(15 * thickness) + 0.74 * thin + 0.68 * h);
           const polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
           const polarFilter = field.polarization.drive * polarAxis;
+          const settling = 6.4 * tanh(3 * field.pooling.here) * tanh(4 * thickness + 0.5 * relief);
+          let flecks = 0.0;
+          let capillary = 0.0;
+          if (field.granules.here !== 0 || field.stipple.here !== 0 || field.bleed.here !== 0) {
+            const grains = tanh(3 * field.granules.drive);
+            const dotX = gx * 19 + 0.6 * wind;
+            const dotY = gy * 19 + 0.7 * tide;
+            const knotX = dotX - floor(dotX) - 0.5;
+            const knotY = dotY - floor(dotY) - 0.5;
+            const dotInk =
+              noise(floor(dotX), floor(dotY)) * (1 - tanh(22 * (knotX * knotX + knotY * knotY - 0.097)));
+            const wick = noise(3.2 * gx, 31 * gy + 3.7 * h + 1.7 * thin);
+            flecks = 4.5 * grains * noise(129 * gx, 130 * gy) + 3.8 * tanh(3 * field.stipple.drive) * dotInk;
+            capillary = 4.5 * grains * noise(167 * gy, 174 * gx) + 4.7 * tanh(3 * field.bleed.here) * wick;
+            flecks += 1.9 * (1 - field.stipple.pass) * noise(5 * gx, 5 * gy);
+            mixing *= (0.36 + 0.64 * field.granules.pass) * (0.58 + 0.42 * field.stipple.pass);
+          }
           if (marbling > 0) {
             const flow = gx * ca + gy * sa + 0.12 * biasX + 0.08 * wind;
             const foldLine = gy * ca - gx * sa + 0.25 * h + 0.14 * sweep + 0.13 * biasY + 0.17 * thickness;
@@ -3309,6 +3785,12 @@
           for (let j = 0; j < 4; j++) {
             const dye = dyes[j];
             const affinity = px * dye.dx + py * dye.dy + 0.68 * drag * (ca * dye.dx + sa * dye.dy);
+            const preference = swatches[j].here;
+            const pigmentLift =
+              5.4 * tanh(2.1 * preference) +
+              settling * (0.52 - (0.26 * dye.r + 0.62 * dye.g + 0.12 * dye.b)) +
+              dye.dx * flecks +
+              dye.dy * capillary;
             const phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
             const resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + j * PI * 0.5);
             const balance =
@@ -3317,7 +3799,8 @@
               2.6 * polarFilter * dye.polar +
               1.7 * thermal * (dye.r - dye.b) +
               (veinX * dye.dx + veinY * dye.dy);
-            const mass = pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh(balance / 12));
+            const mass =
+              pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh((balance + pigmentLift) / 12));
             pigment[j] = mass;
             total += mass;
             r += dye.r * mass;
@@ -3362,10 +3845,44 @@
           const width =
             (0.021 * bloom * (1.24 + 0.49 * thin + 0.26 * radial + 0.27 * polar + 0.28 * gloss)) /
             (0.48 + 0.66 * coherence + 0.37 * flare);
-          const gap = asinh(film / width);
+          const gap = asinh(film / (width * exp(1.65 * tanh(3 * field.softness.here) + 0.69 * frost)));
           const glancing = angleFilter * (radial + 0.72 * wind + 0.59 * facing - 0.37 * polar);
           const fringes = field.ripples.pass * sin(gap * 5.1 + pathLight + 5 * thin);
           const concentrationLight = 1 / sqrt(1 + 1.2 * gap * gap);
+          let light = 0.0;
+          if (
+            field.prism.here !== 0 ||
+            field.caustics.here !== 0 ||
+            field.diffraction.here !== 0 ||
+            field.pearl.here !== 0
+          ) {
+            const caustic = sin(13 * optical + 4 * thin) + 0.7 * cos(9 * py + h + 4 * wind);
+            const pearl = tanh(3 * field.pearl.here) * (0.65 - 0.35 * cos(5 * facing + h));
+            const fringe = 55 * film + 2.5 * pathLight + 1.6 * thin;
+            const spectrum = 1.38 * tanh(3 * field.diffraction.here);
+            const spectral =
+              1.67 * tanh(3 * field.prism.here) * tanh(3 * glancing + 1.4 * gap) +
+              0.52 * pearl * sin(6 * facing);
+            r *= exp(spectral + spectrum * sin(fringe));
+            g *= exp(spectrum * sin(fringe + 2.0944));
+            b *= exp(-spectral + spectrum * sin(fringe - 2.0944));
+            light += 2.44 * tanh(3 * field.caustics.here) * exp(-23 * caustic * caustic) + 0.7 * pearl;
+          }
+          if (
+            field.echoes.here !== 0 ||
+            field.rays.here !== 0 ||
+            field.starburst.here !== 0 ||
+            field.flakes.here !== 0
+          ) {
+            const beam = min(abs(dx * lc + dy * ls), abs(dy * lc - dx * ls));
+            const shard = noise(floor(39 * gx + 2 * wind), floor(39 * gy + 2 * tide));
+            const flash = exp(-32 * (shard - 0.48) * (shard - 0.48)) * (0.74 + 0.54 * grain);
+            light +=
+              (1.16 * tanh(3 * field.echoes.here) * cos(33 * height + 2.4 * h)) / (1 + 3 * abs(height)) +
+              1.8 * tanh(3 * field.rays.here) * noise(11 * tangent, 11 * radial) +
+              (2.75 * tanh(3 * field.starburst.here) * exp(-20 * beam)) / (1 + 0.64 * (dx * dx + dy * dy)) +
+              2.46 * tanh(3 * field.flakes.here) * flash;
+          }
           const terminator = 0.5 - 0.5 * tanh(3.1 * (gx * lc + gy * ls + 0.15 * z + 0.13 * facing));
           const absorption =
             2.9 * terminator * field.shadow.here +
@@ -3382,14 +3899,21 @@
             0.37 * z +
             1.74 * sheen * exp(-10 * z);
           const falloff = (0.47 + 0.21 * coherence) / sqrt(0.63 + 0.37 * bloom);
+          const rimLight = 2.22 * tanh(3 * field.rim.here) * exp(-3 * z);
+          const backlight = (1.3 * tanh(3 * field.backlight.here) * z * z) / (1 + 2 * abs(focus));
+          const vignette = 1.52 * tanh(3 * field.vignette.here) * (1 - z * z);
+          const exposure = 1.48 * tanh(2.7 * field.exposure.here);
+          const fillLight = 1.6 * tanh(3 * field.fill.here) * (1 - concentrationLight);
+          const contrast = 1 + 0.78 * tanh(3 * field.contrast.here);
+          const tone =
+            -falloff * abs(gap) -
+            absorption +
+            1.8 * tanh(energy * 0.55) +
+            (0.07 + 0.72 * coherence - 2.9 * (1 - streak)) * concentrationLight * concentrationLight;
+          const lighting = exposure + rimLight + backlight + fillLight + light - vignette;
           const radiance =
             (0.57 + 0.69 * coherence + 0.54 * flare + 0.27 * (1 - streak)) *
-            exp(
-              -falloff * abs(gap) -
-                absorption +
-                1.8 * tanh(energy * 0.55) +
-                (0.07 + 0.72 * coherence - 2.9 * (1 - streak)) * concentrationLight * concentrationLight,
-            );
+            exp(contrast * tone + 0.65 * (contrast - 1) + 3 * tanh(lighting / 3));
           const richness =
             field.saturation.pass ** 2 *
             (1 - exp(-(0.66 + saturation * 7) * (1 + 0.64 * concentration + 0.43 * iridescence)));
@@ -3402,13 +3926,63 @@
               (0.04 + flare) *
               exp(-3.85 * iridescence * concentration - 0.78 * polar);
           const warmth = thermal * (0.54 + 0.79 * concentrationLight);
-          r *= exp(warmth);
-          b *= exp(-warmth);
+          const tint = tanh(3 * field.tint.here);
+          const splitTone = tanh(3 * field.split.here) * tanh(1.45 * (tone + 0.69));
+          r *= exp(warmth - 0.68 * tint + splitTone);
+          g *= exp(0.88 * tint);
+          b *= exp(-warmth - 0.68 * tint - splitTone);
+          if (field.hue.here !== 0) {
+            const hueAngle = 2.86 * tanh(2.55 * field.hue.here);
+            const spin = sin(hueAngle) * 0.577350269;
+            const cosine = cos(hueAngle);
+            const gray = ((r + g + b) * (1 - cosine)) / 3;
+            const red = max(0, gray + cosine * r + spin * (b - g));
+            const green = max(0, gray + cosine * g + spin * (r - b));
+            b = max(0, gray + cosine * b + spin * (g - r));
+            r = red;
+            g = green;
+          }
+          if (field.vibrance.here !== 0) {
+            const vivid = tanh(3 * field.vibrance.here);
+            const gray = 0.26 * r + 0.62 * g + 0.12 * b;
+            const chroma = max(r, max(g, b)) - min(r, min(g, b));
+            const lift = (max(0, vivid) * 2.7) / (1 + 4 * chroma) + min(0, vivid) * tanh(3 * chroma);
+            r = max(0, r + (r - gray) * lift);
+            g = max(0, g + (g - gray) * lift);
+            b = max(0, b + (b - gray) * lift);
+          }
+          if (field.duotone.here !== 0) {
+            const pair = tanh(3 * field.duotone.here);
+            const shade = 0.5 + 0.5 * tanh(1.4 * (tone + 0.68));
+            const low = pair > 0 ? dyes[0] : dyes[2];
+            const high = pair > 0 ? dyes[1] : dyes[3];
+            r += abs(pair) * (low.r + (high.r - low.r) * shade - r);
+            g += abs(pair) * (low.g + (high.g - low.g) * shade - g);
+            b += abs(pair) * (low.b + (high.b - low.b) * shade - b);
+          }
+          const chalk = tanh(3 * field.chalk.here);
+          const milk =
+            0.42 * max(0, chalk) + 0.26 * max(0, frost) + 0.32 * max(0, tanh(3 * field.pearl.here));
+          const ink = 1.46 * tanh(3 * field.ink.here) * (1 - 0.77 * concentration);
+          const binder = exp(0.65 * min(0, chalk) - ink);
+          r = r * binder + milk;
+          g = g * binder + milk;
+          b = b * binder + milk;
           const neutral = (0.26 * r + 0.62 * g + 0.12 * b) * (1 - richness) + white;
           const factor = radiance / (1 + white);
-          output[k] = 255 * (1 - exp(-factor * (neutral + richness * r)));
-          output[k + 1] = 255 * (1 - exp(-factor * (neutral + richness * g)));
-          output[k + 2] = 255 * (1 - exp(-factor * (neutral + richness * b)));
+          const red = 1 - exp(-factor * (neutral + richness * r));
+          const green = 1 - exp(-factor * (neutral + richness * g));
+          const blue = 1 - exp(-factor * (neutral + richness * b));
+          if (field.poster.here !== 0) {
+            const amount = tanh(3 * field.poster.here);
+            output[k] = 255 * posterize(red, amount);
+            output[k + 1] = 255 * posterize(green, amount);
+            output[k + 2] = 255 * posterize(blue, amount);
+          } else {
+            output[k] = 255 * red;
+            output[k + 1] = 255 * green;
+            output[k + 2] = 255 * blue;
+          }
         }
         function probe(u, v) {
           const rgb = new Uint8ClampedArray(3);
@@ -3444,7 +4018,7 @@
 
       const minWeight = -100;
       const maxWeight = 200;
-      const controls = [
+      const baseControls = [
         [
           "saturation",
           "Saturation",
@@ -3635,7 +4209,499 @@
           2.65,
         ],
       ];
-      const waveBands = controls.map(([key, , , , band]) => [key, band]);
+      const extraControls = [
+        [
+          "brushwidth",
+          "Width",
+          "Widens each brushstroke across the direction of travel. Negative values lay down narrow bands.",
+        ],
+        ["length", "Length", "Pulls the brush farther before it lifts. Negative values leave short dabs."],
+        [
+          "slant",
+          "Slant",
+          "Turns the brush clockwise across the surface. Negative values turn it the other way.",
+        ],
+        [
+          "splay",
+          "Splay",
+          "Spreads the bristles as a stroke travels. Negative values gather them toward the tip.",
+        ],
+        [
+          "taper",
+          "Taper",
+          "Pinches the ends of each stroke to a point. Negative values square off the ends.",
+        ],
+        [
+          "bristles",
+          "Bristles",
+          "Packs fine comb marks into the brush. Negative values leave a few broad grooves.",
+          7,
+        ],
+        [
+          "dryness",
+          "Dry brush",
+          "Breaks the paint into skips and scratchy gaps. Negative values keep the brush loaded and wet.",
+          5,
+        ],
+        [
+          "impasto",
+          "Impasto",
+          "Builds thick ridges of paint that catch the light. Negative values flatten and press in the ridges.",
+          4,
+        ],
+        [
+          "pigment1",
+          "Color 1",
+          "Gives the first swatch more of the surface where it meets other pigments. Negative values let the other colors take over.",
+          1.4,
+        ],
+        [
+          "pigment2",
+          "Color 2",
+          "Gives the second swatch more of the surface where it meets other pigments. Negative values let the other colors take over.",
+          1.4,
+        ],
+        [
+          "pigment3",
+          "Color 3",
+          "Gives the third swatch more of the surface where it meets other pigments. Negative values let the other colors take over.",
+          1.4,
+        ],
+        [
+          "pigment4",
+          "Color 4",
+          "Gives the fourth swatch more of the surface where it meets other pigments. Negative values let the other colors take over.",
+          1.4,
+        ],
+        [
+          "granules",
+          "Granules",
+          "Separates pigment into tiny irregular grains. Negative values soften the fine color changes.",
+          12,
+        ],
+        [
+          "pooling",
+          "Pooling",
+          "Gathers dense pigment in the low folds. Negative values move it up onto the ridges.",
+          2.3,
+        ],
+        [
+          "stipple",
+          "Stipple",
+          "Breaks color into small rounded dabs. Negative values let the dabs run together.",
+          6,
+        ],
+        [
+          "bleed",
+          "Bleed",
+          "Draws thin, branching trails of color out of a wet edge. Negative values pull pigment away from the trails.",
+          4,
+        ],
+        ["magnify", "Zoom", "Magnifies the center of the image. Negative values show a wider area."],
+        [
+          "rotation",
+          "Rotation",
+          "Rotates the material clockwise inside the circle. Negative values turn it counterclockwise.",
+        ],
+        ["panx", "Pan X", "Slides the material to the right. Negative values move it to the left."],
+        ["pany", "Pan Y", "Slides the material down. Negative values move it up."],
+        [
+          "stretch",
+          "Stretch",
+          "Stretches the image horizontally and compresses it vertically. Negative values reverse the stretch.",
+        ],
+        [
+          "skew",
+          "Skew",
+          "Slants the image sideways, moving its top to the right. Negative values lean left.",
+        ],
+        [
+          "perspective",
+          "Perspective",
+          "Makes the top look farther away and the bottom closer. Negative values tilt the surface the other way.",
+        ],
+        [
+          "barrel",
+          "Lens bulge",
+          "Magnifies the middle relative to the edge like a convex lens. Negative values pinch the center.",
+        ],
+        [
+          "braid",
+          "Braid",
+          "Weaves crossing currents around one another. Negative values reverse which way they cross.",
+          2,
+        ],
+        [
+          "whorls",
+          "Whorls",
+          "Curls small neighborhoods of color into eddies. Negative values turn them the other way.",
+          3,
+        ],
+        [
+          "drips",
+          "Drips",
+          "Lets narrow rivulets of pigment sag downward. Negative values draw them upward.",
+          3,
+        ],
+        [
+          "pinch",
+          "Pinch",
+          "Pulls neighboring currents into a narrow waist. Negative values swell the waist outward.",
+        ],
+        [
+          "pleats",
+          "Pleats",
+          "Folds the flow back on itself like pleated fabric. Negative values reverse the creases.",
+          4,
+        ],
+        [
+          "scallops",
+          "Scallops",
+          "Gives the halo a wavy, scalloped edge. Negative values reverse its peaks and troughs.",
+          2.8,
+        ],
+        [
+          "fingers",
+          "Fingers",
+          "Pushes long tongues of fluid through nearby colors. Negative values draw them back along the current.",
+          3.8,
+        ],
+        [
+          "crossing",
+          "Cross waves",
+          "Sends two sets of waves across each other to form a shifting lattice. Negative values invert the crests.",
+          3,
+        ],
+        [
+          "canvas",
+          "Canvas",
+          "Embosses a woven grid into the surface. Negative values press the weave into the paint.",
+          9,
+        ],
+        [
+          "crackle",
+          "Crackle",
+          "Splits the surface into fine dark cracks. Negative values turn the cracks into bright seams.",
+          6,
+        ],
+        [
+          "bubbles",
+          "Bubbles",
+          "Raises small round blisters that bend the light at their rims. Negative values hollow them out.",
+          4,
+        ],
+        [
+          "scrape",
+          "Scrape",
+          "Skims peaks of paint into flat knife marks. Negative values scrape the low areas instead.",
+          3,
+        ],
+        [
+          "frost",
+          "Frost",
+          "Scatters highlights into cloudy, frosted patches. Negative values sharpen the transparent areas.",
+          6,
+        ],
+        [
+          "hammer",
+          "Hammered",
+          "Dimples the surface with broad, uneven metal-like dents. Negative values raise the dents into bumps.",
+          4,
+        ],
+        [
+          "strata",
+          "Strata",
+          "Cuts terraces into the material at regular depths. Negative values soften changes in depth.",
+          3.5,
+        ],
+        [
+          "fibers",
+          "Fibers",
+          "Pulls tiny uneven filaments through the surface. Negative values press them into the grain.",
+          8,
+        ],
+        [
+          "prism",
+          "Prism",
+          "Splits warm and cool colors along opposite sides of a fold. Negative values flip the color order.",
+          3.9,
+        ],
+        [
+          "caustics",
+          "Caustics",
+          "Focuses light into a network of shimmering lines like sunlight in water. Negative values darken the lines.",
+          4,
+        ],
+        [
+          "echoes",
+          "Echo rings",
+          "Repeats the halo in concentric bands. Negative values place shadows along the same bands.",
+          2.7,
+        ],
+        [
+          "rays",
+          "Rays",
+          "Fans irregular shafts of light out from the halo. Negative values turn the rays into shade.",
+          3.2,
+        ],
+        [
+          "diffraction",
+          "Diffraction",
+          "Draws closely spaced spectral bands through the film. Negative values reverse their color sequence.",
+          6,
+        ],
+        [
+          "starburst",
+          "Starburst",
+          "Concentrates light into a four-pointed star. Negative values cast a cross-shaped shadow.",
+          2.5,
+        ],
+        [
+          "pearl",
+          "Pearl",
+          "Gives grazed areas a soft pearly sheen. Negative values leave them matte and dense.",
+          2.6,
+        ],
+        [
+          "flakes",
+          "Flakes",
+          "Adds small, angled flashes of reflected color. Negative values leave dark flecks.",
+          9,
+        ],
+        ["exposure", "Exposure", "Raises the amount of light across the image. Negative values dim it."],
+        [
+          "contrast",
+          "Contrast",
+          "Separates bright highlights from deep shadows. Negative values compress the tonal range.",
+        ],
+        ["rim", "Rim light", "Lights the outside edge of the sphere. Negative values darken the rim."],
+        [
+          "backlight",
+          "Backlight",
+          "Makes light shine through from behind the material. Negative values put the center in shadow.",
+        ],
+        [
+          "azimuth",
+          "Light angle",
+          "Swings the light source around the circle. Negative values swing it back.",
+        ],
+        [
+          "softness",
+          "Softness",
+          "Broadens sharp reflections into soft highlights. Negative values concentrate them into thin glints.",
+        ],
+        [
+          "vignette",
+          "Vignette",
+          "Gradually darkens the corners around the bright center. Negative values lift the outer area.",
+        ],
+        [
+          "fill",
+          "Fill light",
+          "Bounces light into the darkest pockets. Negative values deepen the shadows without dimming the highlights.",
+        ],
+        [
+          "hue",
+          "Hue",
+          "Rotates the palette around the color wheel. Negative values rotate it the other way.",
+        ],
+        ["tint", "Tint", "Tilts the light toward green. Negative values tint it magenta."],
+        [
+          "vibrance",
+          "Vibrance",
+          "Brings out weak colors while protecting strong ones. Negative values mute the most vivid colors.",
+        ],
+        [
+          "split",
+          "Split tone",
+          "Warms the highlights and cools the shadows. Negative values swap the two tints.",
+        ],
+        [
+          "ink",
+          "Ink depth",
+          "Makes overlapping pigments absorb more light as they mix. Negative values make the mix luminous.",
+        ],
+        [
+          "chalk",
+          "Chalk",
+          "Gives the colors a pale, chalky body. Negative values make them richer and more transparent.",
+        ],
+        [
+          "poster",
+          "Posterize",
+          "Groups neighboring tones into distinct color steps. Negative values draw tones closer to the midrange.",
+          3,
+        ],
+        [
+          "duotone",
+          "Duotone",
+          "Maps shadow and light to the first two swatches. Negative values use the last two swatches.",
+        ],
+        [
+          "kaleidoscope",
+          "Kaleidoscope",
+          "Mirrors the pattern into six radial wedges. Negative values use three wider wedges.",
+        ],
+        [
+          "repeat",
+          "Repeat",
+          "Folds the whole pattern into repeating tiles. Negative values repeat it along one axis.",
+        ],
+        [
+          "mosaic",
+          "Mosaic",
+          "Snaps the pattern into broad square tiles with softened edges. Negative values use much smaller tiles.",
+        ],
+        [
+          "offset",
+          "Offset",
+          "Shifts the halo off center while the surrounding flow stays in place. Negative values move it in the opposite direction.",
+        ],
+        [
+          "oval",
+          "Oval",
+          "Stretches the glowing core into a long oval. Negative values stretch the perpendicular axis.",
+        ],
+        [
+          "square",
+          "Squareness",
+          "Flattens the curved sides of the halo into a rounded square. Negative values pull it into a diamond.",
+        ],
+        [
+          "twins",
+          "Twin cores",
+          "Splits the light into two adjoining cores. Negative values stack the cores along the other axis.",
+        ],
+        [
+          "spiral",
+          "Spiral",
+          "Winds the bright contour into a spiral with several arms. Negative values wind them backward.",
+        ],
+        [
+          "spikes",
+          "Spikes",
+          "Projects sharp points outward from the rim of the halo. Negative values cut notches inward.",
+        ],
+      ];
+      const controls = [
+        ...baseControls,
+        ...extraControls.map(([key, name, help, frequency = 2.1]) => [key, name, 0, help, frequency]),
+      ];
+      const groups = {
+        Brushwork: [
+          "paintiness",
+          "marbling",
+          "brushwidth",
+          "length",
+          "slant",
+          "splay",
+          "taper",
+          "bristles",
+          "dryness",
+          "impasto",
+        ],
+        Pigment: [
+          "diffusion",
+          "pigment1",
+          "pigment2",
+          "pigment3",
+          "pigment4",
+          "granules",
+          "pooling",
+          "stipple",
+          "bleed",
+        ],
+        Framing: [
+          "symmetry",
+          "magnify",
+          "rotation",
+          "panx",
+          "pany",
+          "stretch",
+          "skew",
+          "perspective",
+          "barrel",
+        ],
+        Flow: [
+          "twist",
+          "ribbons",
+          "turbulence",
+          "curvature",
+          "ripples",
+          "gravity",
+          "viscosity",
+          "braid",
+          "whorls",
+          "drips",
+          "pinch",
+          "pleats",
+          "scallops",
+          "fingers",
+          "crossing",
+        ],
+        Surface: [
+          "detail",
+          "cells",
+          "facets",
+          "fluting",
+          "canvas",
+          "crackle",
+          "bubbles",
+          "scrape",
+          "frost",
+          "hammer",
+          "strata",
+          "fibers",
+        ],
+        Optics: [
+          "dispersion",
+          "refraction",
+          "polarization",
+          "prism",
+          "caustics",
+          "echoes",
+          "rays",
+          "diffraction",
+          "starburst",
+          "pearl",
+          "flakes",
+        ],
+        Lighting: [
+          "intensity",
+          "radius",
+          "loops",
+          "dust",
+          "gloss",
+          "shadow",
+          "bloom",
+          "exposure",
+          "contrast",
+          "rim",
+          "backlight",
+          "azimuth",
+          "softness",
+          "vignette",
+          "fill",
+        ],
+        Color: [
+          "saturation",
+          "heat",
+          "hue",
+          "tint",
+          "vibrance",
+          "split",
+          "ink",
+          "chalk",
+          "poster",
+          "duotone",
+        ],
+        Shape: ["kaleidoscope", "repeat", "mosaic", "offset", "oval", "square", "twins", "spiral", "spikes"],
+      };
+      const waveBands = controls.map(([key, , , , band], i) => [
+        key,
+        band,
+        i < baseControls.length ? 1 : 0.08,
+      ]);
       const explanations = {
         colors: [
           "Colors",
@@ -3643,7 +4709,7 @@
         ],
         weights: [
           "Weights",
-          "Every photo draws a strength for each weight. Below 0, a wave resists that effect. At 0, it stays neutral. Above 100, it can push harder. Type a number for precision. Locks protect values during Randomize.",
+          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Zero is neutral. Randomize changes all unlocked sliders, including hidden ones, with most fine adjustments kept small.",
         ],
         hold: [
           "Keep seeds",
@@ -3761,7 +4827,7 @@
       }
 
       const batchWidth = 5;
-      const sceneStride = 24 + waveBands.length * 8 + 4 * 9;
+      const sceneStride = 35 + waveBands.length * 8 + 4 * 9;
       const previewSize = 112;
       const thumbnailSize = 288;
       class FrameCache {
@@ -3843,7 +4909,11 @@
           context.configure({ device, format, alphaMode: "premultiplied" });
           const module = device.createShaderModule({
             label: "Iridescent portraits",
-            code: $("portraitShader").textContent,
+            code: [
+              ...waveBands.map(([key], i) => "const K_" + key.toUpperCase() + " = " + i + "u;"),
+              "const WAVE_COUNT = " + waveBands.length + "u;",
+              $("portraitShader").textContent,
+            ].join("\n"),
           });
           const [seedPipeline, pipeline] = await Promise.all([
             device.createComputePipelineAsync({
@@ -4426,11 +5496,13 @@
             refraction: 34,
             gloss: 48,
           };
+          const showBrush = groups.Brushwork.includes(key) && key !== "paintiness";
+          if (showBrush) params.paintiness = 128;
           let seed = 0x80e4b573;
           const unitWeights = Object.fromEntries(controls.map(([id]) => [id, 100]));
           for (let i = 0; i < 512; i++, seed++) {
             const d = waveMix(seed, unitWeights).strengths;
-            if (key === "marbling" && (d.paintiness < 0.5 || d.saturation < 0.6)) continue;
+            if (showBrush && (d.paintiness < 0.5 || d.saturation < 0.6)) continue;
             if (d[key] > 0.89 && d.saturation > 0.53 && d.radius > 0.4) break;
           }
           const keys =
@@ -4449,7 +5521,11 @@
             polarization: { ripples: 52, curvature: 58, gloss: 82 },
             shadow: { bloom: 37 },
             paintiness: { turbulence: 46, curvature: 48, detail: 62, dispersion: 50 },
-            marbling: { paintiness: 128, intensity: 66, dispersion: 25, detail: 16, gloss: 45, bloom: 56 },
+            marbling: { intensity: 66, dispersion: 25, detail: 16, gloss: 45, bloom: 56 },
+            pooling: { curvature: 55, saturation: 130, gloss: 56 },
+            scrape: { paintiness: 105, curvature: 53, gloss: 48 },
+            magnify: { curvature: 37, detail: 84, ribbons: 55 },
+            azimuth: { gloss: 99, shadow: 66, polarization: 57 },
           };
           Object.assign(params, examples[key]);
           for (const weight of [minWeight, 0, maxWeight]) {
@@ -4550,7 +5626,7 @@
           $("roll").disabled = locks.size === controls.length;
           $("roll").title = $("roll").disabled
             ? "Unlock a slider to randomize"
-            : "Randomize unlocked parameters";
+            : "Randomize all unlocked sliders, including hidden ones";
         };
         button.onclick = () => {
           if (locks.has(id)) locks.delete(id);
@@ -4563,6 +5639,27 @@
       function trackPosition(value) {
         const fraction = (value - minWeight) / (maxWeight - minWeight);
         return "calc(" + fraction * 100 + "% + " + (6 - fraction * 12) + "px)";
+      }
+      function filterWeights() {
+        const query = $("filterWeights").value.toLowerCase().trim().split(/\s+/);
+        const group = $("weightGroup");
+        group.parentElement.querySelector("span").textContent = group.selectedOptions[0].textContent;
+        let found = 0;
+        for (const section of $("weightList").children) {
+          let count = 0;
+          const included = !group.value || section.dataset.group === group.value;
+          for (const line of section.querySelectorAll(".slider")) {
+            line.hidden = !included || !query.every((term) => line.dataset.search.includes(term));
+            if (!line.hidden) count++;
+          }
+          section.hidden = !count;
+          found += count;
+        }
+        $("emptyWeights").hidden = found > 0;
+        hideInfo();
+        const top = $("weightTools").getBoundingClientRect().bottom;
+        const offset = $("weightList").getBoundingClientRect().top - top;
+        if (offset < 0) $("panel").scrollTop += offset - 22;
       }
       function setupWeights() {
         $("weights").style.setProperty("--zero", trackPosition(0));
@@ -4577,59 +5674,78 @@
         $("colorsGroup").querySelector("h2").appendChild(infoButton("colors"));
         $("weightsTitle").appendChild(infoButton("weights"));
         $("holdLine").appendChild(infoButton("hold"));
-        for (const [id, name] of controls) {
-          const line = document.createElement("div");
-          line.className = "slider";
-          propertyLabel(line, id, name);
-          const slider = document.createElement("input");
-          slider.id = id;
-          slider.type = "range";
-          slider.min = minWeight;
-          slider.max = maxWeight;
-          slider.step = "1";
-          slider.setAttribute("aria-label", name);
-          slider.setAttribute("aria-describedby", "explanation-" + id);
-          const output = document.createElement("input");
-          output.id = id + "Value";
-          output.type = "number";
-          output.className = "weightValue";
-          output.min = minWeight;
-          output.max = maxWeight;
-          output.step = 1;
-          output.title = "Type a weight from " + minWeight + " to " + maxWeight;
-          output.setAttribute("aria-label", name + " value");
-          output.onfocus = () => output.select();
-          output.onkeydown = (event) => {
-            if (event.key === "Escape") output.value = settings[id];
-            if (event.key === "Enter" || event.key === "Escape") output.blur();
-          };
-          output.onchange = () => {
-            const value = Math.round(output.valueAsNumber);
-            const next = Number.isFinite(value)
-              ? Math.max(minWeight, Math.min(maxWeight, value))
-              : settings[id];
-            output.value = next;
-            if (settings[id] === next) return;
-            settings[id] = next;
-            generate("weights");
-          };
-          slider.oninput = () => {
-            settings[id] = slider.valueAsNumber;
-            if (settings[id] === selection.batch.settings[id]) {
-              cancelPreview();
-              selectBatch(selection.batch, selection.origin);
-              return;
-            }
-            updateControls();
-            adjust("weights");
-          };
-          slider.onchange = () => {
-            settings[id] = slider.valueAsNumber;
-            if (settings[id] !== selection.batch.settings[id]) commit("weights");
-          };
-          line.append(slider, output, sliderLock(id, name));
-          $("weights").appendChild(line);
+        const picker = $("weightGroup");
+        picker.add(new Option("All " + controls.length, ""));
+        for (const [group, ids] of Object.entries(groups)) {
+          picker.add(new Option(group, group));
+          const section = document.createElement("section");
+          section.className = "weightSection";
+          section.dataset.group = group;
+          const heading = document.createElement("h3");
+          heading.textContent = group;
+          section.appendChild(heading);
+          $("weightList").appendChild(section);
+          for (const id of ids) {
+            const [name, help] = explanations[id];
+            const line = document.createElement("div");
+            line.dataset.search = [name, id, group, help].join(" ").toLowerCase();
+            line.className = "slider";
+            propertyLabel(line, id, name);
+            const slider = document.createElement("input");
+            slider.id = id;
+            slider.type = "range";
+            slider.min = minWeight;
+            slider.max = maxWeight;
+            slider.step = "1";
+            slider.setAttribute("aria-label", name);
+            slider.setAttribute("aria-describedby", "explanation-" + id);
+            const output = document.createElement("input");
+            output.id = id + "Value";
+            output.type = "number";
+            output.className = "weightValue";
+            output.min = minWeight;
+            output.max = maxWeight;
+            output.step = 1;
+            output.title = "Type a weight from " + minWeight + " to " + maxWeight;
+            output.setAttribute("aria-label", name + " value");
+            output.onfocus = () => output.select();
+            output.onkeydown = (event) => {
+              if (event.key === "Escape") output.value = settings[id];
+              if (event.key === "Enter" || event.key === "Escape") output.blur();
+            };
+            output.onchange = () => {
+              const value = Math.round(output.valueAsNumber);
+              const next = Number.isFinite(value)
+                ? Math.max(minWeight, Math.min(maxWeight, value))
+                : settings[id];
+              output.value = next;
+              if (settings[id] === next) return;
+              settings[id] = next;
+              generate("weights");
+            };
+            slider.oninput = () => {
+              settings[id] = slider.valueAsNumber;
+              if (settings[id] === selection.batch.settings[id]) {
+                cancelPreview();
+                selectBatch(selection.batch, selection.origin);
+                return;
+              }
+              updateControls();
+              adjust("weights");
+            };
+            slider.onchange = () => {
+              settings[id] = slider.valueAsNumber;
+              if (settings[id] !== selection.batch.settings[id]) commit("weights");
+            };
+            line.append(slider, output, sliderLock(id, name));
+            section.appendChild(line);
+          }
         }
+        picker.onchange = filterWeights;
+        $("filterWeights").oninput = filterWeights;
+        new ResizeObserver(([entry]) => {
+          $("panel").style.setProperty("--headHeight", entry.target.offsetHeight + "px");
+        }).observe(document.querySelector(".controlHead"));
       }
       function displayMix(p) {
         const mix = waveMix(p.seed, p.params);
@@ -4752,16 +5868,25 @@
           navigateHistory(key === "y" || event.shiftKey);
         });
         $("roll").onclick = () => {
-          for (const [id] of controls) {
+          for (const [index, [id, , initial]] of controls.entries()) {
             if (locks.has(id)) continue;
-            const draw = minWeight + Math.floor(unit() * (maxWeight - minWeight));
-            settings[id] = draw < settings[id] ? draw : draw + 1;
+            const direction = 2 * unit() - 1;
+            const distance = Math.abs(direction);
+            const amount =
+              index < baseControls.length ? distance ** 1.65 : 0.048 * distance + 0.952 * distance ** 15;
+            const target = direction < 0 ? minWeight : maxWeight;
+            const next = Math.round(initial + (target - initial) * amount);
+            settings[id] =
+              next !== settings[id] ? next : next + (next === minWeight || next < target ? 1 : -1);
           }
           generate("weights");
         };
         $("generate").onclick = () => generate();
         $("defaults").onclick = () => {
           settings = defaults();
+          $("weightGroup").value = "";
+          $("filterWeights").value = "";
+          filterWeights();
           generate();
         };
       }

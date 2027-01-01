@@ -522,7 +522,7 @@ fn add_model(
     }
 }
 
-fn open_in_browser(url: &str) -> Result<(), String> {
+pub(crate) fn open_in_browser(url: &str) -> Result<(), String> {
     let url = media::web_url(url).map_err(str::to_string)?;
     let mut command = std::process::Command::new("xdg-open");
     command

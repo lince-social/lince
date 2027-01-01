@@ -19,7 +19,7 @@ fn units(s: &Space, v: &View) -> f64 {
     }
 }
 
-fn coordinates(s: &Space, p: [f64; 3]) -> [f64; 3] {
+pub(super) fn coordinates(s: &Space, p: [f64; 3]) -> [f64; 3] {
     let [a, b] = s.globe.floor_origin;
     let deg = 360. / (100. * lince_map::geometry::WORLD_METERS);
     [

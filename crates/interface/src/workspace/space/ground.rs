@@ -107,11 +107,28 @@ impl Surface {
         distance: f64,
         travel: Travel,
     ) {
+        if let Some(v) = self.destination(lat, lon, distance, travel) {
+            self.fly(w, v);
+        }
+    }
+
+    pub(super) fn destination(
+        &self,
+        lat: f64,
+        lon: f64,
+        distance: f64,
+        travel: Travel,
+    ) -> Option<View> {
+        if lat.abs() > 90. || lon.abs() > 180. || !distance.is_finite() {
+            return None;
+        }
         let mut v = self.camera.borrow().clone();
         let s = self.data.borrow();
-        let Some((i, n)) = s.nodes.iter().enumerate().find(|(_, n)| !n.land.is_empty()) else {
-            return;
-        };
+        let (i, n) = s
+            .nodes
+            .iter()
+            .enumerate()
+            .find(|(_, n)| !n.land.is_empty())?;
         let frame = navigation::surface(n, [lat, lon, self.height(lat, lon)]);
         v.node = i;
         v.distance = distance;
@@ -133,7 +150,6 @@ impl Surface {
             v.distance = 4.;
             place(&mut v, frame.apply(V::Y * height), q);
         }
-        drop(s);
-        self.fly(w, v);
+        Some(v)
     }
 }

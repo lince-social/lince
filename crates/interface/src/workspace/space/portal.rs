@@ -18,6 +18,7 @@ pub(super) struct Doors {
     pub frames: RefCell<Vec<Frame>>,
     pub approved: RefCell<Option<Entrance>>,
     pending: Cell<bool>,
+    rearm: Cell<bool>,
     preview: RefCell<Option<(Entrance, Vec<[f64; 4]>)>>,
     epoch: Cell<u64>,
 }
@@ -117,8 +118,11 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
                     }
                     lince_controls::look::button(w, root, "↩  Return to Earth", move |w| {
                         if let Some(h) = host(w, source) {
-                            crate::workspace::show(w, source);
-                            h.arrive(w, &door);
+                            if h.arrive(w, &door) {
+                                crate::workspace::show(w, source);
+                            } else {
+                                w.notices.push("The return point is blocked.".into());
+                            }
                         }
                     });
                 }),
@@ -165,11 +169,16 @@ impl Doors {
             frame.shapes.is_some() && through(door, inv.trans, inv.apply(point))
         })
     }
+    pub fn suspend(&self) {
+        self.clear();
+        self.pending.set(false);
+        self.approved.borrow_mut().take();
+    }
+
     pub fn clear(&self) {
         self.epoch.set(0);
         self.frames.borrow_mut().clear();
         self.preview.borrow_mut().take();
-        self.pending.set(false);
     }
 }
 
@@ -192,26 +201,58 @@ impl Surface {
         Some([x * 100., y * 100., self.height(lat, lon) * 100. + 168.])
     }
 
-    fn arrive(&self, w: &mut World, e: &Entrance) {
+    fn land(&self, w: &mut World, view: View) -> bool {
         let s = self.data.borrow();
-        let Some((i, n)) = s.nodes.iter().enumerate().find(|(_, n)| !n.land.is_empty()) else {
-            return;
+        let Some(g) = ground::Ground::at(&s, &view) else {
+            return false;
         };
-        let frame = self.site(e, Ellipsoid(V::from_array(n.size) * 0.5));
-        let mut v = self.camera.borrow_mut();
+        let [lat, lon, alt] = g.at;
+        if !alt.is_finite() || alt < self.height(lat, lon) + 1.67 {
+            return false;
+        }
+        let up = navigation::rotation(&view)
+            .conjugate()
+            .rotate((navigation::eye(&view) - g.frame.trans).normalize_or_zero());
+        let refs = self.frames(&s, &view);
+        for (n, f) in s.nodes.iter().zip(refs) {
+            if n.mount.is_none() || n.form == Form::Frame {
+                continue;
+            }
+            let inv = f.inverse();
+            let half = V::from_array(n.size) * 0.5;
+            for t in [0., 0.3, 0.6, 0.9, 1.2, 1.47] {
+                let p = inv.apply(-up * t);
+                if p.x.abs() <= half.x + 0.21
+                    && p.y.abs() <= half.y + 0.2
+                    && p.z.abs() <= half.z + 0.21
+                {
+                    return false;
+                }
+            }
+        }
+        drop(s);
         self.stop();
         self.seek.set(true);
-        v.node = i;
-        v.travel = Travel::Walk;
-        v.distance = 1.;
-        v.selected = None;
-        v.offset = frame.apply(V::new(0., 1.65, 3.)).to_array();
-        navigation::set_rotation(&mut v, frame.rot);
-        drop(v);
-        drop(s);
-        self.constrain();
+        self.doors.rearm.set(true);
+        *self.camera.borrow_mut() = view;
         self.remember();
         self.refresh(w);
+        true
+    }
+
+    fn arrive(&self, w: &mut World, e: &Entrance) -> bool {
+        let Some([x, y, _]) = self.return_pose(e) else {
+            return false;
+        };
+        let [lat, lon, _] = super::frame::coordinates(&self.data.borrow(), [x, y, 0.]);
+        let Some(mut v) = self.destination(lat, lon, 1.68, Travel::Walk) else {
+            return false;
+        };
+        let eye = navigation::eye(&v);
+        let q = navigation::rotation(&v) * navigation::angles([0., e.heading, 0.]);
+        navigation::set_rotation(&mut v, q);
+        v.offset = (eye - q.rotate(V::Z) * v.distance).to_array();
+        self.land(w, v)
     }
 
     pub(super) fn crossing(self: &Rc<Self>, w: &mut World, before: &View) {
@@ -227,12 +268,24 @@ impl Surface {
                 return;
             };
             let now = navigation::eye(&self.camera.borrow());
+            if self.doors.rearm.get() {
+                let inside = s.globe.entrances.iter().any(|e| {
+                    let p = g.frame.compose(&self.site(e, g.body)).inverse().apply(now);
+                    p.z.abs() <= 0.75
+                        && p.x.abs() <= e.width * 0.5 + 0.3
+                        && (-0.3..=e.height + 0.3).contains(&p.y)
+                });
+                self.doors.rearm.set(inside);
+                return;
+            }
             s.globe.entrances.iter().position(|e| {
                 let inv = g.frame.compose(&self.site(e, g.body)).inverse();
                 !e.manual_only && through(e, inv.apply(navigation::eye(before)), inv.apply(now))
             })
         };
         if let Some(i) = crossed {
+            self.seek.set(true);
+            self.doors.rearm.set(true);
             *self.camera.borrow_mut() = before.clone();
             self.refresh(w);
             self.enter(w, i)
@@ -287,21 +340,22 @@ impl Surface {
                 );
                 return;
             }
+            let target = host(w, dest);
+            if let Some(target) = &target {
+                let [lat, lon, z] = e.arrival;
+                let travel = if z > 1.68 { Travel::Fly } else { Travel::Walk };
+                if !target
+                    .destination(lat, lon, z.max(1.68), travel)
+                    .is_some_and(|v| target.land(w, v))
+                {
+                    w.set(self.message,"This entrance has no clear landing. Move the exit or clear the obstruction.".into());
+                    return;
+                }
+            }
             self.remember();
             crate::workspace::show(w, dest);
-            if let Some(target) = host(w, dest) {
-                target.goto(
-                    w,
-                    e.arrival[0],
-                    e.arrival[1],
-                    e.arrival[2].max(1.68),
-                    if e.arrival[2] > 1.68 {
-                        Travel::Fly
-                    } else {
-                        Travel::Walk
-                    },
-                );
-            } else if let Some(all) = w.ext::<Surfaces>()
+            if target.is_none()
+                && let Some(all) = w.ext::<Surfaces>()
                 && let Some(r) = all
                     .returns
                     .borrow()
@@ -327,7 +381,9 @@ impl Surface {
                 self.temporary.get(),
                 Box::new(move |w, stage| {
                     if let Some(h) = host(w, source) {
-                        h.doors.pending.set(false);
+                        if !h.doors.pending.replace(false) {
+                            return;
+                        }
                         if let Some(pid) = stage.and_then(|t| crate::workspace::pid_of_stage(w, t))
                             && h.data.borrow().globe.entrances.get(i) == Some(&e)
                         {
@@ -461,7 +517,10 @@ impl Surface {
             let panel=Panel::new(w,self.item,Page::Workspace);
             let op=serde_json::json!({"operation":"aperture","workspace":e.target,"arrival":e.arrival,"radius":e.radius});
             panel.call(w,Request::Workspace(Command::Operation{host:e.organ.clone(),op}),move|w,v|{
-                if h.doors.epoch.get()!=stamp || v["lease_ms"].as_u64()!=Some(2500){return}
+                if h.doors.epoch.get()!=stamp || v["lease_ms"].as_u64()!=Some(2500)
+                || h.doors.approved.borrow().as_ref()!=Some(&e)
+                || !h.data.borrow().globe.entrances.contains(&e)
+                || lince_wire::now_ns().saturating_sub(stamp)>=2_500_000_000 {return}
                 let Some(rows)=v["shapes"].as_array() else{return};
                 let shapes=rows.iter().filter_map(|r|{
                     let p=&r["position"];

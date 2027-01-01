@@ -298,8 +298,21 @@ fn readings(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         panel,
         11.,
         SUB,
-        "© OpenStreetMap contributors · ODbL\nVersaTiles · Mapterhorn · Copernicus / NASA\nopenstreetmap.org/copyright",
+        "© OpenStreetMap contributors · ODbL\nMapterhorn · NASA Blue Marble · Copernicus\nSentinel-2 imagery adapted under CC BY 4.0",
     );
+    let row = look::row(w, panel, 4.);
+    for (name, url) in [
+        ("OSM", "https://www.openstreetmap.org/copyright"),
+        ("VersaTiles", "https://versatiles.org/sources/"),
+        ("Elevation", "https://mapterhorn.com/attribution/"),
+        ("CC BY", "https://creativecommons.org/licenses/by/4.0/"),
+    ] {
+        button(w, row, name, h, move |h, w| {
+            if let Err(error) = crate::sands::open_in_browser(url) {
+                w.set(h.message, error);
+            }
+        });
+    }
 }
 
 fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
@@ -869,7 +882,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     w.effect(move |w| {
         if w.item_demand(c.item).0 == lince_wire::Lod::Hidden || w.get(c.visiting).is_some() {
             w.set(drawn, false);
-            c.doors.clear();
+            c.doors.suspend();
             c.earth.borrow_mut().pause();
             c.stop();
             return;
@@ -1586,6 +1599,15 @@ fn confirm(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
     );
     button(w, panel, "Join workspace", h, move |h, w| {
         w.set(h.menu, Menu::None);
+        if h.data.borrow().globe.entrances.get(i) != Some(&e)
+            || w.item_demand(h.item).0 == lince_wire::Lod::Hidden
+        {
+            w.set(
+                h.message,
+                "This entrance changed. Approach it again.".into(),
+            );
+            return;
+        }
         w.set(h.visiting, Some(e.clone()));
     });
     button(w, panel, "Cancel", h, |h, w| w.set(h.menu, Menu::None));
@@ -1595,7 +1617,9 @@ fn visitor(w: &mut World, area: NodeIdx, h: &Rc<Surface>) {
     let h = h.clone();
     w.effect(move |w| {
         let Some(e) = w.get(h.visiting) else { return };
-        if w.item_demand(h.item).0 == lince_wire::Lod::Hidden {
+        if w.item_demand(h.item).0 == lince_wire::Lod::Hidden
+            || !h.data.borrow().globe.entrances.contains(&e)
+        {
             w.set(h.visiting, None);
             return;
         }

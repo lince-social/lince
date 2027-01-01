@@ -504,9 +504,10 @@ impl Plan {
             .log2()
             .round()
             .clamp(2., s.globe.detail as f64) as u8;
-        let mut candidates = vec![];
+        let anchor = Patch::containing(origin, z).0;
+        let mut candidates = vec![(0_f64, anchor)];
         let mut inner = None;
-        let mut included = HashSet::new();
+        let mut included = HashSet::from([anchor]);
         for level in (1..=z).rev() {
             let n = 1u32 << level;
             let (a, _) = Patch::containing(origin, level);
@@ -1115,6 +1116,50 @@ mod tests {
             map.progress(&plan, &space.globe, &wanted),
             format!("City · z{zoom}")
         );
+    }
+
+    #[test]
+    fn horizontal_trips_recompute_the_visible_set_without_wheel_input() {
+        let mut space = super::super::tests::sample();
+        let mut v = space.camera.clone().unwrap();
+        let mut map = Map::default();
+        space.globe.automatic = false;
+        space.globe.city = true;
+        v.node = space.nodes.iter().position(|n| !n.land.is_empty()).unwrap();
+        v.travel = Travel::Fly;
+        let mut before = None;
+        for [lat, lon, height] in [
+            [-30.04740, -51.17429, 4.],
+            [-30.03760, -51.17380, 4.],
+            [-30.03368, -51.15939, 4.],
+            [-30.02088, -51.29152, 4.],
+            [-29.9851, -51.1589, 7800.],
+            [45.9765, 7.65825, 1200.],
+            [35.65, 139.76, 4.],
+            [0., 179.99999, 4.],
+            [0., -179.99999, 4.],
+        ] {
+            let site = navigation::surface(&space.nodes[v.node], [lat, lon, height]);
+            let rot = site.rot * navigation::angles([10., 0., 0.]);
+            navigation::set_rotation(&mut v, rot);
+            v.offset = (site.trans - rot.rotate(V::Z) * v.distance).to_array();
+            let plan = Plan::above(&space, &v, 1.6, 0., 1200.).unwrap();
+            let demand = map.demand(&plan, &space.globe);
+            assert!(!demand.is_empty() && demand.len() <= 112);
+            assert!(demand.iter().any(|k| k.0 == Kind::Photo));
+            if height == 4. {
+                let focus = Patch::containing(plan.origin, space.globe.detail).0;
+                assert!(
+                    demand.contains(&Key(Kind::City(map.style), focus)),
+                    "{lat}, {lon}"
+                );
+            }
+            assert_eq!(map.demand(&plan, &space.globe), demand);
+            if let Some(prior) = before {
+                assert_ne!(prior, demand);
+            }
+            before = Some(demand);
+        }
     }
 
     #[test]

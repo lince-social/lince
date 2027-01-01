@@ -1329,6 +1329,7 @@ fn deliver(
         fresh.text.clear();
         fresh.choices.clear();
         fresh.chat_only.clear();
+        fresh.mentioned.clear();
         fresh.ready = false;
     }
     if w.rows.is_live(field) {

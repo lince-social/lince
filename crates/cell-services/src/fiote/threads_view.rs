@@ -1211,7 +1211,22 @@ impl Host {
                 if first.is_none() && recipients.iter().any(|r| r.id == "automatic") {
                     first = self.intake_selection().await?.map(|i| i.record);
                 }
-                first.ok_or("Choose the Record this thread belongs to, or a Fiote to talk to.")?
+                if first.is_none()
+                    && let Some(recipient) = recipients.first()
+                    && recipient.id != "automatic"
+                {
+                    let person = self.record(&recipient.id).await?;
+                    if person.kind != RecordKind::Person.as_str()
+                        || store::people::standing(&self.engine.store.pool, &person.uid)
+                            .await
+                            .map_err(|error| error.to_string())?
+                            .is_some_and(|standing| !standing.active)
+                    {
+                        return Err("Choose an active participant.".into());
+                    }
+                    first = Some(person.uid);
+                }
+                first.ok_or("Add a participant or link a Record.")?
             }
         };
         let head = match title.trim() {

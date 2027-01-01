@@ -212,6 +212,35 @@ async fn a_custom_database_with_missing_or_foreign_seed_files_keeps_its_intake()
 }
 
 #[tokio::test]
+async fn a_user_only_thread_opens_on_the_first_person_without_routing_to_a_fiote() {
+    let root = tempfile::tempdir().unwrap();
+    let host = empty_database(root.path()).await;
+    host.directory().await.unwrap();
+    let ana = threads::person(&host, "Ana").await;
+    let ben = threads::person(&host, "Ben").await;
+    let recipients = vec![threads::always(&ana), threads::always(&ben)];
+    let opened = host
+        .handle(Request::NewThread {
+            source: None,
+            title: "Plans".into(),
+            recipients: recipients.clone(),
+            choices: Vec::new(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(opened.opened_source, Some(ana));
+    let thread = opened.opened_thread.unwrap();
+    assert_eq!(host.stored_recipients(&thread).unwrap(), Some(recipients));
+    assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
+    host.set_recipients(&thread, vec![threads::always(&ben)])
+        .await
+        .unwrap();
+    let status = host.handle(Request::InspectThread { thread }).await.unwrap();
+    assert_eq!(status.recipients, vec![threads::always(&ben)]);
+    assert!(status.thread_choices.is_empty());
+}
+
+#[tokio::test]
 async fn a_fiote_can_start_with_a_direct_role_and_rejects_an_outdated_selection() {
     let root = tempfile::tempdir().unwrap();
     let host = empty_database(root.path()).await;

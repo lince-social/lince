@@ -66,7 +66,7 @@ impl Host {
     pub(super) async fn thread_fiote(&self, thread: &str) -> Result<String, String> {
         self.thread_fiote_of(thread)
             .await?
-            .ok_or_else(|| "No Fiote answers in this thread. Choose one in To.".into())
+            .ok_or_else(|| "No Fiote answers in this thread. Choose one in Participants.".into())
     }
 
     pub(super) async fn thread_fiote_of(&self, thread: &str) -> Result<Option<String>, String> {

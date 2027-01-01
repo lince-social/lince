@@ -258,6 +258,11 @@ async fn organ_grants_apply_to_current_and_future_members_until_revoked() {
             .unwrap()
             .permits("record:create")
     );
+    assert!(engine.act(create(), Some(next.clone())).await.is_err());
+    let read = store::auth::ensure_permission(pool, "record", "read")
+        .await
+        .unwrap();
+    store::auth::grant(pool, b, read).await.unwrap();
     assert!(
         engine
             .act(create(), Some(next.clone()))

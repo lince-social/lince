@@ -135,7 +135,7 @@ macro_rules! credential_select {
                JOIN record p ON p.uid = c.person_uid
                     AND p.kind = 'person' AND p.deleted_at IS NULL
                LEFT JOIN person_access a ON a.person_uid = c.person_uid
-               LEFT JOIN role r ON r.id = coalesce(a.role_id,(SELECT i.role_id FROM inherited_role i WHERE i.person_uid=a.person_uid))
+               LEFT JOIN role r ON r.id = coalesce(a.role_id,(SELECT i.role_id FROM inherited_role i WHERE i.person_uid=c.person_uid))
               WHERE ",
             $column,
             " = ?",

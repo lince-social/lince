@@ -98,10 +98,10 @@ pub async fn assigned_role_on(
     connection: &mut SqliteConnection,
     person: &str,
 ) -> Result<Option<Principal>, StoreError> {
-    let Some(access) = person_access_on(connection, person).await? else {
-        return Ok(None);
-    };
-    let role_id = match access.role_id {
+    let direct = person_access_on(connection, person)
+        .await?
+        .and_then(|row| row.role_id);
+    let role_id = match direct {
         Some(role) => role,
         None => match crate::person_roles::ids_on(connection, person)
             .await?

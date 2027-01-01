@@ -43,7 +43,7 @@ verify_isolation() {
 
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     case "${1:-}" in
-        cell|coverage|castle|interface|connection|cases|desktop|binary|pictures) verify_isolation ;;
+        cell|coverage|castle|interface|connection|cases|desktop|binary|pictures|xeno-native|xeno-profiles) verify_isolation ;;
     esac
 fi
 
@@ -58,6 +58,19 @@ run() {
 case "${1:-}" in
     authority)
         run cargo test --locked -p engine --test multiple_roles --test auth_actions
+        ;;
+    xeno-native)
+        cargo build --locked -p lince-interface --bin lince-interface
+        mkdir -p target/xeno-walk
+        run "${CARGO_TARGET_DIR:-target}/debug/lince-interface" drive --host headless \
+            --pictures target/xeno-walk/frames --report target/xeno-walk/report.json \
+            crates/interface/cases/fiote-xeno.case
+        ;;
+    xeno-profiles)
+        run cargo test --locked -p lince-interface --lib -- \
+            adapter::sync::tests::xeno_ canvas_host::desk::tests::verified_organ_tabs \
+            adapter::boards::flow_tests::a_message_sent_in_a_fiote_thread
+        run cargo test --locked -p lince-cell-services --lib fiote::tests::bootstrap::
         ;;
     xeno)
         run cargo test --locked -p lince-fiote-castle -p lince-sync -p lince-controls --lib

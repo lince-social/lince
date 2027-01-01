@@ -207,6 +207,13 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                 .map(|a| (text(a, "id").to_owned(), text(a, "name").to_owned()))
                 .collect::<Vec<_>>();
             let list = parts::section(w, root, "Fiotes");
+            if local {
+                let p = agents.clone();
+                super::plain(w, list, "Manage Fiotes", move |w| {
+                    w.set(p.settings.open, None);
+                    p.open_page(w, Page::Settings(Section::Fiotes));
+                });
+            }
             let (p, organ) = (agents.clone(), organ.to_owned());
             w.effect(move |w| {
                 let data = w.get(p.settings.list);

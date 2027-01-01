@@ -2,8 +2,8 @@ name: Fiote
 on:
   workflow_dispatch:
     inputs:
-      authority:
-        description: Test direct and inherited Roles in Xeno
+      xeno_native:
+        description: Run Xeno desktop scenarios, profiles and Role tests
         type: boolean
         default: false
       xeno:
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fiote-${{ github.ref }}-${{ inputs.authority && 'authority' || inputs.xeno && 'xeno' || inputs.connection && 'connection' || inputs.desktop && 'desktop' || 'checks' }}
+  group: fiote-${{ github.ref }}-${{ inputs.xeno_native && 'xeno-native' || inputs.xeno && 'xeno' || inputs.connection && 'connection' || inputs.desktop && 'desktop' || 'checks' }}
   cancel-in-progress: true
 
 env:
@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.authority && '["authority"]' || inputs.xeno && '["check","xeno","authority"]' || inputs.connection && '["interface","connection"]' || '["check","cell","coverage","castle","interface","cases"]') }}
+        part: ${{ fromJSON(inputs.xeno_native && '["authority","xeno-native","xeno-profiles"]' || inputs.xeno && '["check","xeno","authority"]' || inputs.connection && '["interface","connection"]' || '["check","cell","coverage","castle","interface","cases"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -92,6 +92,14 @@ jobs:
       - uses: ./.github/actions/rust-artifacts
       - name: Run the part
         run: bash .github/test-fiote.sh ${{ matrix.part }}
+      - name: Keep Xeno desktop captures
+        if: matrix.part == 'xeno-native' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xeno-desktop
+          path: target/xeno-walk/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Keep the headless Fiote laboratory executable for local checks
         if: matrix.part == 'coverage'
         uses: actions/upload-artifact@v4

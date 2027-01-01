@@ -45,9 +45,6 @@ pub fn roles(w: &mut W, root: Node, item: ItemId) {
             .pad(look::PANEL_PAD),
         Visual::NONE,
     );
-    if let Some(bridge) = w.ext::<Behaviors>() {
-        (bridge.mount)(w, &p, scroll, false);
-    }
     let root = scroll;
     let p = &p;
     let catalog = w.signal(Rc::new(Vec::<Value>::new()));
@@ -65,6 +62,9 @@ pub fn roles(w: &mut W, root: Node, item: ItemId) {
         });
     });
     build(p, w, root, catalog, ready, generation);
+    if let Some(bridge) = w.ext::<Behaviors>() {
+        (bridge.mount)(w, p, scroll, false);
+    }
 }
 
 fn build(

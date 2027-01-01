@@ -682,6 +682,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn xeno_updates_a_local_profile_without_revealing_login_secrets() {
+        let cell = test_cell().await;
+        store::auth::ensure_role(&cell.store.pool, "Reader").await.unwrap();
+        let created = actors::save(&cell, json!({
+            "action":"create-user","username":"ana","name":"Ana","password":"hunter2","role":"Reader",
+            "profile":{"revision":0,"description":"Editor"}
+        })).await.unwrap();
+        let user = created["created"].as_str().unwrap();
+        let actor = actors::record(&cell, &json!({"person":user})).await.unwrap();
+        assert!(!actor.to_string().contains("hunter2"));
+        let find = |list:Value|list.as_array().unwrap().iter().find(|r|r["id"]==user).unwrap().clone();
+        let row = find(snapshot(&cell, Page::Access, false).await.unwrap());
+        assert_eq!(row["description"],"Editor");
+        assert_eq!(row["profile_revision"],1);
+        let change = json!({
+            "action":"update-user","user":user,"name":"Ana Lee","username":"ana","password":"",
+            "profile":{"revision":1,"description":"Designer"}
+        });
+        actors::save(&cell, change.clone()).await.unwrap();
+        assert!(actors::save(&cell,change).await.is_err());
+        let row = find(snapshot(&cell, Page::Access, false).await.unwrap());
+        assert_eq!(row["description"],"Designer");
+        assert_eq!(row["profile_revision"],2);
+    }
+
+    #[tokio::test]
     async fn organ_registration_is_address_only_and_round_trips_through_the_overview() {
         let cell = test_cell().await;
         let sessions = Sessions::default();

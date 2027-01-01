@@ -250,7 +250,7 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
             .collect(),
         move |w, index| nav.open(w, pages[index].clone()),
     );
-    if *route == Route::Home {
+    if matches!(route, Route::Home | Route::Add) {
         return;
     }
     let shortcuts = look::wrap_row(w, root);
@@ -270,9 +270,6 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
 }
 
 pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actors) {
-    if let Some(bridge) = w.ext::<Behaviors>() {
-        (bridge.mount)(w, panel, root, false);
-    }
     let catalog = w.signal(Rc::new(Vec::new()));
     if actors.profile.is_some() {
         panel.watch(w, Page::Access, move |w, data| {
@@ -363,7 +360,13 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                         rows(&data, "organs")
                             .iter()
                             .find(|row| row["uid"] == key)
-                            .and_then(|row| row["head"].as_str())
+                            .and_then(|row| {
+                                if row["slug"] == "local-organ" {
+                                    Some("Lince")
+                                } else {
+                                    row["head"].as_str()
+                                }
+                            })
                             .filter(|s| !s.is_empty())
                             .unwrap_or(&key)
                             .into()
@@ -537,4 +540,7 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
         },
     );
     popup::escape_closes(w, container, Rc::new(move |w| nav.back(w)));
+    if let Some(bridge) = w.ext::<Behaviors>() {
+        (bridge.mount)(w, panel, root, false);
+    }
 }

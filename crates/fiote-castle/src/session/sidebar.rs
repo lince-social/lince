@@ -372,8 +372,9 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let layout = settings::parts::field_layout(w, holder);
     let search = look::input(w, holder, layout, "Search", &initial, 256);
     follow_height(w, search, layout);
+    w.set_visual(search, Visual::NONE);
     w.set_visual(
-        search,
+        holder,
         Visual {
             border_colour: SIDE_EDGE,
             ..field_look()
@@ -448,10 +449,16 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         })
     });
     let panel = p.clone();
-    let cog = icon_plain(w, side, Icon::Settings, "Settings", move |w| {
-        settings::root(&panel, w, Section::General);
-        panel.open_page(w, Page::Settings(Section::General));
-    });
+    let cog = icon_plain(
+        w,
+        side,
+        Icon::Settings,
+        look::tr_text("Settings"),
+        move |w| {
+            settings::root(&panel, w, Section::General);
+            panel.open_page(w, Page::Settings(Section::General));
+        },
+    );
     w.rows.handlers.entry(cog).or_default().tooltip = Some("Configuration".into());
 }
 
@@ -1442,13 +1449,22 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
                 let initial = w.peek(state.search).unwrap_or_default();
                 let slot = holder(w, line);
                 let layout = settings::parts::field_layout(w, slot);
-                let search = look::input(w, slot, layout, "Search Organs", &initial, 2048);
+                let search = look::input(
+                    w,
+                    slot,
+                    layout,
+                    look::tr_text("Search Organs"),
+                    &initial,
+                    2048,
+                );
                 follow_height(w, search, layout);
+                w.set_visual(search, Visual::NONE);
+                w.set_visual(slot, field_look());
                 placeholder(
                     w,
                     slot,
                     search,
-                    "Search Organs",
+                    look::tr_text("Search Organs"),
                     look::input_text(),
                     FIELD_PAD,
                 );
@@ -1459,6 +1475,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
                 });
             }
             if let Some(label) = add {
+                let label = look::tr_text(label);
                 let button = icon_plain(w, line, Icon::Plus, label, move |w| {
                     state.add(w);
                     w.set(drawer, false)

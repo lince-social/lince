@@ -382,7 +382,7 @@ pub(super) fn mount(
         let thread = thread.clone();
         let draft = draft.clone();
         w.untrack(|w| {
-            let backdrop = w.node(
+            let backdrop = w.owner_node(
                 overlay,
                 NodeKind::Box,
                 LayoutStyle::column()
@@ -410,7 +410,17 @@ pub(super) fn mount(
                 LayoutStyle::column(),
                 popover_look(),
             );
-            w.on_click(card, lince_content::rows::Action::Fn(Rc::new(|_, _| {})));
+            w.semantics(
+                card,
+                Semantics {
+                    role: Role::Dialog,
+                    name: Some("Context".into()),
+                    modal: true,
+                    ..Default::default()
+                },
+            );
+            w.part_key(card, "geist-authority");
+            look::block_input(w, card);
             w.effect(move |w| {
                 let [width, height] = w.item_size(owner);
                 w.set_layout(
@@ -432,6 +442,19 @@ pub(super) fn mount(
             );
             lince_controls::popup::escape_closes(w, card, Rc::new(close));
             w.set_focus(Some(x));
+            w.effect(move |w| {
+                let Some(focus) = w.focus_tracked() else {
+                    return;
+                };
+                w.untrack(|w| {
+                    if w.peek(open) == Some(true)
+                        && w.rows.item.get(focus as usize) == Some(&owner)
+                        && !w.focus_order_under(card).contains(&focus)
+                    {
+                        w.set_focus(Some(x));
+                    }
+                });
+            });
             w.effect(move |w| {
                 if w.read(snapshot).is_some() {
                     w.untrack(|w| {

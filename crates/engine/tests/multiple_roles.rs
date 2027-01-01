@@ -247,6 +247,25 @@ async fn organ_grants_apply_to_current_and_future_members_until_revoked() {
     .await
     .unwrap()
     .uid;
+    assert_eq!(
+        store::person_roles::grants(pool, &next).await.unwrap(),
+        (Vec::new(), Some("B".into()))
+    );
+    assert!(
+        store::auth::principal(pool, &next)
+            .await
+            .unwrap()
+            .unwrap()
+            .permits("record:create")
+    );
+    assert!(
+        engine
+            .act(create(), Some(next.clone()))
+            .await
+            .unwrap()
+            .created
+            .is_some()
+    );
     engine.act(assign(&next), None).await.unwrap();
     assert_eq!(
         store::person_roles::grants(pool, &next).await.unwrap(),

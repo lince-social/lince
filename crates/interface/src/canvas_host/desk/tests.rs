@@ -1382,7 +1382,7 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
     w.add_item(1, "Xeno", std::rc::Rc::new(move |w, _, root| {
         let defaults = w.signal(serde_json::Value::Null);
         let nav = lince_sync::organ::Nav::new(w, defaults);
-        nav.add(w);
+        nav.user(w, "test");
         lince_sync::organ::general(&panel, w, root, nav, lince_sync::organ::Actors::default());
     }));
     stage.place(1, [0., 0.], [520., 540.], Lod::Live);

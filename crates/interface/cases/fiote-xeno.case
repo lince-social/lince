@@ -1,0 +1,51 @@
+case fiote_xeno
+tags fiote design
+output 1440x900
+timeout 55
+patience 10
+place "Xeno"
+wait for field "Message" in "Xeno" focused
+wait for button "Inspect context" in "Xeno"
+wait for list "Threads" in "Xeno" value "1 thread"
+wait rest
+snapshot "draft"
+click field "Message" in "Xeno"
+type "Keep this unsent"
+click button "Inspect context" in "Xeno"
+wait for button "Close context" in "Xeno"
+wait rest
+snapshot "context"
+key Escape
+wait gone button "Close context" in "Xeno"
+click button "Group threads" in "Xeno"
+click button "Clear grouping" in "Group threads"
+click button "+ Organ" in "Group threads"
+click button "+ Actor" in "Group threads"
+click button "+ State" in "Group threads"
+wait for button "3. State*" in "Group threads"
+snapshot "groups"
+key Escape
+click button "Settings" in "Xeno"
+wait for button "Lince" in "Xeno"
+expect button "General" in "Xeno" selected
+wait rest
+snapshot "general"
+click button "Lince" in "Xeno"
+wait for button "Add Actor" in "Xeno"
+wait rest
+snapshot "lince"
+click button "Add Actor" in "Xeno"
+wait for button "New user" in "Xeno"
+wait for button "New Fiote" in "Xeno"
+snapshot "new-actor"
+click button "AI" in "Xeno"
+wait for button "Add" in "Xeno"
+wait rest
+snapshot "ai"
+click button "Roles" in "Xeno"
+wait for button "New Role" in "Xeno"
+wait rest
+snapshot "roles"
+click button "← New thread" in "Xeno"
+wait for field "Message" in "Xeno" value "Keep this unsent"
+expect list "Threads" in "Xeno" value "1 thread"

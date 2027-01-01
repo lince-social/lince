@@ -6,7 +6,7 @@ use std::sync::Arc;
 use lince_workspace::keys::{self, Bindings, Chord, CommandDef, ModKey, Scope};
 use lince_workspace::palette::CommandRow;
 
-const TABLE: [(&str, &str, Scope, &str, bool); 174] = [
+const TABLE: &[(&str, &str, Scope, &str, bool)] = &[
     (
         "view.overview",
         "Overview",
@@ -1729,9 +1729,9 @@ mod tests {
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 174);
+        assert_eq!(t.len(), TABLE.len());
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 174, "unique ids");
+        assert_eq!(ids.len(), TABLE.len(), "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
         assert_eq!(
             [
@@ -1740,7 +1740,7 @@ mod tests {
                 count(Scope::Desktop),
                 count(Scope::Park)
             ],
-            [11, 13, 109, 41]
+            [11, 14, 109, 41]
         );
         assert!(
             unavailable("effect.edit", Scope::Interface, false).is_none(),

@@ -49,7 +49,7 @@ jobs:
           source .github/scripts/design-home.sh
           cargo test --locked -p lince-map
           cargo test --locked -p engine --test workspace_sync -p transport --test workspace_live
-          cargo test --locked -p lince-interface --lib workspace::space
+          cargo test --locked -p lince-interface --lib -- workspace::space commands::tests
   components:
     if: ${{ !inputs.scale_only }}
     runs-on: ubuntu-24.04

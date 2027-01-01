@@ -47,7 +47,7 @@ pub fn force_style(width: f32) -> Style {
 pub struct LabelAt {
     pub at: [f64; 2],
     pub z: f64,
-    pub link: Option<[f32; 3]>,
+    pub scale: f32,
     pub text: Arc<str>,
     pub colour: u32,
     pub offset: Option<[f32; 2]>,
@@ -78,7 +78,7 @@ impl LabelAt {
 pub struct LabelCamera {
     eye: lince_world::math::DVec3,
     projection: lince_world::math::Mat4,
-    half: [f32; 2],
+    bounds: [f32; 2],
 }
 
 impl LabelCamera {
@@ -86,30 +86,19 @@ impl LabelCamera {
         Self {
             eye: camera.pos,
             projection: camera.rel_to_clip(),
-            half: [0.5 * width.max(1.), 0.5 * height.max(1.)],
+            bounds: [1. + 640. / width.max(1.), 1. + 128. / height.max(1.)],
         }
     }
 
-    fn screen(&self, at: [f64; 2], z: f64) -> Option<[f64; 2]> {
+    fn sees(&self, p: &LabelAt) -> bool {
         let rel = [
-            (at[0] - self.eye.x) as f32,
-            (at[1] - self.eye.y) as f32,
-            (z - self.eye.z) as f32,
+            (p.at[0] - self.eye.x) as f32,
+            (p.at[1] - self.eye.y) as f32,
+            (p.z - self.eye.z) as f32,
             1.,
         ];
         let [x, y, z, w] = lince_world::math::mat4_mul_vec4(&self.projection, rel);
-        (w >= z && w > 0.).then(|| {
-            [
-                f64::from(x / w * self.half[0]),
-                f64::from(y / w * self.half[1]),
-            ]
-        })
-    }
-
-    fn sees(&self, p: &LabelAt) -> bool {
-        self.screen(p.at, p.z).is_some_and(|[x, y]| {
-            x.abs() <= f64::from(self.half[0]) + 320. && y.abs() <= f64::from(self.half[1]) + 64.
-        })
+        w > 0. && w >= z && x.abs() <= w * self.bounds[0] && y.abs() <= w * self.bounds[1]
     }
 }
 
@@ -401,7 +390,7 @@ pub fn resolve(
                         labels.push(LabelAt {
                             at,
                             z: pl.resolved[i].pos[2],
-                            link: None,
+                            scale: 1.,
                             text: text.clone(),
                             colour: *colour,
                             offset: None,
@@ -423,11 +412,11 @@ pub fn resolve(
                         labels.push(LabelAt {
                             at,
                             z: (za + zb) * 0.5,
-                            link: (pl.flags[ra as usize] & pl_flags::ORBIT != 0).then_some([
-                                (pb[0] - pa[0]) as f32,
-                                (pb[1] - pa[1]) as f32,
-                                (zb - za) as f32,
-                            ]),
+                            scale: if pl.flags[ra as usize] & pl_flags::ORBIT != 0 {
+                                0.8
+                            } else {
+                                1.
+                            },
                             text: text.clone(),
                             colour: *colour,
                             offset: None,
@@ -509,7 +498,7 @@ pub fn resolve(
                         labels.push(LabelAt {
                             at: p,
                             z: 0.,
-                            link: None,
+                            scale: 1.,
                             text: text.clone(),
                             colour: *colour,
                             offset: Some(*offset),
@@ -546,54 +535,6 @@ pub fn visible_labels(
     if labels.len() > limit {
         labels.sort_by_key(|p| !p.orbit);
         labels.truncate(limit);
-    }
-}
-
-pub fn place_link_names(labels: &mut [LabelAt], zoom: f64, camera: Option<&LabelCamera>) {
-    if !labels.iter().any(|p| p.link.is_some()) {
-        return;
-    }
-    let screen = |at: [f64; 2], z| match camera {
-        Some(cam) => cam.screen(at, z),
-        None => Some([at[0] * zoom, at[1] * zoom]),
-    };
-    let line = f64::from(LABEL_LINE_PX);
-    let band = |y: f64| (y / line).floor() as i64;
-    let half = |p: &LabelAt| 3. * p.text.chars().take(MAX_LABEL_GLYPHS).count() as f64 + 2.;
-    let mut occupied = std::collections::BTreeMap::<i64, Vec<[f64; 3]>>::new();
-    for p in labels.iter().filter(|p| p.orbit) {
-        if let Some([x, y]) = screen(p.at, p.z) {
-            let y = y + 6. + line * 0.5;
-            occupied.entry(band(y)).or_default().push([x, y, half(p)]);
-        }
-    }
-    for p in labels {
-        let Some([dx, dy, dz]) = p.link else { continue };
-        let width = half(p);
-        let Some(mid) = screen(p.at, p.z) else {
-            continue;
-        };
-        let mut anchor = mid;
-        for t in [0., -0.12, 0.12, -0.23, 0.23] {
-            let at = [p.at[0] + t * f64::from(dx), p.at[1] + t * f64::from(dy)];
-            let z = p.z + t * f64::from(dz);
-            let Some([x, y]) = (if t == 0. { Some(mid) } else { screen(at, z) }) else {
-                continue;
-            };
-            let b = band(y);
-            let mut nearby = occupied.range(b.saturating_sub(1)..=b.saturating_add(1));
-            if !nearby.any(|(_, row)| {
-                row.iter()
-                    .any(|q| (x - q[0]).abs() < width + q[2] && (y - q[1]).abs() < line)
-            }) {
-                p.at = at;
-                p.z = z;
-                anchor = [x, y];
-                break;
-            }
-        }
-        let [x, y] = anchor;
-        occupied.entry(band(y)).or_default().push([x, y, width]);
     }
 }
 
@@ -752,6 +693,7 @@ pub fn fingerprint(segments: &[Segment], labels: &[LabelAt]) -> u64 {
         l.text.hash(&mut h);
         (
             l.colour,
+            l.scale.to_bits(),
             l.offset.map(|o| [o[0].to_bits(), o[1].to_bits()]),
             l.under,
             l.orbit,
@@ -815,7 +757,7 @@ mod tests {
         let point = |row, x| LabelAt {
             at: [x, 0.],
             z: 0.,
-            link: None,
+            scale: 1.,
             text: "Lince".into(),
             colour: u32::MAX,
             offset: None,
@@ -880,39 +822,6 @@ mod tests {
     }
 
     #[test]
-    fn crossing_link_names_can_slide_along_their_links_in_either_view() {
-        let label = |link| LabelAt {
-            at: [0., 0.],
-            z: 0.,
-            link: Some(link),
-            text: "supplies".into(),
-            colour: u32::MAX,
-            offset: None,
-            under: true,
-            orbit: false,
-            row: 1,
-        };
-        let cam = lince_world::camera::Camera::from_yaw_pitch(
-            lince_world::math::DVec3::new(0., 0., 1000.),
-            0.,
-            -std::f32::consts::FRAC_PI_2,
-            1.,
-            0.5,
-            1.5,
-        );
-        let room = LabelCamera::new(&cam, 1500., 1000.);
-        for camera in [None, Some(&room)] {
-            let mut names = [label([200., 0., 0.]), label([0., 200., 0.])];
-            let print = fingerprint(&[], &names);
-            place_link_names(&mut names, 1., camera);
-            assert_eq!(names[0].at, [0., 0.]);
-            assert_eq!(names[1].at[0], 0.);
-            assert!((15.0..50.).contains(&names[1].at[1].abs()));
-            assert_eq!(fingerprint(&[], &names), print);
-        }
-    }
-
-    #[test]
     fn an_arrows_label_hangs_on_the_middle_between_its_ends() {
         let (pl, a, b) = table();
         let sets = vec![(
@@ -948,11 +857,12 @@ mod tests {
         assert_eq!(
             (
                 labels[0].at,
+                labels[0].scale,
                 labels[0].under,
                 labels[0].offset,
                 labels[0].row
             ),
-            ([200.0, 150.0], true, None, a)
+            ([200.0, 150.0], 1., true, None, a)
         );
     }
 

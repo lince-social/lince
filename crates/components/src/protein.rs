@@ -662,6 +662,18 @@ pub fn relation_area(def: ProteinDef, editing: Signal<bool>) -> Builder {
     area_parts(def, Some(editing)).0
 }
 
+fn orbit_link_ink(theme: &lince_content::theme::Theme) -> u32 {
+    use lince_content::theme::{colour, mixed, slot};
+    let ink = theme.readable_text_on(
+        mixed(slot::INK, slot::CANVAS_BACKGROUND, 4),
+        colour(slot::CANVAS_BACKGROUND),
+    );
+    u32::from_le_bytes(
+        ink.to_le_bytes()
+            .map(|c| ((u16::from(c) * 85 + 50) / 100) as u8),
+    )
+}
+
 fn orbit_link_name(
     names: &FxHashMap<(RecordId, RecordId), Arc<str>>,
     a: RecordId,
@@ -1581,7 +1593,7 @@ fn run(
                 let theme = w.theme_of(item);
                 let title_ink = theme.readable_text_on(crate::look::INK, canvas);
                 let label_ink = if orbit {
-                    theme.readable_text_on(crate::look::MUTED, canvas)
+                    orbit_link_ink(theme)
                 } else {
                     crate::look::MUTED
                 };
@@ -1647,6 +1659,21 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orbit_link_ink_is_muted_and_translucent_against_the_canvas() {
+        use lince_content::theme::{Theme, slot};
+        let mut theme = Theme::default();
+        for (ink, canvas, expected) in [(255, 0, 159), (0, 255, 58)] {
+            theme.colours[slot::INK as usize] = u32::from_le_bytes([ink, ink, ink, 255]);
+            theme.colours[slot::CANVAS_BACKGROUND as usize] =
+                u32::from_le_bytes([canvas, canvas, canvas, 255]);
+            assert_eq!(
+                orbit_link_ink(&theme).to_le_bytes(),
+                [expected, expected, expected, 217]
+            );
+        }
+    }
 
     #[test]
     fn orbit_link_names_cover_incoming_and_two_way_links_without_duplicates() {

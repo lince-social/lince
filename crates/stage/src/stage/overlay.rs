@@ -268,7 +268,6 @@ impl<H: Host> Stage<H> {
                 .filter(&mut points, zoom.unwrap_or(1.), overlay.dirty);
         }
         overlay::visible_labels(&mut points, window, &cameras);
-        overlay::place_link_names(&mut points, zoom.unwrap_or(1.), cameras.first());
         self.area_watch_lines(wsi, &mut segments);
         segments.extend_from_slice(&self.shell.workspaces[wsi].overlay.gesture);
         let print =
@@ -394,17 +393,17 @@ impl<H: Host> Stage<H> {
                 if rec.root == 0 {
                     continue;
                 }
-                self.titles.want(&p.text);
-                let Some((glyphs, width, glyph_uses)) = self.titles.shaped(&p.text) else {
+                let Some((glyphs, width, glyph_uses)) = self.titles.shaped(&p.text, p.scale) else {
                     waiting = true;
                     give_back.push(rec.root);
                     rec.root = 0;
                     continue;
                 };
+                let line = LABEL_LINE_PX * p.scale;
                 let (x0, y0) = match p.offset {
                     Some(o) => (o[0], o[1]),
                     None if p.orbit => (-0.5 * width, 6.),
-                    None => (-0.5 * width, -0.5 * LABEL_LINE_PX),
+                    None => (-0.5 * width, -0.5 * line),
                 };
                 for &(slot, fi, x, y) in glyphs.iter().take(MAX_LABEL_GLYPHS) {
                     if self.scratch_prims.len() >= MAX_STREAM_PRIMS {
@@ -432,12 +431,7 @@ impl<H: Host> Stage<H> {
                 }
                 rec.at = p.at;
                 rec.z = p.z;
-                rec.px = [
-                    x0 - 2.0,
-                    y0 - 2.0,
-                    x0 + width + 2.0,
-                    y0 + LABEL_LINE_PX + 2.0,
-                ];
+                rec.px = [x0 - 2.0, y0 - 2.0, x0 + width + 2.0, y0 + line + 2.0];
                 rec.opacity = self.orbit_label_opacity(p);
                 self.tables.roots.write(rec.root, p.root(rec.opacity));
                 text_row.get_or_insert(p.row);

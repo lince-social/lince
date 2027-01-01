@@ -644,6 +644,47 @@ mod tests {
     }
 
     #[test]
+    fn crossing_relation_names_stay_at_their_midpoints_in_both_views() {
+        let (mut s, _dynamics, owner) = scene();
+        s.spawn_cards(owner, 2, &[row(4)], &SpawnMode::AtSource);
+        let [a, b, c, d] = [1, 2, 3, 4].map(|id| placement(&s, owner, id).0);
+        let link = |a, b| OverlayShape::EdgeLabel {
+            a,
+            b,
+            text: "next".into(),
+            colour: LINK,
+        };
+        s.set_overlay_of(owner, None, vec![link(a, b), link(c, d)]);
+        let world = s.world_install(0, Default::default());
+        let camera = lince_world::camera::Camera::from_yaw_pitch(
+            lince_world::math::DVec3::new(0., 0., 1000.),
+            0.,
+            -std::f32::consts::FRAC_PI_2,
+            1.,
+            0.5,
+            1.5,
+        );
+        for spatial in [false, true] {
+            if spatial {
+                s.set_spatial(0, world, camera);
+            }
+            for (x, y) in [(0., 0.), (40., -30.)] {
+                s.move_item(a, x - 100., y);
+                s.move_item(b, x + 100., y);
+                s.move_item(c, x, y - 100.);
+                s.move_item(d, x, y + 100.);
+                s.overlay_tick(0);
+                let names = &s.shell.workspaces[0].overlay.points;
+                assert_eq!(names.len(), 2);
+                for name in names {
+                    assert_eq!(name.at, [x, y]);
+                    assert_eq!(name.scale, 0.8);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn spatial_graph_labels_use_the_room_camera_instead_of_the_previous_flat_view() {
         let (mut s, _dynamics, owner) = scene();
         let a = placement(&s, owner, 1).0;
@@ -682,6 +723,7 @@ mod tests {
         let labels = &s.shell.workspaces[0].overlay.points;
         assert_eq!(labels.len(), 2);
         assert!(labels[0].orbit && labels[1].under);
+        assert_eq!((labels[0].scale, labels[1].scale), (1., 0.8));
         cam.pos.x = 20000.;
         s.set_spatial_camera(0, cam);
         s.overlay_tick(0);

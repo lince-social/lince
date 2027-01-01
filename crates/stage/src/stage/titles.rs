@@ -29,6 +29,45 @@ pub const SHAPES_KEPT: usize = 4096;
 const TEXT_LIGHT: u32 = 0xFFEE_E6E2;
 const TEXT_DARK: u32 = 0xFF28_201C;
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct TitleKey {
+    text: Arc<str>,
+    size_bits: u32,
+}
+
+impl TitleKey {
+    fn new(text: Arc<str>, size: f32) -> Self {
+        Self {
+            text,
+            size_bits: size.to_bits(),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct TitleRequests {
+    rows: HashMap<TitleKey, Vec<Row>>,
+    pending: Vec<TitleReq>,
+}
+
+impl TitleRequests {
+    fn queue(&mut self, key: TitleKey, row: Option<Row>) {
+        let rows = self.rows.entry(key).or_insert_with_key(|key| {
+            self.pending.push(TitleReq {
+                text: key.text.clone(),
+                face: 0,
+                size: f32::from_bits(key.size_bits),
+            });
+            Vec::new()
+        });
+        if let Some(row) = row
+            && rows.last() != Some(&row)
+        {
+            rows.push(row);
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Shape {
     glyphs: Box<[(u32, u32, f32, f32)]>,
@@ -97,9 +136,8 @@ pub(crate) struct Titles {
     next_font: u32,
     next_glyph: u32,
     per_face: Vec<u32>,
-    shapes: HashMap<Arc<str>, Shape>,
-    asked: HashMap<Arc<str>, Vec<Row>>,
-    to_ask: Vec<Arc<str>>,
+    shapes: HashMap<TitleKey, Shape>,
+    requests: TitleRequests,
     standins: StandIns,
     by_view: Vec<Vec<Row>>,
     clips: HashMap<(u32, u32), (u32, u32)>,
@@ -121,8 +159,7 @@ impl Titles {
             next_glyph,
             per_face: Vec::new(),
             shapes: HashMap::new(),
-            asked: HashMap::new(),
-            to_ask: Vec::new(),
+            requests: TitleRequests::default(),
             standins: StandIns::default(),
             by_view: Vec::new(),
             clips: HashMap::new(),
@@ -140,19 +177,16 @@ impl Titles {
     pub(crate) fn shaped(
         &mut self,
         text: &Arc<str>,
+        scale: f32,
     ) -> Option<(&[(u32, u32, f32, f32)], f32, Arc<GlyphUses>)> {
+        let key = TitleKey::new(text.clone(), LABEL_PX * scale);
+        let Some(shape) = self.shapes.get_mut(&key) else {
+            self.requests.queue(key, None);
+            return None;
+        };
         self.tick += 1;
-        let tick = self.tick;
-        let shape = self.shapes.get_mut(text)?;
-        shape.used = tick;
+        shape.used = self.tick;
         Some((&shape.glyphs[..], shape.width, shape.uses.clone()))
-    }
-
-    pub(crate) fn want(&mut self, text: &Arc<str>) {
-        if !self.shapes.contains_key(text) && !self.asked.contains_key(text) {
-            self.asked.insert(text.clone(), Vec::new());
-            self.to_ask.push(text.clone());
-        }
     }
 
     pub(crate) fn standin(&self, row: Row) -> Option<(ArenaRange, Rect)> {
@@ -242,20 +276,11 @@ impl<H: Host> Stage<H> {
             else {
                 continue;
             };
-            if self.titles.shapes.contains_key(&title) {
-                self.encode_standin(v.row, &title);
+            let key = TitleKey::new(title, LABEL_PX);
+            if self.titles.shapes.contains_key(&key) {
+                self.encode_standin(v.row, &key);
             } else {
-                match self.titles.asked.get_mut(&title) {
-                    Some(rows) => {
-                        if rows.last() != Some(&v.row) {
-                            rows.push(v.row);
-                        }
-                    }
-                    None => {
-                        self.titles.asked.insert(title.clone(), vec![v.row]);
-                        self.titles.to_ask.push(title);
-                    }
-                }
+                self.titles.requests.queue(key, Some(v.row));
             }
         }
         self.ask_titles();
@@ -281,21 +306,13 @@ impl<H: Host> Stage<H> {
     }
 
     pub(super) fn ask_titles(&mut self) {
-        if self.titles.to_ask.is_empty() {
+        let pending = &mut self.titles.requests.pending;
+        if pending.is_empty() {
             return;
         }
-        while !self.titles.to_ask.is_empty() {
-            let n = self.titles.to_ask.len().min(TITLES_PER_REQUEST);
-            let titles = self
-                .titles
-                .to_ask
-                .drain(..n)
-                .map(|text| TitleReq {
-                    text,
-                    face: 0,
-                    size: LABEL_PX,
-                })
-                .collect();
+        while !pending.is_empty() {
+            let n = pending.len().min(TITLES_PER_REQUEST);
+            let titles = pending.drain(..n).collect();
             self.links.raster_tx.send(RasterRequest {
                 set: TITLE_SET,
                 titles,
@@ -314,8 +331,8 @@ impl<H: Host> Stage<H> {
         let mut new_slots = Vec::new();
         for t in shaped {
             let shape = self.resolve_title(&t, &mut new_slots);
-            self.titles.shapes.insert(t.text.clone(), shape);
-            if let Some(mut rows) = self.titles.asked.remove(&t.text) {
+            let key = TitleKey::new(t.text, t.size);
+            if let Some(mut rows) = self.titles.requests.rows.remove(&key) {
                 rows.sort_unstable();
                 rows.dedup();
                 for row in rows {
@@ -324,6 +341,7 @@ impl<H: Host> Stage<H> {
                     self.damage_row(row, &b);
                 }
             }
+            self.titles.shapes.insert(key, shape);
         }
         if !new_slots.is_empty() {
             self.text
@@ -471,7 +489,7 @@ impl<H: Host> Stage<H> {
         self.titles.shapes.retain(|_, s| s.used > cut);
     }
 
-    fn encode_standin(&mut self, row: Row, title: &Arc<str>) -> bool {
+    fn encode_standin(&mut self, row: Row, title: &TitleKey) -> bool {
         let i = row as usize;
         let h = self.shell.placements.half_ext[i];
         let size = [2.0 * h[0], 2.0 * h[1]];
@@ -558,7 +576,7 @@ impl<H: Host> Stage<H> {
         self.titles.standins.insert(
             row,
             StandIn {
-                title: title.clone(),
+                title: title.text.clone(),
                 size,
                 colour,
                 range,
@@ -712,6 +730,32 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_record_and_link_with_the_same_name_request_each_size_once() {
+        use lince_wire::mapped::PlainTable;
+
+        let mut titles = Titles::new(PlainTable::new(8).1, PlainTable::new(32).1);
+        let text: Arc<str> = "contains".into();
+        for scale in [0.8, 1., 1., 0.8] {
+            assert!(titles.shaped(&text, scale).is_none());
+        }
+        let pending = &titles.requests.pending;
+        assert_eq!(pending.len(), 2);
+        assert_eq!(pending[0].size, 8.8);
+        assert_eq!(pending[1].size, 11.);
+        titles.shapes.insert(
+            TitleKey::new(text.clone(), LABEL_PX),
+            Shape {
+                glyphs: Box::default(),
+                uses: Arc::default(),
+                used: 0,
+                width: 40.,
+            },
+        );
+        assert_eq!(titles.shaped(&text, 1.).unwrap().1, 40.);
+        assert!(titles.shaped(&text, 0.8).is_none());
+    }
 
     #[test]
     fn the_title_is_light_on_a_dark_box_and_dark_on_a_light_one() {

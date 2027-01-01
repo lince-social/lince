@@ -12,6 +12,7 @@ use lince_scene::{
 };
 use lince_wire::screen::{Visible, layer};
 use lince_workspace::toolbar;
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::PoisonError;
 
@@ -182,6 +183,83 @@ fn panel_builder(
     })
 }
 
+pub(super) fn deleted(w: &mut World, records: &[crate::adapter::selection::Deleted]) {
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
+    let uids: HashSet<_> = records.iter().map(|r| r.uid.as_str()).collect();
+    let slugs: HashSet<_> = records.iter().filter_map(|r| r.slug.as_deref()).collect();
+    let panels = {
+        let ids = i.uids.lock().unwrap_or_else(PoisonError::into_inner);
+        i.drawers
+            .borrow()
+            .iter()
+            .filter_map(|(&ws, d)| {
+                let panel = d.panel.as_ref()?;
+                let record = w.peek(panel.state.record).flatten()?;
+                (ids.source(record).is_none() && uids.contains(ids.uid(record)?.as_ref()))
+                    .then(|| (ws, panel.clone(), record))
+            })
+            .collect::<Vec<_>>()
+    };
+    for (ws, panel, record) in panels {
+        w.set(panel.origin, None);
+        if panel.state.clear_deleted(w, record) {
+            show(w, ws, false);
+        }
+    }
+    let affected = |query: &str| {
+        let mut query: serde_json::Value = serde_json::from_str(query).ok()?;
+        let include = query.get_mut("include")?.as_object_mut()?;
+        let root = include
+            .get("trail_root")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| {
+                let token = s.trim().trim_start_matches('@');
+                uids.contains(token) || slugs.contains(token)
+            });
+        let after = include
+            .get("record_after")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| uids.contains(s));
+        if root {
+            include.remove("trail_root");
+        }
+        if root || after {
+            include.remove("record_after");
+            Some(query)
+        } else {
+            None
+        }
+    };
+    let areas = i.followed.borrow().iter().copied().collect::<Vec<_>>();
+    for area in areas {
+        let Some(def) = Areas::def(w, area).and_then(|sig| w.peek(sig)) else {
+            continue;
+        };
+        if def.view != View::Relation {
+            continue;
+        }
+        if let Some(clean) = affected(&def.query) {
+            let query: std::sync::Arc<str> = clean.to_string().into();
+            Areas::edit(w, area, |d| d.query = query.clone());
+            if def.enabled {
+                i.records.relations().refresh(w, area, &query);
+            }
+        } else if def.enabled
+            && let Some(sub) = w.store.subs.get(&def.sub)
+            && sub.owner == Some(area)
+            && sub.query != def.query
+            && affected(&sub.query).is_some()
+        {
+            let demand = sub.demand.clone();
+            w.keep_rows_on_reissue(def.sub);
+            w.hold_query(area, def.sub, def.query.clone(), demand);
+            i.records.relations().refresh(w, area, &def.query);
+        }
+    }
+}
+
 pub(super) fn travel(w: &mut World, area: ItemId, record: u64) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -271,6 +349,64 @@ mod tests {
     use lince_content::rows::Role;
     use lince_content::vocab::Lod;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn a_deleted_trail_root_rejoins_the_configured_query_and_leaves_other_trails_live() {
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut d = StageDouble::new(c, block, [1600., 900.]);
+        let fields = crate::fields::FIELDS
+            .iter()
+            .map(|(id, name)| (*name, *id))
+            .collect::<Vec<_>>();
+        d.w().schema = FieldCatalogue::new(&fields);
+        let ids = Arc::new(Mutex::new(crate::adapter::rows::Interner::default()));
+        let removed = ids.lock().unwrap().id("r_removed");
+        let next = ids.lock().unwrap().id("r_other");
+        let _installed = super::super::install(d.w(), ids);
+        let _components = lince_components::Components::install(d.w());
+        let query = serde_json::json!({
+            "source":"record", "where":[{"file_origin_eq":"institute"}], "limit":100,
+            "include":{"links":{"kinds":["*"], "direction":"both", "depth":1},"trail_root":"home"}
+        });
+        let mut subs = Vec::new();
+        for (area, root) in [(1, "home"), (2, "home"), (3, "@removed")] {
+            let mut relation = super::super::relation_area();
+            let mut q = query.clone();
+            q["include"]["trail_root"] = root.into();
+            relation.settings[0].1 = Value::Text(q.to_string().as_str().into());
+            let sub = d.w().own_sub();
+            subs.push(sub);
+            assert!(super::super::declare_drawn_protein(
+                d.w(),
+                area,
+                &relation,
+                0,
+                sub
+            ));
+            d.place(area, [0., 0.], [1000., 800.], Lod::Live);
+        }
+        d.pump();
+        travel(d.w(), 1, removed);
+        travel(d.w(), 2, next);
+        let other = d.c.w.store.subs[&subs[1]].query.clone();
+        deleted(
+            d.w(),
+            &[crate::adapter::selection::Deleted {
+                uid: "r_removed".into(),
+                slug: Some("removed".into()),
+            }],
+        );
+        d.pump();
+        let live = &d.c.w.store.subs;
+        assert_eq!(live[&subs[0]].query.as_ref(), query.to_string());
+        assert_eq!(live[&subs[1]].query, other);
+        let mut expected = query.clone();
+        expected["include"]
+            .as_object_mut()
+            .unwrap()
+            .remove("trail_root");
+        assert_eq!(live[&subs[2]].query.as_ref(), expected.to_string());
+    }
 
     #[test]
     fn a_pick_reuses_the_drawer_and_changes_only_the_live_trail() {

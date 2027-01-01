@@ -178,6 +178,19 @@ impl CastleState {
         if w.peek(self.record) == Some(Some(record)) {
             return true;
         }
+        self.change_selection(w, Some(record))
+    }
+
+    pub fn clear_deleted(&self, w: &mut World, record: RecordId) -> bool {
+        if w.peek(self.record) != Some(Some(record)) || !self.change_selection(w, None) {
+            return false;
+        }
+        self.opened.set(false);
+        *self.identity.borrow_mut() = identity();
+        true
+    }
+
+    fn change_selection(&self, w: &mut World, record: Option<RecordId>) -> bool {
         if !self.can_change(w) {
             return false;
         }
@@ -186,7 +199,7 @@ impl CastleState {
         w.set(self.rows, Vec::new());
         w.set(self.message, None);
         w.set(self.mode, Mode::Record);
-        w.set(self.record, Some(record));
+        w.set(self.record, record);
         true
     }
 

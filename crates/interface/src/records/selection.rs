@@ -347,6 +347,9 @@ fn complete(
         }
         return false;
     }
+    if !changed.deleted.is_empty() {
+        super::drawer::deleted(w, &changed.deleted);
+    }
     if let Some(ticket) = &changed.ticket {
         remember(w, ws, Step::Write(ticket.clone()), direction);
     }
@@ -360,6 +363,9 @@ fn complete(
         );
     } else if changed.count == 0 {
         w.notices.push("The selection already matches.".into());
+    } else if !changed.deleted.is_empty() {
+        w.notices
+            .push(format!("Deleted {}.", panel::count(changed.deleted.len(), "Record")).into());
     } else {
         let action = match direction {
             Direction::New => "Applied",

@@ -3,7 +3,7 @@ use lince_boards::assertions::{editor, syntax};
 use lince_content::rows::NodeKind;
 use lince_content::style::Visual;
 
-fn count(n: usize, noun: &str) -> String {
+pub(super) fn count(n: usize, noun: &str) -> String {
     if n == 1 {
         format!("1 {noun}")
     } else {

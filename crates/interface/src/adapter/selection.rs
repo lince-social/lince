@@ -87,6 +87,13 @@ pub(crate) struct Changed {
     pub failed: usize,
     pub error: Option<String>,
     pub links: Option<Vec<Link>>,
+    pub deleted: Vec<Deleted>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Deleted {
+    pub uid: String,
+    pub slug: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -279,7 +286,7 @@ async fn write(
     Ok(out.created)
 }
 
-async fn apply(engine: &Engine, edit: &Edit) -> Result<Edit> {
+async fn apply(engine: &Engine, edit: &Edit, deleted: &mut Vec<Deleted>) -> Result<Edit> {
     match edit {
         Edit::Set {
             record,
@@ -362,20 +369,24 @@ async fn apply(engine: &Engine, edit: &Edit) -> Result<Edit> {
                 )
                 .await
                 .map_err(|e| e.to_string())?;
-            let fact = out
+            let (deletion, slug) = out
                 .facts
                 .into_iter()
-                .find(|f| {
-                    f.record_uid == *record
-                        && f.payload.as_ref().is_some_and(|raw| {
-                            serde_json::from_str::<serde_json::Value>(raw)
-                                .is_ok_and(|v| v["deleted"] == true)
-                        })
+                .filter(|f| f.record_uid == *record)
+                .find_map(|f| {
+                    let payload =
+                        serde_json::from_str::<serde_json::Value>(f.payload.as_ref()?).ok()?;
+                    (payload["deleted"] == true)
+                        .then(|| (f.uid, payload["slug"].as_str().map(str::to_owned)))
                 })
                 .ok_or("Missing deletion receipt")?;
+            deleted.push(Deleted {
+                uid: record.clone(),
+                slug,
+            });
             Ok(Edit::Restore {
                 record: record.clone(),
-                deletion: fact.uid,
+                deletion,
             })
         }
         Edit::Restore { record, deletion } => {
@@ -526,7 +537,7 @@ impl Adapter {
         let mut changed = Changed::default();
         let mut inverse = Vec::with_capacity(edits.len());
         for edit in edits {
-            match apply(engine, &edit).await {
+            match apply(engine, &edit, &mut changed.deleted).await {
                 Ok(undo) => inverse.push(undo),
                 Err(reason) => {
                     changed.failed += 1;

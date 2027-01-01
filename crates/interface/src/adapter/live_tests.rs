@@ -222,11 +222,19 @@ fn record_selection_deduplicates_changes_and_replays_a_whole_batch() {
     assert_eq!(redo.count, 2);
     assert_eq!(quantity(&h, &a).as_deref(), Some("-186.5"));
     let deleted = selection_change(&mut h, 104, Edit::Delete(vec![first, second]));
+    assert_eq!(deleted.deleted.len(), 2);
+    assert!(deleted.deleted.iter().any(|r| r.uid == a));
+    assert!(deleted.deleted.iter().any(|r| r.uid == b));
     assert_eq!(quantity(&h, &b), None);
     let restored = selection_change(&mut h, 105, Edit::Replay(deleted.ticket.unwrap()));
     assert_eq!(restored.count, 2);
+    assert!(restored.deleted.is_empty());
     assert_eq!(quantity(&h, &a).as_deref(), Some("-186.5"));
     assert_eq!(quantity(&h, &a), quantity(&h, &b));
+    let redone = selection_change(&mut h, 107, Edit::Replay(restored.ticket.unwrap()));
+    assert_eq!(redone.deleted.len(), 2);
+    assert_eq!(quantity(&h, &a), None);
+    assert_eq!(quantity(&h, &b), None);
 }
 
 #[test]

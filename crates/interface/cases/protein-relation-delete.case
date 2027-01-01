@@ -1,0 +1,50 @@
+case relation_delete
+tags interface protein park
+output 1800x1250
+patience 12
+timeout 60
+record rule "Orbit 000" "Scratch trail" slug "orbit-000" quantity -1
+record rule "Orbit 001" "Scratch trail" slug "orbit-001" quantity 0
+record rule "Orbit 002" "Scratch trail" slug "orbit-002" quantity 1
+record rule "Orbit 003" "Scratch trail" slug "orbit-003" quantity -1
+record rule "Orbit 004" "Scratch trail" slug "orbit-004" quantity 0
+camera 20000 0 zoom 1
+settle 0.5
+place "Relation Sand"
+edit on
+wait for button "Physics"
+click button "Configure Protein"
+wait for button "Add a condition" in "Protein Castle"
+edit off
+wait gone button "Physics"
+settle 0.35
+click button "Add a condition" in "Protein Castle"
+choose combo "Condition" in "Protein Castle" "Kind"
+click field "Record kind" in "Protein Castle"
+wait for button "Rule"
+settle 0.3
+click button "Rule"
+settle 0.3
+click button "Run this query and keep results live" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Live"
+click button "Remove this Castle from the workspace" in "Protein Castle"
+wait gone group "Protein Castle"
+settle 1.4
+wait for button "Orbit 002"
+settle 0.8
+click button "Orbit 002"
+wait for field "Title" value "Orbit 002"
+settle 0.45
+key Delete
+wait for button "Delete 1 Record…"
+click button "Delete 1 Record…"
+wait for button "Delete Records everywhere"
+click button "Delete Records everywhere"
+wait gone button "Orbit 002"
+wait gone button "Use as trail root"
+wait for button "Orbit 003"
+command "/record/undo"
+wait for button "Orbit 002"
+command "/record/redo"
+wait gone button "Orbit 002"
+wait for button "Orbit 003"

@@ -12,9 +12,11 @@ data "fiote-chat"
 
 place "Xeno"
 wait for button "Thread 1*" in "Xeno"
-wait for button "Connect a provider for Lince Fiote" in "Xeno"
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 click field "Message" in "Xeno"
 type "Our project is Orion. What is our project called?"
+key Enter
+wait for button "Connect a provider for Lince Fiote" in "Xeno" inside
 click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for field "Search providers" in "Xeno"
 click field "Search providers" in "Xeno"
@@ -50,7 +52,9 @@ click button "Lince Fiote" in "Xeno"
 wait for button "Lince Fiote" in "Xeno" checked
 key Escape
 wait gone button "Automatic" in "Xeno"
-click button "Reply options" in "Xeno"
+click button "Fiote settings" in "Xeno"
+wait for button "Reply options" in "Fiote settings"
+click button "Reply options" in "Fiote settings"
 wait for check "Chat only for Lince Fiote" in "Xeno" unchecked
 wait for combo "Model for Lince Fiote" in "Xeno" value "workshop:local*"
 expect combo "Model for Lince Fiote" in "Xeno" height 34 within 0.5
@@ -73,8 +77,8 @@ snapshot "answer"
 
 # The access label opens the permissions for this thread. A model reset
 # leaves Chat only on. Only changing the checkbox restores tools.
-wait for button "Chat only" in "Xeno" inside
-click button "Chat only" in "Xeno"
+click button "Thread menu" in "Xeno"
+click button "Thread details" in "Thread menu"
 wait for check "Chat only for Lince Fiote" in "Xeno" checked
 wait for button "Choose project folder" in "Xeno"
 wait for button "Use Fiote's settings again" in "Xeno"
@@ -87,7 +91,7 @@ click check "Chat only for Lince Fiote" in "Xeno"
 wait for check "Chat only for Lince Fiote" in "Xeno" unchecked
 key Escape
 wait for button "Participants" in "Xeno" value "Lince Fiote"
-wait for button "No folder" in "Xeno" inside
+wait for button "Working directory" in "Xeno" value "No folder"
 click field "Message" in "Xeno"
 type "Make a travel card beside our conversation. Group these five pieces together. Use one editable note saying Lisbon. Give the button called Flight its own label to show or hide, Gate 12. Give a second button called Hotel a separate label to show or hide, Room 4. Use those exact texts."
 key Enter

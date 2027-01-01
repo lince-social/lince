@@ -223,6 +223,9 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64, estimate: &mut u64) -
     }
     match field {
         Field::Directory => {
+            if conversation::project_access(s).is_some_and(|(mode, _)| mode == "Chat only") {
+                return "Chat only".into();
+            }
             let dir = directory(s);
             if dir.is_empty() && active(s).is_empty() {
                 return String::new();
@@ -319,13 +322,140 @@ fn concise(value: &str, max: usize) -> String {
     format!("{}…{end}", value.chars().take(max - 6).collect::<String>())
 }
 
-fn bar(
+#[derive(Clone)]
+enum Tools {
+    Draft(Signal<()>, Signal<bool>),
+    Live(details::FolderPick, Signal<u64>),
+}
+
+fn selector(
     p: &Rc<Panel>,
     w: &mut World,
-    parent: NodeIdx,
-    draft: Option<Signal<()>>,
-    options: Option<Signal<bool>>,
-) -> (NodeIdx, NodeIdx) {
+    button: NodeIdx,
+    list: &[Person],
+    selected: &Person,
+    tools: Tools,
+) {
+    let (panel, list, current) = (p.clone(), list.to_vec(), selected.id.clone());
+    let height = (list.len() as f32 * 38.
+        + if matches!(tools, Tools::Draft(..)) {
+            64.
+        } else {
+            214.
+        })
+    .min(400.);
+    popover(
+        w,
+        button,
+        "Fiote settings",
+        [276., height],
+        move |w, root, close| {
+            let (viewport, col) = scroll_page(w, root);
+            for person in &list {
+                let (id, q, done) = (person.id.clone(), panel.clone(), close.clone());
+                let chosen = id == current;
+                let pick = look::row(w, col, 7.);
+                let layout = look::button_size(LayoutStyle::row())
+                    .w(Sizing::Fill(1.))
+                    .gap(8.)
+                    .min_h(34.);
+                w.set_layout(pick, layout.align(Align::Start, Align::Centre));
+                let face = faces::of(w, pick, person, 21.);
+                w.rows.handlers.remove(&face);
+                w.label(
+                    pick,
+                    LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                    look::text(look::BODY, look::INK),
+                    &person.name,
+                );
+                if chosen {
+                    lince_controls::icon::glyph(
+                        w,
+                        pick,
+                        lince_controls::icon::Icon::Check,
+                        15.,
+                        SECONDARY,
+                    );
+                }
+                let draft = match &tools {
+                    Tools::Draft(changed, _) => Some(*changed),
+                    _ => None,
+                };
+                let name: Arc<str> = format!("Configure {}", person.name).into();
+                look::make_button(w, pick, Some(name.clone()), move |w| {
+                    done(w);
+                    if let Some(changed) = draft {
+                        q.fresh.borrow_mut().focused_fiote = id.clone();
+                        w.notify(changed.id);
+                    } else {
+                        w.set(q.inspected_fiote, id.clone());
+                    }
+                });
+                look::flat_button(w, pick, if chosen { CONTROL } else { 0 });
+                w.semantics(
+                    pick,
+                    Semantics {
+                        role: Role::Button,
+                        name: Some(name),
+                        selected: Some(chosen),
+                        ..Default::default()
+                    },
+                );
+            }
+            match &tools {
+                Tools::Draft(_, options) => {
+                    let (done, options) = (close.clone(), *options);
+                    option_button(w, col, "Reply options", move |w| {
+                        done(w);
+                        let show = !w.peek(options).unwrap_or(false);
+                        w.set(options, show)
+                    });
+                }
+                Tools::Live(pick, clock) => {
+                    let data = panel.data.borrow().clone();
+                    let s = data.as_ref().map_or(&Value::Null, |s| &s.visible);
+                    if active(s) == current {
+                        for (field, _, name) in FIELDS {
+                            if matches!(field, Field::Activity | Field::Speed)
+                                || (field == Field::Branch && text(s, "branch").is_empty())
+                                || (field == Field::Plan
+                                    && quota::summary(&s["plan_usage"], quota::now()).is_empty())
+                            {
+                                continue;
+                            }
+                            let (q, pick, clock, done, expected) = (
+                                panel.clone(),
+                                pick.clone(),
+                                *clock,
+                                close.clone(),
+                                current.clone(),
+                            );
+                            option_button(w, col, name, move |w| {
+                                done(w);
+                                if w.rows.is_live(button)
+                                    && q.data
+                                        .borrow()
+                                        .as_ref()
+                                        .is_some_and(|s| active(&s.visible) == expected)
+                                {
+                                    open(&q, w, button, field, name, &pick, clock);
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+            viewport
+        },
+        None,
+    );
+}
+
+fn bar(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, tools: Tools) -> (NodeIdx, NodeIdx) {
+    let draft = match &tools {
+        Tools::Draft(changed, _) => Some(*changed),
+        _ => None,
+    };
     let row = look::row(w, parent, 4.);
     w.semantics(
         row,
@@ -405,48 +535,9 @@ fn bar(
             look::label(w, button, look::SMALL, SECONDARY, &concise(&actor.name, 16));
             picker_marker(w, button);
             let name = actor.name.clone();
-            let list = actors.clone();
+            let (actors, actor, tools) = (actors.clone(), actor.clone(), tools.clone());
             look::make_button(w, button, Some("Fiote settings".into()), move |w| {
-                let (panel, list) = (panel.clone(), list.clone());
-                popover(
-                    w,
-                    button,
-                    "Fiote settings",
-                    [250., 280.],
-                    move |w, root, close| {
-                        let (viewport, col) = scroll_page(w, root);
-                        for person in &list {
-                            let (id, q, done) = (person.id.clone(), panel.clone(), close.clone());
-                            let pick = option_button(w, col, &person.name, move |w| {
-                                done(w);
-                                if let Some(changed) = draft {
-                                    q.fresh.borrow_mut().focused_fiote = id.clone();
-                                    w.notify(changed.id);
-                                } else {
-                                    w.set(q.inspected_fiote, id.clone());
-                                }
-                            });
-                            w.semantics(
-                                pick,
-                                Semantics {
-                                    role: Role::Button,
-                                    name: Some(format!("Configure {}", person.name).into()),
-                                    ..Default::default()
-                                },
-                            );
-                        }
-                        if let Some(options) = options {
-                            let done = close.clone();
-                            option_button(w, col, "Reply options", move |w| {
-                                done(w);
-                                let show = !w.peek(options).unwrap_or(false);
-                                w.set(options, show)
-                            });
-                        }
-                        viewport
-                    },
-                    None,
-                );
+                selector(&panel, w, button, &actors, &actor, tools.clone());
             });
             look::flat_button(w, button, 0);
             w.semantics(
@@ -471,7 +562,7 @@ pub(super) fn draft(
     options: Signal<bool>,
     choose_record: Signal<bool>,
 ) -> NodeIdx {
-    let (left, row) = bar(p, w, parent, Some(changed), Some(options));
+    let (left, row) = bar(p, w, parent, Tools::Draft(changed, options));
     let link = plain(w, left, "Link a Record", move |w| {
         w.set(choose_record, true)
     });
@@ -574,8 +665,14 @@ pub(super) fn draft(
 pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> (NodeIdx, NodeIdx) {
     let pick = details::FolderPick::default();
     details::folder_granted(p, w, &pick);
-    let (left, row) = bar(p, w, parent, None, None);
     let clock = w.signal(quota::now());
+    let (left, row) = bar(p, w, parent, Tools::Live(pick.clone(), clock));
+    let source = w.node(
+        left,
+        NodeKind::Box,
+        LayoutStyle::row().max_w(135.).clip(),
+        Visual::NONE,
+    );
     let shown = p.shown(w);
     let mut buttons = Vec::with_capacity(FIELDS.len());
     for (field, key, name) in FIELDS {
@@ -684,7 +781,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> (NodeIdx, 
     for (button, value) in buttons.into_iter().rev() {
         parts::only_when(w, button, move |w| !w.read(value).is_empty());
     }
-    (left, row)
+    (source, row)
 }
 
 fn open(
@@ -723,6 +820,11 @@ fn open(
                         .iter()
                         .find(|o| o.account == account && o.model == model)
                     && *panel.thread.borrow() == thread
+                    && panel
+                        .data
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|s| active(&s.visible) == text(&base, "fiote"))
                 {
                     details::choose_model(&panel, w, &thread, base.clone(), offer);
                 }
@@ -1065,6 +1167,54 @@ mod tests {
                 .unwrap()
                 .ends_with("≈13 t/s")
         );
+    }
+
+    #[test]
+    fn switching_inspection_hides_stale_controls_and_does_not_edit_participants() {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage = test_stage(
+            [430., 440.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "a", "thread", "");
+                mount(&p, w, root);
+                assert!(mounted.set(p).is_ok());
+            }),
+        );
+        let p = host.get().unwrap();
+        let snapshot = |id: &str, recipients: Value| {
+            Arc::new(Status {
+                visible: json!({"record":id,"fiotes":[{"record":"a","title":"One"},{"record":"b","title":"Two"}],
+                "participants":[{"id":"person","kind":"person","name":"Ana"}],
+                "settings":{"model":format!("model-{id}")},"recipients":recipients}),
+                tokens: Default::default(),
+            })
+        };
+        let to = json!([{"id":"person"},{"id":"a"},{"id":"b","mode":"mentioned"}]);
+        p.accept(stage.w(), snapshot("a", to.clone()));
+        stage.pump();
+        assert!(stage.find(Role::Button, "Fiote settings").is_some());
+        assert!(stage.find(Role::Button, "Thread model").is_some());
+        stage.w().set(p.inspected_fiote, "b".into());
+        stage.pump();
+        assert!(stage.find(Role::Button, "Thread model").is_none());
+        p.accept(stage.w(), snapshot("b", to.clone()));
+        stage.pump();
+        let button = stage.find(Role::Button, "Thread model").unwrap();
+        assert!(
+            stage.w().rows.handlers[&button]
+                .tooltip
+                .as_deref()
+                .unwrap()
+                .ends_with("model-b")
+        );
+        assert_eq!(p.data.borrow().as_ref().unwrap().visible["recipients"], to);
+        p.accept(stage.w(), snapshot("", json!([{"id":"person"}])));
+        stage.pump();
+        assert_eq!(stage.w().peek(p.inspected_fiote).as_deref(), Some(""));
+        assert!(stage.find(Role::Button, "Fiote settings").is_none());
+        assert!(stage.find(Role::Button, "Thread model").is_none());
+        assert!(stage.find(Role::Button, "Thread activity").is_some());
     }
 
     #[test]

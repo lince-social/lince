@@ -24,15 +24,16 @@ expect any "Lince picks who answers" in "Xeno" absent
 expect field "Message" in "Xeno" focused
 expect button "Send" in "Xeno" shown
 
-wait for label "Lince Fiote can't answer" in "Xeno"
-expect button "Connect a provider for Lince Fiote" in "Xeno" shown
+wait for button "Fiote settings" in "Xeno" value "Lince Fiote"
+expect button "Lynx" in "Xeno" shown
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 expect button "Add to message" in "Xeno" collapsed
 expect button "Inspect context" in "Xeno" collapsed
 expect button "Hide Working threads" in "Xeno" value "0"
 expect button "Hide Ready threads" in "Xeno" value "1"
 expect button "Hide Checked threads" in "Xeno" value "0"
 expect button "Check Thread 1" in "Xeno" unchecked
-expect button "*" in "Xeno" showing 15
+expect button "Thread model" in "Xeno" shown
 expect field "*" in "Xeno" showing 3
 expect combo "*" in "Xeno" absent
 expect check "*" in "Xeno" absent
@@ -83,12 +84,10 @@ expect button "Participants" in "Xeno" shown
 expect field "Message" in "Xeno" shown
 expect button "Add to message" in "Xeno" collapsed
 expect button "Send message" in "Xeno" shown
-# No account yet (Fiote.md, Moments): the case's Cell has none, so the page says so above the
-# thread, with Connect a provider; the composer works.
-wait for any "Connect a provider to talk with Fiote" in "Xeno"
-expect button "Connect a provider" in "Xeno" shown
-
-expect button "No folder" in "Xeno" shown
+wait for button "Fiote settings" in "Xeno" value "Development Fiote"
+expect any "Connect a provider to talk with Fiote" in "Xeno" absent
+expect button "Connect a provider" in "Xeno" absent
+expect button "Working directory" in "Xeno" value "No folder"
 expect button "Inspect context" in "Xeno" collapsed
 expect button "Hide Working threads" in "Xeno" value "0"
 expect button "Hide Ready threads" in "Xeno" value "1"
@@ -100,7 +99,7 @@ expect button "Reasoning effort" in "Xeno" shown
 expect button "Thread activity" in "Xeno" shown
 expect button "Tokens per second" in "Xeno" shown
 expect button "Customize status bar" in "Xeno" absent
-expect button "*" in "Xeno" showing 22
+expect button "No folder" in "Xeno" absent
 expect field "*" in "Xeno" showing 3
 expect combo "*" in "Xeno" absent
 expect check "*" in "Xeno" absent

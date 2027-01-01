@@ -108,7 +108,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     };
     new_thread::dashboards(p, w, None);
     new_thread::provider_notice(p, w, handle.controls);
-    let (left, status) = status_bar::mount(p, w, handle.controls);
+    let (slot, status) = status_bar::mount(p, w, handle.controls);
     let context = w.node(
         status,
         NodeKind::Box,
@@ -169,12 +169,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             }
         });
     }
-    let slot = w.node(
-        left,
-        NodeKind::Box,
-        LayoutStyle::row().max_w(155.).clip(),
-        Visual::NONE,
-    );
     let (rows, id) = (p.rows, thread.clone());
     let panel = p.clone();
     let from = w.memo(move |w| {
@@ -206,6 +200,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             let n = w.label(
                 slot,
                 LayoutStyle::default()
+                    .max_w(135.)
+                    .clip()
                     .pad_xy(0., 4.)
                     .min_w(look::MIN_TARGET)
                     .min_h(look::MIN_TARGET),

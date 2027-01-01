@@ -37,13 +37,15 @@ wait for button "Thread 1*" in "Xeno"
 wait rest
 
 # Connecting from the draft must return to the same message and recipient.
-wait for button "Connect a provider for Lince Fiote" in "Xeno" inside
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 click field "Message" in "Xeno"
 wait for field "Message" in "Xeno" focused
 type "Build a project card here with a note and a button for details."
 wait for field "Message" in "Xeno" value "Build a project card here with a note and a button for details."
 wait rest
 snapshot "draft"
+key Enter
+wait for button "Connect a provider for Lince Fiote" in "Xeno" inside
 click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for field "Search providers" in "Xeno"
 click field "Search providers" in "Xeno"

@@ -47,9 +47,6 @@ expect any "Lince picks who answers" in "Xeno" absent
 expect field "Title" in "Record Castle" value "Organ redesign"
 wait for button "Thread 1*" in "Xeno"
 
-# 2. New thread: "A Fiote that cannot answer is marked here, before sending, with its repair."
-#    With no account the Development Fiote cannot answer, and connecting is its repair. To's
-#    picker opens at To; Escape gives the keyboard back to To.
 click button "Participants" in "Xeno"
 wait for button "Automatic" in "Xeno" checked
 click button "Development Fiote" in "Xeno"
@@ -59,9 +56,9 @@ key Escape
 wait gone button "Automatic" in "Xeno"
 expect button "Participants" in "Xeno" focused
 expect button "Participants" in "Xeno" value "Development Fiote"
-click button "Reply options" in "Xeno"
-expect any "Development Fiote can't answer" in "Xeno" shown
-expect button "Connect*" in "Xeno" shown
+wait for button "Fiote settings" in "Xeno" value "Development Fiote"
+expect any "Development Fiote can't answer" in "Xeno" absent
+expect button "Connect a provider for Development Fiote" in "Xeno" absent
 click button "Participants" in "Xeno"
 wait for button "Automatic" in "Xeno" unchecked
 click button "Automatic" in "Xeno"
@@ -71,25 +68,17 @@ key Escape
 wait gone button "Automatic" in "Xeno"
 expect button "Participants" in "Xeno" value "Automatic"
 
-# 3. The no-account moment in a conversation: "The portrait, “Connect a provider to talk with
-#    Fiote” and Connect a provider. Below it, “You can write to people without one”. The composer
-#    works." The seeded thread stores its Fiote (F3, No legacy paths), so To names it.
 click button "Thread 1*" in "Xeno"
 wait for field "Thread title" in "Xeno" value "Thread 1"
-expect any "Connect a provider to talk with Fiote" in "Xeno" shown
-expect button "Connect a provider" in "Xeno" shown
-expect any "You can write to people without one" in "Xeno" shown
-expect button "Participants" in "Xeno" value "Development Fiote"
+expect any "Connect a provider to talk with Fiote" in "Xeno" absent
+expect button "Connect a provider" in "Xeno" absent
+wait for button "Participants" in "Xeno" value "Development Fiote"
 click field "Message" in "Xeno"
 type "Hello"
+key Enter
+wait for button "Connect a provider for Development Fiote" in "Xeno"
 expect field "Message" in "Xeno" value "Hello"
-key Backspace
-key Backspace
-key Backspace
-key Backspace
-key Backspace
-expect field "Message" in "Xeno" value ""
-click button "Connect a provider" in "Xeno"
+click button "Connect a provider for Development Fiote" in "Xeno"
 wait for label "Connect a provider" in "Xeno"
 click button "← Thread 1" in "Xeno"
 wait for field "Thread title" in "Xeno" value "Thread 1"
@@ -257,7 +246,9 @@ expect button "Automatic" in "Xeno" unchecked
 key Escape
 wait gone button "Automatic" in "Xeno"
 expect button "Participants" in "Xeno" value "Design"
-click button "Reply options" in "Xeno"
+click button "Fiote settings" in "Xeno"
+wait for button "Reply options" in "Fiote settings"
+click button "Reply options" in "Fiote settings"
 expect combo "Model for Design" in "Xeno" value "Scripted Careful*"
 expect any "Design can't answer" in "Xeno" absent
 click field "Message" in "Xeno"
@@ -454,9 +445,14 @@ expect button "Design" in "Xeno" checked
 key Escape
 wait gone button "Automatic" in "Xeno"
 expect button "Participants" in "Xeno" value "Design, Research"
-click button "Reply options" in "Xeno"
+click button "Fiote settings" in "Xeno"
+wait for button "Reply options" in "Fiote settings"
+click button "Reply options" in "Fiote settings"
 expect combo "Model for Design" in "Xeno" value "Scripted Careful*"
-expect combo "Model for Research" in "Xeno" value "Scripted Brisk*"
+click button "Fiote settings" in "Xeno"
+click button "Configure Research" in "Fiote settings"
+wait for combo "Model for Research" in "Xeno" value "Scripted Brisk*"
+expect combo "Model for Design" in "Xeno" absent
 click field "Message" in "Xeno"
 type "Review this, please."
 key Enter
@@ -507,10 +503,6 @@ wait gone button "Always · Design"
 expect button "Participants" in "Xeno" focused
 key Tab
 expect field "Thread title" in "Xeno" focused
-key Tab
-expect button "Organ redesign" in "Xeno" focused
-key Tab
-expect button "No folder" in "Xeno" focused
 key Tab
 expect button "Thread menu" in "Xeno" focused
 click field "Message" in "Xeno"

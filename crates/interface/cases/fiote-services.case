@@ -9,7 +9,11 @@ provider scripted
 data "fiote-services"
 
 place "Xeno"
-wait for button "Connect a provider for Lince Fiote" in "Xeno"
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
+wait for field "Message" in "Xeno" focused
+type "Check provider setup"
+key Enter
+wait for button "Connect a provider for Lince Fiote" in "Xeno" inside
 click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for field "Search providers" in "Xeno"
 click field "Search providers" in "Xeno"

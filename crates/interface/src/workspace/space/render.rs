@@ -715,6 +715,109 @@ fn on_patch(points: &[Vertex], columns: &[f64], rows: &[f64], [u, v]: [f64; 2]) 
     }
 }
 
+fn clip_face(points: &mut [V; 8], length: usize, plane: V) -> usize {
+    if length == 0 {
+        return 0;
+    }
+    let input = *points;
+    let mut last = input[length - 1];
+    let mut a = last.dot(plane);
+    let mut count = 0;
+    for &p in &input[..length] {
+        let b = p.dot(plane);
+        if a * b < 0. {
+            points[count] = last.lerp(p, a / (a - b));
+            count += 1;
+        }
+        if b >= 0. {
+            points[count] = p;
+            count += 1;
+        }
+        a = b;
+        last = p;
+    }
+    count
+}
+
+fn drape(
+    base: &[Vertex],
+    columns: &[f64],
+    rows: &[f64],
+    mesh: &lince_map::vector::Mesh,
+    points: &mut Vec<Vertex>,
+    faces: &mut Vec<u32>,
+    budget: usize,
+) -> bool {
+    let mut remaining = 12000usize;
+    let mut previous = None;
+    let mut bias = 0.000004;
+    let mut polygon = [V::ZERO; 8];
+    for t in mesh.indices.chunks_exact(3) {
+        let colour = mesh.vertices[t[0] as usize].1;
+        if previous != Some(colour) {
+            bias += 0.000001;
+            previous = Some(colour);
+        }
+        let uv = [t[0], t[1], t[2]].map(|id| {
+            let [u, v] = mesh.vertices[id as usize].0;
+            V::new(f64::from(u) / 256., f64::from(v) / 256., 1.)
+        });
+        let lo = uv[0].min(uv[1]).min(uv[2]);
+        let hi = uv[0].max(uv[1]).max(uv[2]);
+        let cells = |axis: &[f64], a: f64, b: f64| {
+            let start = axis.partition_point(|&n| n <= a).saturating_sub(1);
+            let end = axis.partition_point(|&n| n < b).min(axis.len() - 1);
+            start..end
+        };
+        for y in cells(rows, lo.y, hi.y) {
+            for x in cells(columns, lo.x, hi.x) {
+                if remaining == 0 {
+                    return false;
+                }
+                remaining -= 1;
+                let corner = V::new(columns[x], rows[y], 0.);
+                let span = V::new(columns[x + 1] - columns[x], rows[y + 1] - rows[y], 1.);
+                let local =
+                    uv.map(|p| V::new((p.x - corner.x) / span.x, (p.y - corner.y) / span.y, 1.));
+                let index = x + y * columns.len();
+                let at = |i: usize| V::from_array(base[i].pos.map(f64::from));
+                let a = at(index);
+                let d = at(index + columns.len() + 1);
+                for (dx, planes) in [
+                    (1, [V::Y, V::Z - V::X, V::X - V::Y]),
+                    (columns.len(), [V::X, V::Z - V::Y, V::Y - V::X]),
+                ] {
+                    polygon[..3].copy_from_slice(&local);
+                    let n = planes
+                        .into_iter()
+                        .fold(3, |len, plane| clip_face(&mut polygon, len, plane));
+                    if n < 3 {
+                        continue;
+                    }
+                    if points.len() + n > budget {
+                        return false;
+                    }
+                    let first = points.len() as u32;
+                    let b = at(index + dx);
+                    for q in &polygon[..n] {
+                        let p = a * (1. - q.x.max(q.y)) + b * (q.x - q.y).abs() + d * q.x.min(q.y);
+                        points.push(Vertex {
+                            pos: (p * (1. - bias)).as_vec3().to_array(),
+                            colour,
+                            ..Default::default()
+                        });
+                    }
+                    for j in 2..n as u32 {
+                        let b = first + j;
+                        faces.extend([first, b - 1, b, b, b - 1, first]);
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
 fn earth_mesh(
     h: &super::Surface,
     map: &mut super::earth::Map,
@@ -741,6 +844,7 @@ fn earth_mesh(
     let mut grids = std::collections::HashMap::new();
     let mut sources = std::collections::HashSet::new();
     let mut names = Vec::new();
+    let mut vector_count = 0usize;
     let mut details = Vec::<Vertex>::new();
     let mut triangles = Vec::new();
     let [width, height] = view.size.map(f64::from);
@@ -950,33 +1054,36 @@ fn earth_mesh(
             && parent == patch
             && !tile.mesh.indices.is_empty()
         {
-            let mut layer = 0.;
-            let mut previous = None;
             let centre = point(patch.at(0.5, 0.5));
-            let offset = (centre.length() * 0.000006).clamp(0.006, 0.03);
             let tile_size =
                 40_075_017. * plan.origin.latitude.to_radians().cos() / f64::from(1u32 << patch.z);
-            if tile_size * focal > 310. * centre.length()
-                && details.len() + tile.mesh.vertices.len() < 22000
-            {
-                let start = details.len() as u32;
-                for &([x, y], colour) in &tile.mesh.vertices {
-                    if previous != Some(colour) {
-                        layer = (layer + 0.0002_f64).min(0.004);
-                        previous = Some(colour)
+            if tile_size * focal > 310. * centre.length() && vector_count < 38000 {
+                let first = points.len();
+                let count = faces.len();
+                let room = (299900usize).saturating_sub(vertices + first);
+                let budget = room.min(38000 - vector_count);
+                let mut draped = Vec::new();
+                if drape(
+                    &points,
+                    &columns,
+                    &rows,
+                    &tile.mesh,
+                    &mut draped,
+                    &mut faces,
+                    budget,
+                ) && indices + faces.len() <= MAX_INDICES
+                {
+                    for id in &mut faces[count..] {
+                        *id += first as u32;
                     }
-                    let p = on_patch(&points, &columns, &rows, [x as f64 / 256., y as f64 / 256.])
-                        * view.metres_per_unit;
-                    let p = p + (p - plan.frame.trans).normalize_or_zero() * (offset + layer);
-                    details.push(Vertex {
-                        pos: (p / view.metres_per_unit).as_vec3().to_array(),
-                        colour,
-                        ..Default::default()
-                    });
-                }
-                for t in tile.mesh.indices.chunks_exact(3) {
-                    let [a, b, c] = [t[0], t[1], t[2]].map(|i| i + start);
-                    triangles.extend([a, b, c, c, b, a]);
+                    texels = Default::default();
+                    for p in &mut points {
+                        p.colour = map.theme[0] | 0xff000000;
+                    }
+                    vector_count += draped.len();
+                    points.extend(draped);
+                } else {
+                    faces.truncate(count);
                 }
             }
         }
@@ -1293,6 +1400,55 @@ fn earth_mesh(
         }
     }
     view.instances = instances.into();
+}
+
+#[test]
+fn a_vector_crossing_a_ridge_follows_the_ground_and_falls_back_as_one_patch() {
+    let x = [0_f32, 0.5, 1.];
+    let y = [0_f32, 1.];
+    let base: Vec<_> = y
+        .iter()
+        .flat_map(|&v| {
+            x.map(|u| Vertex {
+                pos: [u, v, if u == 0.5 { 1. } else { 0. }],
+                ..Default::default()
+            })
+        })
+        .collect();
+    let mesh = lince_map::vector::Mesh {
+        vertices: vec![([0., 0.], 42), ([256., 0.], 42), ([256., 256.], 42)],
+        indices: vec![0, 1, 2],
+    };
+    let mut points = Vec::new();
+    let mut faces = Vec::new();
+    assert!(!drape(
+        &base,
+        &[0., 0.5, 1.],
+        &[0., 1.],
+        &mesh,
+        &mut points,
+        &mut faces,
+        1
+    ));
+    assert!(drape(
+        &base,
+        &[0., 0.5, 1.],
+        &[0., 1.],
+        &mesh,
+        &mut points,
+        &mut faces,
+        100
+    ));
+    assert!(points.iter().any(|v| v.pos[2] > 0.99));
+    let mut area = 0.;
+    for t in faces.chunks_exact(6) {
+        let [a, b, c] =
+            [t[0], t[1], t[2]].map(|i| V::from_array(points[i as usize].pos.map(f64::from)));
+        area += (b - a).cross(c - a).z.abs() * 0.5;
+        let p = (a + b + c) / 3.;
+        assert!((p.z - (1. - (2. * p.x - 1.).abs())).abs() < 0.0001);
+    }
+    assert!((area - 0.5_f64).abs() < 0.0001);
 }
 
 #[test]

@@ -5,12 +5,18 @@ A fresh interactive desktop starts on foot at the Stonehenge coordinates in Eart
 ## First walk
 
 1. Reveal **Earth settings** in the top-right corner to see coordinates, clearance and source credits. The starting point is at the Stonehenge coordinates. The bundled data does not contain a surveyed monument model.
-2. Walk through the doorway or click its label. In Square, select **Return to Earth**. The return control sits at the arrival point. The initial link uses workspace IDs. A separately imported copy resolves the name Square on first entry and can create it if missing.
+2. Walk through the doorway, click its label or face it and press **F**. In Square, select **Return to Earth**. The return control sits at the arrival point. The initial link uses workspace IDs. A separately imported copy resolves the name Square on first entry and can create it if missing.
 3. Reveal the bottom-left controls to switch between **Walk**, **Fly** and **Orbit** in 3D. Double-tap Space to switch between walking and flying. Space jumps on foot and climbs in flight. Q descends. Double-tap and hold forward to sprint, or hold Shift.
-4. Open **Earth settings → Layers** for **Adaptive**, **Terrain** or **City**, elevation, map features, fog and view distance. Go to **Porto Alegre**, **Stonehenge**, **Alps** or a latitude and longitude.
+4. Open **Earth settings → Layers** for **Adaptive**, **Terrain** or **City**, elevation, map features, fog and view distance. Go to **Porto Alegre**, **Stonehenge**, **Alps** or a latitude and longitude. Leave **Clearance m** empty for an orbit, enter 1.68 to walk or enter a greater distance to fly that many metres above the ground. To check the Porto Alegre streets from low flight enter `-30.03368`, `-51.15939` and `4`.
 5. Choose **Street** to raise the display limit to z18. City detail above z14 comes from drawing smaller areas of the same vector tiles. Imagery and heights have a z12 ceiling. **Enable visible downloads** sets the shared Map network preference. **Use local data only** turns it off. The panel lists cache limits and the tile hosts that can learn which region you are viewing. Offline coverage is limited to the [samples](../../../map/data/earth/README.md) and local data.
 6. In **Layers**, choose **Streets** or **Photo** and click the ground to change a patch. **Raise** and **Dig** change height. **Tunnel** cuts a sloping passage under a solid roof. Set the heading before placing it. Its radius ranges from 12 to 48 m and each workspace supports 16 passages. **Undo last stroke** removes the last brush action. **Floor · Topology editor** opens the existing floor tools. Their origin is the workspace’s `floor_origin`, in latitude and longitude. One hundred floor units correspond to one metre.
-7. In **Earth → Edit**, select **Room** and click the ground. Move into the hinged door or click the door or ball up close. Walls stay fixed. **Reset motion** resets the active simulation. **Add box**, **Add ball** and **Add counter** also use ground placement when the local grid is off.
+7. In **Earth → Edit**, select **Room** and click the ground. Walk into the hinged door. Double-click the door or ball up close, or look at it and press **F**. Walls stay fixed. **Reset motion** resets the active simulation. **Add box**, **Add ball** and **Add counter** also use ground placement when the local grid is off.
+
+## Network and local detail
+
+Open **Earth settings → Layers** to choose which of **Roads**, **Photos** and **Heights** may download. These switches affect Earth requests. The Map Castle still manages the vector server, saved regions and archives. Use **Metered** to limit new requests to z12 for roads and z9 for imagery and relief. It is a manual setting. Saved, bundled and cached tiles can still show finer detail. **Use local data only** takes precedence.
+
+The download controls apply to Earth views on this desktop. The selected style, layers, fog, view distance, alignment, speed, look sensitivity and preview preference follow the visitor. A change to ground elevation, a painted patch, an authored room or an entrance edits the workspace.
 
 ## Place a Sand
 
@@ -22,19 +28,25 @@ The same placement is editable in both views. A vertical panel seen edge-on appe
 
 Open **Portals → New here** while looking at the ground. Choose a local workspace or enter the workspace ID and Organ. A blank Organ means local. For a flat destination enter X and Y in canvas units and leave Z at zero. For another local globe enter latitude, longitude and clearance in metres. Width and height are metres, heading is degrees. Enter three space-separated values on each row, then **Save**.
 
+Choose **Manual only** to require an explicit action. **Both sides** allows crossing in either direction. Enable **Return** to provide the way back. A link gives no additional access to the target.
+
 **Reveal** sets how close you need to be to see the preview. **Radius** bounds the part of the destination it can show. **Depth** accepts 0 for a frame, 1 for nearby placements, or 2 for an additional local level. Local Earth links show a perspective view of anchored objects and cached ground. Flat or hosted destinations show placement outlines. A remote preview requires **Allow nearby previews this session**. Reopen the same door and choose **Stop nearby previews** to withdraw permission. Crossing a remote door asks before joining the hosted replica.
 
 In a regular 3D workspace, use a Position Area's **Destination** field. Enter `workspace ULID X Y Z` to travel locally, or `organ HOST WORKSPACE X Y Z` for a hosted workspace. Use the same host and workspace IDs as Sync. A hosted area asks before connecting and shows the replica centered on X and Y. The replica is flat, so use zero for Z. **Return to workspace** closes the visit. Dragging an object into this area never sends it to another Organ.
 
 ## Show a delivery
 
-In a Transfer with transport promises, choose a promise and enable **In dashboard**, **On Earth** or both. **Locate on Earth** takes you to the first available stop. **Follow** requests a current precise fix for the selected promise’s record, falling back to its party or the transfer when a record ID is missing. Turn it off to end that subscription. Stop addresses stay separate. **Route via configured provider** shares the ordered coordinates with the configured router. The command requires one unambiguous precise point per stop. **Pin this journey** keeps it on Earth after you close the panel. The local desktop saves the source and up to 64 ordered record references. Reopening checks permission again and displays the stops that are still precise and available. Request a new road route explicitly. Live fixes and provider paths stay in memory. Choose **Layers → Remove pinned journey** to clear the pin.
+In a Transfer with transport promises, choose a promise and enable **In dashboard**, **On Earth** or both. **Locate on Earth** goes to the selected stop, or the first available one. Selecting a numbered stop in the panel or double-clicking its ground marker updates the selection in both views. **Follow** requests a current precise fix for the selected promise’s record, falling back to its party or the transfer when a record ID is missing. Turn it off to end that subscription. Stop addresses stay separate. **Route via configured provider** shares the ordered coordinates with the configured router. The command requires one unambiguous precise point per stop. **Pin this journey** keeps it on Earth after you close the panel. The local desktop saves the source and up to 64 ordered record references. Reopening checks permission again and displays the stops that are still precise and available. Request a new road route explicitly. Live fixes and provider paths stay in memory. Choose **Layers → Remove pinned journey** to clear the pin.
 
 ## Tour and saved views
 
 ![Tour from the cosmic web to a ball](Preview.png)
 
 The older [Universe](previews/universe.png) and [millimetre](previews/reopened.png) captures show the authored tour. Open **Earth settings → Destinations** to browse it. **Home** returns to Stonehenge. **Back** revisits a previous view and **Stop** interrupts a transition. The studio and table are illustrative. Use **Earth → Edit → Save destination** to bookmark the view. The [round trip](../../cases/scale-workspace.case) and [reopen](../../cases/scale-workspace-reopen.case) replays cover saving and reopening.
+
+## Native checks
+
+The [Square round trip](../../cases/scale-portal.case) exercises the nearby entrance and the two Porto Alegre styles. The [geographic replay](../../cases/earth-regions.case) uses four typed destinations including a 7.8 km descent and a low pass beyond the sample area. The [clock](../../cases/earth-placement.case), [edit and undo](../../cases/earth-edit.case) and [flight](../../cases/earth-taps.case) replays exercise the ordinary workspace tools.
 
 ## Authoring
 
@@ -50,6 +62,6 @@ The authored scene lives in [Workspace.lingua](Workspace.lingua). Import copies 
 ## Credits and coverage
 
 - Solar System dimensions and distances follow [NASA’s planet comparison](https://science.nasa.gov/solar-system/planet-sizes-and-locations-in-our-solar-system/) and [Moon facts](https://science.nasa.gov/moon/facts/). The outer extent is approximately 93 billion light years across.
-- Earth uses WGS 84 radii. The land mask was sampled from Lince’s bundled [Natural Earth 1:110m land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson), public domain. It is for a global overview.
+- Earth uses WGS 84 radii. The land mask was sampled from Lince’s bundled [Natural Earth 1:110m land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson), public domain. It identifies the original tour body. The native overview displays the [NASA Blue Marble mosaic](../../../map/data/earth/README.md).
 - The Porto Alegre sample uses an approximate anchor in [Parque Farroupilha](https://pt.wikipedia.org/wiki/Parque_Farroupilha), near 30.036° S, 51.2176° W. The original model of the park and studio is marked as a diorama. The Earth map excludes those illustrative buildings and hills. They are unsuitable for navigation or property identification.
 - Scene and sampling date 2026-12-30. Models, colours, room contents and example notes were authored for this preset.

@@ -213,15 +213,17 @@ impl Mesh {
         }
     }
 
-    pub(crate) fn path(&mut self, p: &tiny_skia::Path, colour: [u8; 4], width: f32) {
+    pub(crate) fn path(&mut self, p: &tiny_skia::Path, colour: [u8; 4], width: f32) -> bool {
         let r = p.bounds();
-        if self.vertices.len() > 12000
-            || r.right() + width < 0.
+        if self.vertices.len() > 12000 {
+            return false;
+        }
+        if r.right() + width < 0.
             || r.left() - width > 256.
             || r.bottom() + width < 0.
             || r.top() - width > 256.
         {
-            return;
+            return true;
         }
         let mut path = Path::builder();
         let mut open = false;
@@ -271,7 +273,7 @@ impl Mesh {
             )
         };
         if ok.is_err() || output.vertices.len() > 16000 {
-            return;
+            return false;
         }
         let colour = u32::from_le_bytes(colour) | 0xff000000;
         let start = self.vertices.len() as u32;
@@ -279,6 +281,7 @@ impl Mesh {
             .extend(output.vertices.into_iter().map(|p| (p, colour)));
         self.indices
             .extend(output.indices.into_iter().map(|i| i + start));
+        true
     }
 }
 

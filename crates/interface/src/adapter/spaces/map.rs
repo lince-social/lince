@@ -208,15 +208,15 @@ impl Maps {
     pub(crate) fn changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.revision.subscribe()
     }
-    pub(crate) async fn configure(&self, online: bool, limit: Option<u64>) -> Result<(), Arc<str>> {
+    pub(crate) async fn configure(
+        &self,
+        change: impl FnOnce(&mut Settings) + Send,
+    ) -> Result<(), Arc<str>> {
         let cache = self.cache.as_ref().ok_or("Map storage unavailable")?;
         let mut slot = self.loaded().await?;
         let state = slot.as_mut().ok_or("Map storage unavailable")?;
         let mut settings = state.settings.clone();
-        settings.online = online;
-        if let Some(limit) = limit {
-            settings.storage_megabytes = limit;
-        }
+        change(&mut settings);
         if settings == state.settings {
             return Ok(());
         }
@@ -245,6 +245,7 @@ impl Maps {
                 return Err("At most 16 archives".into());
             }
             let mut settings = Settings {
+                earth: state.settings.earth,
                 server: draft.server,
                 dataset_version: draft.version,
                 max_zoom: draft.zoom,

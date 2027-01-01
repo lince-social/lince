@@ -6,6 +6,7 @@ use lince_map::{
     Coordinate, Tile,
     geometry::{MAX_LATITUDE, WORLD_METERS},
     raster::{GroundCache, Label, SurfaceLayers},
+    source::EarthAccess,
 };
 use lince_world::{scale::frame::Rel, terrain::Field};
 pub(super) use nucleus::canvas::declaration::space::BrushProfile;
@@ -75,7 +76,13 @@ pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle
                             && a.dataset_version == b.dataset_version
                             && a.max_zoom == b.max_zoom
                     });
-                if changed {
+                if changed
+                    || previous.as_ref().is_some_and(|a| {
+                        result
+                            .as_ref()
+                            .is_ok_and(|b| a.earth != b.earth || a.online != b.online)
+                    })
+                {
                     src.3.0.borrow_mut().clear();
                 }
                 if let Some(all) = w.ext::<Surfaces>() {
@@ -104,7 +111,11 @@ pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle
     w.on_cleanup(move |_| task.abort());
 }
 
-pub(super) fn configure(w: &mut World, h: &Rc<Surface>, online: bool, limit: Option<u64>) {
+pub(super) fn configure(
+    w: &mut World,
+    h: &Rc<Surface>,
+    change: impl FnOnce(&mut lince_map::Settings) + Send + 'static,
+) {
     let Some(src) = w.ext::<Sources>() else {
         return;
     };
@@ -112,7 +123,7 @@ pub(super) fn configure(w: &mut World, h: &Rc<Surface>, online: bool, limit: Opt
     let poster = w.poster();
     let item = h.item;
     src.1.spawn(async move {
-        if let Err(e) = maps.configure(online, limit).await {
+        if let Err(e) = maps.configure(change).await {
             poster.post(move |w| {
                 let Some(all) = w.ext::<Surfaces>() else {
                     return;
@@ -274,6 +285,17 @@ enum Kind {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct Key(Kind, Patch);
 
+impl Key {
+    fn permits(self, access: EarthAccess) -> bool {
+        let (enabled, limit) = match self.0 {
+            Kind::City(_) => (access.streets, 12),
+            Kind::Photo => (access.photo, 9),
+            Kind::Elevation => (access.elevation, 9),
+        };
+        enabled && (!access.metered || self.1.z <= limit)
+    }
+}
+
 pub(super) struct Composite {
     pub mix: u8,
     pub strokes: Vec<Brush>,
@@ -306,6 +328,7 @@ pub(super) struct Map {
     pub online: bool,
     pub city_mix: u8,
     source_max: Option<u8>,
+    access: EarthAccess,
     pub status: String,
     pub coverage: String,
     pub completed: u64,
@@ -498,6 +521,7 @@ async fn load(
             .render(move || Data::decode(key, t, bytes, &parsed))
             .await;
     }
+    let online = online && key.permits(store.settings().earth);
     let bytes = match kind {
         Kind::City(_) => store.local_or_load(t, online).await?,
         _ => store.surface(t, kind == Kind::Elevation, online).await?,
@@ -917,6 +941,9 @@ impl Map {
                 .iter()
                 .any(|b| b.city.is_some() && p.intersects(b));
             if city || both {
+                if self.access.metered && p.z > 12 {
+                    want(Kind::City(self.style), 12);
+                }
                 if i < 16 && p.z > 14 {
                     want(Kind::City(self.style), 14);
                 }
@@ -1009,6 +1036,8 @@ impl Surface {
             map.set_online(settings.online);
         }
         map.source_max = src.2.borrow().as_ref().map(|s| s.max_zoom);
+        map.access = src.2.borrow().as_ref().map(|s| s.earth).unwrap_or_default();
+        let access = map.access;
         let wanted = map.demand(plan, g);
         let online = map.online;
         map.clock += 1;
@@ -1028,12 +1057,18 @@ impl Surface {
         let cancelled = waiting - map.waiting.len();
         map.cancelled += cancelled as u64;
         let now = Instant::now();
-        map.misses
-            .retain(|key, until| wanted.contains(key) && (!online || *until > now));
+        map.misses.retain(|key, until| {
+            wanted.contains(key) && (!online || !key.permits(access) || *until > now)
+        });
         map.attempts.retain(|key, _| wanted.contains(key));
         map.coverage = map.progress(plan, g, &wanted);
         if online
-            && let Some(&until) = map.misses.values().min()
+            && let Some(&until) = map
+                .misses
+                .iter()
+                .filter(|(k, _)| k.permits(access))
+                .map(|(_, until)| until)
+                .min()
             && map.retry.is_none_or(|t| t > until)
         {
             map.retry = Some(until);
@@ -1215,6 +1250,25 @@ impl Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metered_sources_restrict_downloads_without_hiding_finer_local_tiles() {
+        let mut access = EarthAccess {
+            metered: true,
+            ..Default::default()
+        };
+        let allowed = |access, kind, z| Key(kind, Patch { x: 5, y: 6, z }).permits(access);
+        let roads = Kind::City(Style::default());
+        assert!(allowed(access, roads, 12));
+        assert!(!allowed(access, roads, 13));
+        assert!(!allowed(access, Kind::Photo, 10));
+        assert!(allowed(access, Kind::Elevation, 9));
+        access.photo = false;
+        access.metered = false;
+        assert!(!allowed(access, Kind::Photo, 6));
+        assert!(allowed(access, Kind::Elevation, 12));
+        assert!(allowed(access, roads, 18));
+    }
 
     #[test]
     fn mipmaps_preserve_neutral_coverage() {

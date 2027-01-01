@@ -519,8 +519,10 @@ impl Frame {
                                 if outside(&path, stroke) {
                                     continue;
                                 }
-                                if let Some(mesh) = &mut self.vector {
-                                    mesh.path(&path, c, stroke);
+                                if let Some(mesh) = &mut self.vector
+                                    && !mesh.path(&path, c, stroke)
+                                {
+                                    self.vector = None;
                                 }
                                 self.image.stroke_path(
                                     &path,
@@ -581,8 +583,10 @@ impl Frame {
                                 if outside(&path, 0.) {
                                     continue;
                                 }
-                                if let Some(mesh) = &mut self.vector {
-                                    mesh.path(&path, c, 0.);
+                                if let Some(mesh) = &mut self.vector
+                                    && !mesh.path(&path, c, 0.)
+                                {
+                                    self.vector = None;
                                 }
                                 self.image.fill_path(
                                     &path,

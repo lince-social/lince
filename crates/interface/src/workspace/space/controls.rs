@@ -1084,6 +1084,61 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
     use earth::Tool;
     let g = h.data.borrow().globe.clone();
     let info = h.earth.borrow();
+    let row = look::row(w, panel, 4.);
+    button(w, row, "Stonehenge", h, |h, w| {
+        h.goto(w, 51.1789, -1.8262, 4., Travel::Walk)
+    });
+    button(w, row, "Porto Alegre", h, |h, w| {
+        h.goto(w, -30.04740, -51.17429, 2400., Travel::Orbit)
+    });
+    button(w, row, "Alps", h, |h, w| {
+        h.goto(w, 45.9765, 7.65825, 6000., Travel::Orbit)
+    });
+    let row = look::row(w, panel, 4.);
+    let lat = look::input(w, row, Layout::default().w(Fixed(88.)), "Latitude", "", 18);
+    let lon = look::input(w, row, Layout::default().w(Fixed(88.)), "Longitude", "", 18);
+    let height = look::input(
+        w,
+        row,
+        Layout::default().w(Fixed(92.)),
+        "Clearance m",
+        "",
+        14,
+    );
+    button(w, row, "Go", h, move |h, w| {
+        let coord = |n| {
+            w.field_text(n)
+                .unwrap_or_default()
+                .trim()
+                .parse::<f64>()
+                .ok()
+        };
+        if let (Some(a), Some(b)) = (coord(lat), coord(lon))
+            && a.abs() <= 90.
+            && b.abs() <= 180.
+        {
+            if w.field_text(height)
+                .is_none_or(|text| text.trim().is_empty())
+            {
+                h.goto(w, a, b, 1800., Travel::Orbit);
+            } else if let Some(z) = coord(height).filter(|z| (1.68..=100_000_000.).contains(z)) {
+                h.goto(
+                    w,
+                    a,
+                    b,
+                    z,
+                    if z == 1.68 { Travel::Walk } else { Travel::Fly },
+                );
+            } else {
+                w.set(
+                    h.message,
+                    "Clearance must be 1.68–100,000,000 metres. Leave it empty for orbit.".into(),
+                );
+            }
+        } else {
+            w.set(h.message, "Enter a valid latitude and longitude".into());
+        }
+    });
     let row = look::row(w, panel, 5.);
     for (name, automatic, city) in [
         ("Adaptive", true, false),
@@ -1321,16 +1376,16 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         h,
         |h, w| {
             let online = !h.earth.borrow().online;
-            earth::configure(w, h, online, None);
+            earth::configure(w, h, move |s| s.online = online);
         },
     );
     if let Some(src) = w.ext::<earth::Sources>()
         && let Some(settings) = src.2.borrow().as_ref()
     {
-        let online = settings.online;
+        let access = settings.earth;
         for (size, name) in [(256, "256 MB"), (1024, "1 GB"), (4096, "4 GB")] {
             button(w, row, name, h, move |h, w| {
-                earth::configure(w, h, online, Some(size))
+                earth::configure(w, h, move |s| s.storage_megabytes = size)
             });
         }
         look::label(
@@ -1346,6 +1401,48 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
                 settings.archives.len()
             ),
         );
+        let row = look::row(w, panel, 4.);
+        for (i, title, enabled) in [
+            (0, "Roads", access.streets),
+            (1, "Photos", access.photo),
+            (2, "Heights", access.elevation),
+            (3, "Metered", access.metered),
+        ] {
+            button(
+                w,
+                row,
+                &format!("{} {title}", if enabled { "✓" } else { "○" }),
+                h,
+                move |h, w| {
+                    earth::configure(w, h, move |s| match i {
+                        0 => s.earth.streets = !enabled,
+                        1 => s.earth.photo = !enabled,
+                        2 => s.earth.elevation = !enabled,
+                        _ => s.earth.metered = !enabled,
+                    })
+                },
+            );
+        }
+        if access.metered {
+            look::label(
+                w,
+                panel,
+                12.,
+                SUB,
+                "Downloads up to z12 for roads and z9 for photos and heights",
+            );
+        }
+        for file in &settings.archives {
+            if let Some(name) = file.file_name() {
+                look::label(
+                    w,
+                    panel,
+                    12.,
+                    SUB,
+                    &format!("Saved · {}", name.to_string_lossy()),
+                );
+            }
+        }
         let server = settings.server.split('/').nth(2).unwrap_or("Map Castle");
         look::label(
             w,
@@ -1361,7 +1458,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         12.,
         SUB,
         if info.online {
-            "Metered? Switch to local data. Sources and regions in Map Castle."
+            "Choose sources and save regions in Map Castle."
         } else {
             "Offline · saved tiles and bundled regions"
         },
@@ -1400,61 +1497,6 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         };
         look::label(w, panel, 12., SUB, status);
     }
-    let row = look::row(w, panel, 4.);
-    button(w, row, "Stonehenge", h, |h, w| {
-        h.goto(w, 51.1789, -1.8262, 4., Travel::Walk)
-    });
-    button(w, row, "Porto Alegre", h, |h, w| {
-        h.goto(w, -30.04740, -51.17429, 2400., Travel::Orbit)
-    });
-    button(w, row, "Alps", h, |h, w| {
-        h.goto(w, 45.9765, 7.65825, 6000., Travel::Orbit)
-    });
-    let row = look::row(w, panel, 4.);
-    let lat = look::input(w, row, Layout::default().w(Fixed(88.)), "Latitude", "", 18);
-    let lon = look::input(w, row, Layout::default().w(Fixed(88.)), "Longitude", "", 18);
-    let height = look::input(
-        w,
-        row,
-        Layout::default().w(Fixed(92.)),
-        "Clearance m",
-        "",
-        14,
-    );
-    button(w, row, "Go", h, move |h, w| {
-        let coord = |n| {
-            w.field_text(n)
-                .unwrap_or_default()
-                .trim()
-                .parse::<f64>()
-                .ok()
-        };
-        if let (Some(a), Some(b)) = (coord(lat), coord(lon))
-            && a.abs() <= 90.
-            && b.abs() <= 180.
-        {
-            if w.field_text(height)
-                .is_none_or(|text| text.trim().is_empty())
-            {
-                h.goto(w, a, b, 1800., Travel::Orbit);
-            } else if let Some(z) = coord(height).filter(|z| (1.68..=100_000_000.).contains(z)) {
-                h.goto(
-                    w,
-                    a,
-                    b,
-                    z,
-                    if z == 1.68 { Travel::Walk } else { Travel::Fly },
-                );
-            } else {
-                w.set(
-                    h.message,
-                    "Clearance must be 1.68–100,000,000 metres. Leave it empty for orbit.".into(),
-                );
-            }
-        } else {
-            w.set(h.message, "Enter a valid latitude and longitude".into());
-        }
-    });
     let row = look::row(w, panel, 4.);
     look::label(
         w,

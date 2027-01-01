@@ -48,9 +48,30 @@ impl Drop for Temporary {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct EarthAccess {
+    pub streets: bool,
+    pub photo: bool,
+    pub elevation: bool,
+    pub metered: bool,
+}
+
+impl Default for EarthAccess {
+    fn default() -> Self {
+        Self {
+            streets: true,
+            photo: true,
+            elevation: true,
+            metered: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    pub earth: EarthAccess,
     pub local_directory: PathBuf,
     pub archives: Vec<PathBuf>,
     pub server: String,
@@ -63,6 +84,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            earth: EarthAccess::default(),
             local_directory: PathBuf::new(),
             archives: Vec::new(),
             server: String::new(),

@@ -26,7 +26,7 @@ edit on
 wait for group "Edit panel"
 settle 0.7
 snapshot "original"
-drag group "Time Castle" from 210 210 to 266 241 over 0.45
+drag group "Time Castle" to 122 108 over 0.45
 settle 0.5
 snapshot "moved"
 key Delete

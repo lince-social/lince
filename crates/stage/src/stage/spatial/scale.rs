@@ -856,10 +856,22 @@ impl Batch {
                 let mut flags = u32::from(instance.unlit);
                 let mut lights = 0xffffff00;
                 if !instance.texels.is_empty() {
-                    if !matches!(instance.texels.len(), 1024 | 4096 | 16384 | 65536 | 524288)
-                        || !instance.unlit
-                        || transparent
-                    {
+                    let len = instance.texels.len();
+                    let code: u32 = match len {
+                        524288 => 4 << 29,
+                        1024 => 3 << 29,
+                        4096 => 2 << 29,
+                        16384 => 1 << 29,
+                        65536 => 0,
+                        1365 | 5461 | 21845 | 87381 | 349525 => {
+                            (5 << 29) | ((len.ilog2() / 2) << 24)
+                        }
+                        n if transparent && n % 384 == 0 && n <= 1016 * 48 => {
+                            (6 << 29) | (((n / 384) as u32) << 22)
+                        }
+                        _ => return false,
+                    };
+                    if !instance.unlit || transparent != (code >> 29 == 6) {
                         return false;
                     }
                     flags |= lince_world::gpu::object_flags::SURFACE_MAP;
@@ -876,14 +888,7 @@ impl Batch {
                         let data: &mut [u32] =
                             bytemuck::cast_slice_mut(&mut self.vertices[start..]);
                         data[..instance.texels.len()].copy_from_slice(&instance.texels);
-                        let mode = match instance.texels.len() {
-                            524288 => 4,
-                            1024 => 3,
-                            4096 => 2,
-                            16384 => 1,
-                            _ => 0,
-                        };
-                        lights = (start * 7) as u32 | (mode << 29);
+                        lights = (start * 7) as u32 | code;
                         self.texel_offsets.insert(key, lights);
                     }
                 }
@@ -1308,6 +1313,15 @@ mod tests {
         for i in 0..5 {
             assert_eq!(batch.objects[i].lights >> 29, i as u32);
         }
+        let mut instances = view.instances.to_vec();
+        instances[0].texels = vec![0; 349525].into();
+        instances[1].texels = vec![0; 48 * 128].into();
+        instances[1].tint = 0xfeffffff;
+        view.instances = instances.into();
+        assert!(batch.prepare(&view));
+        assert_eq!(batch.objects[0].lights >> 24, (5 << 5) | 9);
+        assert_eq!(batch.objects.last().unwrap().lights >> 22, (6 << 7) | 16);
+        assert_eq!(batch.opaque, 39);
     }
 
     fn bands(batch: &mut Batch, view: &ScaleView) -> (u32, u32) {

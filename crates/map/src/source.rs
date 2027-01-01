@@ -389,7 +389,7 @@ impl TileStore {
         elevation: bool,
         allow_network: bool,
     ) -> Result<Bytes, String> {
-        if !tile.valid() || tile.z > 12 || tile.z > self.settings.max_zoom {
+        if !tile.valid() || (elevation && tile.z > 12) || tile.z > self.settings.max_zoom {
             return Err("Invalid relief or imagery tile".into());
         }
         if allow_network && self.settings.online {

@@ -315,7 +315,7 @@ pub(super) struct Map {
     cache: HashMap<Key, (Arc<Data>, u64, Arc<Decode>)>,
     waiting: HashMap<Key, (u64, tokio::task::JoinHandle<()>)>,
     pub composites: RefCell<HashMap<Patch, Composite>>,
-    pub glyphs: RefCell<HashMap<String, Arc<lince_map::vector::Mesh>>>,
+    pub glyphs: RefCell<HashMap<(String, u32, u32), Arc<lince_map::vector::Caption>>>,
     retry: Option<Instant>,
     attempts: HashMap<Key, u8>,
     misses: HashMap<Key, Instant>,
@@ -343,7 +343,7 @@ impl Drop for Map {
 }
 
 pub(super) struct Data {
-    pub smaller: [Arc<[u32]>; 3],
+    pub pages: Vec<Arc<[u32]>>,
     pub pixels: Arc<[u32]>,
     pub labels: Vec<Label>,
     pub mesh: lince_map::vector::Mesh,
@@ -371,7 +371,7 @@ impl Data {
         use std::mem::size_of_val;
         size_of_val(self.pixels.as_ref())
             + self
-                .smaller
+                .pages
                 .iter()
                 .map(|a| size_of_val(a.as_ref()))
                 .sum::<usize>()
@@ -394,11 +394,28 @@ impl Data {
     fn decode(key: Key, tile: Tile, bytes: &[u8], parsed: &GroundCache) -> Result<Self, String> {
         let mut data = Self::read(key, tile, bytes, parsed)?;
         if !data.pixels.is_empty() {
-            let mut parent = data.pixels.clone();
-            data.smaller = std::array::from_fn(|_| {
-                parent = shrink(&parent);
-                parent.clone()
-            });
+            let mut pixels = data.pixels.clone();
+            let mut levels = Vec::new();
+            loop {
+                if pixels.len() == 256 * 256 {
+                    data.pixels = pixels.clone();
+                }
+                levels.push(pixels.clone());
+                if pixels.len() == 1 {
+                    break;
+                }
+                pixels = shrink(&pixels);
+            }
+            for (i, base) in levels.iter().enumerate() {
+                if base.len() < 1024 {
+                    break;
+                }
+                let mut page = Vec::with_capacity(base.len() * 4 / 3);
+                for level in &levels[i..] {
+                    page.extend_from_slice(level);
+                }
+                data.pages.push(page.into());
+            }
         }
         Ok(data)
     }
@@ -428,9 +445,17 @@ impl Data {
                 labels,
                 outlines,
                 mesh,
-            } = parsed.ground(tile, extra, p, bytes, colors, theme.layers)?;
+            } = parsed.scaled_ground(
+                tile,
+                extra,
+                p,
+                bytes,
+                colors,
+                theme.layers,
+                if patch.z >= 14 { 2 } else { 1 },
+            )?;
             return Ok(Self {
-                smaller: Default::default(),
+                pages: Default::default(),
                 pixels,
                 labels,
                 mesh,
@@ -448,7 +473,7 @@ impl Data {
             .map_err(|e| e.to_string())?
             .into_rgb8();
         let mut out = Self {
-            smaller: Default::default(),
+            pages: Default::default(),
             pixels: Arc::default(),
             labels: vec![],
             mesh: Default::default(),
@@ -464,8 +489,12 @@ impl Data {
                 })
                 .collect();
         } else {
-            let image =
-                image::imageops::resize(&image, 256, 256, image::imageops::FilterType::Triangle);
+            let image = if matches!(width, 256 | 512) {
+                image
+            } else {
+                let side = if width > 256 { 512 } else { 256 };
+                image::imageops::resize(&image, side, side, image::imageops::FilterType::Lanczos3)
+            };
             out.pixels = image
                 .pixels()
                 .map(|p| u32::from_le_bytes([p[0], p[1], p[2], 255]))
@@ -511,7 +540,7 @@ async fn load(
     let store = maps.store().await?;
     let (name, z) = match kind {
         Kind::City(_) => ("osm", 14),
-        Kind::Photo => ("sat", 12),
+        Kind::Photo => ("sat", 14),
         Kind::Elevation => ("dem", 12),
     };
     let Patch { z, x, y } = p.parent(z.min(p.z).min(store.settings().max_zoom));
@@ -835,6 +864,10 @@ impl Map {
         super::render::marble(c.latitude, c.longitude)
     }
 
+    pub fn symbol_ink(&self) -> u32 {
+        self.style.base[2]
+    }
+
     pub fn building_ink(&self) -> u32 {
         self.style
             .layers
@@ -866,7 +899,12 @@ impl Map {
             Kind::Photo
         };
         let zoom = plan.patches.iter().map(|p| p.z).max().unwrap_or(1);
-        let target = if city { zoom } else { zoom.min(12) };
+        let target = wanted
+            .iter()
+            .filter(|k| k.0 == kind)
+            .map(|k| k.1.z)
+            .max()
+            .unwrap_or(zoom);
         let focus = Patch::containing(plan.origin, zoom).0;
         let mut total = 0;
         let mut complete = 0;
@@ -958,7 +996,13 @@ impl Map {
                         want(Kind::Photo, 9)
                     }
                 }
-                want(Kind::Photo, 12)
+                want(Kind::Photo, 12);
+                if (!city || both) && p.z > 12 && i < 16 {
+                    want(Kind::Photo, 13);
+                    if p.z > 13 && self.cache.contains_key(&Key(Kind::Photo, p.parent(13))) {
+                        want(Kind::Photo, 14);
+                    }
+                }
             }
         }
         out.truncate(112);
@@ -1271,6 +1315,34 @@ mod tests {
     }
 
     #[test]
+    fn native_satellite_tile_keeps_full_detail_and_packed_mip_tail() {
+        let tile = Tile {
+            z: 12,
+            x: 1465,
+            y: 2406,
+        };
+        let key = Key(
+            Kind::Photo,
+            Patch {
+                z: tile.z,
+                x: tile.x,
+                y: tile.y,
+            },
+        );
+        let data = Data::decode(
+            key,
+            tile,
+            lince_map::samples::earth("sat", tile).unwrap(),
+            &GroundCache::default(),
+        )
+        .unwrap();
+        assert_eq!(data.pages.len(), 5);
+        assert_eq!(data.pages[0].len(), 349525);
+        assert_eq!(&data.pages[0][512 * 512..], data.pages[1].as_ref());
+        assert_eq!(&data.pages[1][..256 * 256], data.pixels.as_ref());
+    }
+
+    #[test]
     fn mipmaps_preserve_neutral_coverage() {
         let tile = vec![0xffabcdef; 256 * 256];
         let half = shrink(&tile);
@@ -1314,7 +1386,7 @@ mod tests {
         let image = || {
             (
                 Arc::new(Data {
-                    smaller: Default::default(),
+                    pages: Default::default(),
                     pixels: Arc::default(),
                     labels: vec![],
                     mesh: Default::default(),
@@ -1467,7 +1539,7 @@ mod tests {
         space.globe.detail = 14;
         assert_eq!(level(&space, 1440.), 14);
         space.globe.city = false;
-        assert_eq!(level(&space, 1440.), 12);
+        assert_eq!(level(&space, 1440.), 13);
         space.globe.detail = 10;
         assert_eq!(level(&space, 1440.), 10);
     }

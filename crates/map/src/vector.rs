@@ -60,6 +60,10 @@ impl Baseline {
         [a + t * (x - a), b + t * (y - b)]
     }
 
+    pub fn is_road(&self) -> bool {
+        !self.0.is_empty()
+    }
+
     pub fn fits(&self, half: f32) -> bool {
         self.0.is_empty() || self.0[0][2] <= -half && self.0.last().unwrap()[2] >= half
     }
@@ -337,7 +341,7 @@ impl ttf_parser::OutlineBuilder for Outline {
     }
 }
 
-pub fn lettering(name: &str) -> Mesh {
+fn outline(name: &str, size: f32) -> Outline {
     let font = ttf_parser::Face::parse(
         include_bytes!("../../../institute/assets/fonts/Lato/Lato-Bold.ttf"),
         0,
@@ -346,7 +350,7 @@ pub fn lettering(name: &str) -> Mesh {
     let mut out = Outline {
         path: PathBuilder::new(),
         x: 0.,
-        scale: 24. / f32::from(font.units_per_em()),
+        scale: size / f32::from(font.units_per_em()),
     };
     for ch in name.chars().take(64) {
         if let Some(g) = font.glyph_index(ch) {
@@ -354,6 +358,54 @@ pub fn lettering(name: &str) -> Mesh {
             out.x += f32::from(font.glyph_hor_advance(g).unwrap_or(0)) * out.scale;
         }
     }
+    out
+}
+
+pub struct Caption {
+    pub texels: Arc<[u32]>,
+    pub em: [f64; 2],
+}
+
+pub fn caption(name: &str, text: u32, halo: u32) -> Option<Caption> {
+    use tiny_skia::{Color, FillRule, Paint, Pixmap, Stroke, Transform};
+    let out = outline(name, 32.);
+    let width = ((out.x.ceil() as u32 + 16).next_multiple_of(8)).min(1024);
+    if width > 1016 || out.x == 0. {
+        return None;
+    }
+    let mut image = Pixmap::new(width, 48)?;
+    let path = out.path.finish()?;
+    let paint = |v: u32| {
+        let [r, g, b, _] = v.to_le_bytes();
+        let mut p = Paint::default();
+        p.set_color(Color::from_rgba8(r, g, b, 255));
+        p
+    };
+    let at = Transform::from_translate((width as f32 - out.x) * 0.5, 35. - 128.);
+    image.stroke_path(
+        &path,
+        &paint(halo),
+        &Stroke {
+            width: 5.6,
+            line_join: tiny_skia::LineJoin::Round,
+            ..Default::default()
+        },
+        at,
+        None,
+    );
+    image.fill_path(&path, &paint(text), FillRule::Winding, at, None);
+    Some(Caption {
+        texels: image
+            .data()
+            .chunks_exact(4)
+            .map(|v| u32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+            .collect(),
+        em: [f64::from(width) / 32., 1.5],
+    })
+}
+
+pub fn lettering(name: &str) -> Mesh {
+    let out = outline(name, 24.);
     let mut mesh = Mesh::default();
     if let Some(path) = out.path.finish() {
         mesh.path(&path, [255; 4], 0.);
@@ -368,6 +420,16 @@ pub fn lettering(name: &str) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn caption_keeps_antialiasing_halo_and_true_advances() {
+        let label = caption("Avenida Ipiranga", 0xffff_feff, 0xff1e_1713).unwrap();
+        assert!(label.texels.iter().any(|p| (1..255).contains(&(p >> 24))));
+        assert!(label.texels.contains(&0xff1e_1713));
+        assert!(label.texels.contains(&0xffff_feff));
+        assert!(caption("WWW", 0, 0).unwrap().em[0] > caption("iii", 0, 0).unwrap().em[0]);
+        assert_eq!(label.texels.len() % 384, 0);
+    }
+
     #[test]
     fn solid_water_has_only_one_surface_and_subpixel_features_survive() {
         let tile = |c| Mesh {

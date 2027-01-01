@@ -133,7 +133,24 @@ impl GroundCache {
         palette: Palette,
         layers: SurfaceLayers,
     ) -> Result<crate::vector::Ground, String> {
-        if !tile.valid() || detail > 4 || quadrant.iter().any(|i| *i >= 1 << detail) {
+        self.scaled_ground(tile, detail, quadrant, data, palette, layers, 1)
+    }
+
+    pub fn scaled_ground(
+        &self,
+        tile: Tile,
+        detail: u8,
+        quadrant: [u32; 2],
+        data: &[u8],
+        palette: Palette,
+        layers: SurfaceLayers,
+        density: u32,
+    ) -> Result<crate::vector::Ground, String> {
+        if !(1..=2).contains(&density)
+            || !tile.valid()
+            || detail > 4
+            || quadrant.iter().any(|i| *i >= 1 << detail)
+        {
             return Err("Invalid map patch".into());
         }
         Frame::from_ground(
@@ -143,6 +160,7 @@ impl GroundCache {
             self.parse(data)?.as_ref(),
             palette,
             layers,
+            density,
         )
     }
 }
@@ -243,6 +261,7 @@ impl Frame {
         source: &MvtTile,
         palette: Palette,
         layers: SurfaceLayers,
+        density: u32,
     ) -> Result<crate::vector::Ground, String> {
         let size = (1u32 << tile.z) as f64;
         let at = |i: u32, q: u32| {
@@ -252,7 +271,7 @@ impl Frame {
             center: Coordinate::from_normalized(at(tile.x, quadrant[0]), at(tile.y, quadrant[1])),
             zoom: f64::from(tile.z + detail),
         };
-        let mut image = Pixmap::new(256, 256).ok_or("Map allocation failed")?;
+        let mut image = Pixmap::new(256 * density, 256 * density).ok_or("Map allocation failed")?;
         image.fill(color(palette.land));
         let mut frame = Self {
             image,
@@ -268,7 +287,7 @@ impl Frame {
             frame.vector = Some(Default::default());
         }
         let stroke_scale = 2_f32.powi(i32::from(tile.z + detail) - 15).clamp(0.5, 8.);
-        frame.paint_features(tile, source, layers, stroke_scale)?;
+        frame.paint_features(tile, source, layers, stroke_scale, density)?;
         let pixels: Arc<[u32]> = frame
             .image
             .data()
@@ -356,7 +375,7 @@ impl Frame {
             .decoded_bytes
             .fetch_add(bytes.len() as u64, Ordering::Relaxed);
         let tile_data = MvtTile::decode(bytes, false).map_err(|e| e.to_string())?;
-        self.paint_features(tile, &tile_data, layers, stroke_scale)
+        self.paint_features(tile, &tile_data, layers, stroke_scale, 1)
     }
 
     fn paint_features(
@@ -365,10 +384,12 @@ impl Frame {
         tile_data: &MvtTile,
         layers: SurfaceLayers,
         stroke_scale: f32,
+        density: u32,
     ) -> Result<(), String> {
+        let transform = Transform::from_scale(density as f32, density as f32);
         let world = 256. * 2_f64.powf(self.camera.zoom);
         let width = world / f64::from(1_u32 << tile.z);
-        let size = [self.image.width(), self.image.height()];
+        let size = [self.image.width() / density, self.image.height() / density];
         let [cx, cy] = self.camera.center.normalized();
         let origin = [
             f64::from(size[0]) * 0.5 + f64::from(tile.x) * width - cx * world,
@@ -382,13 +403,13 @@ impl Frame {
             let Some(clip) = Rect::from_xywh(x as f32, y as f32, width as f32, width as f32) else {
                 continue;
             };
-            let mut mask =
-                Mask::new(size[0], size[1]).ok_or("Map tile clipping allocation failed")?;
+            let mut mask = Mask::new(self.image.width(), self.image.height())
+                .ok_or("Map tile clipping allocation failed")?;
             mask.fill_path(
                 &PathBuilder::from_rect(clip),
                 FillRule::Winding,
                 false,
-                Transform::identity(),
+                transform,
             );
             let location = |p: galileo_mvt::Point| {
                 let [px, py] = p.coords();
@@ -408,6 +429,20 @@ impl Frame {
             let building = std::array::from_fn(|i| {
                 ((u16::from(palette.land[i]) * 3 + u16::from(palette.ink[i])) / 4) as u8
             });
+            let mix = |from: [u8; 4], to: [u8; 4], weight: f32| {
+                std::array::from_fn(|i| {
+                    (from[i] as f32 + (to[i] as f32 - from[i] as f32) * weight).round() as u8
+                })
+            };
+            let street = |class: &str| match class {
+                "motorway" | "trunk" | "primary" => (1.5, mix(palette.roads, palette.ink, 0.26)),
+                "secondary" | "tertiary" => (1.18, mix(palette.roads, palette.ink, 0.10)),
+                "path" | "footway" | "track" | "cycleway" | "steps" => {
+                    (0.34, mix(palette.roads, palette.land, 0.43))
+                }
+                "service" | "living_street" => (0.62, mix(palette.roads, palette.land, 0.24)),
+                _ => (1., palette.roads),
+            };
             for (name, c, line) in [
                 ("land", palette.nature, 0.),
                 ("sites", palette.land, 0.),
@@ -419,7 +454,7 @@ impl Frame {
                 ("streets", palette.roads, 2.),
                 ("bridges", palette.roads, 3.),
                 ("ferries", palette.roads, 1.),
-                ("boundaries", palette.ink, 0.5),
+                ("boundaries", mix(palette.ink, palette.land, 0.7), 0.5),
                 ("place_labels", palette.ink, 0.),
                 ("street_labels", palette.ink, 0.),
                 ("pois", palette.ink, 0.),
@@ -434,8 +469,18 @@ impl Frame {
                 let Some(layer) = tile_data.layers.iter().find(|l| l.name == name) else {
                     continue;
                 };
-                let fill = paint(c);
                 for f in &layer.features {
+                    let (weight, c) = if matches!(name, "streets" | "bridges") {
+                        street(
+                            &f.properties
+                                .get("class")
+                                .map(ToString::to_string)
+                                .unwrap_or_default(),
+                        )
+                    } else {
+                        (1., c)
+                    };
+                    let fill = paint(c);
                     let mut path = PathBuilder::new();
                     match &f.geometry {
                         MvtGeometry::Point(points)
@@ -517,7 +562,9 @@ impl Frame {
                                         .get("width")
                                         .and_then(|v| v.to_string().parse::<f32>().ok())
                                         .filter(|m| (0.2..=100.).contains(m))
-                                        .map_or(line * stroke_scale, |m| m / metres_per_px as f32)
+                                        .map_or(line * weight * stroke_scale, |m| {
+                                            m / metres_per_px as f32
+                                        })
                                 } else {
                                     line
                                 };
@@ -538,7 +585,7 @@ impl Frame {
                                         line_cap: tiny_skia::LineCap::Round,
                                         ..Default::default()
                                     },
-                                    Transform::identity(),
+                                    transform,
                                     Some(&mask),
                                 );
                             }
@@ -597,7 +644,7 @@ impl Frame {
                                     &path,
                                     &fill,
                                     FillRule::EvenOdd,
-                                    Transform::identity(),
+                                    transform,
                                     Some(&mask),
                                 );
                             }

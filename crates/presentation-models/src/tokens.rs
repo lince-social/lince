@@ -149,10 +149,10 @@ tokens! {
     ControlsCornerTransparency, "Controls corner transparency", Number(0.0), Number(0.0), Some((0.0,100.0));
     GridSpacing, "Grid spacing", Number(32.0), Number(32.0), Some((8.0,128.0));
     GridThickness, "Grid thickness", Number(1.0), Number(1.0), Some((0.5,4.0));
-    MapWater, "Map water", Rgba([37,71,109,255]), Rgba([156,206,235,255]), None;
-    MapGreen, "Map vegetation", Rgba([40,67,57,255]), Rgba([187,226,185,255]), None;
-    MapRoad, "Map roads", Rgba([173,180,198,255]), Rgba([133,127,120,255]), None;
-    MapBuilding, "Map footprints", Rgba([76,75,85,255]), Rgba([210,204,196,255]), None;
+    MapWater, "Map water", Rgba([38,76,104,255]), Rgba([156,206,235,255]), None;
+    MapGreen, "Map vegetation", Rgba([39,66,57,255]), Rgba([187,226,185,255]), None;
+    MapRoad, "Map roads", Rgba([97,110,129,255]), Rgba([173,167,157,255]), None;
+    MapBuilding, "Map footprints", Rgba([50,54,64,255]), Rgba([219,213,205,255]), None;
     MapRoute, "Map itinerary and stops", Rgba([245,185,74,255]), Rgba([122,45,181,255]), None;
     MapLive, "Map live location", Rgba([75,236,184,255]), Rgba([0,112,82,255]), None;
     Hover, "Hover highlight", Rgba([30, 30, 33, 255]), Rgba([237, 240, 244, 255]), None;

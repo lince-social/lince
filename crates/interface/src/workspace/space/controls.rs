@@ -359,7 +359,7 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                 SUB,
                 &format!("Look sensitivity  {:.2}×", h.sensitivity.get()),
             );
-            for (label, step) in [("−", 0.8), ("+", 1.25)] {
+            for (label, step) in [("Look −", 0.8), ("Look +", 1.25)] {
                 button(w, row, label, h, move |h, w| {
                     h.sensitivity
                         .set((h.sensitivity.get() * step).clamp(0.25, 3.));

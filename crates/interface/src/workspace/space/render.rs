@@ -941,8 +941,7 @@ fn earth_mesh(
     let mut sources = std::collections::HashSet::new();
     let mut names = Vec::new();
     let mut vector_count = 0usize;
-    let mut details = Vec::<Vertex>::new();
-    let mut triangles = Vec::new();
+    let mut symbols = 0;
     let [width, height] = view.size.map(f64::from);
     let focal = height * 0.5 / (fov.to_radians() * 0.5).tan();
     let point = |p: lince_map::Coordinate| {
@@ -968,30 +967,32 @@ fn earth_mesh(
             let d = point(centre).length().max(0.1);
             let projected = 40_075_017. * centre.latitude.to_radians().cos() * focal
                 / (d * f64::from(1u32 << parent.z));
-            let level = if orbital && i >= 8 && projected > 80. {
-                1
-            } else if i < 8 || projected > 176. {
-                0
-            } else if projected > 80. {
-                1
-            } else if projected > 40. {
-                2
+            let target = if projected > 335. && (!city || i < 3) && !orbital {
+                512
+            } else if projected > 155. || i < 3 {
+                256
+            } else if projected > 72. {
+                128
+            } else if projected > 32. {
+                64
             } else {
-                3
+                32
             };
             let allowance = if orbital {
                 192000 + i.min(64) * 1250
             } else {
                 185000 + i.min(64) * 1100
             };
-            std::iter::once(&data.pixels)
-                .chain(data.smaller.iter())
-                .skip(level)
+            data.pages
+                .iter()
+                .skip_while(|page| {
+                    page.len() > target * target * 4 / 3 && !pages.contains(&page.as_ptr())
+                })
                 .find(|pixels| {
                     !pixels.is_empty()
                         && (pages.contains(&pixels.as_ptr())
                             || vertices + pixels.len().div_ceil(7) < allowance
-                            || pixels.len() == 1024 && vertices < 284000)
+                            || pixels.len() == 1365 && vertices < 264000)
                 })
         });
         let shared = texture.is_some_and(|t| pages.contains(&t.as_ptr()));
@@ -1186,7 +1187,7 @@ fn earth_mesh(
             let centre = point(patch.at(0.5, 0.5));
             let tile_size =
                 40_075_017. * plan.origin.latitude.to_radians().cos() / f64::from(1u32 << patch.z);
-            if tile_size * focal > 310. * centre.length() && vector_count < 38000 {
+            if tile_size * focal > 690. * centre.length() && vector_count < 38000 {
                 let first = points.len();
                 let count = faces.len();
                 let room = (299900usize).saturating_sub(vertices + first);
@@ -1205,9 +1206,11 @@ fn earth_mesh(
                     for id in &mut faces[count..] {
                         *id += first as u32;
                     }
-                    texels = Default::default();
-                    for p in &mut points {
-                        p.colour = map.theme[0] | 0xff000000;
+
+                    if !texels.is_empty() {
+                        for v in &mut draped {
+                            v.colour &= 0x00ff_ffff;
+                        }
                     }
                     vector_count += draped.len();
                     points.extend(draped);
@@ -1258,137 +1261,189 @@ fn earth_mesh(
         }
         None
     };
-    for (parent, tile) in names {
-        if labels.len() >= 32 || details.len() >= 42000 {
+    let mut candidates = names
+        .into_iter()
+        .flat_map(|(p, t)| t.labels.iter().map(move |l| (p, l)))
+        .collect::<Vec<_>>();
+    candidates.sort_by_key(|(_, l)| (l.symbol, l.road.is_road()));
+    'label: for (parent, l) in candidates {
+        if labels.len() >= 42 || vertices >= 299800 {
             break;
         }
-        'label: for l in &tile.labels {
-            let c = parent.at(l.at[0] as f64 / 256., l.at[1] as f64 / 256.);
-            if !painted(&globe, c) {
-                continue;
-            }
-            let Some(p) = surface(c) else { continue };
-            if p.z >= 0. || p.length() > plan.range.min(18000.) || h.doors.obscures(&s, p) {
-                continue;
-            }
-            if labels.iter().any(|(name, _)| name == &l.name) {
-                continue;
-            }
-            let up = (p - plan.frame.trans).normalize_or_zero();
-            let cosine = (-up.dot(p.normalize_or_zero())).max(0.);
-            let metre =
-                40_075_017. * c.latitude.to_radians().cos() / f64::from(1u32 << parent.z) / 256.;
-            let size = (metre * if l.symbol { 11. } else { 14. }).min(26. * -p.z / focal);
-            let pixels = size * focal / -p.z;
-            if cosine * pixels < 7. || details.len() > 42000 {
-                continue;
-            }
-            let em = size / metre;
-            let length = l.name.chars().count() as f64 * 0.28 * em;
-            if !l.road.fits((length * 0.85) as f32) {
-                continue;
-            }
-            let site = |dx: f64, dy: f64| {
-                let [u, v] = l.offset(dx, dy, em);
-                parent.at(u / 256., v / 256.)
-            };
-            let mut rect = [
-                f64::INFINITY,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::NEG_INFINITY,
-            ];
-            let half = size * 0.55 / metre;
-            if [
-                [0., 0.],
-                [-length, -half],
-                [-length, half],
-                [-length * 0.5, -half],
-                [-length * 0.5, half],
-                [length * 0.5, -half],
-                [length * 0.5, half],
-                [length, half],
-                [length, -half],
-            ]
-            .into_iter()
-            .any(|[along, across]| {
-                let q = site(along, across);
-                let Some(d) = surface(q) else { return true };
-                if d.z >= -0.05 || !painted(&globe, q) || h.doors.obscures(&s, d) {
-                    return true;
+        if l.symbol && (parent.z < 16 || symbols >= 6) {
+            continue;
+        }
+        let c = parent.at(l.at[0] as f64 / 256., l.at[1] as f64 / 256.);
+        if !painted(&globe, c) {
+            continue;
+        }
+        let Some(p) = surface(c) else { continue };
+        if p.z >= 0. || p.length() > plan.range.min(18000.) || h.doors.obscures(&s, p) {
+            continue;
+        }
+        if labels.iter().any(|(name, _)| name == &l.name) {
+            continue;
+        }
+        let up = (p - plan.frame.trans).normalize_or_zero();
+        let cosine = (-up.dot(p.normalize_or_zero())).max(0.);
+        let metre =
+            40_075_017. * c.latitude.to_radians().cos() / f64::from(1u32 << parent.z) / 256.;
+        let target = if l.symbol {
+            13.
+        } else if l.road.is_road() {
+            15.
+        } else {
+            18.
+        };
+        let pixels = (metre * focal / -p.z * target).clamp(0., target * 1.12);
+        if cosine * pixels < 9.0 || pixels < 12.0 {
+            continue;
+        }
+        let size = pixels * -p.z / focal;
+        let em = size / metre;
+        let colour = if l.symbol {
+            map.symbol_ink()
+        } else {
+            map.theme[1]
+        } | 0xff000000;
+        let halo = map.theme[0] | 0xff000000;
+        let text = {
+            let mut cache = map.glyphs.borrow_mut();
+            let key = (l.name.clone(), colour, halo);
+            if let Some(t) = cache.get(&key) {
+                t.clone()
+            } else {
+                if cache.len() >= 96 {
+                    cache.clear();
                 }
-                let x = width * 0.5 - d.x * focal / d.z;
-                let y = height * 0.5 + d.y * focal / d.z;
-                if x < 2. || x > width - 2. || y < 2. || y > height - 2. {
-                    return true;
-                }
-                rect[0] = rect[0].min(x - 4.);
-                rect[1] = rect[1].min(y - 3.);
-                rect[2] = rect[2].max(x + 4.);
-                rect[3] = rect[3].max(y + 3.);
-                (1..12).any(|j| {
-                    let [lat, lon, alt] = plan
-                        .body
-                        .geographic(plan.frame.inverse().apply(d * (j as f64 / 12.)));
-                    alt + 0.12 < map.height(&s, &field, lat, lon)
-                })
-            }) || labels
-                .iter()
-                .any(|(_, r)| r[0] < rect[2] && rect[0] < r[2] && r[1] < rect[3] && rect[1] < r[3])
-            {
-                continue;
+                let Some(t) = lince_map::vector::caption(&l.name, colour, halo) else {
+                    continue;
+                };
+                let text = Arc::new(t);
+                cache.insert(key, text.clone());
+                text
             }
-            let text = {
-                let mut cache = map.glyphs.borrow_mut();
-                if cache.len() > 128 {
-                    cache.clear()
-                }
-                cache
-                    .entry(l.name.clone())
-                    .or_insert_with(|| Arc::new(lince_map::vector::lettering(&l.name)))
-                    .clone()
-            };
-            let start = details.len() as u32;
-            let colour = if l.symbol { map.theme[2] } else { map.theme[1] } | 0xff000000;
-            let bias =
-                ((0.06 * size).clamp(0.044, 3.0) / p.length()).max(MAP_BIAS_LIMIT + MAP_BIAS);
-            for &([u, v], _) in &text.vertices {
-                let xy = site(u as f64 * size / metre, v as f64 * size / metre);
-                let Some(ground) = surface(xy) else {
-                    details.truncate(start as usize);
+        };
+        let length = text.em[0] * 0.5 * em;
+        if !l.road.fits(length as f32) {
+            continue;
+        }
+        let coord = |x: f64, y: f64| {
+            let [u, v] = l.offset(x, y, em);
+            parent.at(u / 256., v / 256.)
+        };
+        let (Some(left), Some(right)) = (surface(coord(-length, 0.)), surface(coord(length, 0.)))
+        else {
+            continue;
+        };
+        let flip = if left.x * right.z < right.x * left.z {
+            -1.
+        } else {
+            1.
+        };
+        let site = |dx: f64, dy: f64| coord(dx * flip, dy * flip);
+        let mut rect = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        let half = em * 0.5 * text.em[1];
+        if [
+            [0., 0.],
+            [-length, -half],
+            [-length, half],
+            [-length * 0.5, -half],
+            [-length * 0.5, half],
+            [length * 0.5, -half],
+            [length * 0.5, half],
+            [length, half],
+            [length, -half],
+        ]
+        .into_iter()
+        .any(|[along, across]| {
+            let q = site(along, across);
+            let Some(d) = surface(q) else { return true };
+            if d.z >= -0.05 || !painted(&globe, q) || h.doors.obscures(&s, d) {
+                return true;
+            }
+            let x = width * 0.5 - d.x * focal / d.z;
+            let y = height * 0.5 + d.y * focal / d.z;
+            if x < 2. || x > width - 2. || y < 2. || y > height - 2. {
+                return true;
+            }
+            rect[0] = rect[0].min(x - 4.);
+            rect[1] = rect[1].min(y - 3.);
+            rect[2] = rect[2].max(x + 4.);
+            rect[3] = rect[3].max(y + 3.);
+            (1..12).any(|j| {
+                let [lat, lon, alt] = plan
+                    .body
+                    .geographic(plan.frame.inverse().apply(d * (j as f64 / 12.)));
+                alt + 0.12 < map.height(&s, &field, lat, lon)
+            })
+        }) || labels
+            .iter()
+            .any(|(_, r)| r[0] < rect[2] && rect[0] < r[2] && r[1] < rect[3] && rect[1] < r[3])
+        {
+            continue;
+        }
+        let bias = ((0.06 * size).clamp(0.044, 3.) / p.length()).max(MAP_BIAS_LIMIT + MAP_BIAS);
+        let steps = (text.em[0] * 2.).ceil().clamp(4., 64.) as u32;
+        let mut details = Vec::with_capacity((steps as usize + 1) * 2);
+        let mut triangles = Vec::with_capacity(steps as usize * 12);
+        for k in 0..=steps {
+            let u = f64::from(k) / f64::from(steps);
+            for v in [0., 1.] {
+                let xy = site((2. * u - 1.) * length, (2. * v - 1.) * half);
+                let Some(q) = surface(xy) else {
                     continue 'label;
                 };
-                let q = ground * (1. - bias);
                 details.push(Vertex {
-                    pos: (q / view.metres_per_unit).as_vec3().to_array(),
-                    colour,
+                    pos: (q * ((1. - bias) / view.metres_per_unit))
+                        .as_vec3()
+                        .to_array(),
+                    uv: [u as f32, v as f32],
+                    colour: u32::MAX,
                     ..Default::default()
                 });
             }
-            for t in text.indices.chunks_exact(3) {
-                let [a, b, c] = [t[0], t[1], t[2]].map(|i| i + start);
-                triangles.extend([a, b, c, c, b, a]);
-            }
-            labels.push((l.name.clone(), rect));
-            if labels.len() == 32 {
-                break;
+            if k > 0 {
+                let a = 2 * k - 2;
+                triangles.extend_from_slice(&[
+                    a,
+                    a + 1,
+                    a + 2,
+                    a + 2,
+                    a + 1,
+                    a + 3,
+                    a + 2,
+                    a + 1,
+                    a,
+                    a + 3,
+                    a + 1,
+                    a + 2,
+                ]);
             }
         }
-    }
-    if !triangles.is_empty()
-        && indices + triangles.len() < MAX_INDICES
-        && vertices + details.len() < 299999
-    {
+        let cost = details.len() + text.texels.len().div_ceil(7);
+        if vertices + cost > 299900 || indices + triangles.len() > MAX_INDICES {
+            continue;
+        }
+        vertices += cost;
         indices += triangles.len();
-        vertices += details.len();
         instances.push(ScaleInstance {
+            texels: text.texels.clone(),
             mesh: Arc::new(ScaleMesh {
                 vertices: details.into(),
                 indices: triangles.into(),
             }),
-            index: u32::MAX - 2,
+            index: u32::MAX - 16 - labels.len() as u32,
+            tint: 0xfeffffff,
             ..instances[0].clone()
         });
+        labels.push((l.name.clone(), rect));
+        symbols += usize::from(l.symbol);
     }
     {
         let path_point = |c: lince_map::Coordinate| {

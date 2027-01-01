@@ -334,20 +334,63 @@ fn fs_atom(in: AtomOut) -> Surface {
     return Surface(vec4<f32>(in.tint_depth.rgb * intensity, 1.0), min(1.0, in.clip.z + z * in.tint_depth.w));
 }
 
-fn map_colour(in: WorldOut, start: u32) -> vec4<f32> {
-    let level = start >> 29u;
-    let size = select(vec2<u32>(256u >> level), vec2<u32>(1024u,512u), level == 4u);
-    let p = clamp(in.uv * vec2<f32>(size) - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(size) - vec2<f32>(1.0));
+fn map_bilinear(start: u32, size: vec2<u32>, uv: vec2<f32>) -> vec4<f32> {
+    let p = clamp(uv * vec2<f32>(size) - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(size) - vec2<f32>(1.0));
     let a = vec2<u32>(p);
     let b = min(a + vec2<u32>(1u), size - vec2<u32>(1u));
-    let r = (start & 0x1fffffffu) + a.y * size.x;
-    let s = (start & 0x1fffffffu) + b.y * size.x;
+    let r = start + a.y * size.x;
+    let s = start + b.y * size.x;
     let f = fract(p);
-    let lo = mix(unpack_srgb8(vertices[r+a.x]), unpack_srgb8(vertices[r+b.x]), f.x);
-    let hi = mix(unpack_srgb8(vertices[s+a.x]), unpack_srgb8(vertices[s+b.x]), f.x);
-    let sample_rgb = mix(lo.rgb, hi.rgb, f.y);
-    let regional = mix(in.colour.rgb, sample_rgb, in.colour.a);
-    return vec4<f32>(select(regional, sample_rgb * in.colour.rgb, level == 4u), 1.0);
+    let lo = mix(unpack4x8unorm(vertices[r+a.x]), unpack4x8unorm(vertices[r+b.x]), f.x);
+    let hi = mix(unpack4x8unorm(vertices[s+a.x]), unpack4x8unorm(vertices[s+b.x]), f.x);
+    return mix(lo,hi,f.y);
+}
+
+fn map_mip(start: u32, side: u32, level: u32, uv: vec2<f32>) -> vec3<f32> {
+    let n = max(1u, side >> level);
+    let offset = (side*side - n*n)*4u/3u;
+    return map_bilinear(start+offset, vec2<u32>(n), uv).rgb;
+}
+
+fn map_colour(in: WorldOut, start: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let mode = start >> 29u;
+    var rgb: vec3<f32>;
+    if mode == 6u {
+        let size = vec2<u32>(((start >> 22u) & 127u)*8u, 48u);
+        let base = start & 0x3fffffu;
+        let a = (dx+dy)*0.25;
+        let b = (dx-dy)*0.25;
+        let c = (map_bilinear(base,size,in.uv+a)+map_bilinear(base,size,in.uv-a)
+               + map_bilinear(base,size,in.uv+b)+map_bilinear(base,size,in.uv-b))*0.25;
+        return vec4<f32>(srgb_to_linear(c.rgb / max(c.a,0.001))*c.a,c.a);
+    } else if mode == 5u {
+        if in.colour.a == 0.0 { return vec4<f32>(in.colour.rgb,1.0); }
+        let power = (start >> 24u) & 15u;
+        let side = 1u << power;
+        let base = start & 0xffffffu;
+        let major = select(dx,dy,dot(dx,dx)<dot(dy,dy));
+        let longest = length(major);
+        let minor = abs(dx.x*dy.y-dy.x*dx.y) / max(1e-8,longest);
+        let footprint = max(1.0/f32(side),max(minor,longest*0.25));
+        let lod = clamp(log2(footprint*f32(side)),0.0,f32(power));
+        let count = clamp(u32(ceil(longest/footprint)),1u,4u);
+        var total = vec3<f32>(0.0);
+        for (var i=0u; i<count; i++) {
+            let uv = in.uv + major*((f32(i)+0.5)/f32(count)-0.5);
+            let low = map_mip(base,side,u32(lod),uv);
+            if fract(lod) > 0.01 {
+                total += mix(low,map_mip(base,side,u32(lod)+1u,uv),fract(lod));
+            } else {
+                total += low;
+            }
+        }
+        rgb = srgb_to_linear(total/f32(count));
+    } else {
+        let size = select(vec2<u32>(256u >> mode),vec2<u32>(1024u,512u),mode==4u);
+        rgb = srgb_to_linear(map_bilinear(start & 0x1fffffffu,size,in.uv).rgb);
+    }
+    let regional = mix(in.colour.rgb, rgb, in.colour.a);
+    return vec4<f32>(select(regional, rgb * in.colour.rgb, mode == 4u), 1.0);
 }
 
 @fragment
@@ -358,7 +401,7 @@ fn fs_main(in: WorldOut) -> Surface {
     let upp = grid_units_per_pixel(in.rel.xy);
     let o = objects[in.object];
     if (o.material_flags & 16777216u) != 0u {
-        return Surface(map_colour(in,o.lights),in.clip.z);
+        return Surface(map_colour(in,o.lights,duvdx,duvdy),in.clip.z);
     }
     let m = materials[o.material_flags & 0xFFFFu];
     let world_q = view.ground.yz + in.rel.xy;
@@ -380,7 +423,9 @@ fn fs_main(in: WorldOut) -> Surface {
 @fragment
 fn fs_scale_opaque(in: WorldOut) -> @location(0) vec4<f32> {
     let o = objects[in.object];
-    if (o.material_flags & 16777216u) != 0u { return map_colour(in,o.lights); }
+    let dx = dpdx(in.uv);
+    let dy = dpdy(in.uv);
+    if (o.material_flags & 16777216u) != 0u { return map_colour(in,o.lights,dx,dy); }
     if (o.material_flags & 65535u) == 1u { return in.colour; }
     let m = materials[0];
     let base = m.base * in.colour;

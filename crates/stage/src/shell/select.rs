@@ -546,7 +546,12 @@ impl<H: Host> Stage<H> {
         self.seat.bindings.set_global(commands);
     }
 
+    #[cfg(test)]
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
+        self.bound_key_at(keysym, pressed, false, mods, crate::time::now_ns())
+    }
+
+    pub(crate) fn bound_key_at(&mut self, keysym: Keysym, pressed: bool, repeat: bool, mods: Mods, time: u64) -> bool {
         if self.record_key(keysym, pressed, mods) {
             return true;
         }
@@ -607,7 +612,7 @@ impl<H: Host> Stage<H> {
             return false;
         };
         if let Some(bit) = lince_wire::screen::command::camera_bit(cmd) {
-            return pressed && self.camera_key_pressed(keysym, bit);
+            return pressed && self.camera_key_pressed(keysym, bit, time, repeat);
         }
         if pressed {
             if self.screenshot_key(cmd) {

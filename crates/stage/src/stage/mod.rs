@@ -2061,7 +2061,7 @@ impl<H: Host> Stage<H> {
     ) {
         #[cfg(feature = "measure")]
         let t_stage = now_ns();
-        if !self.session_locked && self.bound_key(keysym, pressed, mods) {
+        if !self.session_locked && self.bound_key_at(keysym, pressed, repeat, mods, t_dev) {
             self.input_seq += 1;
             return;
         }

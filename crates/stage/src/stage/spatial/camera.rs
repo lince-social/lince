@@ -827,48 +827,81 @@ impl<H: Host> Stage<H> {
         let jumps = std::mem::take(&mut self.spatial.area_jumps);
         let mut changed = false;
         for jump in jumps {
-            let Some(view) = self.shell.views.get(jump.view as usize) else {
-                continue;
-            };
-            if view.workspace != jump.from || !self.is_spatial(jump.view) {
-                continue;
-            }
-            let mut camera = jump.camera;
-            let target_world = if jump.from == jump.to {
-                self.spatial.view(jump.view).map(|view| view.world)
-            } else {
-                self.shell
-                    .workspaces
-                    .get(jump.to as usize)
-                    .and_then(|ws| ws.spatial.map(|entry| entry.world))
-            };
-            if let Some(colliders) = target_world
-                .and_then(|world| self.spatial.worlds.get(world))
-                .and_then(|world| world.colliders.as_deref())
+            if self.shell.views.get(jump.view as usize).is_some_and(|v| v.workspace == jump.from)
+                && self.is_spatial(jump.view)
             {
-                let Some(centre) = clear_start(colliders, camera.pos, camera.forward(), None)
-                else {
-                    continue;
-                };
-                camera.pos = centre;
+                changed |= self.apply_area_jump(jump);
             }
-            if jump.to != jump.from && !self.set_view_workspace(jump.view, jump.to) {
-                continue;
-            }
-            if let Some(sv) = self.spatial.view_mut(jump.view) {
-                camera.aspect = sv.camera.aspect;
-                sv.ctl.linear = jump.linear;
-                sv.ctl.angular = jump.angular;
-                sv.ctl.level_roll = jump.level_roll;
-                sv.ctl.last_clear = None;
-                sv.ctl.clear_at = None;
-                self.set_spatial_camera(jump.view, camera);
-            } else if let Some((_, zoom)) = self.view_camera(jump.view) {
-                self.set_camera(jump.view, [camera.pos.x, camera.pos.y], zoom);
-            }
-            changed = true;
         }
         changed
+    }
+
+    pub fn enter_workspace_at(
+        &mut self,
+        view: u32,
+        from: u8,
+        to: u8,
+        position: [f64; 3],
+    ) -> bool {
+        if !position.into_iter().all(f64::is_finite)
+            || self.shell.views.get(view as usize).is_none_or(|v| v.workspace != from)
+        {
+            return false;
+        }
+        let Some(mut camera) = self.workspace_spatial_camera(to) else {
+            if !self.set_view_workspace(view, to) {
+                return false;
+            }
+            self.set_camera(view, [position[0], position[1]], 1.);
+            return true;
+        };
+        camera.pos = DVec3::from_array(position);
+        self.apply_area_jump(AreaJump {
+            view,
+            from,
+            to,
+            camera,
+            linear: DVec3::ZERO,
+            angular: DVec3::ZERO,
+            level_roll: false,
+        })
+    }
+
+    fn apply_area_jump(&mut self, jump: AreaJump) -> bool {
+        let mut camera = jump.camera;
+        let target_world = if jump.from == jump.to {
+            self.spatial.view(jump.view).map(|view| view.world)
+        } else {
+            self.shell
+                .workspaces
+                .get(jump.to as usize)
+                .and_then(|ws| ws.spatial.map(|entry| entry.world))
+        };
+        if let Some(colliders) = target_world
+            .and_then(|world| self.spatial.worlds.get(world))
+            .and_then(|world| world.colliders.as_deref())
+        {
+            let Some(centre) = clear_start(colliders, camera.pos, camera.forward(), None)
+            else {
+                return false;
+            };
+            camera.pos = centre;
+        }
+        if jump.to != jump.from && !self.set_view_workspace(jump.view, jump.to) {
+            return false;
+        }
+        if let Some(sv) = self.spatial.view_mut(jump.view) {
+            camera.aspect = sv.camera.aspect;
+            sv.ctl.linear = jump.linear;
+            sv.ctl.angular = jump.angular;
+            sv.ctl.level_roll = jump.level_roll;
+            sv.ctl.last_clear = None;
+            sv.ctl.clear_at = None;
+            self.set_spatial_camera(jump.view, camera);
+        } else if let Some((_, zoom)) = self.view_camera(jump.view) {
+            self.set_camera(jump.view, [camera.pos.x, camera.pos.y], zoom);
+        }
+        true
     }
 
     pub(crate) fn spatial_may_leave_edit(&mut self, workspace: u8) -> bool {

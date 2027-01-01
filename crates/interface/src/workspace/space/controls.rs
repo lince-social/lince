@@ -1407,6 +1407,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
     let row = look::row(w, panel, 4.);
     let lat = look::input(w, row, Layout::default().w(Fixed(88.)), "Latitude", "", 18);
     let lon = look::input(w, row, Layout::default().w(Fixed(88.)), "Longitude", "", 18);
+    let height = look::input(w, row, Layout::default().w(Fixed(92.)), "Clearance m", "", 14);
     button(w, row, "Go", h, move |h, w| {
         let coord = |n| {
             w.field_text(n)
@@ -1419,7 +1420,13 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             && a.abs() <= 90.
             && b.abs() <= 180.
         {
-            h.goto(w, a, b, 1800., Travel::Orbit);
+            if w.field_text(height).is_none_or(|text| text.trim().is_empty()) {
+                h.goto(w, a, b, 1800., Travel::Orbit);
+            } else if let Some(z) = coord(height).filter(|z| (1.68..=100_000_000.).contains(z)) {
+                h.goto(w, a, b, z, if z == 1.68 { Travel::Walk } else { Travel::Fly });
+            } else {
+                w.set(h.message, "Clearance must be 1.68–100,000,000 metres. Leave it empty for orbit.".into());
+            }
         } else {
             w.set(h.message, "Enter a valid latitude and longitude".into());
         }

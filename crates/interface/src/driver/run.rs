@@ -1121,6 +1121,11 @@ impl Run<'_> {
     }
 
     fn key(&mut self, chord: &str) -> Told {
+        if let Some((first, second)) = chord.split_once(',')
+            && first == second
+        {
+            return self.key_edges(first, &[true, false, true, false]);
+        }
         self.key_edges(chord, &[true, false])
     }
 

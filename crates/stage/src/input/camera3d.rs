@@ -134,7 +134,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn camera_key_pressed(&mut self, keysym: Keysym, bit: u16) -> bool {
+    pub(crate) fn camera_key_pressed(&mut self, keysym: Keysym, bit: u16, time: Ns, repeat: bool) -> bool {
         if self.seat.ime.is_some() {
             self.camera_keys_released();
             return false;
@@ -150,17 +150,17 @@ impl<H: Host> Stage<H> {
         if c.held == 0 {
             c.since = now_ns();
         }
-        if c.keys.iter().any(|&(key, _)| key == k) {
+        if repeat || c.keys.iter().any(|&(key, _)| key == k) {
             return true;
         }
         let first = c.held & bit == 0;
         c.keys.push((k, bit));
         c.held |= bit;
         if first && Some(bit) == command::camera_bit(command::CAMERA_FORWARD) {
-            c.sprint = c.taps.press(0, now_ns());
+            c.sprint = c.taps.press(0, time);
         }
         if first && Some(bit) == command::camera_bit(command::CAMERA_JUMP) {
-            if c.taps.press(1, now_ns()) {
+            if c.taps.press(1, time) {
                 c.jump = false;
                 self.toggle_flight(view);
                 let input = self.camera_input_for(view);

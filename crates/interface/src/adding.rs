@@ -165,6 +165,13 @@ enum Job {
         item: Option<ItemId>,
         output: Option<u8>,
     },
+    Arrive {
+        from: Pid,
+        to: Pid,
+        output: u8,
+        position: [f64; 3],
+        poster: Poster,
+    },
     Order(Vec<Pid>),
     Create {
         load: Box<crate::spaces::Load>,
@@ -509,6 +516,10 @@ impl Adder {
 
     pub fn show(&self, workspace: Pid, item: Option<ItemId>, output: Option<u8>) -> bool {
         self.job(Job::Show { workspace, item, output })
+    }
+
+    pub fn arrive(&self, from: Pid, to: Pid, output: u8, position: [f64; 3], poster: Poster) -> bool {
+        self.job(Job::Arrive { from, to, output, position, poster })
     }
 
     pub fn order(&self, order: Vec<Pid>) -> bool {
@@ -1810,6 +1821,22 @@ impl Ext {
                 }
                 Job::Show { workspace, item, output } => {
                     self.spaces.show(stage, workspace, item, output);
+                }
+                Job::Arrive { from, to, output, position, poster } => {
+                    let entered = if let (Some(view), Some(source), Some(target)) = (
+                        stage.canvas_view(usize::from(output)),
+                        self.spaces.stage_of(from),
+                        self.spaces.stage_of(to),
+                    ) {
+                        stage.enter_workspace_at(view, source, target, position)
+                    } else {
+                        false
+                    };
+                    if !entered {
+                        poster.post(|w: &mut World| {
+                            w.notices.push("This entrance has no accessible landing.".into());
+                        });
+                    }
                 }
                 Job::Order(order) => self.spaces.set_order(stage, &order),
                 Job::Create {

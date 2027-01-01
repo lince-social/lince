@@ -362,24 +362,10 @@ impl Surface {
                 }
             }
             self.remember();
-            crate::workspace::show(w, dest);
-            if target.is_none()
-                && let Some(all) = w.ext::<Surfaces>()
-                && let Some(r) = all
-                    .returns
-                    .borrow()
-                    .iter()
-                    .find(|r| r.source == self.pid && r.dest == dest && r.door.site == e.site)
-            {
-                let [x, y, _] = e.arrival;
-                w.camera(
-                    r.item,
-                    lince_wire::screen::CameraOp::Frame {
-                        rect: [x - 320., y - 240., 640., 480.],
-                        margin: 0.1,
-                        max_zoom: 1.,
-                    },
-                );
+            if target.is_some() {
+                crate::workspace::show(w, dest);
+            } else if !sh.adder.arrive(self.pid, dest, w.location.output, e.arrival, w.poster()) {
+                w.set(self.message, "Cannot reach this workspace.".into());
             }
         } else if e.target == "square" {
             let source = self.pid;

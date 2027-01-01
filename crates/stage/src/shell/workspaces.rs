@@ -1052,6 +1052,26 @@ impl<H: Host> Stage<H> {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_one_way_entry_lands_without_a_return_item_and_discards_stale_handoffs() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let source = s.add_workspace();
+            let target = s.add_workspace();
+            let view = s.add_view(0, source);
+            let landing = [1315., -847., 200.];
+            assert!(!s.enter_workspace_at(view, source, target, [f64::NAN; 3]));
+            assert_eq!(s.shown_workspace(0), Some(source));
+            assert!(s.enter_workspace_at(view, source, target, landing));
+            assert_eq!(s.shown_workspace(0), Some(target));
+            assert!(!s.enter_workspace_at(view, source, target, [0.; 3]));
+            assert_eq!(s.view_camera(view), Some(([1315., -847.], 1.)));
+        }).unwrap();
+        stage.stop().unwrap();
+    }
+
     #[test]
     fn a_slide_splits_the_output_and_the_two_views_meet_where_the_canvas_ends() {
         let full = IRect::from_size(800, 600);

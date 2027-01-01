@@ -27,7 +27,7 @@ snapshot "clock"
 click button "Fly"
 settle 0.5
 press Space
-settle 0.9
+sleep 0.9
 release Space
 settle 0.4
 snapshot "clock-from-above"

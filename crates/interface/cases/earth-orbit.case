@@ -1,0 +1,65 @@
+case earth_planet
+tags workspace scale
+output 1600x1200
+timeout 160
+patience 20
+data "earth-planet-workspace"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Earth.sandbox"
+wait for button "Add Earth to my workspaces"
+click button "Add Earth to my workspaces"
+edit off
+click button "Earth settings"
+wait for label "Spatial position" value "*Walk*"
+click button "Layers"
+click button "Use local data only"
+wait for button "Enable visible downloads"
+click button "Close"
+click button "Earth settings"
+click button "Destinations"
+click button "‹"
+click button "‹"
+click button "‹"
+click button "09   Earth"
+click button "Earth settings"
+wait for label "Spatial position" value "09 / 32*Orbit*"
+click button "Close"
+settle 1.5
+snapshot "globe"
+click button "Earth settings"
+click button "Destinations"
+click button "10   South America"
+click button "Earth settings"
+wait for label "Spatial position" value "10 / 32*Orbit*"
+click button "Close"
+settle 1.5
+snapshot "continent"
+click button "Earth settings"
+click button "Destinations"
+click button "11   Brazil"
+click button "Earth settings"
+wait for label "Spatial position" value "11 / 32*Orbit*"
+click button "Close"
+settle 1.5
+snapshot "country"
+click button "Earth settings"
+click button "Destinations"
+click button "12   Rio Grande do Sul"
+click button "Earth settings"
+wait for label "Spatial position" value "12 / 32*Orbit*"
+click button "Close"
+settle 1.5
+snapshot "state"
+click button "Earth settings"
+click button "Destinations"
+click button "13   Porto Alegre"
+click button "Earth settings"
+wait for label "Spatial position" value "13 / 32*Orbit*"
+click button "Close"
+settle 1.5
+snapshot "city"
+tree

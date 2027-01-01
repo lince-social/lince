@@ -20,15 +20,31 @@ fn pack(c: Colour) -> u32 {
     u32::from_le_bytes([c.x as u8, c.y as u8, c.z as u8, 255])
 }
 
+fn texture_mix(background: Colour, weight: f64) -> u32 {
+    let [r, g, b, _] = pack(background).to_le_bytes();
+    u32::from_le_bytes([r, g, b, (255. * weight.clamp(0., 1.)).round() as u8])
+}
+
+fn overview_weight(clearance: f64, facing: f64, border: f64) -> f64 {
+    let smooth = |v: f64| {
+        let x = v.clamp(0., 1.);
+        x * x * (3. - 2. * x)
+    };
+    let altitude = smooth((6_000_000. - clearance) / 3_000_000.);
+    altitude * smooth(facing / 0.48) * smooth(border * 6.)
+}
+
 fn atmosphere(vertices: &mut [Vertex], textured: bool, range: f64) {
     let limit = range.max(1e-12).powi(2);
     for v in vertices {
         let t = (V::from_array(v.pos.map(f64::from)).length_squared() / limit).min(1.) * 0.7;
-        let [r, g, b, _] = v.colour.to_le_bytes();
+        let [r, g, b, opacity] = v.colour.to_le_bytes();
+        let source = V::new(r as f64, g as f64, b as f64);
         v.colour = if textured {
-            u32::from_le_bytes([r, g, b, (255. * (1. - t)).round() as u8])
+            let weight = (1. - t) * f64::from(opacity) / 255.;
+            let air = t / (1. - weight).max(1e-9);
+            texture_mix(source.lerp(rgb(0xbacada), air), weight)
         } else {
-            let source = V::new(r as f64, g as f64, b as f64);
             pack(source.lerp(rgb(0xbacada), t))
         };
     }
@@ -50,6 +66,24 @@ fn fog_keeps_nearby_detail_and_attenuates_every_surface_by_range() {
     assert!(textured[1].colour > textured[2].colour);
     assert_eq!(plain[2].colour, plain[3].colour);
     assert_eq!(textured[2].colour, textured[3].colour);
+}
+
+#[test]
+fn regional_imagery_fades_into_the_globe_at_the_limb_and_missing_coverage() {
+    assert_eq!(overview_weight(6_000_000., 1., 1.), 0.);
+    assert_eq!(overview_weight(2_000_000., 0., 1.), 0.);
+    assert_eq!(overview_weight(2_000_000., 1., 0.), 0.);
+    assert_eq!(overview_weight(2_000_000., 1., 1.), 1.);
+    assert_eq!(overview_weight(4_500_000., 1., 1.), 0.5);
+    let mut mixed = [Vertex {
+        pos: [0., 0., 10.],
+        colour: texture_mix(V::ZERO, 0.5),
+        ..Default::default()
+    }];
+    atmosphere(&mut mixed, true, 10.);
+    let [r, _, _, a] = mixed[0].colour.to_le_bytes();
+    assert!((37..=39).contains(&a));
+    assert!((152..=154).contains(&r));
 }
 
 fn planet() -> &'static Arc<[u32]> {
@@ -695,7 +729,7 @@ fn render(
     };
     let mut instances = vec![instance];
     if let Some((body, frame)) = globe {
-        let mesh = overview(body, frame, unit, if plan.is_some() { 1200. } else { 0. });
+        let mesh = overview(body, frame, unit, if plan.is_some() { 6000. } else { 0. });
         if !mesh.indices.is_empty()
             && instances[0].mesh.vertices.len() + mesh.vertices.len() + planet().len().div_ceil(7)
                 < 300000
@@ -888,9 +922,19 @@ fn earth_mesh(
         plan.frame
             .apply(plan.body.site([p.latitude, p.longitude, y]).trans)
     };
+    let orbital = instances.iter().any(|m| m.texels.len() == 1024 * 512);
+    let coverage = |c: lince_map::Coordinate| {
+        let (fine, _) = super::earth::Patch::containing(c, 18);
+        plan.patches
+            .iter()
+            .any(|&p| fine.parent(p.z) == p && map.image(p, false).is_some())
+    };
     for (i, &patch) in plan.patches.iter().enumerate() {
         let city = painted(&globe, patch.at(0.5, 0.5)) && map.image(patch, true).is_some();
         let image = map.image(patch, city);
+        if orbital && image.is_none() {
+            continue;
+        }
         let texture = image.and_then(|(parent, data)| {
             let centre = parent.at(0.5, 0.5);
             let d = point(centre).length().max(0.1);
@@ -905,32 +949,28 @@ fn earth_mesh(
             } else {
                 3
             };
-            let allowance = if i < 10 {
-                205000
-            } else if i < 24 {
-                230000
-            } else {
-                251000
-            };
+            let allowance = 185000 + i.min(64) * 1100;
             std::iter::once(&data.pixels)
                 .chain(data.smaller.iter())
                 .skip(level)
                 .find(|pixels| {
                     !pixels.is_empty()
                         && (pages.contains(&pixels.as_ptr())
-                            || vertices + pixels.len().div_ceil(7) < allowance)
+                            || vertices + pixels.len().div_ceil(7) < allowance
+                            || pixels.len() == 1024 && vertices < 284000)
                 })
         });
         let shared = texture.is_some_and(|t| pages.contains(&t.as_ptr()));
         let textured = texture.is_some();
         let cost = texture.map_or(0, |t| t.len().div_ceil(7));
-        let side = if i < 8 {
+        let side: usize = if i < 8 {
             24
         } else if i < 24 {
             12
         } else {
             6
         };
+        let side = side.max(144_usize >> patch.z);
         let [columns, rows] = patch.grid(side, plan, &s.globe, &field);
         let count = columns.len() * rows.len();
         let grid_indices = (columns.len() - 1) * (rows.len() - 1) * 12;
@@ -996,9 +1036,17 @@ fn earth_mesh(
                 }
             }
         }
+        let fade = orbital && !city && !mixed;
+        let edges = if fade {
+            [[-1e-5, 0.5], [1.00001, 0.5], [0.5, -1e-5], [0.5, 1.00001]]
+                .map(|[u, v]| !coverage(patch.at(u, v)))
+        } else {
+            [false; 4]
+        };
         for (y, &v) in rows.iter().enumerate() {
             for (x, &u) in columns.iter().enumerate() {
-                let p = point(patch.at(u, v));
+                let coord = patch.at(u, v);
+                let p = point(coord);
                 let uv = if mixed {
                     [u, v]
                 } else {
@@ -1014,9 +1062,28 @@ fn earth_mesh(
                     let c = patch.at(u, v);
                     rgb(marble(c.latitude, c.longitude))
                 };
+                let colour = if fade {
+                    let facing = -(p - plan.frame.trans)
+                        .normalize_or_zero()
+                        .dot(p.normalize_or_zero());
+                    let border = [u, 1. - u, v, 1. - v]
+                        .into_iter()
+                        .zip(edges)
+                        .filter_map(|(t, edge)| edge.then_some(t))
+                        .fold(1., f64::min);
+                    let weight = overview_weight(plan.clearance, facing, border);
+                    let background = rgb(marble(coord.latitude, coord.longitude));
+                    if textured {
+                        texture_mix(background, weight)
+                    } else {
+                        pack(background.lerp(col, weight))
+                    }
+                } else {
+                    pack(col)
+                };
                 points.push(Vertex {
                     pos: (p / view.metres_per_unit).as_vec3().to_array(),
-                    colour: pack(col),
+                    colour,
                     uv: uv.map(|t| t as f32),
                     normal: 0,
                 });

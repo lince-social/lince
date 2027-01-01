@@ -345,9 +345,9 @@ fn map_colour(in: WorldOut, start: u32) -> vec4<f32> {
     let f = fract(p);
     let lo = mix(unpack_srgb8(vertices[r+a.x]), unpack_srgb8(vertices[r+b.x]), f.x);
     let hi = mix(unpack_srgb8(vertices[s+a.x]), unpack_srgb8(vertices[s+b.x]), f.x);
-    let base = mix(lo.rgb,hi.rgb,f.y) * in.colour.rgb;
-    let haze = srgb_to_linear(vec3<f32>(186.0, 202.0, 218.0) / 255.0);
-    return vec4<f32>(mix(haze, base, in.colour.a), 1.0);
+    let sample_rgb = mix(lo.rgb, hi.rgb, f.y);
+    let regional = mix(in.colour.rgb, sample_rgb, in.colour.a);
+    return vec4<f32>(select(regional, sample_rgb * in.colour.rgb, level == 4u), 1.0);
 }
 
 @fragment

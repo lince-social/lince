@@ -3224,17 +3224,18 @@ fn upload_cloud(
 pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
     out.views.iter().any(|&v| {
         spatial.view(v).is_some_and(|sv| {
-            spatial.worlds.get(sv.world).is_some_and(|w| {
-                (w.meshes.pending_bytes() > 0 && w.mem_wait.is_none())
-                    || (w.objects_backlog && w.mem_wait.is_none())
-                    || sv.layer_shows.is_some_and(|l| l.3 != w.uploads)
-                    || w.clouds.iter().zip(sv.clouds.iter()).any(|(c, vc)| {
-                        c.gpu.is_some()
-                            && (c.residency.waiting() > 0
-                                || (sv.sh && c.colour.waiting() > 0)
-                                || vc.refine)
-                    })
-            })
+            sv.ctl.coasting()
+                || spatial.worlds.get(sv.world).is_some_and(|w| {
+                    (w.meshes.pending_bytes() > 0 && w.mem_wait.is_none())
+                        || (w.objects_backlog && w.mem_wait.is_none())
+                        || sv.layer_shows.is_some_and(|l| l.3 != w.uploads)
+                        || w.clouds.iter().zip(sv.clouds.iter()).any(|(c, vc)| {
+                            c.gpu.is_some()
+                                && (c.residency.waiting() > 0
+                                    || (sv.sh && c.colour.waiting() > 0)
+                                    || vc.refine)
+                        })
+                })
         })
     }) || flat::flat_wants_frame(spatial, &out.views)
 }

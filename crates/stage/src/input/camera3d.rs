@@ -181,6 +181,11 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn camera_keys_released(&mut self) {
+        if let Some(view) = self.seat.camera3d.view
+            && let Some(sv) = self.spatial.view_mut(view)
+        {
+            sv.ctl.drive = Default::default();
+        }
         let c = &mut self.seat.camera3d;
         c.keys.clear();
         c.held = 0;

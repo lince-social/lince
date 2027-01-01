@@ -114,7 +114,7 @@ impl Default for InputSettings {
     fn default() -> InputSettings {
         InputSettings {
             fly_speed: FLY_UNITS_PER_S,
-            walk_speed: 1.4,
+            walk_speed: 3.45,
             look_rate: LOOK_RAD_PER_PX,
         }
     }
@@ -122,7 +122,7 @@ impl Default for InputSettings {
 
 impl InputSettings {
     pub const FLY_SPEED: (f64, f64) = (25.0, 4_000.0);
-    pub const WALK_SPEED: (f32, f32) = (0.2, 3.0);
+    pub const WALK_SPEED: (f32, f32) = (0.2, 4.0);
     pub const LOOK_RATE: (f32, f32) = (0.001, 0.02);
 
     pub fn bounded(self) -> InputSettings {

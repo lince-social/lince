@@ -70,7 +70,67 @@ pub(super) fn intersect(field: &WorkspaceSurface, pos: V, dir: V) -> Option<V> {
     None
 }
 
+fn follow(
+    old: &WorkspaceSurface,
+    next: &WorkspaceSurface,
+    mut pose: lince_wire::dynamics::Pose,
+) -> Option<lince_wire::dynamics::Pose> {
+    let p = V::from_array(pose.pos);
+    for field in [old, next] {
+        let radius = (field.samples.len().isqrt() as f64 - 3.) * field.pitch * 0.5;
+        if (p.x - field.pose.position[0]).abs() > radius
+            || (p.y - field.pose.position[1]).abs() > radius
+        {
+            return None;
+        }
+    }
+    let before = contact(Some(old), p);
+    let after = contact(Some(next), p);
+    if before.point == after.point && before.normal == after.normal {
+        return None;
+    }
+    pose.pos[2] += after.point[2] - before.point[2];
+    let a = V::from_array(before.normal).as_vec3();
+    let b = V::from_array(after.normal).as_vec3();
+    let axis = a.cross(b);
+    let q = Quat::from_xyzw(axis.x, axis.y, axis.z, 1. + a.dot(b)).normalize();
+    pose.rot = (q * Quat::from_array(pose.rot)).normalize().to_array();
+    Some(pose)
+}
+
 impl<H: Host> Stage<H> {
+    fn refine_support(&mut self, workspace: u8, old: &WorkspaceSurface, next: &WorkspaceSurface) {
+        use crate::shell::placements::{Authority, pl_flags};
+        use lince_scene::PlacementFlags;
+        if old.samples.is_empty() || next.samples.is_empty() {
+            return;
+        }
+        for row in 0..self.shell.placements.len() {
+            let i = row as usize;
+            let pl = &self.shell.placements;
+            if pl.workspace[i] != workspace
+                || pl.flags[i] & (pl_flags::PINNED | pl_flags::REMOVED) != 0
+            {
+                continue;
+            }
+            let flags = PlacementFlags(self.shell.tiling.bits(row));
+            if !flags.has(PlacementFlags::FOLLOW_SLOPE) || flags.has(PlacementFlags::CAMERA_BOUND) {
+                continue;
+            }
+            let fixed =
+                pl.authority[i] == Authority::Physics && flags.has(PlacementFlags::WORLD_PINNED);
+            if !(fixed || pl.authority[i] == Authority::Authored) {
+                continue;
+            }
+            if let Some(pose) = follow(old, next, pl.resolved[i]) {
+                self.place_row_box(row, pose, pl.half_ext[i]);
+                if fixed {
+                    self.body_placed(row);
+                }
+            }
+        }
+    }
+
     pub fn has_workspace_surface(&self, workspace: u8) -> bool {
         self.shell
             .workspaces
@@ -152,6 +212,9 @@ impl<H: Host> Stage<H> {
                 || frame.samples.iter().any(|x| !x.is_finite())
             {
                 return;
+            }
+            if let Some(old) = self.spatial.scale.floors.get(&entry.world).cloned() {
+                self.refine_support(workspace, &old, &frame);
             }
             let seek = frame.seek;
             let first = self
@@ -273,6 +336,27 @@ mod tests {
         };
         for x in [0., -355234040.] {
             f.pose.position[0] = x;
+            let mut moved = (*f.samples).to_vec();
+            for v in &mut moved {
+                *v += 37.;
+            }
+            let old = f.samples.clone();
+            let mut n = WorkspaceSurface {
+                view: f.view.clone(),
+                pose: f.pose,
+                alignment: f.alignment,
+                seek: false,
+                revision: 2,
+                pitch: 50.,
+                samples: moved.into(),
+                sensitivity: 1.,
+            };
+            let original = lince_wire::dynamics::Pose::flat(x, 0.);
+            let on_new = follow(&f, &n, original).unwrap();
+            assert_eq!(on_new.pos[2], 37.);
+            assert_eq!(follow(&n, &f, on_new).unwrap().pos, original.pos);
+            n.samples = old;
+            assert!(follow(&n, &f, original).is_none());
             let eye = V::new(x + 25., 0., 178.);
             let hit = intersect(&f, eye, -V::Z).unwrap();
             assert!((hit.z - 15.).abs() < 1e-5);

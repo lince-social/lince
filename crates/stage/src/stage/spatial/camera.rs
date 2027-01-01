@@ -72,6 +72,7 @@ pub(crate) struct Controller {
     angular: DVec3,
     flight_since: Ns,
     vertical: f64,
+    pub(crate) drive: DVec3,
     level_roll: bool,
     samples: Vec<u32>,
     next: usize,
@@ -84,6 +85,12 @@ pub(crate) struct Controller {
 }
 
 impl Controller {
+    pub(super) fn coasting(&self) -> bool {
+        self.vertical != 0.
+            || self.drive != DVec3::ZERO
+            || self.linear != DVec3::ZERO
+            || self.angular != DVec3::ZERO
+    }
     fn note(&mut self, ns: u64) {
         self.worked += 1;
         if !cfg!(feature = "measure") {
@@ -349,6 +356,24 @@ fn floor_eye(c: Option<&Colliders>, p: DVec3) -> f64 {
     height + f64::from(super::navigate::Horizon::default().eye) * UNITS_PER_METRE
 }
 
+fn drive(velocity: &mut DVec3, requested: DVec3, dt: f64, rate: f64) -> DVec3 {
+    if dt <= 0. {
+        return DVec3::ZERO;
+    }
+    let target = requested / dt;
+    let delta = target - *velocity;
+    let duration = delta.length() / rate;
+    let ramp = dt.min(duration);
+    let end = if duration > dt {
+        *velocity + delta * (dt / duration)
+    } else {
+        target
+    };
+    let step = (*velocity + end) * (0.5 * ramp) + end * (dt - ramp);
+    *velocity = end;
+    step
+}
+
 fn walk_motion(cam: &Camera, input: &CameraInput, dt: f32, speed: f64) -> DVec3 {
     let on = |b: u16| if input.held & b != 0 { 1. } else { 0. };
     let local = Vec3::new(on(RIGHT) - on(LEFT), 0., on(BACK) - on(FORWARD)).normalize_or_zero();
@@ -386,6 +411,7 @@ impl<H: Host> Stage<H> {
         sv.ctl.travel = Some((mode, speed));
         sv.ctl.anchor = None;
         sv.ctl.settle = true;
+        sv.ctl.drive = DVec3::ZERO;
         sv.ctl.linear = DVec3::ZERO;
         sv.ctl.angular = DVec3::ZERO;
         sv.ctl.follow = None;
@@ -455,8 +481,7 @@ impl<H: Host> Stage<H> {
             sv.ctl.flight_since
         };
         sv.ctl.flight_since = t_present;
-        let coasting =
-            sv.ctl.vertical != 0. || sv.ctl.linear != DVec3::ZERO || sv.ctl.angular != DVec3::ZERO;
+        let coasting = sv.ctl.coasting();
         let settle = std::mem::take(&mut sv.ctl.settle);
         if !any && !coasting && !sv.ctl.level_roll && !settle {
             if sv.ctl.follow.is_some() {
@@ -569,7 +594,27 @@ impl<H: Host> Stage<H> {
                 cam.orient = orient;
                 to - cam.pos
             }
-        } + linear * f64::from(dt);
+        };
+        if mode != SpatialTravel::Orbit && sv.ctl.travel.is_some() {
+            let z = motion.z;
+            motion.z = 0.;
+            let rate = if motion == DVec3::ZERO { 7500. } else { 4800. };
+            let scale = if mode == SpatialTravel::Fly {
+                scale_speed
+            } else {
+                1.
+            };
+            motion = drive(
+                &mut sv.ctl.drive,
+                motion,
+                f64::from(dt),
+                rate * scale * speed,
+            );
+            motion.z = z;
+        } else {
+            sv.ctl.drive = DVec3::ZERO;
+        }
+        motion += linear * f64::from(dt);
         if s.dolly != 0.0 && mode == SpatialTravel::Fly {
             if let Some(field) = surface {
                 let height = (cam.pos.z - super::surface::height(field, cam.pos)).max(25.);
@@ -598,6 +643,7 @@ impl<H: Host> Stage<H> {
             let mut floor = eye(cam.pos + motion);
             if floor - current > motion.x.hypot(motion.y).max(0.35 * UNITS_PER_METRE) {
                 motion = DVec3::ZERO;
+                sv.ctl.drive = DVec3::ZERO;
                 floor = current;
             }
             let dt = f64::from(dt);
@@ -629,6 +675,7 @@ impl<H: Host> Stage<H> {
         }
         if loading && !edit {
             cam.pos = previous.pos;
+            sv.ctl.drive = DVec3::ZERO;
             motion = DVec3::ZERO;
         }
         let mut blocked = false;
@@ -675,6 +722,8 @@ impl<H: Host> Stage<H> {
         }
         let refuse = blocked && !sv.ctl.blocked;
         if blocked {
+            sv.ctl.drive = DVec3::ZERO;
+            sv.ctl.vertical = 0.;
             sv.ctl.blocked = true;
         }
         if refuse {
@@ -1084,6 +1133,23 @@ mod tests {
             (p - (-std::f32::consts::FRAC_PI_2 + 0.25)).abs() < 1e-3,
             "{p}"
         );
+    }
+
+    #[test]
+    fn acceleration_and_release_do_not_depend_on_refresh_rate() {
+        for hz in [20, 30, 60, 90, 144] {
+            let dt = 1. / f64::from(hz);
+            let mut v = DVec3::ZERO;
+            let mut p = DVec3::ZERO;
+            for _ in 0..hz {
+                p += drive(&mut v, DVec3::X * (345. * dt), dt, 4800.);
+            }
+            for _ in 0..hz {
+                p += drive(&mut v, DVec3::ZERO, dt, 7500.);
+            }
+            assert_eq!(v, DVec3::ZERO);
+            assert!((p.x - (345. - 0.5 * 345. * 345. * (1. / 4800. - 1. / 7500.))).abs() < 1e-6);
+        }
     }
 
     #[test]

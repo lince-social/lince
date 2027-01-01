@@ -43,6 +43,7 @@ pub mod pl_flags {
 pub struct Placements {
     pub flags: Vec<u32>,
     pub workspace: Vec<u8>,
+    plans: [u64; 4],
     pub resolved: Vec<Pose>,
     pub half_ext: Vec<[f32; 3]>,
     pub content: Vec<ContentRef>,
@@ -234,6 +235,18 @@ impl Placements {
         *root = self.root(row);
     }
 
+    pub(crate) fn plan(&mut self, workspace: u8, on: bool) -> bool {
+        let slot = &mut self.plans[usize::from(workspace / 64)];
+        let mask = 1_u64 << (workspace % 64);
+        let old = *slot;
+        if on {
+            *slot |= mask;
+        } else {
+            *slot &= !mask;
+        }
+        old != *slot
+    }
+
     #[inline]
     pub fn root(&self, row: Row) -> RootGpu {
         let i = row as usize;
@@ -246,7 +259,12 @@ impl Placements {
         }
         let (m0, m1, m2) = if p.is_rotated() {
             flags |= root_flags::ROTATED;
-            quat_columns(p.rot)
+            let workspace = self.workspace[i];
+            if self.plans[usize::from(workspace / 64)] & (1u64 << (workspace % 64)) != 0 {
+                plan_columns(p.rot)
+            } else {
+                quat_columns(p.rot)
+            }
         } else {
             ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
         };
@@ -300,7 +318,7 @@ fn translation_cell(p: f64) -> (i32, f32) {
 #[inline]
 pub fn bounds_of(p: &Pose, h: [f32; 3]) -> DRect {
     let (hx, hy) = if p.is_rotated() {
-        let (m0, m1, _) = quat_columns(p.rot);
+        let (m0, m1, _) = plan_columns(p.rot);
         let ex = (m0[0] * h[0]).abs() + (m1[0] * h[1]).abs();
         let ey = (m0[1] * h[0]).abs() + (m1[1] * h[1]).abs();
         ((ex * p.scale) as f64, (ey * p.scale) as f64)
@@ -319,13 +337,31 @@ pub fn bounds_of(p: &Pose, h: [f32; 3]) -> DRect {
 pub fn frame_of(p: &Pose, h: [f32; 3]) -> ([f64; 2], [f32; 2], [f32; 2]) {
     let s = p.scale;
     let (m0, m1, _) = if p.is_rotated() {
-        quat_columns(p.rot)
+        plan_columns(p.rot)
     } else {
         ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
     };
     let ox = p.pos[0] - (m0[0] * h[0] + m1[0] * h[1]) as f64 * s as f64;
     let oy = p.pos[1] - (m0[1] * h[0] + m1[1] * h[1]) as f64 * s as f64;
     ([ox, oy], [m0[0] * s, m0[1] * s], [m1[0] * s, m1[1] * s])
+}
+
+fn plan_columns(q: [f32; 4]) -> ([f32; 3], [f32; 3], [f32; 3]) {
+    let (right, down, normal) = quat_columns(q);
+    if normal[2].abs() >= 0.06 {
+        return (right, down, normal);
+    }
+    let (x, y) = if right[2].abs() < down[2].abs() {
+        (right[0], right[1])
+    } else {
+        (down[1], -down[0])
+    };
+    let len = x.hypot(y).max(1e-6);
+    (
+        [x / len, y / len, 0.],
+        [-y / len, x / len, 0.],
+        [0., 0., 1.],
+    )
 }
 
 fn quat_columns(q: [f32; 4]) -> ([f32; 3], [f32; 3], [f32; 3]) {
@@ -558,6 +594,26 @@ mod tests {
                 y1: -444.0
             }
         );
+    }
+
+    #[test]
+    fn edge_on_items_get_a_plan_footprint_without_mutating_the_saved_pose() {
+        let mut pl = Placements::default();
+        let mut pose = Pose::flat(30., 70.);
+        pose.rot = lince_world::camera::yaw_pitch_orient(0., 0.).to_array();
+        let half = [20., 30., 0.];
+        let row = pl.push(4, pose, half, 0, Authority::Authored).unwrap();
+        let spatial = pl.root(row);
+        assert!(spatial.m1[2].abs() > 0.99);
+        assert!(pl.plan(4, true));
+        assert!(!pl.plan(4, true));
+        let flat = pl.root(row);
+        assert!(flat.m1[1] > 0.99);
+        assert_eq!(frame_of(&pose, half).0, [10., 40.]);
+        assert!(pl.bounds(row).y1 - pl.bounds(row).y0 > 59.);
+        assert!(pl.plan(4, false));
+        assert_eq!(pl.root(row).m1, spatial.m1);
+        assert_eq!(pl.resolved[row as usize].rot, pose.rot);
     }
 
     #[test]

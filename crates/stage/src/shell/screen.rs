@@ -1776,8 +1776,8 @@ impl<H: Host> Stage<H> {
         let to_item = |p: [f32; 2]| xf.as_ref().map_or(p, |x| apply(x, p));
         let r = self.shell.placements.root(row);
         let origin = [
-            r.cell[0] as f64 * 64.0 + r.off[0] as f64,
-            r.cell[1] as f64 * 64.0 + r.off[1] as f64,
+            r.cell[0] as f64 * crate::geom::CELL + r.off[0] as f64,
+            r.cell[1] as f64 * crate::geom::CELL + r.off[1] as f64,
         ];
         let view = self
             .outputs
@@ -1792,7 +1792,7 @@ impl<H: Host> Stage<H> {
                     && !self.shell.views[v as usize].preview
             })?;
         let v = &self.shell.views[view as usize];
-        let ppu = v.px_per_unit();
+        let camera=self.spatial_camera(view);
         let scale = f64::from(v.px_per_logical.max(1e-3));
         let t = v.target;
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
@@ -1807,10 +1807,16 @@ impl<H: Host> Stage<H> {
                 origin[0] + r.m0[0] as f64 * q[0] as f64 + r.m1[0] as f64 * q[1] as f64,
                 origin[1] + r.m0[1] as f64 * q[0] as f64 + r.m1[1] as f64 * q[1] as f64,
             ];
-            let d = [
-                t.x0 as f64 + t.width() as f64 * 0.5 + (w[0] - v.camera.centre[0]) * ppu,
-                t.y0 as f64 + t.height() as f64 * 0.5 + (w[1] - v.camera.centre[1]) * ppu,
-            ];
+            let d = if let Some(cam) = camera {
+                let z = r.cell[2] as f64 * crate::geom::CELL + f64::from(r.off[2])
+                    + f64::from(r.m0[2]) * f64::from(q[0]) + f64::from(r.m1[2]) * f64::from(q[1]);
+                let world=lince_world::math::DVec3::new(w[0],w[1],z);
+                let [x,y,_]=cam.project((world-cam.pos).as_vec3())?;
+                [
+                    f64::from(t.x0) + (1.+f64::from(x))*0.5*f64::from(t.width()),
+                    f64::from(t.y0) + (1.+f64::from(y))*0.5*f64::from(t.height()),
+                ]
+            } else { self.world_to_device(view,w) };
             for k in 0..2 {
                 lo[k] = lo[k].min(d[k] / scale);
                 hi[k] = hi[k].max(d[k] / scale);

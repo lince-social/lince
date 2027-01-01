@@ -181,6 +181,12 @@ impl<H: Host> Stage<H> {
             .is_some_and(|id| self.spatial.scale.floors.contains_key(&id))
     }
 
+    pub(crate) fn selection_plane(&self, workspace: u8, point: [f64; 3]) -> f64 {
+        self.surface_world(workspace)
+            .and_then(|id| self.spatial.scale.floors.get(&id))
+            .map_or(0., |field| height(field, V::from_array(point)))
+    }
+
     pub fn placement_contact(&self, view: u32, at: Option<[f64; 2]>) -> Option<SurfaceContact> {
         let entry = self.shell.views.get(view as usize)?;
         let id = self.surface_world(entry.workspace)?;
@@ -274,6 +280,9 @@ impl<H: Host> Stage<H> {
             }
             let seek = frame.seek;
             let first = self.spatial.scale.floors.insert(world, frame).is_none();
+            if self.shell.workspaces[workspace as usize].spatial.is_none() {
+                self.project_plan(workspace, true);
+            }
             if !views.iter().any(|&v| self.is_spatial(v)) {
                 return;
             }

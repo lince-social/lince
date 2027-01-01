@@ -261,13 +261,13 @@ fn readings(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
                 } else {
                     "Earth".into()
                 };
-                let clearance = alt - c.height(lat, lon);
+                let clearance = alt - c.support(lat, lon, alt);
                 let distance = if v.travel == Travel::Orbit {
                     format!(" · orbit {}", metres(v.distance))
                 } else {
                     String::new()
                 };
-                return format!("{:02} / {}   {location}   ·   {mode}\n{lat:.5}°   {lon:.5}°\nHeight {} · clear {}{distance}",i+1,data.destinations.len(),metres(alt),metres(clearance)).into();
+                return format!("{:02} / {}   {location}   ·   {mode}\n{lat:.5}°   {lon:.5}°\nHeight {} MSL · clear {}{distance}",i+1,data.destinations.len(),metres(alt),metres(clearance)).into();
             }
             format!(
                 "{:02} / {}   {}   ·   {}   {}",

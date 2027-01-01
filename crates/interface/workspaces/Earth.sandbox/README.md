@@ -16,7 +16,7 @@ A fresh interactive desktop starts on foot at the Stonehenge coordinates in Eart
 
 Open **Earth settings** to choose the alignment for new Sands. **Upright** faces a standing panel toward the viewer. **Ground** follows the contact normal and later height changes. **Free** preserves the authored rotation. The working plane supplies an additional height in workspace units. Aim at the ground before placing a Sand. A ray into the sky has no landing point.
 
-The same placement is editable in both views. **2D / 3D** switches to a plan around the ground in front of you. New Sands laid on the plan follow the surface by default. Switch back for the perspective view.
+The same placement is editable in both views. A vertical panel seen edge-on appears face up on the plan at its original size and heading. Its 3D rotation is preserved. **2D / 3D** switches to a plan around the ground in front of you. New Sands laid on the plan follow the surface by default. Switch back for the perspective view.
 
 ## Make a portal
 

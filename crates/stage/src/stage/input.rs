@@ -2338,7 +2338,8 @@ impl<H: Host> Stage<H> {
                 }
                 if ws.spatial.is_some() {
                     let [x, y, z] = pl.resolved[i].pos;
-                    return (z - ws.view3d.working_plane).abs() <= ws.view3d.selection_depth * 0.5
+                    let floor=self.selection_plane(pl.workspace[i], [x,y,z]);
+                    return (z - floor - ws.view3d.working_plane).abs() <= ws.view3d.selection_depth * 0.5
                         && x >= r[0]
                         && x <= r[2]
                         && y >= r[1]

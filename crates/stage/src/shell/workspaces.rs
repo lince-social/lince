@@ -278,6 +278,19 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub(crate) fn project_plan(&mut self, ws: u8, flat: bool) {
+        let placements = &mut self.shell.placements;
+        if !placements.plan(ws, flat) {
+            return;
+        }
+        for &row in &self.shell.workspaces[ws as usize].z_list {
+            if placements.resolved[row as usize].is_rotated() {
+                self.tables.roots.write(row, placements.root(row));
+            }
+        }
+        self.shell.mark_placements_changed(ws);
+    }
+
     pub fn set_workspace_spatial(&mut self, ws: u8, spatial: Option<(usize, Camera)>) {
         let unusable =
             spatial.is_some_and(|(w, c)| w >= self.spatial.worlds.len() || !camera_usable(&c));
@@ -288,6 +301,7 @@ impl<H: Host> Stage<H> {
         }
         let entry = spatial.map(|(world, camera)| SpatialEntry { world, camera });
         self.shell.workspaces[ws as usize].spatial = entry;
+        self.project_plan(ws, entry.is_none());
         self.window_pins_moved_in(ws);
         for v in self.canvases_of(ws) {
             match entry {

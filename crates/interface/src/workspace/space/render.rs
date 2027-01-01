@@ -597,6 +597,7 @@ fn earth_mesh(
     let s = h.data.borrow();
     let field = h.terrain.borrow();
     let mut instances = view.instances.to_vec();
+    let mut pages = std::collections::HashSet::new();
     let mut vertices = instances[0].mesh.vertices.len();
     let mut indices = instances[0].mesh.indices.len();
     let mut labels: Vec<(String, f32, f32)> = vec![];
@@ -610,7 +611,8 @@ fn earth_mesh(
     for (i, &patch) in plan.patches.iter().enumerate() {
         let city = painted(&s.globe, patch.at(0.5, 0.5));
         let image = map.image(patch, city);
-        let textured = image.is_some() && vertices + 10200 < 276000 && i < 20;
+        let shared = image.is_some_and(|(_, data)| pages.contains(&data.pixels.as_ptr()));
+        let textured = image.is_some() && vertices + 10200 < 276000 && (shared || pages.len() < 20);
         let side = if i < 8 && !moving {
             24
         } else if i < 24 {
@@ -768,7 +770,10 @@ fn earth_mesh(
                 }
             }
         }
-        vertices += points.len() + texels.len().div_ceil(7);
+        vertices += points.len();
+        if !texels.is_empty() && pages.insert(texels.as_ptr()) {
+            vertices += texels.len().div_ceil(7);
+        }
         indices += faces.len();
         instances.push(ScaleInstance {
             texels,

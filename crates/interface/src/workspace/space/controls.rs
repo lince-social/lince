@@ -782,6 +782,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             &c.camera.borrow(),
             f64::from(size[0]) / f64::from(size[1]),
             floor,
+            f64::from(size[1]),
         );
         c.stream(w, plan.as_ref());
         c.inspect(w, plan.as_ref());

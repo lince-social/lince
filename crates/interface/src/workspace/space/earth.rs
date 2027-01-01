@@ -307,9 +307,15 @@ pub(super) struct Plan {
 
 impl Plan {
     pub fn new(s: &Space, v: &View, aspect: f64) -> Option<Self> {
-        Self::above(s, v, aspect, 0.)
+        Self::above(s, v, aspect, 0., 768.)
     }
-    pub fn above(s: &Space, v: &View, aspect: f64, ground: f64) -> Option<Self> {
+    pub fn above(
+        s: &Space,
+        v: &View,
+        aspect: f64,
+        ground: f64,
+        screen_height: f64,
+    ) -> Option<Self> {
         let g = Ground::at(s, v)?;
         let [lat, lon, h] = g.at;
         if lat.abs() > MAX_LATITUDE
@@ -340,12 +346,14 @@ impl Plan {
             longitude: lon,
         };
         let m = WORLD_METERS * lat.to_radians().cos();
-        let z = (m / (clearance.max(10.) * 0.65))
+        let half = (v.fov.to_radians() * 0.5).tan();
+        let focal = screen_height * 0.5 / half;
+        let projected = (256. * 1.6 / focal).clamp(0.28, 1.5);
+        let z = (m / (clearance.max(10.) * projected))
             .log2()
             .round()
             .clamp(5., s.globe.detail as f64) as u8;
         let mut candidates = vec![];
-        let half = (v.fov.to_radians() * 0.5).tan();
         let mut inner = None;
         for level in (1..=z).rev() {
             let n = 1u32 << level;
@@ -577,7 +585,7 @@ impl Surface {
         let city = painted(g, plan.origin);
         let layer = if city { "City" } else { "Terrain" };
         let wanted = map.demand(plan, g);
-        let zoom = plan.patches.first().map_or(1, |p| p.z);
+        let zoom = plan.patches.iter().map(|p| p.z).max().unwrap_or(1);
         let focus = Patch::containing(plan.origin, zoom).0;
         let target = if city { zoom } else { zoom.min(12) };
         map.coverage = match map.image(focus, city) {
@@ -740,5 +748,53 @@ impl Surface {
                 city,
             })
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visible_detail_respects_display_density_the_layer_and_the_users_limit() {
+        let mut space = super::super::tests::sample();
+        let mut v = space.camera.clone().unwrap();
+        let body = space.nodes.iter().position(|n| !n.land.is_empty()).unwrap();
+        let site = navigation::surface(&space.nodes[body], [-30.047, -51.17429, 0.]);
+        v.node = body;
+        v.offset = site.trans.to_array();
+        v.distance = 2400.;
+        v.travel = Travel::Orbit;
+        v.fov = 55.;
+        navigation::set_rotation(&mut v, site.rot * navigation::angles([78., 0., 0.]));
+        let level = |s: &Space, height: f64| {
+            let plan = Plan::above(s, &v, 1.6, 0., height).unwrap();
+            let mut map = Map::default();
+            let wants = map.demand(&plan, &s.globe);
+            assert!(wants.len() <= 64);
+            assert_eq!(wants.len(), wants.iter().collect::<HashSet<_>>().len());
+            let z = wants
+                .iter()
+                .filter_map(|Key(kind, p)| match kind {
+                    Kind::Elevation => {
+                        assert!(p.z <= 12);
+                        None
+                    }
+                    Kind::City(_) if s.globe.city => Some(p.z),
+                    Kind::Photo if !s.globe.city => Some(p.z),
+                    _ => panic!("wrong layer requested"),
+                })
+                .max()
+                .unwrap();
+            z
+        };
+        space.globe.city = true;
+        assert!(level(&space, 1440.) > level(&space, 480.));
+        space.globe.detail = 14;
+        assert_eq!(level(&space, 1440.), 14);
+        space.globe.city = false;
+        assert_eq!(level(&space, 1440.), 12);
+        space.globe.detail = 10;
+        assert_eq!(level(&space, 1440.), 10);
     }
 }

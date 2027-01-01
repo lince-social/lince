@@ -529,6 +529,7 @@ struct Batch {
     objects: Vec<ObjectGpu>,
     commands: Vec<DrawIndexed>,
     opaque: u32,
+    texel_offsets: HashMap<usize, u32>,
     vertex_offsets: HashMap<usize, (i32, usize)>,
     index_offsets: HashMap<usize, (u32, u32)>,
 }
@@ -674,6 +675,7 @@ impl Batch {
         self.indices.clear();
         self.objects.clear();
         self.commands.clear();
+        self.texel_offsets.clear();
         self.vertex_offsets.clear();
         self.index_offsets.clear();
         self.opaque = 0;
@@ -840,16 +842,23 @@ impl Batch {
                     if instance.texels.len() != 256 * 256 || !instance.unlit || transparent {
                         return false;
                     }
-                    let start = self.vertices.len();
-                    let end = start + instance.texels.len().div_ceil(7);
-                    if end > CAP[0] as usize {
-                        return false;
-                    }
-                    self.vertices.resize(end, Vertex::default());
-                    let data: &mut [u32] = bytemuck::cast_slice_mut(&mut self.vertices[start..]);
-                    data[..instance.texels.len()].copy_from_slice(&instance.texels);
                     flags |= lince_world::gpu::object_flags::SURFACE_MAP;
-                    lights = (start * 7) as u32;
+                    let key = instance.texels.as_ptr() as usize;
+                    if let Some(&base) = self.texel_offsets.get(&key) {
+                        lights = base;
+                    } else {
+                        let start = self.vertices.len();
+                        let end = start + instance.texels.len().div_ceil(7);
+                        if end > CAP[0] as usize {
+                            return false;
+                        }
+                        self.vertices.resize(end, Vertex::default());
+                        let data: &mut [u32] =
+                            bytemuck::cast_slice_mut(&mut self.vertices[start..]);
+                        data[..instance.texels.len()].copy_from_slice(&instance.texels);
+                        lights = (start * 7) as u32;
+                        self.texel_offsets.insert(key, lights);
+                    }
                 }
                 self.objects.push(ObjectGpu {
                     model: instance.model,
@@ -1070,6 +1079,37 @@ mod tests {
             ],
             near: 0.05,
             size: [960, 480],
+        }
+    }
+
+    #[test]
+    fn a_fallback_tile_shared_by_many_patches_is_uploaded_once_per_frame() {
+        use lince_wire::scale::{ScaleInstance, ScaleMesh};
+
+        let mut view = band_view(1);
+        view.atoms = None;
+        let tile = ScaleInstance {
+            texels: vec![u32::MAX; 256 * 256].into(),
+            unlit: true,
+            frame: 0,
+            index: 0,
+            cell: [0; 3],
+            model: [0.; 12],
+            tint: u32::MAX,
+            mesh: Arc::new(ScaleMesh {
+                vertices: vec![Default::default(); 3].into(),
+                indices: vec![0, 1, 2].into(),
+            }),
+        };
+        let mut instances = vec![tile; 40];
+        instances[39].texels = vec![0xff112233; 256 * 256].into();
+        view.instances = instances.into();
+        let mut batch = Batch::default();
+        for _ in 0..2 {
+            assert!(batch.prepare(&view));
+            assert_eq!(batch.vertices.len(), 3 + 2 * (256usize * 256).div_ceil(7));
+            assert_eq!(batch.objects[0].lights, batch.objects[38].lights);
+            assert_ne!(batch.objects[0].lights, batch.objects[39].lights);
         }
     }
 

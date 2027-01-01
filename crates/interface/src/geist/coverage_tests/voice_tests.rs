@@ -165,7 +165,7 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                     .any(|p| p.node == open)
             );
             click(&mut d, "Settings");
-            click(&mut d, "Providers");
+            click(&mut d, "AI");
             show_account(
                 &mut d,
                 json!({"id":"agent-program","route":"harness",
@@ -276,9 +276,10 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
     let mut d = StageDouble::new(content, block, [1400., 2800.]);
     install(d.w());
     d.w().set_ext(Rc::new(lince_fiote_castle::session::ThreadPage {
-        show: Rc::new(|_, _, _, record, thread, _| {
+        show: Rc::new(|_, controls, _, record, thread, _| {
             assert_eq!((record, thread), ("dev", "thread"));
             Some(lince_component_hosts::ThreadHandle {
+                controls,
                 thread: 1,
                 delete: Rc::new(|_| panic!("unexpected deletion")),
                 submit: Rc::new(|_, _| panic!("unexpected send")),
@@ -489,7 +490,7 @@ fn mounted() -> StageDouble {
     );
     d.pump();
     click(&mut d, "Settings");
-    click(&mut d, "Voice");
+    click(&mut d, "AI");
     no_audio(d.w());
     for label in [
         "Check microphone (3 seconds)",
@@ -530,7 +531,7 @@ fn mounted() -> StageDouble {
     ] {
         assert!(d.find(Role::Button, gone).is_none(), "{gone} is on the Voice page");
     }
-    click(&mut d, "Permissions");
+    click(&mut d, "Advanced");
     take(d.w(), &json!("Forget"));
     protected(&mut d, CHOOSE);
     click(&mut d, CHOOSE);
@@ -797,7 +798,7 @@ fn fiote_switching_accounts_keeps_a_late_check_on_its_own_account() {
         d.pump();
     };
     click(&mut d, "Settings");
-    click(&mut d, "Providers");
+    click(&mut d, "AI");
     let list = pending(&mut d, "\"Accounts\"");
     answer(
         &mut d,
@@ -852,7 +853,7 @@ fn fiote_repair_offers_private_recovery_on_the_original_provider_list() {
     d.attach();
     d.pump();
     click(&mut d, "Settings");
-    click(&mut d, "Providers");
+    click(&mut d, "AI");
     show_account(
         &mut d,
         json!({"id":"work-slot","route":"model","provider":"chatgpt",

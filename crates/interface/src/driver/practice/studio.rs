@@ -237,7 +237,7 @@ impl Builder {
         });
         u.group("Open separate tools");
         for n in [
-            "Fiote Castle",
+            "Xeno",
             "IDE Castle",
             "Terminal",
             "File Explorer Castle",

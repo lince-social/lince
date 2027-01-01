@@ -575,12 +575,109 @@ pub(super) fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     );
 }
 
+pub(super) fn user_links(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, uid: &str) {
+    let links = look::wrap_row(w, root);
+    let (panel, id) = (p.clone(), uid.to_owned());
+    button(w, links, "Record and assertions", move |w| {
+        open_record(&panel, w, &id)
+    });
+    let subject = lince_trust::Opening::Subject {
+        organ: false,
+        uid: uid.into(),
+    };
+    button(w, links, "Trust and evidence", move |w| {
+        crate::transfer::open_trust_for(w, &subject)
+    });
+    button(w, links, "Discovery", move |w| {
+        nav.open(w, Route::Discovery)
+    });
+    let history = look::column(w, root, look::COLUMN_GAP);
+    section(w, history, "Transfer history");
+    let data = w.signal(Value::Null);
+    p.watch(w, Page::Transfers, move |w, v| w.set(data, v.clone()));
+    let (panel, id) = (p.clone(), uid.to_owned());
+    w.effect(move |w| {
+        let v = w.get(data);
+        w.untrack(|w| {
+            let mut found = false;
+            for transfer in rows(&v, "transfers")
+                .iter()
+                .filter(|r| rows(r, "parties").iter().any(|a| a["actor"] == id))
+            {
+                found = true;
+                let parties = rows(transfer, "parties")
+                    .iter()
+                    .filter(|a| a["actor"] != id)
+                    .map(|a| string(a, "actor_head"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let (target, p) = (string(transfer, "uid").to_owned(), panel.clone());
+                button(w, history, string(transfer, "head"), move |w| {
+                    open_record(&p, w, &target)
+                });
+                let details = [
+                    parties.as_str(),
+                    string(transfer, "created_at"),
+                    string(transfer, "primary_status"),
+                ]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+                note(w, history, &details);
+                for promise in rows(transfer, "promises") {
+                    line(
+                        w,
+                        history,
+                        &format!(
+                            "{} · {} {} · {}",
+                            string(promise, "head"),
+                            promise["delta"],
+                            string(promise, "unit_name"),
+                            string(promise, "state")
+                        ),
+                    );
+                }
+                for event in rows(transfer, "occurrences") {
+                    line(
+                        w,
+                        history,
+                        &format!(
+                            "{} · {} · {}",
+                            string(event, "at"),
+                            string(event, "head"),
+                            string(event, "state")
+                        ),
+                    );
+                }
+            }
+            if !found && !v.is_null() {
+                note(w, history, "No visible transfers");
+            }
+        });
+    });
+}
+
 pub(super) fn nearby(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
+    peer(p, w, root, snap, nav, None);
+}
+
+pub(super) fn peer(
+    p: &Rc<Panel>,
+    w: &mut W,
+    root: Node,
+    snap: Signal<Value>,
+    nav: Nav,
+    only: Option<String>,
+) {
     let p = p.clone();
     w.effect(move |w| {
         let v = w.get(snap);
         w.untrack(|w| {
-            let cells = rows(&v, "nearby");
+            let cells: Vec<_> = rows(&v, "nearby")
+                .iter()
+                .filter(|r| only.as_ref().is_none_or(|id| r["node_id"] == *id))
+                .collect();
             if cells.is_empty() {
                 note(w, root, "No nearby Cells found.");
                 button(w, root, "Local settings", move |w| {
@@ -717,13 +814,7 @@ fn nearby_form(
     });
 }
 
-pub(super) fn devices(
-    p: &Rc<Panel>,
-    w: &mut W,
-    root: Node,
-    snap: Signal<Value>,
-    nav: Nav,
-) {
+pub(super) fn devices(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
     nav.destinations(w, root, &[Route::Enrol, Route::Automation, Route::Backup]);
     look::section_heading(w, root, look::tr_text("Device roster"));
     let roster = w.signal(Value::Null);
@@ -889,7 +980,9 @@ pub(super) fn backup(p: &Rc<Panel>, w: &mut W, root: Node) {
                         w.set(asking, false);
                         send(w);
                     });
-                    button(w, out, look::tr_text("Cancel"), move |w| w.set(asking, false));
+                    button(w, out, look::tr_text("Cancel"), move |w| {
+                        w.set(asking, false)
+                    });
                 }
                 _ => info(w, out, &v),
             });
@@ -1065,7 +1158,11 @@ pub(super) fn copies(p: &Rc<Panel>, w: &mut W, root: Node) {
 }
 
 pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav) {
-    nav.destinations(w, root, &[Route::Carriers, Route::Invitations, Route::Copies]);
+    nav.destinations(
+        w,
+        root,
+        &[Route::Carriers, Route::Invitations, Route::Copies],
+    );
     look::section_heading(w, root, look::tr_text("Mail activity"));
     for (caption, action) in [
         ("Refresh carried mail", "mailbox-status"),
@@ -1082,9 +1179,15 @@ pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav) {
 fn saved_mail(p: &Rc<Panel>, w: &mut W, root: Node) {
     let result = w.signal(Value::Null);
     let panel = p.clone();
-    look::guarded_button(w, root, look::tr_text("Check saved message recovery"), p.busy, move |w| {
-        super::submit(&panel, w, json!({"action":"mailbox-saved-status"}), result);
-    });
+    look::guarded_button(
+        w,
+        root,
+        look::tr_text("Check saved message recovery"),
+        p.busy,
+        move |w| {
+            super::submit(&panel, w, json!({"action":"mailbox-saved-status"}), result);
+        },
+    );
     let panel = p.clone();
     let out = look::column(w, root, look::PANEL_GAP);
     w.effect(move |w| {
@@ -1098,10 +1201,18 @@ fn saved_mail(p: &Rc<Panel>, w: &mut W, root: Node) {
                 return;
             };
             if let Some(count) = data["imported"].as_u64() {
-                line(w, out, &format!("{} · {count}", look::tr_text("Imported locally")));
+                line(
+                    w,
+                    out,
+                    &format!("{} · {count}", look::tr_text("Imported locally")),
+                );
             }
             if items.is_empty() {
-                note(w, out, look::tr_text("No saved messages waiting for recovery"));
+                note(
+                    w,
+                    out,
+                    look::tr_text("No saved messages waiting for recovery"),
+                );
             }
             for row in items {
                 let uid = string(row, "uid");
@@ -1114,8 +1225,17 @@ fn saved_mail(p: &Rc<Panel>, w: &mut W, root: Node) {
                     _ => state,
                 };
                 line(w, group, &format!("{} · {uid}", look::tr_text(label)));
-                line(w, group, &format!("{} · {} · {} {}", string(row, "carrier"),
-                    string(row, "received_at"), look::tr_text("Attempts"), row["attempts"]));
+                line(
+                    w,
+                    group,
+                    &format!(
+                        "{} · {} · {} {}",
+                        string(row, "carrier"),
+                        string(row, "received_at"),
+                        look::tr_text("Attempts"),
+                        row["attempts"]
+                    ),
+                );
                 if let Some(error) = row["error"].as_str().filter(|e| !e.is_empty()) {
                     let n = look::paragraph(w, group, look::BODY, look::WARNING, error);
                     look::copyable_output(w, n);
@@ -1123,9 +1243,15 @@ fn saved_mail(p: &Rc<Panel>, w: &mut W, root: Node) {
                 if !uid.is_empty() && matches!(state, "pending" | "quarantine") {
                     let panel = panel.clone();
                     let payload = json!({"action":"mailbox-retry-saved", "uid":uid});
-                    let button = look::guarded_button(w, group, look::tr_text("Retry recovery"), panel.busy, move |w| {
-                        super::submit(&panel, w, payload.clone(), result);
-                    });
+                    let button = look::guarded_button(
+                        w,
+                        group,
+                        look::tr_text("Retry recovery"),
+                        panel.busy,
+                        move |w| {
+                            super::submit(&panel, w, payload.clone(), result);
+                        },
+                    );
                     w.part_key(button, format!("mail-retry-{uid}"));
                 }
             }
@@ -1136,20 +1262,30 @@ fn saved_mail(p: &Rc<Panel>, w: &mut W, root: Node) {
 pub(super) fn carriers(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>) {
     let target = field(w, root, look::tr_text("Organ UID"), "", 256);
     let people = w.memo(move |w| {
-        rows(&w.get(snap), "organs").iter()
+        rows(&w.get(snap), "organs")
+            .iter()
             .filter(|o| o["slug"] != "local-organ" && o["uid"].is_string())
             .map(|o| (string(o, "uid").to_owned(), string(o, "head").to_owned()))
             .collect::<Vec<_>>()
     });
     lince_controls::dropdown::dropdown(
-        w, root, lince_controls::dropdown::DropdownDef {
+        w,
+        root,
+        lince_controls::dropdown::DropdownDef {
             name: look::tr_text("Choose an Organ"),
             placeholder: look::tr_text("Choose an Organ"),
         },
-        move |w| w.read(people).iter().map(|(id, name)| format!("{name} · {id}").into()).collect(),
+        move |w| {
+            w.read(people)
+                .iter()
+                .map(|(id, name)| format!("{name} · {id}").into())
+                .collect()
+        },
         move |w| {
             let (id, _) = w.field_value(target)?;
-            w.read(people).iter().position(|(uid, _)| uid == id.as_ref())
+            w.read(people)
+                .iter()
+                .position(|(uid, _)| uid == id.as_ref())
         },
         move |w, index| {
             if let Some((uid, _)) = w.read(people).get(index) {
@@ -1167,7 +1303,9 @@ pub(super) fn carriers(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>
         ("Remove pickup point", "mailbox-remove-pickup"),
     ] {
         let question = match action {
-            "mailbox-stop-carrying" => Some("Stop carrying mail for this Organ? Stored envelopes will be removed."),
+            "mailbox-stop-carrying" => {
+                Some("Stop carrying mail for this Organ? Stored envelopes will be removed.")
+            }
             "mailbox-remove-pickup" => Some("Remove this pickup point?"),
             _ => None,
         };
@@ -1177,15 +1315,32 @@ pub(super) fn carriers(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>
             root,
             caption,
             json!({"action":action,"organ_uid":""}),
-            vec![F("/organ_uid", String::new(), Kind::Organ(target), Value::Null)],
+            vec![F(
+                "/organ_uid",
+                String::new(),
+                Kind::Organ(target),
+                Value::Null,
+            )],
             question,
         );
     }
 }
 
 pub(super) fn invitations(p: &Rc<Panel>, w: &mut W, root: Node) {
-    request(p, w, root, "Refresh requests", json!({"action":"mailbox-requests"}));
-    request(p, w, root, "Issue carrying invite", json!({"action":"mailbox-issue-invite"}));
+    request(
+        p,
+        w,
+        root,
+        "Refresh requests",
+        json!({"action":"mailbox-requests"}),
+    );
+    request(
+        p,
+        w,
+        root,
+        "Issue carrying invite",
+        json!({"action":"mailbox-issue-invite"}),
+    );
     form(
         p,
         w,

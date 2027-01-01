@@ -47,10 +47,6 @@ pub const KINDS: &[Entry] = &[
         size: [420.0, 420.0],
         group: StoreGroup::Sands,
     },
-    Entry {
-        group: StoreGroup::Sands,
-        ..crate::sync::ACCESS
-    },
     crate::spaces::components::ENTRY,
     Entry {
         kind: crate::trust::CASTLE,
@@ -109,7 +105,6 @@ pub const KINDS: &[Entry] = &[
         group: StoreGroup::Castles,
     },
     crate::sync::SYNC,
-    crate::sync::ORGAN,
     Entry {
         group: StoreGroup::Castles,
         ..crate::media::hand::ENTRY

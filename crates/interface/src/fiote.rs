@@ -21,8 +21,8 @@ const SIZE: [f32; 2] = [880., 660.];
 const COMPACT: [f32; 2] = [420., 520.];
 pub const ENTRY: store::Entry = store::Entry {
     kind: KIND,
-    name: "Fiote Castle",
-    description: "Chat with agents, follow threads, connect providers and build components here.",
+    name: "Xeno",
+    description: "Follow threads, manage Organs and Actors, configure AI and control access.",
     size: SIZE,
     group: lince_workspace::model::StoreGroup::Castles,
 };
@@ -112,6 +112,8 @@ fn declare(
         text("fiote.defaults"),
     );
     match text("fiote.open") {
+        "general"=>panel.open_general(w),
+        "roles"=>panel.open_roles(w),
         "voice" => panel.open_voice(w),
         "account" => panel.open_account(w),
         "new" if text("fiote.thread").is_empty() => panel.open_new(w),
@@ -222,7 +224,7 @@ pub(crate) fn beside(
     if let Some(source) = w.cell_source(at).cloned() {
         settings.push((crate::practice::KEY.into(), Value::Text(source)));
     }
-    let (mut items, group) = placed("Fiote Castle", settings);
+    let (mut items, group) = placed("Xeno", settings);
     let from = w.untrack(|w| w.item_size(at));
     let dx = f64::from(from[0] + SIZE[0]) / 2. + BESIDE;
     for item in &mut items {
@@ -230,7 +232,7 @@ pub(crate) fn beside(
     }
     if !store::add_grouped_near(w, items, vec![group], at) {
         w.notices
-            .push("Could not open Fiote Castle in this workspace".into());
+            .push("Could not open Xeno in this workspace".into());
     }
 }
 struct Castles(RefCell<HashMap<ItemId, Weak<Panel>>>);
@@ -329,8 +331,11 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn activity(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
         self.panel.activity_line(w, parent);
     }
-    fn face(&self, w: &mut World, parent: lince_content::rows::NodeIdx, author: &str, size: f32) {
-        self.panel.author_face(w, parent, author, size);
+    fn author_link(&self,w:&mut World,node:lince_content::rows::NodeIdx,id:&str,name:&str){
+        self.panel.author_link(w,node,id,name);
+    }
+    fn face(&self, w: &mut World, parent: lince_content::rows::NodeIdx,id:&str, author: &str, size: f32) {
+        self.panel.author_face(w, parent,id,author, size);
     }
 }
 struct ThreadAgent {
@@ -422,6 +427,12 @@ fn placed_at(
     ];
     (items, group)
 }
+pub(crate) fn configure(w:&mut World,organ:bool){
+    let settings=vec![("fiote.open".into(),Value::Text(if organ{"general"}else{"roles"}.into()))];
+    let (items,group)=placed(ENTRY.name,settings);
+    store::add_grouped(w,items,vec![group],None);
+}
+
 pub(crate) fn open(
     w: &mut World,
     record: &str,
@@ -436,7 +447,7 @@ pub(crate) fn open(
     if let Some(cell) = source {
         settings.push((crate::practice::KEY.into(), Value::Text(cell.clone())));
     }
-    let (items, group) = placed("Fiote", settings);
+    let (items, group) = placed(ENTRY.name, settings);
     store::add_grouped(w, items, vec![group], None);
 }
 fn open_new(w: &mut World, source: &str, cell: Option<&Text>) {
@@ -446,7 +457,7 @@ fn open_new(w: &mut World, source: &str, cell: Option<&Text>) {
     if let Some(cell) = cell {
         settings.push((crate::practice::KEY.into(), Value::Text(cell.clone())));
     }
-    let (items, group) = placed("Fiote", settings);
+    let (items, group) = placed(ENTRY.name, settings);
     store::add_grouped(w, items, vec![group], None);
 }
 fn manifest(w: &mut World, at: ItemId, who: lince_fiote_castle::session::Companion) {
@@ -509,7 +520,7 @@ fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
         settings.push((crate::practice::KEY.into(), Value::Text(cell)));
     }
     let size = if place.compact { COMPACT } else { SIZE };
-    let (mut items, group) = placed_at("Fiote", settings, size);
+    let (mut items, group) = placed_at(ENTRY.name, settings, size);
     let from = w.untrack(|w| w.item_size(at));
     let dx = f64::from(from[0] + size[0]) / 2. + BESIDE;
     for item in &mut items {
@@ -758,7 +769,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
                 return;
             };
             let cell = ids.source(record).cloned();
-            lince_controls::look::button(w, root, "Fiote", move |w| {
+            lince_controls::look::button(w, root, ENTRY.name, move |w| {
                 open_new(w, &uid, cell.as_ref());
             });
         },

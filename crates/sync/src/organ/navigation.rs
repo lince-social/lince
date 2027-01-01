@@ -14,6 +14,12 @@ pub(super) enum Detail {
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Route {
     Home,
+    Add,
+    AddActor,
+    NewUser,
+    User(String),
+    Remove(String),
+    Peer(String),
     Nearby,
     Pair,
     Register,
@@ -41,6 +47,12 @@ pub(super) enum Route {
 impl Route {
     fn title(&self) -> &'static str {
         match self {
+            Self::Add => "Add Organ",
+            Self::AddActor => "Add Actor",
+            Self::NewUser => "New user",
+            Self::User(_) => "User profile",
+            Self::Remove(_) => "Remove Organ",
+            Self::Peer(_) => "Nearby Cell",
             Self::Home => "Organ overview",
             Self::Nearby => "Nearby Cells",
             Self::Pair => "Add contact",
@@ -62,7 +74,7 @@ impl Route {
             Self::Discovery => "Discovery",
             Self::Profile => "Public profile",
             Self::Connect => "Connect by UID",
-            Self::Credits => "About Organ Castle",
+            Self::Credits => "About Xeno",
             Self::Organ(_, detail) => detail.title(),
         }
     }
@@ -82,12 +94,65 @@ impl Detail {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Nav {
+pub struct Nav {
+    pub(super) defaults: Signal<Value>,
+    pub search: Signal<String>,
+    pub(super) local: Signal<String>,
+    pub(super) nearby: Signal<Option<bool>>,
+    pub(super) embedded: bool,
     path: Signal<Vec<Route>>,
     camera: Signal<Option<Node>>,
 }
 
+#[derive(Clone, Default)]
+pub struct Actors {
+    pub fiotes: Option<Rc<dyn Fn(&mut W, Node, &str, bool)>>,
+    pub create: Option<Rc<dyn Fn(&mut W)>>,
+    pub profile: Option<Rc<dyn Fn(&mut W, Node, &str, &str, bool)>>,
+}
+
 impl Nav {
+    pub fn new(w: &mut W, defaults: Signal<Value>) -> Self {
+        Self {
+            defaults,
+            search: w.signal(String::new()),
+            local: w.signal(String::new()),
+            nearby: w.signal(None),
+            path: w.signal(vec![Route::Home]),
+            camera: w.signal(None),
+            embedded: true,
+        }
+    }
+    pub fn home(self, w: &mut W) {
+        self.open(w, Route::Home)
+    }
+    pub fn user(self, w: &mut W, id: &str) {
+        self.open(w, Route::User(id.into()))
+    }
+    pub fn add_label(self, w: &mut W) -> Option<&'static str> {
+        match w.get(self.path).last()? {
+            Route::Home => Some("Add Organ"),
+            Route::Organ(uid, Detail::Summary) if *uid == w.get(self.local) && !uid.is_empty() => {
+                Some("Add Actor")
+            }
+            _ => None,
+        }
+    }
+    pub fn add(self, w: &mut W) {
+        match self.add_label(w) {
+            Some("Add Actor") => self.open(w, Route::AddActor),
+            Some(_) => self.open(w, Route::Add),
+            None => (),
+        }
+    }
+    pub fn escape(self, w: &mut W) -> bool {
+        if w.get(self.path).len() > 1 {
+            self.back(w);
+            true
+        } else {
+            false
+        }
+    }
     pub(super) fn open(self, w: &mut W, route: Route) {
         w.set(self.camera, None);
         let mut path = w.get(self.path);
@@ -180,6 +245,9 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
             .collect(),
         move |w, index| nav.open(w, pages[index].clone()),
     );
+    if nav.embedded && *route == Route::Home {
+        return;
+    }
     let shortcuts = look::wrap_row(w, root);
     for (key, name, page) in [
         (1, "Organs", Route::Home),
@@ -196,11 +264,28 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
     }
 }
 
-pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
-    let nav = Nav {
-        path: w.signal(vec![Route::Home]),
-        camera: w.signal(None),
-    };
+pub fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
+    let defaults = w.signal(Value::Null);
+    let mut nav = Nav::new(w, defaults);
+    nav.embedded = false;
+    general(panel, w, root, nav, Actors::default());
+}
+
+pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actors) {
+    if nav.embedded
+        && let Some(bridge) = w.ext::<Behaviors>()
+    {
+        (bridge.mount)(w, panel, root, false);
+    }
+    let catalog = w.signal(Rc::new(Vec::new()));
+    if nav.embedded {
+        panel.watch(w, Page::Access, move |w, data| {
+            w.set(
+                catalog,
+                Rc::new(data.as_array().cloned().unwrap_or_default()),
+            );
+        });
+    }
     let snap = w.signal(Value::Null);
     let drafts = address::Drafts::default();
     let open = drafts.clone();
@@ -222,6 +307,12 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
             p.watch(w, Page::Organs, move |w, v| {
                 w.set(connected, !v.is_null());
                 if !v.is_null() {
+                    let local = rows(v, "organs")
+                        .iter()
+                        .find(|v| v["slug"] == "local-organ")
+                        .map(|r| string(r, "uid"))
+                        .unwrap_or_default();
+                    w.set(nav.local, local.to_owned());
                     w.set(snap, v.clone());
                     w.set(global, "".into());
                 }
@@ -240,7 +331,18 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         panel,
         container,
         nav.path,
-        |r| !matches!(r, Route::Organ(..) | Route::Connect),
+        |r| {
+            !matches!(
+                r,
+                Route::Organ(..)
+                    | Route::Connect
+                    | Route::User(..)
+                    | Route::NewUser
+                    | Route::AddActor
+                    | Route::Remove(..)
+                    | Route::Peer(..)
+            )
+        },
         move |w, parent, route, status| {
             let page = w.node(
                 parent,
@@ -280,7 +382,7 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                 let state = w.get(global);
                 let message = w.get(status);
                 w.untrack(|w| {
-                    if home || !online {
+                    if (home && !nav.embedded) || !online {
                         let row = look::row(w, alerts, look::COLUMN_GAP);
                         let label = if online {
                             look::tr_text("Local Organ connected").into()
@@ -331,8 +433,88 @@ pub(crate) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
             };
             match route {
                 Route::Home => overview::organs(w, body, snap, nav),
+                Route::Add => {
+                    nav.destinations(w, body, &[Route::Register, Route::Pair, Route::Connect])
+                }
+                Route::AddActor => {
+                    if let Some(create) = actors.create.clone() {
+                        button(w, body, "New Fiote", move |w| {
+                            if !w.get(nav.local).is_empty() {
+                                create(w)
+                            }
+                        });
+                    }
+                    button(w, body, "New user", move |w| {
+                        if !w.get(nav.local).is_empty() {
+                            nav.open(w, Route::NewUser)
+                        }
+                    });
+                }
+                Route::NewUser | Route::User(_) => {
+                    let id = if let Route::User(id) = route {
+                        Some(id.clone())
+                    } else {
+                        None
+                    };
+                    let (panel, actors) = (p.clone(), actors.clone());
+                    w.effect(move |w| {
+                        let all = w.get(catalog);
+                        let local = w.get(nav.local);
+                        w.untrack(|w| {
+                            if let Some(uid) = &id {
+                                let row =
+                                    all.iter().find(|r| r["kind"] == "user" && r["id"] == *uid);
+                                let name = row.map(|r| string(r, "name")).unwrap_or(uid);
+                                if let Some(profile) = &actors.profile {
+                                    profile(w, body, uid, name, false)
+                                }
+                                pages::user_links(&panel, w, body, nav, uid);
+                                if let Some(row) = row {
+                                    crate::access::user(&panel, w, body, Some(row), &all);
+                                } else {
+                                    note(w, body, "Account details unavailable");
+                                }
+                            } else if !local.is_empty() {
+                                crate::access::user(&panel, w, body, None, &all);
+                            }
+                        })
+                    });
+                }
+                Route::Peer(node) => pages::peer(&p, w, body, snap, nav, Some(node.clone())),
+                Route::Remove(uid) => overview::remove(&p, w, body, snap, nav, uid),
                 Route::Organ(uid, detail) => {
-                    overview::details(&p, w, body, snap, nav, uid, *detail, drafts.clone())
+                    overview::details(&p, w, body, snap, nav, uid, *detail, drafts.clone());
+                    if *detail == Detail::Summary && nav.embedded {
+                        let (uid, panel, hooks) = (uid.clone(), p.clone(), actors.clone());
+                        let roster = look::column(w, body, look::PANEL_GAP);
+                        w.effect(move |w| {
+                            let local = w.get(nav.local) == uid;
+                            let all = w.get(catalog);
+                            let data = w.get(snap);
+                            if !rows(&data, "organs").iter().any(|r| r["uid"] == uid) {
+                                return;
+                            }
+                            w.untrack(|w| {
+                                crate::access::organ_role(&panel, w, roster, &uid, &all);
+                                if let Some(build) = &hooks.fiotes {
+                                    build(w, roster, &uid, local)
+                                }
+                                section(w, roster, "Users");
+                                for row in all
+                                    .iter()
+                                    .filter(|r| r["kind"] == "user" && r["organ"] == uid)
+                                {
+                                    let id = string(row, "id").to_owned();
+                                    let name = string(row, "name");
+                                    if let Some(build) = &hooks.profile {
+                                        build(w, roster, &id, name, true)
+                                    } else {
+                                        button(w, roster, name, move |w| nav.user(w, &id));
+                                    }
+                                }
+                            })
+                        });
+                    }
                 }
                 Route::Register => overview::register(&p, w, body, nav, snap),
                 Route::Nearby => pages::nearby(&p, w, body, snap, nav),

@@ -730,7 +730,7 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
         Some(demeter_placement(&body, false))
     } else if request.starts_with("Undo just the placement") {
         Some(demeter_placement(&body, true))
-    } else if request.starts_with("Review the Organ Castle draft") {
+    } else if request.starts_with("Review the Xeno draft") {
         Some(organ::answer(&body, false))
     } else if request.starts_with("Keep my Organ note") {
         Some(organ::answer(&body, true))

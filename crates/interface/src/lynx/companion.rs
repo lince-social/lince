@@ -143,7 +143,7 @@ fn activity(w: &mut World, item: ItemId, body: NodeIdx, who: &Companion) {
             "Connected".into()
         }
         Some(RunState::Failed(why)) => why,
-        _ => "Reopen Fiote Castle to choose a conversation".into(),
+        _ => "Reopen Xeno to choose a conversation".into(),
     });
 }
 

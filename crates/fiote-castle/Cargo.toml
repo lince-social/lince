@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+lince-sync = { path = "../sync" }
 lince-component-hosts = { path = "../component-hosts" }
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }

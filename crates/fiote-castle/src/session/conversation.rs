@@ -6,13 +6,9 @@ fn row(p: &Panel, w: &World) -> Option<Row> {
     w.peek(p.rows)?.iter().find(|r| r.thread == thread).cloned()
 }
 
-pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
-    let refocus = p.refocus.get();
-    if matches!(refocus, Refocus::Menu | Refocus::OpenMenu(_)) {
-        p.refocus.set(Refocus::Nothing);
-    }
-    let col = w.node(
-        body,
+pub(super) fn shell(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(
+        parent,
         NodeKind::Box,
         LayoutStyle::column()
             .w(Sizing::Fill(1.))
@@ -20,7 +16,15 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             .pad_xy(16., 8.)
             .gap(8.),
         Visual::NONE,
-    );
+    )
+}
+
+pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
+    let refocus = p.refocus.get();
+    if matches!(refocus, Refocus::Menu | Refocus::OpenMenu(_)) {
+        p.refocus.set(Refocus::Nothing);
+    }
+    let col = shell(w, body);
     let header = w.node(
         col,
         NodeKind::Box,
@@ -88,11 +92,13 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         caption(w, view, "This thread is not available in this Cell.");
         return;
     };
-    let status = status_bar::mount(p, w, col);
+    let status = status_bar::mount(p, w, handle.controls);
     let context = w.node(
         status,
         NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.)).min_w(184.),
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .align(Align::End, Align::Centre),
         Visual::NONE,
     );
     let defaults = p.defaults;
@@ -231,9 +237,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     access_mark(p, w, marks, &thread);
     if compact {
         let panel = p.clone();
-        open_full(w, header, "Open in the Fiote Castle", move |w| {
-            place(&panel, w, false)
-        });
+        open_full(w, header, "Open in Xeno", move |w| place(&panel, w, false));
     }
     let panel = p.clone();
     let anchor = Rc::new(Cell::new((
@@ -924,14 +928,16 @@ fn picker(
                             .align(Align::Start, Align::Centre),
                         Visual::NONE,
                     );
-                    faces::of(w, line, &person, 20.);
-                    words(
+                    let photo = faces::of(w, line, &person, 20.);
+                    p.actor_link(w, photo, &person.id, &person.name, person.fiote());
+                    let name = words(
                         w,
                         line,
                         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                         look::text(look::BODY, look::INK),
                         &person.name,
                     );
+                    p.actor_link(w, name, &person.id, &person.name, person.fiote());
                     let modes: &[(&str, bool)] = if person.id == AUTOMATIC {
                         &[("Always", true)]
                     } else {

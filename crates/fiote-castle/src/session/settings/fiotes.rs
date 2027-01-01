@@ -147,7 +147,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
     let body = scroll(w, host);
     let top = head(w, body);
     let heading = title_line(w, top, "Fiotes");
-    let adding = w.signal(false);
+    let adding = w.signal(p.settings.creating.take());
     primary(w, heading, "Add", move |w| w.set(adding, true));
     status(w, top, "Fiotes status", p.settings.note);
     let form = look::column(w, body, 8.);

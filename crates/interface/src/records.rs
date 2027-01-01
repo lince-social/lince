@@ -650,7 +650,7 @@ fn add_fiote(w: &mut World, record: u64) {
         },
         [0.0, 0.0],
         view::FIOTE_SIZE,
-        "Fiote Castle",
+        "Xeno",
     );
     let mut settings = vec![
         (Text::from(RECORD), Value::Int(record as i64)),

@@ -19,28 +19,12 @@ pub const SYNC: Entry = Entry {
         "Manage folder and plugin syncs, review activity and exchange files.",
     )
 };
-pub const ACCESS: Entry = Entry {
-    size: [520., 540.],
-    ..entry(
-        "sync.access",
-        "Access Control",
-        "Manage users, Roles, permissions and standing.",
-    )
-};
 pub const TRANSFERS: Entry = Entry {
     size: [1140., 820.],
     ..entry(
         "sync.transfers",
         "Transfer Castle",
         "Prepare and review transfers, deliveries and receipts.",
-    )
-};
-pub const ORGAN: Entry = Entry {
-    size: [520., 540.],
-    ..entry(
-        "sync.organs",
-        "Organ Castle",
-        "Manage contacts, nearby Organs, pairing, discovery and social activity.",
     )
 };
 pub const LOCATION: Entry = entry(
@@ -62,10 +46,8 @@ const fn entry(kind: &'static str, name: &'static str, description: &'static str
 fn page(kind: &str) -> Option<Page> {
     match kind {
         "sync.castle" => Some(Page::Directory),
-        "sync.access" => Some(Page::Access),
         "sync.transfers" => Some(Page::Transfers),
         "sync.location" => Some(Page::Location),
-        "sync.organs" => Some(Page::Organs),
         _ => None,
     }
 }
@@ -341,7 +323,7 @@ pub fn install(
         crate::store::add_item(w, crate::trust::CASTLE);
     }))));
     w.set_ext(Rc::new(ui::workspace::ManageAccounts(Rc::new(|w,organ|{
-        crate::store::add_item(w,if organ{ORGAN.kind}else{ACCESS.kind});
+        crate::fiote::configure(w,organ);
     }))));
     w.set_ext(Rc::new(ui::workspace::OpenSharedWorkspaces(Rc::new(
         |w, host| {

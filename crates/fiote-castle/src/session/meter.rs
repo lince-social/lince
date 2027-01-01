@@ -134,14 +134,6 @@ fn amount(count: u64) -> String {
     format!("{count} {}", if count == 1 { "token" } else { "tokens" })
 }
 
-fn compact(count: u64) -> String {
-    if count < 1000 {
-        count.to_string()
-    } else {
-        format!("{:.1}k", count as f64 / 1000.)
-    }
-}
-
 fn contents(ctx: &Value, key: &str, status: &Value) -> String {
     let mut output = String::new();
     let mut print = |v: &Value| {
@@ -279,7 +271,7 @@ pub(super) fn mount(
     p: &Rc<Panel>,
     w: &mut World,
     parent: NodeIdx,
-    below: NodeIdx,
+    _below: NodeIdx,
     draft: Rc<dyn Fn(&mut World) -> usize>,
     fresh: Option<Signal<()>>,
 ) {
@@ -288,27 +280,12 @@ pub(super) fn mount(
         parent,
         NodeKind::Box,
         LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .min_h(26.)
-            .align(Align::Start, Align::Centre)
-            .gap(8.),
+            .min_h(look::MIN_TARGET)
+            .min_w(look::MIN_TARGET)
+            .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
-    let bar = w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .h(Sizing::Fixed(10.))
-            .clip(),
-        Visual {
-            fill: QUIET_EDGE,
-            radius: 5.,
-            ..Visual::NONE
-        },
-    );
     let number = look::label(w, row, look::SMALL, SECONDARY, "");
-    lince_controls::icon::disclosure(w, row, open, SECONDARY);
     look::make_button(w, row, Some("Inspect context".into()), move |w| {
         let next = !w.peek(open).unwrap_or(false);
         w.set(open, next);
@@ -330,27 +307,13 @@ pub(super) fn mount(
         let (counts, limit) = sizes(status, &shown, draft);
         let (actual, capacity) = reported(status, &shown);
         let draft = tokens(draft as u64);
-        let before = actual.unwrap_or_else(|| tokens(counts[..10].iter().sum()));
+        let before = actual
+            .unwrap_or_else(|| tokens(counts[..10].iter().copied().fold(0, u64::saturating_add)));
         let used = before.saturating_add(draft);
         let known = measured(status, &shown, &counts);
         let percent = percentage(used, limit);
-        let estimate = if actual.is_none() || draft > 0 {
-            "≈"
-        } else {
-            ""
-        };
         let budget = if capacity == Some(limit) { "" } else { "≈" };
-        let value = if known && fresh.is_none() {
-            format!("{estimate}{} tokens · {percent}", compact(used))
-        } else if known {
-            format!(
-                "{estimate}{} / {budget}{} tokens · {percent}",
-                compact(used),
-                compact(limit)
-            )
-        } else {
-            "Context —".into()
-        };
+        let value = if known { percent.clone() } else { "—".into() };
         let tooltip = if known {
             let label = if actual.is_some() && draft == 0 {
                 "Reported context"
@@ -358,9 +321,10 @@ pub(super) fn mount(
                 "Estimated context"
             };
             format!(
-                "{label} · {} of {budget}{} · {percent} · draft ≈{} · inspect",
+                "{label} · {} of {budget}{} · {percent} · {} remaining · draft ≈{} · inspect",
                 amount(used),
                 amount(limit),
+                amount(limit.saturating_sub(used)),
                 amount(draft)
             )
         } else {
@@ -379,42 +343,10 @@ pub(super) fn mount(
                     ..Default::default()
                 },
             );
-            if !known {
-                return;
-            }
-            let mut weights = counts.map(|n| n as f32 / 3.);
-            if actual.is_some() {
-                weights = [0.; 11];
-                weights[8] = before as f32;
-            }
-            weights[10] = draft as f32;
-            for (i, weight) in weights.into_iter().enumerate() {
-                if weight > 0. {
-                    w.node(
-                        bar,
-                        NodeKind::Box,
-                        LayoutStyle::default()
-                            .w(Sizing::Fill(weight))
-                            .min_w(2.)
-                            .h(Sizing::Fill(1.)),
-                        Visual {
-                            fill: PARTS[i].2,
-                            ..Visual::NONE
-                        },
-                    );
-                }
-            }
-            if used < limit {
-                w.node(
-                    bar,
-                    NodeKind::Box,
-                    LayoutStyle::default().w(Sizing::Fill((limit - used) as f32)),
-                    Visual::NONE,
-                );
-            }
         });
     });
-    let slot = look::stack(w, below);
+    let owner = p.item;
+    let overlay = p.overlay.get().unwrap_or(parent);
     let panel = p.clone();
     let captured = panel.clone();
     let scope = thread.clone();
@@ -443,12 +375,72 @@ pub(super) fn mount(
         ))
     });
     w.effect(move |w| {
-        if w.read(snapshot).is_some() {
-            w.untrack(|w| {
-                let data = source(w, &panel, fresh);
-                inspector(w, slot, data, &thread, draft.clone());
-            });
+        if !w.get(open) {
+            return;
         }
+        let panel = panel.clone();
+        let thread = thread.clone();
+        let draft = draft.clone();
+        w.untrack(|w| {
+            let backdrop = w.node(
+                overlay,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .align(Align::Centre, Align::Centre),
+                Visual {
+                    fill: look::SCRIM,
+                    ..Visual::NONE
+                },
+            );
+            let close = move |w: &mut World| {
+                w.set(open, false);
+                if w.rows.is_live(row) {
+                    w.set_focus(Some(row));
+                }
+            };
+            w.on_click(
+                backdrop,
+                lince_content::rows::Action::Fn(Rc::new(move |w, _| close(w))),
+            );
+            let card = w.node(
+                backdrop,
+                NodeKind::Box,
+                LayoutStyle::column(),
+                popover_look(),
+            );
+            w.on_click(card, lince_content::rows::Action::Fn(Rc::new(|_, _| {})));
+            w.effect(move |w| {
+                let [width, height] = w.item_size(owner);
+                w.set_layout(
+                    card,
+                    LayoutStyle::column()
+                        .fixed(width * 0.6, height * 0.6)
+                        .pad(look::COLUMN_GAP)
+                        .clip(),
+                );
+            });
+            let head = look::row(w, card, look::COLUMN_GAP);
+            title(w, head, "Context");
+            let x = icon_plain(
+                w,
+                head,
+                lince_controls::icon::Icon::Close,
+                "Close context",
+                close,
+            );
+            lince_controls::popup::escape_closes(w, card, Rc::new(close));
+            w.set_focus(Some(x));
+            w.effect(move |w| {
+                if w.read(snapshot).is_some() {
+                    w.untrack(|w| {
+                        let data = source(w, &panel, fresh);
+                        inspector(w, card, data, &thread, draft.clone());
+                    });
+                }
+            });
+        });
     });
 }
 
@@ -477,11 +469,7 @@ fn inspector(
             ..Visual::NONE
         },
     );
-    let item = w.rows.item[body as usize];
-    w.effect(move |w| {
-        let height = (w.item_size(item)[1] * 0.42).clamp(100., 210.);
-        w.set_layout(body, layout.h(Sizing::Fixed(height)));
-    });
+    w.set_layout(body, layout.h(Sizing::Fill(1.)));
     let known = measured(status, thread, &counts);
     if known {
         let id = if !text(ctx, "fiote").is_empty() {
@@ -501,7 +489,8 @@ fn inspector(
         } else {
             "Estimate"
         };
-        let used = actual.unwrap_or_else(|| tokens(counts.iter().sum()));
+        let used =
+            actual.unwrap_or_else(|| tokens(counts.iter().copied().fold(0, u64::saturating_add)));
         let budget = if capacity == Some(limit) { "" } else { "≈" };
         caption(
             w,
@@ -716,7 +705,7 @@ mod tests {
         stage.pump();
         let [_, y, _, height] = stage.node_rect(copy).unwrap();
         assert!(y >= 0. && y + height <= 530.);
-        stage.click(Role::Button, "Inspect context").unwrap();
+        stage.click(Role::Button, "Close context").unwrap();
         assert!(stage.find(Role::Button, "Copy section").is_none());
     }
 
@@ -778,7 +767,7 @@ mod tests {
                 .unwrap()
                 .contains("draft ≈2 tokens")
         );
-        stage.click(Role::Button, "Inspect context").unwrap();
+        stage.click(Role::Button, "Close context").unwrap();
         assert!(
             stage
                 .find(Role::Button, "Inspect System instructions")

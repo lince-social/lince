@@ -35,7 +35,7 @@ pub(super) fn answer(body: &Value, revise: bool) -> Answer {
         .rev()
         .take_while(|m| m["role"] != "user")
         .filter(|m| m["role"] == "tool");
-    let inspect = || Answer::Workspace("inspect", json!({"op":"inspect","subject":"Organ Castle"}));
+    let inspect = || Answer::Workspace("inspect", json!({"op":"inspect","subject":"Xeno"}));
     let Some(last) = tools.next() else {
         return inspect();
     };

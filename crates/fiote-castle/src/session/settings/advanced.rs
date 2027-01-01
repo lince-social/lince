@@ -1,6 +1,6 @@
 use super::parts::{
-    Row, action, array, ask, buttons, closed, closed_row, confirm_main, head, in_list, last_buttons,
-    list, list_end, main_buttons, note, row, scroll, section, status, text, title, words,
+    Row, action, array, ask, buttons, closed, closed_row, confirm_main, head, in_list,
+    last_buttons, list, list_end, main_buttons, note, row, section, status, text, title, words,
 };
 use super::{Panel, profile, refresh, target};
 use crate::credits;
@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::{rc::Rc, sync::Arc};
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
-    let body = scroll(w, page);
+    let body = page;
     let top = head(w, body);
     title(w, top, "Advanced");
     status(w, top, "Advanced status", p.settings.note);
@@ -82,7 +82,10 @@ fn availability(state: &str) -> (&'static str, &'static str) {
     match state {
         "installed" => ("Installed", ""),
         "bridge-missing" => ("Needs its connector", "Fiote has no way to install it yet."),
-        "runtime-missing" => ("Needs another program", "That program is not on this computer."),
+        "runtime-missing" => (
+            "Needs another program",
+            "That program is not on this computer.",
+        ),
         "runtime-unsupported" => ("Not supported", "Fiote cannot start Node.js programs."),
         _ => ("Not installed", ""),
     }

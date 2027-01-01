@@ -163,7 +163,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     p.ask_accounts(w);
     let changed = w.signal(());
     dashboards(p, w, Some(changed));
-    let (_, page) = scroll_page(w, body);
+    let page = conversation::shell(w, body);
     let top = w.node(
         page,
         NodeKind::Box,
@@ -180,11 +180,96 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             w.untrack(|w| sidebar::drawer_button(&panel, w, drawer, "Threads"));
         }
     });
-    title(w, top, "New thread");
-    let fields = look::stack(w, page);
-    w.part_key(fields, "geist-authority");
-    within(p, w, fields, changed);
-    answers(p, w, page, changed, narrow);
+    let heading = look::column(w, top, look::FOCUS_PAD);
+    let initial = p.fresh.borrow().title.clone();
+    let title_holder = holder(w, heading);
+    let title_field = look::input(
+        w,
+        title_holder,
+        LayoutStyle::default().w(Sizing::Fill(1.)).min_h(30.).clip(),
+        "Thread title",
+        &initial,
+        256,
+    );
+    w.set_visual(title_field, Visual::NONE);
+    placeholder(
+        w,
+        title_holder,
+        title_field,
+        "New thread",
+        look::text(look::TITLE, look::INK),
+        [0.; 4],
+    );
+    let panel = p.clone();
+    w.effect(move |w| {
+        if let Some((value, _)) = w.field_value(title_field) {
+            panel.fresh.borrow_mut().title = value.to_string();
+        }
+    });
+    w.part_key(heading, "geist-authority");
+    within(p, w, heading, changed);
+    let panel = p.clone();
+    more_button(w, top, "Thread menu", move |w| {
+        let panel = panel.clone();
+        popover(
+            w,
+            title_field,
+            "New thread",
+            [245., 154.],
+            move |w, root, close| {
+                let menu = look::column(w, root, look::FOCUS_PAD);
+                let done = close.clone();
+                plain(w, menu, "Rename", move |w| {
+                    done(w);
+                    w.focus_field(title_field);
+                });
+                let (p, done) = (panel.clone(), close.clone());
+                plain(w, menu, "Thread defaults", move |w| {
+                    done(w);
+                    p.open_page(w, Page::Settings(Section::Threads));
+                });
+                let (p, done) = (panel.clone(), close.clone());
+                plain(w, menu, "Configure Fiotes", move |w| {
+                    done(w);
+                    p.open_page(w, Page::Settings(Section::Fiotes));
+                });
+                menu
+            },
+            None,
+        );
+    });
+    to_line(p, w, page, changed);
+    let timeline = w.node(
+        page,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.))
+            .clip(),
+        Visual::NONE,
+    );
+    w.semantics(
+        timeline,
+        Semantics {
+            role: Role::Group,
+            name: Some("Conversation".into()),
+            ..Default::default()
+        },
+    );
+    let controls = w.node(
+        page,
+        NodeKind::Scroll,
+        LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y(),
+        Visual::NONE,
+    );
+    let item = p.item;
+    w.effect(move |w| {
+        let height = (w.item_size(item)[1] * 0.35).max(72.);
+        let mut layout = LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y();
+        layout.max[1] = height;
+        w.set_layout(controls, layout);
+    });
+    answers(p, w, controls, changed, narrow);
     let composer = w.node(
         page,
         NodeKind::Box,
@@ -193,7 +278,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     );
     let adding = w.signal(false);
     add_panel(p, w, composer, adding);
-    to_line(p, w, composer, changed);
     let rest = look::stack(w, composer);
     let panel = p.clone();
     let defaults = p.defaults;
@@ -380,8 +464,17 @@ fn addressed(p: &Panel, roster: &[(String, String)]) -> (bool, Vec<(String, Stri
 }
 
 fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
-    let line = picker_line(w, parent);
-    w.part_key(line, "geist-authority");
+    let row = picker_line(w, parent);
+    w.part_key(row, "geist-authority");
+    let people_slot = look::row(w, row, look::INPUT_PAD);
+    let line = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(30., 30.)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
     let panel = p.clone();
     recipient_toggle(p, w, line, move |w, closed| {
         picker(&panel, w, line, changed, closed)
@@ -405,7 +498,7 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                 })
                 .collect();
             if !people.is_empty() {
-                faces::stack(&panel, w, line, &people, 20., 14., look::SAND_FILL);
+                faces::stack(&panel, w, people_slot, &people, 20., 14., look::SAND_FILL);
             }
             let said = if automatic {
                 "Automatic".to_owned()
@@ -420,12 +513,24 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                     .collect::<Vec<_>>()
                     .join(", ")
             };
-            w.label(
-                line,
-                LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-                look::text(look::SMALL, look::INK),
-                &said,
-            );
+            if !automatic && !people.is_empty() {
+                for person in &people {
+                    let label = w.label(
+                        people_slot,
+                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                        look::text(look::SMALL, look::INK),
+                        &person.name,
+                    );
+                    panel.actor_link(w, label, &person.id, &person.name, true);
+                }
+            } else {
+                w.label(
+                    people_slot,
+                    LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                    look::text(look::SMALL, look::INK),
+                    &said,
+                );
+            }
             picker_marker(w, line);
             let open = w.rows.semantics.get(&line).and_then(|s| s.expanded);
             w.semantics(
@@ -790,7 +895,8 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                         .align(Align::Start, Align::Centre),
                     Visual::NONE,
                 );
-                faces::face(w, line, id, &name, "", 0, true, 20.);
+                let photo = faces::face(w, line, id, &name, "", 0, true, 20.);
+                panel.actor_link(w, photo, id, &name, true);
                 let speaker = w.node(
                     line,
                     NodeKind::Box,
@@ -810,6 +916,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                     look::text(look::BODY, look::INK),
                     &name,
                 );
+                panel.actor_link(w, speaker, id, &name, true);
                 let choice = fresh.choices.get(id);
                 let saved = dashboards
                     .as_ref()
@@ -997,6 +1104,23 @@ fn message(
     adding: Signal<bool>,
     changed: Signal<()>,
 ) {
+    let status = look::row(w, parent, look::COLUMN_GAP);
+    let panel = p.clone();
+    icon_plain(w, status, Icon::General, "Customize status bar", move |w| {
+        panel.open_page(w, Page::Settings(Section::Threads))
+    });
+    let context = w.node(
+        status,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .align(Align::End, Align::Centre),
+        Visual::NONE,
+    );
+    let defaults = p.defaults;
+    settings::parts::only_when(w, context, move |w| {
+        w.get(defaults)["show_context"] != false
+    });
     let row = w.node(
         parent,
         NodeKind::Box,
@@ -1029,7 +1153,7 @@ fn message(
     meter::mount(
         p,
         w,
-        parent,
+        context,
         parent,
         Rc::new(move |w| {
             let Some(field) = w.fields.get(&field) else {
@@ -1056,7 +1180,7 @@ fn message(
         w.set(pending, Some((typed, panel.fresh.borrow().clone())));
     };
     let panel = p.clone();
-    let busy = Rc::new(Cell::new(false));
+    let busy = p.starting.clone();
     w.effect(move |w| {
         let Some((typed, fresh)) = w.get(pending) else {
             return;
@@ -1298,6 +1422,11 @@ fn send(
     if fresh.automatic {
         recipients = vec![json!({"id":AUTOMATIC,"mode":"always"})];
     }
+    let title = if fresh.title.trim().is_empty() {
+        first_words(&typed)
+    } else {
+        fresh.title.trim().to_owned()
+    };
     let choices = thread_choices(&fresh);
     w.set(p.status, "Starting the thread…".into());
     let busy = busy.clone();
@@ -1305,7 +1434,7 @@ fn send(
     p.quiet(
         w,
         "NewThread",
-        json!({"source":source,"title":first_words(&typed),"recipients":recipients,
+        json!({"source":source,"title":title,"recipients":recipients,
             "choices":choices}),
         move |p, w, s| {
             busy.set(false);
@@ -1328,6 +1457,7 @@ fn send(
             remember(p, w, &fresh);
             {
                 let mut fresh = p.fresh.borrow_mut();
+                fresh.title.clear();
                 fresh.text.clear();
                 fresh.choices.clear();
                 fresh.chat_only.clear();

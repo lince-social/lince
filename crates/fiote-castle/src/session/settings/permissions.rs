@@ -1,7 +1,6 @@
 use super::Panel;
 use super::parts::{
-    Row, action, array, ask, closed_with, empty, head, in_list, list, row, scroll, status, text,
-    title,
+    Row, action, array, ask, closed_with, empty, head, in_list, list, row, status, text, title,
 };
 use crate::session::workspace_scope;
 use lince_component_hosts::FioteGrants;
@@ -10,7 +9,7 @@ use serde_json::json;
 use std::rc::Rc;
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
-    let body = scroll(w, page);
+    let body = page;
     let top = head(w, body);
     title(w, top, "Permissions");
     status(w, top, "Permissions status", p.settings.note);
@@ -38,15 +37,11 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                     list,
                     &Row {
                         title: g.who.clone(),
-                        detail: [
-                            g.target.as_str(),
-                            workspace_scope(&g),
-                            g.thread.as_str(),
-                        ]
-                        .into_iter()
-                        .filter(|s| !s.is_empty())
-                        .collect::<Vec<_>>()
-                        .join(" · "),
+                        detail: [g.target.as_str(), workspace_scope(&g), g.thread.as_str()]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(" · "),
                         ..Default::default()
                     },
                     None,

@@ -654,6 +654,7 @@ pub struct FloorEditor(pub Rc<dyn Fn(&mut World, u8)>);
 
 #[derive(Clone)]
 pub struct ThreadHandle {
+    pub controls: NodeIdx,
     pub thread: RecordId,
     pub delete: Rc<dyn Fn(&mut World)>,
     pub submit: Rc<dyn Fn(&mut World, &str)>,

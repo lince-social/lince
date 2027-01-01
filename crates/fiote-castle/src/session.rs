@@ -105,13 +105,12 @@ pub struct Status {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Section {
+    General,
+    Roles,
     Providers,
     Fiotes,
     Threads,
     Voice,
-    Permissions,
-    #[cfg(unix)]
-    Mcp,
     Advanced,
 }
 
@@ -133,8 +132,6 @@ struct Query {
     open_work: bool,
     offset: usize,
     limit: usize,
-    #[serde(skip)]
-    group: bool,
 }
 
 #[derive(Clone, Default, PartialEq, serde::Deserialize)]
@@ -268,6 +265,10 @@ impl Lacks {
 #[derive(Clone, Default, PartialEq, serde::Deserialize)]
 #[serde(default)]
 struct Row {
+    organ: String,
+    organ_name: String,
+    actor: String,
+    actor_name: String,
     thread: String,
     title: String,
     quantity: String,
@@ -343,6 +344,7 @@ impl Row {
 
 #[derive(Clone, Default, PartialEq)]
 struct Fresh {
+    title: String,
     text: String,
     source: Option<String>,
     missing_source: bool,
@@ -397,7 +399,7 @@ pub struct Panel {
     proteins: Signal<Rc<Vec<(String, String)>>>,
     listed: Signal<bool>,
     pins: RefCell<BTreeMap<String, bool>>,
-    collapsed_threads: Signal<BTreeSet<i8>>,
+    collapsed_threads: Signal<BTreeSet<sidebar::GroupPath>>,
     query: Signal<Query>,
     defaults: Signal<Value>,
     accounts: Signal<Rc<Value>>,
@@ -407,6 +409,8 @@ pub struct Panel {
     before: Cell<Page>,
     section: Cell<Section>,
     fresh: RefCell<Fresh>,
+    starting: Rc<Cell<bool>>,
+    overlay: Cell<Option<NodeIdx>>,
     first: RefCell<Option<(String, String)>>,
     handle: RefCell<Option<ThreadHandle>>,
     moving: Cell<u32>,
@@ -423,6 +427,7 @@ pub struct Panel {
     title: RefCell<String>,
     drawer_button: Cell<NodeIdx>,
     refocus: Cell<Refocus>,
+    general: lince_sync::organ::Nav,
     settings: settings::State,
 }
 
@@ -1006,7 +1011,11 @@ fn thread_model_picker(
         }),
     );
     if let Some(offer) = current {
-        let scope = if selected.overridden { "Thread override" } else { "Fiote default" };
+        let scope = if selected.overridden {
+            "Thread override"
+        } else {
+            "Fiote default"
+        };
         look::tip(w, combo, &format!("{scope} · {}", offer.title()), false);
     }
 }
@@ -1405,6 +1414,7 @@ fn under(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
 
 impl Panel {
     pub fn new(w: &mut World, item: ItemId, record: &str, thread: &str, view: &str) -> Rc<Self> {
+        let defaults = w.signal(Value::Null);
         Rc::new(Self {
             item,
             view: view.into(),
@@ -1448,13 +1458,16 @@ impl Panel {
             pins: Default::default(),
             collapsed_threads: w.signal(BTreeSet::new()),
             query: w.signal(Query::default()),
-            defaults: w.signal(Value::Null),
+            defaults,
+            general: lince_sync::organ::Nav::new(w, defaults),
             accounts: w.signal(Rc::new(Value::Null)),
             dashboards: w.signal(None),
             compact: Cell::new(false),
             drawer: w.signal(false),
             before: Cell::new(Page::NewThread),
-            section: Cell::new(Section::Providers),
+            section: Cell::new(Section::General),
+            starting: Default::default(),
+            overlay: Default::default(),
             fresh: Default::default(),
             first: Default::default(),
             handle: Default::default(),
@@ -1721,10 +1734,21 @@ impl Panel {
         name: &'static str,
         fields: Value,
     ) {
-        let protected = matches!(name, "AgentPermission" | "AgentAuthenticate" | "AgentCancelLogin"
-            | "OpenTools" | "CloseTools" | "Configure" | "BrowserStart" | "BrowserPoll"
-            | "BrowserCancel" | "RetryAssignment" | "Behavior" | "ContextSettings")
-            || name == "Connections" && fields["request"]["operation"] != "inspect";
+        let protected = matches!(
+            name,
+            "AgentPermission"
+                | "AgentAuthenticate"
+                | "AgentCancelLogin"
+                | "OpenTools"
+                | "CloseTools"
+                | "Configure"
+                | "BrowserStart"
+                | "BrowserPoll"
+                | "BrowserCancel"
+                | "RetryAssignment"
+                | "Behavior"
+                | "ContextSettings"
+        ) || name == "Connections" && fields["request"]["operation"] != "inspect";
         let send = move |p: &Rc<Self>, w: &mut World| p.call(w, name, fields.clone());
         if protected {
             self.operator_button(w, row, label, send);
@@ -1838,11 +1862,55 @@ impl Panel {
     pub fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
         !participant.is_empty() && w.get(self.me) == participant
     }
-    pub fn return_to(self:&Rc<Self>, w:&mut World, source:&str, thread:&str){
-        self.open_thread(w,source,thread);
+    pub fn return_to(self: &Rc<Self>, w: &mut World, source: &str, thread: &str) {
+        self.open_thread(w, source, thread);
     }
-    pub fn open_voice(self:&Rc<Self>,w:&mut World){
+    pub fn open_voice(self: &Rc<Self>, w: &mut World) {
         self.open_page(w, Page::Settings(Section::Voice));
+    }
+
+    pub fn open_general(self: &Rc<Self>, w: &mut World) {
+        self.general.home(w);
+        self.open_page(w, Page::Settings(Section::General));
+    }
+    pub fn open_roles(self: &Rc<Self>, w: &mut World) {
+        self.open_page(w, Page::Settings(Section::Roles));
+    }
+    pub fn open_actor(self: &Rc<Self>, w: &mut World, id: &str, fiote: bool) {
+        if id.is_empty() || id == "automatic" {
+            return;
+        }
+        let agent = fiote
+            || self.data.borrow().as_ref().is_some_and(|s| {
+                array(&s.visible["fiotes"])
+                    .iter()
+                    .any(|f| text(f, "record") == id)
+            });
+        if agent {
+            settings::open_fiote(self, w, id)
+        } else {
+            self.general.user(w, id);
+            self.open_page(w, Page::Settings(Section::General));
+        }
+    }
+    fn actor_link(
+        self: &Rc<Self>,
+        w: &mut World,
+        node: NodeIdx,
+        id: &str,
+        name: &str,
+        fiote: bool,
+    ) {
+        if id.is_empty() || id == "automatic" {
+            return;
+        }
+        let (p, id) = (self.clone(), id.to_owned());
+        look::make_button(
+            w,
+            node,
+            Some(format!("Open profile for {name}").into()),
+            move |w| p.open_actor(w, &id, fiote),
+        );
     }
 
     pub fn open_account(self: &Rc<Self>, w: &mut World) {
@@ -1997,8 +2065,18 @@ impl Panel {
     pub fn stop_button(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         conversation::stop(self, w, parent);
     }
-    pub fn author_face(self: &Rc<Self>, w: &mut World, parent: NodeIdx, author: &str, size: f32) {
-        faces::author(self, w, parent, author, size);
+    pub fn author_link(self: &Rc<Self>, w: &mut World, node: NodeIdx, id: &str, name: &str) {
+        self.actor_link(w, node, id, name, false);
+    }
+    pub fn author_face(
+        self: &Rc<Self>,
+        w: &mut World,
+        parent: NodeIdx,
+        id: &str,
+        author: &str,
+        size: f32,
+    ) {
+        faces::author(self, w, parent, id, author, size);
     }
 
     pub fn commands(&self, w: &mut World) -> Vec<(String, String, String, String)> {
@@ -2141,12 +2219,8 @@ impl Panel {
         directories::listen(self, w);
         settings::poll(self, w);
         let panel = self.clone();
-        let full = w.memo(move |w| {
-            !matches!(
-                w.get(panel.page),
-                Page::Conversation | Page::NewThread
-            )
-        });
+        let full =
+            w.memo(move |w| !matches!(w.get(panel.page), Page::Conversation | Page::NewThread));
         let shown = self.shown(w);
         self.watch_text(w, shown);
         let panel = self.clone();
@@ -2287,8 +2361,21 @@ impl Panel {
     pub fn builder(self: &Rc<Self>) -> Builder {
         let p = self.clone();
         Rc::new(move |w, _, root| {
-            let frame = w.node(
+            let layers = w.node(
                 root,
+                NodeKind::Box,
+                LayoutStyle {
+                    dir: lince_content::style::Dir::Free,
+                    ..LayoutStyle::default()
+                        .w(Sizing::Fill(1.))
+                        .h(Sizing::Fill(1.))
+                        .clip()
+                },
+                Visual::NONE,
+            );
+            p.overlay.set(Some(layers));
+            let frame = w.node(
+                layers,
                 NodeKind::Box,
                 LayoutStyle::row()
                     .w(Sizing::Fill(1.))

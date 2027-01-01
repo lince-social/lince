@@ -7629,6 +7629,7 @@ dependencies = [
  "lince-content",
  "lince-controls",
  "lince-media-components",
+ "lince-sync",
  "serde",
  "serde_json",
 ]

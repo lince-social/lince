@@ -1366,7 +1366,6 @@ pub fn cut(s: &str, n: usize) -> String {
 fn store_tasks(name: &str) -> &'static str {
     match name {
         "Organ" => "saved components componentes salvos",
-        "Organ Castle" => "contacts address book add contact pair QR code devices mail backup invitations contatos pareamento código dispositivos correio convite",
         "Command Castle" => "Bash Lingua script shell run history output working directory executar comando histórico saída diretório",
         "Mechanism editor" => "hinge physics gravity joint impulse slider rigid body motor simulation mechanism física gravidade junta dobradiça corpo rígido mecanismo",
         "Ailuros Project" => "circuit resistor capacitor component library assembly electronics circuito resistência montagem eletrônica",
@@ -1375,7 +1374,7 @@ fn store_tasks(name: &str) -> &'static str {
         "Karma Castle" => "rules automation schedule pause simulation regras automação agendar pausar simulação",
         "Record Castle" => "create find planning notes registro criar procurar planejamento",
         "Protein Castle" => "find records filters query conditions consulta filtros condições",
-        "Fiote Castle" => "chat thread conversation model provider voice conversa modelo provedor voz",
+        "Xeno" => "fiote chat thread conversation model provider voice organ contacts address book add contact pair QR code devices mail backup invitations users roles access control permissions contatos pareamento código dispositivos correio convite acesso conversa modelo provedor voz",
         "Todo" => "tasks prerequisites complete undo tarefas concluir desfazer",
         "Configuration" => "language settings device idioma configurações dispositivo",
         _ => "",

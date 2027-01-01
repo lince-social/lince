@@ -295,7 +295,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
     look::make_button(
         w,
         picture,
-        Some("Open Fiote Castle beside Lynx".into()),
+        Some("Open Xeno beside Lynx".into()),
         move |w| companion::open(w, item, &resident, false),
     );
     let turn = send.clone();

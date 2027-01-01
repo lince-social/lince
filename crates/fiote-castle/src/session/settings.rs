@@ -25,16 +25,21 @@ use std::{
     sync::Arc,
 };
 
-pub(super) const SECTIONS: [(Section, &str); 6 + cfg!(unix) as usize] = [
-    (Section::Providers, "Providers"),
-    (Section::Fiotes, "Fiotes"),
+pub(super) const SECTIONS: [(Section, &str); 5] = [
+    (Section::General, "General"),
+    (Section::Providers, "AI"),
+    (Section::Roles, "Roles"),
     (Section::Threads, "Threads"),
-    (Section::Voice, "Voice"),
-    (Section::Permissions, "Permissions"),
-    #[cfg(unix)]
-    (Section::Mcp, "MCP"),
     (Section::Advanced, "Advanced"),
 ];
+
+pub(super) fn parent(section: Section) -> Section {
+    match section {
+        Section::Voice => Section::Providers,
+        Section::Fiotes => Section::General,
+        section => section,
+    }
+}
 
 const ADD: &str = "\u{0}Add";
 
@@ -64,6 +69,7 @@ pub(super) struct State {
     providers: Signal<Providers>,
     pub(super) provider_action: Cell<u64>,
     connecting: Cell<bool>,
+    creating: Cell<bool>,
     open: Signal<Option<String>>,
     pub(super) accounts: Signal<Arc<Value>>,
     model_menu: Cell<bool>,
@@ -97,6 +103,7 @@ impl State {
             providers: w.signal(Providers::List),
             provider_action: Cell::new(0),
             connecting: Cell::new(false),
+            creating: Cell::new(false),
             open: w.signal(None),
             accounts: w.signal(Arc::new(Value::Null)),
             model_menu: Cell::new(false),
@@ -141,6 +148,131 @@ impl State {
     }
 }
 
+fn actor_row(p: &Rc<Panel>, w: &mut World, root: NodeIdx, id: &str, name: &str, fiote: bool) {
+    let row = look::row(w, root, look::COLUMN_GAP);
+    let person = w
+        .peek(p.rows)
+        .unwrap_or_default()
+        .iter()
+        .flat_map(|r| &r.participants)
+        .find(|person| person.id == id)
+        .cloned();
+    if let Some(person) = person {
+        super::faces::of(w, row, &person, 32.);
+    } else {
+        super::faces::face(w, row, id, name, "", 0, fiote, 32.);
+    }
+    look::paragraph(w, row, look::BODY, look::INK, name);
+    p.actor_link(w, row, id, name, fiote);
+}
+
+fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
+    let panel = lince_sync::Panel::new(w, p.item, lince_sync::Page::Organs);
+    fiotes::dashboard(p, w);
+    let (agents, profiles, new) = (p.clone(), p.clone(), p.clone());
+    let actors = lince_sync::organ::Actors {
+        fiotes: Some(Rc::new(move |w, root, organ, local| {
+            let list = parts::section(w, root, "Fiotes");
+            let (p, organ) = (agents.clone(), organ.to_owned());
+            w.effect(move |w| {
+                let data = w.get(p.settings.list);
+                let rows = w.get(p.rows);
+                w.untrack(|w| {
+                    let mut shown = std::collections::BTreeSet::new();
+                    if local && let Some(data) = data {
+                        for f in parts::array(&data.visible["fiotes"]) {
+                            let id = text(f, "record");
+                            if shown.insert(id.to_owned()) {
+                                actor_row(&p, w, list, id, text(f, "title"), true);
+                            }
+                        }
+                    }
+                    for row in rows.iter().filter(|r| r.organ == organ) {
+                        if let Some(person) = row
+                            .participants
+                            .iter()
+                            .find(|person| person.fiote() && person.id == row.actor)
+                            && shown.insert(person.id.clone())
+                        {
+                            actor_row(&p, w, list, &person.id, &person.name, true);
+                        }
+                    }
+                    if shown.is_empty() {
+                        parts::note(w, list, "No visible Fiotes");
+                    }
+                })
+            });
+        })),
+        create: Some(Rc::new(move |w| {
+            w.set(new.settings.open, None);
+            new.settings.creating.set(true);
+            new.open_page(w, Page::Settings(Section::Fiotes))
+        })),
+        profile: Some(Rc::new(move |w, root, id, name, link| {
+            if link {
+                actor_row(&profiles, w, root, id, name, false)
+            } else {
+                let top = look::row(w, root, look::COLUMN_GAP);
+                let person = w
+                    .peek(profiles.rows)
+                    .unwrap_or_default()
+                    .iter()
+                    .flat_map(|r| &r.participants)
+                    .find(|person| person.id == id)
+                    .cloned();
+                if let Some(person) = person {
+                    super::faces::of(w, top, &person, 48.);
+                } else {
+                    super::faces::face(w, top, id, name, "", 0, false, 48.);
+                }
+                parts::title(w, top, name);
+                actor_record(&profiles, w, root, id);
+            }
+        })),
+    };
+    let body = w.node(
+        page,
+        NodeKind::Box,
+        look::column_layout()
+            .pad(look::PANEL_PAD)
+            .h(Sizing::Fill(1.)),
+        Visual::NONE,
+    );
+    lince_sync::organ::general(&panel, w, body, p.general, actors);
+}
+
+fn actor_record(p: &Rc<Panel>, w: &mut World, root: NodeIdx, id: &str) {
+    let label = look::paragraph(w, root, look::SMALL, look::MUTED, id);
+    look::copyable_output(w, label);
+    let list = parts::section(w, root, "Threads");
+    let rows = w.peek(p.rows).unwrap_or_default();
+    let mut found = false;
+    for row in rows
+        .iter()
+        .filter(|r| r.actor == id || r.participants.iter().any(|a| a.id == id))
+    {
+        found = true;
+        let (p, source, thread) = (
+            p.clone(),
+            row.source.clone().unwrap_or_default(),
+            row.thread.clone(),
+        );
+        super::plain(
+            w,
+            list,
+            if row.title.is_empty() {
+                &row.thread
+            } else {
+                &row.title
+            },
+            move |w| p.open_thread(w, &source, &thread),
+        );
+    }
+    if !found {
+        parts::note(w, list, "No threads in the current list");
+    }
+}
+
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Section, _s: &Status) {
     w.untrack(|w| {
         let page = w.node(
@@ -165,19 +297,30 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
         });
         p.settings.want.take();
         match section {
-            Section::Providers => providers::show(p, w, page),
+            Section::General => general(p, w, page),
+            Section::Roles => lince_sync::access::roles(w, page, p.item),
             Section::Fiotes => fiotes::show(p, w, page),
             Section::Threads => threads::show(p, w, page),
-            Section::Voice => {
+            Section::Providers | Section::Voice => {
                 let body = parts::scroll(w, page);
-                let top = parts::head(w, body);
+                let providers = look::column(w, body, look::PANEL_GAP);
+                providers::show(p, w, providers);
+                #[cfg(unix)]
+                mcp::show(p, w, body);
+                let voice = look::column(w, body, look::PANEL_GAP);
+                let top = parts::head(w, voice);
                 parts::title(w, top, "Voice");
-                super::voice::mount(p, w, top, body);
+                super::voice::mount(p, w, top, voice);
+                if section == Section::Voice {
+                    w.reveal_after_layout(top);
+                }
             }
-            Section::Permissions => permissions::show(p, w, page),
-            #[cfg(unix)]
-            Section::Mcp => mcp::show(p, w, page),
-            Section::Advanced => advanced::show(p, w, page),
+            Section::Advanced => {
+                let body = parts::scroll(w, page);
+                let grants = look::column(w, body, look::PANEL_GAP);
+                permissions::show(p, w, grants);
+                advanced::show(p, w, body);
+            }
         }
         if w.focus.is_none() && w.stage_focus == Some(p.item) {
             to_nav(p, w, section);
@@ -213,7 +356,7 @@ fn to_nav(p: &Panel, w: &mut World, section: Section) -> bool {
     };
     let own = SECTIONS
         .iter()
-        .position(|(s, _)| *s == section)
+        .position(|(s, _)| *s == parent(section))
         .and_then(|i| nav.get(i + 1))
         .copied();
     let focus = w.focus.map(|f| f.1);
@@ -231,7 +374,8 @@ fn to_nav(p: &Panel, w: &mut World, section: Section) -> bool {
 pub(super) fn escape(p: &Rc<Panel>, w: &mut World, section: Section) -> bool {
     let st = &p.settings;
     match section {
-        Section::Providers => {
+        Section::General if p.general.escape(w) => return true,
+        Section::Providers | Section::Voice => {
             let opener = match w.peek(st.providers) {
                 Some(Providers::Account(id)) => Some(id),
                 Some(Providers::Connect) => Some(ADD.to_owned()),
@@ -375,13 +519,17 @@ fn target(p: &Panel, w: &mut World) -> String {
             let first = parts::array(&s.visible["fiotes"])
                 .first()
                 .map_or("", |f| text(f, "record"));
-            [named, first].into_iter().find(|r| !r.is_empty()).map(str::to_owned)
+            [named, first]
+                .into_iter()
+                .find(|r| !r.is_empty())
+                .map(str::to_owned)
         })
         .unwrap_or_default()
 }
 
 pub(super) fn root(p: &Rc<Panel>, w: &mut World, section: Section) {
     match section {
+        Section::General => p.general.home(w),
         Section::Providers => {
             p.settings.back.set(None);
             p.settings.for_fiote.replace(None);

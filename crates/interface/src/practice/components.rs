@@ -21,16 +21,16 @@ impl Feature {
             "recorder" => Self::Component(crate::media::RECORDER_ENTRY),
             "learn-sync" => Self::Component(crate::sync::SYNC),
             "learn-organ" | "contacts" | "organ-sync" | "devices" | "mail" | "discovery" => {
-                Self::Component(crate::sync::ORGAN)
+                Self::Component(crate::fiote::ENTRY)
             }
-            "access-control" => Self::Component(crate::sync::ACCESS),
+            "access-control" => Self::Component(crate::fiote::ENTRY),
             "learn-transfer" | "transfer-automation" => Self::Component(crate::sync::TRANSFERS),
             "backup" => Self::Component(crate::spaces::components::CELL_ENTRY),
             _ => return None,
         })
     }
 
-    fn placement(self, workspace: Pid, source: &Source) -> Result<SceneOp, String> {
+    fn placement(self, workspace: Pid, source: &Source,subject:&str) -> Result<SceneOp, String> {
         let (mut placement, area, mut settings) = match self {
             Self::Area => {
                 let mut spec = Spec::new(Outline::Square);
@@ -53,6 +53,9 @@ impl Feature {
                     entry.name,
                 );
                 let mut settings = crate::store::starting_settings(entry.kind);
+                if entry.kind==crate::fiote::KIND{
+                    settings.push(("fiote.open".into(),Value::Text(if subject=="access-control"{"roles"}else{"general"}.into())));
+                }
                 if entry.kind == crate::media::RECORDER_ENTRY.kind {
                     let recorder = lince_media_components::recorder::Settings {
                         selected: audio::SAMPLE.to_owned(),
@@ -164,7 +167,7 @@ pub(crate) fn reconcile(
         return true;
     }
     if state.is_none() {
-        let result = feature.placement(workspace, &source).and_then(|op| {
+        let result = feature.placement(workspace, &source,subject).and_then(|op| {
             if adder.record(vec![op.clone()]) && adder.canvas_edits(vec![op], vec![]) {
                 Ok(())
             } else {

@@ -2791,7 +2791,7 @@ mod tests {
                 let view = s.add_view(0, ws);
                 s.set_camera(view, [0.0, 0.0], 0.16);
                 let square = crate::store::native_item(&crate::sands::ENTRIES[0]);
-                let (fiote, _) = crate::fiote::placed("Fiote Castle", Vec::new());
+                let (fiote, _) = crate::fiote::placed("Xeno", Vec::new());
                 let mut native = square.clone();
                 native.placement.pid = Pid::generate();
                 native.placement.content = Content::Native { kind: "custom".into() };

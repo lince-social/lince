@@ -43,7 +43,29 @@ fn names(row: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
+pub fn roles(w: &mut W, root: Node, item: ItemId) {
+    let p = Panel::new(w, item, Page::Access);
+    let scroll = w.node(
+        root,
+        NodeKind::Scroll,
+        look::column_layout()
+            .h(Sizing::Fill(1.))
+            .scroll_y()
+            .gap(look::PANEL_GAP)
+            .pad(look::PANEL_PAD),
+        Visual::NONE,
+    );
+    if let Some(bridge) = w.ext::<Behaviors>() {
+        (bridge.mount)(w, &p, scroll, false);
+    }
+    mount_as(&p, w, scroll, true);
+}
+
 pub(super) fn mount(p: &Rc<Panel>, w: &mut W, root: Node) {
+    mount_as(p, w, root, false)
+}
+
+fn mount_as(p: &Rc<Panel>, w: &mut W, root: Node, roles_only: bool) {
     let catalog = w.signal(Rc::new(Vec::<Value>::new()));
     let ready = w.signal(false);
     let generation = w.signal(0u32);
@@ -58,7 +80,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut W, root: Node) {
             })
         });
     });
-    build(p, w, root, catalog, ready, generation);
+    build(p, w, root, catalog, ready, generation, roles_only);
 }
 
 fn build(
@@ -68,10 +90,21 @@ fn build(
     catalog: Signal<Rc<Vec<Value>>>,
     ready: Signal<bool>,
     generation: Signal<u32>,
+    roles_only: bool,
 ) {
-    look::label(w, root, TITLE, look::INK, "Access Control");
+    look::label(
+        w,
+        root,
+        TITLE,
+        look::INK,
+        if roles_only {
+            "Roles"
+        } else {
+            "Access Control"
+        },
+    );
     look::label(w, root, LINE, look::INK, "Local Organ · owner connection");
-    let tab = w.signal(Tab::Users);
+    let tab = w.signal(if roles_only { Tab::Roles } else { Tab::Users });
     let page = w.signal(0usize);
     let selected = w.signal(None::<String>);
     let tabs = look::wrap_row(w, root);
@@ -79,6 +112,9 @@ fn build(
         (look::tr(look::Tr::Users), Tab::Users),
         (look::tr(look::Tr::Roles), Tab::Roles),
     ] {
+        if roles_only {
+            break;
+        }
         button(w, tabs, label, move |w| {
             w.set(tab, t);
             w.set(page, 0);
@@ -252,7 +288,67 @@ fn entries(
     }
 }
 
-fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Value]) {
+pub(super) fn organ_role(p: &Rc<Panel>, w: &mut W, parent: Node, uid: &str, all: &[Value]) {
+    let roles: Vec<_> = all
+        .iter()
+        .filter(|r| r["kind"] == "role")
+        .filter_map(|r| {
+            Some((
+                string(r, "id").parse::<i64>().ok()?,
+                Arc::<str>::from(string(r, "name")),
+            ))
+        })
+        .collect();
+    if roles.is_empty() {
+        return;
+    }
+    let grant = all
+        .iter()
+        .find(|r| r["kind"] == "organ_role" && r["organ"] == uid);
+    let revision = grant.and_then(|r| r["revision"].as_i64()).unwrap_or(0);
+    let current = grant.and_then(|r| r["role_id"].as_i64());
+    let index = roles
+        .iter()
+        .position(|(id, _)| Some(*id) == current)
+        .map_or(0, |i| i + 1);
+    let mut names = vec![Arc::<str>::from("No default Role")];
+    names.extend(roles.iter().map(|(_, name)| name.clone()));
+    let selected = w.signal(index);
+    look::label(w, parent, look::SECTION, look::INK, "Default Role");
+    look::paragraph(
+        w,
+        parent,
+        look::SMALL,
+        look::MUTED,
+        "Applies to current and future Actors of this Organ. Direct Roles remain in place.",
+    );
+    dropdown::dropdown(
+        w,
+        parent,
+        DropdownDef {
+            name: "Organ Role",
+            placeholder: "No default Role",
+        },
+        move |_| names.clone(),
+        move |w| Some(w.get(selected)),
+        move |w, i| w.set(selected, i),
+    );
+    let (panel, organ) = (p.clone(), uid.to_owned());
+    button(w, parent, "Save default Role", move |w| {
+        let role = w
+            .get(selected)
+            .checked_sub(1)
+            .and_then(|i| roles.get(i))
+            .map(|r| r.0);
+        send(
+            &panel,
+            w,
+            json!({"action":"assign-organ-role","organ":organ,"role":role,"expected_revision":revision}),
+        );
+    });
+}
+
+pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Value]) {
     let create = entry.is_none();
     let empty = json!({});
     let row = entry.unwrap_or(&empty);
@@ -263,40 +359,55 @@ fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Va
         look::INK,
         if create { "New user" } else { "Edit user" },
     );
-    let username = caption_field(
-        w,
-        parent,
-        look::tr(look::Tr::Username),
-        string(row, "username"),
-        256,
-    );
-    let name = caption_field(
-        w,
-        parent,
-        look::tr(look::Tr::Name),
-        string(row, "name"),
-        500,
-    );
-    let caption = if create {
-        look::tr(look::Tr::Password)
-    } else {
-        look::tr(look::Tr::NewPassword)
-    };
-    let password = caption_field(w, parent, caption, "", 1024);
-    if let Some(f) = w.fields.get_mut(&password) {
-        f.field.secret = true;
+    if let Some(role) = row["inherited_role"].as_str() {
+        line(w, parent, &format!("Inherited from Organ · {role}"))
     }
-    w.semantics(
-        password,
-        Semantics {
-            role: Role::TextInput,
-            name: Some(caption.into()),
-            secret: true,
-            ..Default::default()
-        },
-    );
+    let credentials = if create || row["has_credentials"] == true {
+        let username = caption_field(
+            w,
+            parent,
+            look::tr(look::Tr::Username),
+            string(row, "username"),
+            256,
+        );
+        let name = caption_field(
+            w,
+            parent,
+            look::tr(look::Tr::Name),
+            string(row, "name"),
+            500,
+        );
+        let caption = if create {
+            look::tr(look::Tr::Password)
+        } else {
+            look::tr(look::Tr::NewPassword)
+        };
+        let password = caption_field(w, parent, caption, "", 1024);
+        if let Some(f) = w.fields.get_mut(&password) {
+            f.field.secret = true;
+        }
+        w.semantics(
+            password,
+            Semantics {
+                role: Role::TextInput,
+                name: Some(caption.into()),
+                secret: true,
+                ..Default::default()
+            },
+        );
+        Some((username, name, password))
+    } else {
+        None
+    };
     line(w, parent, "Assigned Roles — select to add or remove");
-    let assigned = w.signal(names(row, "roles"));
+    let assigned = w.signal(names(
+        row,
+        if row["direct_roles"].is_array() {
+            "direct_roles"
+        } else {
+            "roles"
+        },
+    ));
     look::value_label(
         w,
         parent,
@@ -341,7 +452,7 @@ fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Va
     );
     let controls = look::wrap_row(w, parent);
     let uid = id_of(row);
-    if create || row["has_credentials"] == true {
+    if let Some((username, name, password)) = credentials {
         let (panel, user) = (p.clone(), uid.clone());
         button(
             w,
@@ -875,7 +986,7 @@ mod tests {
                 w.signal(false),
                 w.signal(0u32),
             );
-            build(&p, w, root, catalog, ready, generation);
+            build(&p, w, root, catalog, ready, generation, false);
             k.set(Some((catalog, ready)));
         });
         let (catalog, ready) = kept.get().expect("built");
@@ -960,7 +1071,7 @@ mod tests {
                 w.signal(false),
                 w.signal(0u32),
             );
-            build(&p, w, root, catalog, ready, generation);
+            build(&p, w, root, catalog, ready, generation, false);
             k.set(Some((catalog, ready)));
         });
         let (catalog, ready) = kept.get().expect("built");

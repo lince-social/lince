@@ -427,7 +427,7 @@ fn page_menu_opens_secondary_tools_and_restores_the_previous_page() {
         "Connect by UID",
         "Public profile",
         "Discovery",
-        "About Organ Castle",
+        "About Xeno",
         "Local settings",
     ] {
         open_page(&mut d, title);

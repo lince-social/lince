@@ -28,11 +28,11 @@ fn setup() -> (Desktop, Session) {
         .unwrap();
     let mut organ = new_placement(
         Content::Native {
-            kind: crate::sync::ORGAN.kind.into(),
+            kind: crate::fiote::KIND.into(),
         },
         [0., 0.],
         [520., 540.],
-        "Organ Castle",
+        "Xeno",
     );
     organ.workspace = ws;
     let subject = organ.pid;
@@ -160,7 +160,7 @@ fn change_with_placement(
 }
 
 fn add_fiote(d: &mut Desktop, at: [f64; 2]) -> Pid {
-    let (items, group) = crate::fiote::placed("Fiote Castle", vec![]);
+    let (items, group) = crate::fiote::placed("Xeno", vec![]);
     let id = items
         .iter()
         .find(|n| kind(&n.placement) == Some(crate::fiote::KIND))
@@ -526,7 +526,7 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
 
 #[test]
 fn native_placement_is_exact_and_undo_preserves_manual_changes() {
-    for name in ["Dem", "Fiote Castle", "nonexistent Castle", "kanban"] {
+    for name in ["Dem", "Xeno", "nonexistent Castle", "kanban"] {
         assert!(edits::store_entry(&json!({"name":name})).is_err());
     }
     let dir = tempfile::tempdir().unwrap();
@@ -1379,7 +1379,7 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
     let panel = w.within(scope, |w| {
         lince_sync::Panel::new(w, 1, lince_sync::Page::Organs)
     });
-    w.add_item(1, "Organ Castle", panel.builder(false));
+    w.add_item(1, "Xeno", panel.builder(false));
     stage.place(1, [0., 0.], [520., 540.], Lod::Live);
     stage.pump();
     stage.attach();
@@ -1618,7 +1618,7 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
         },
         [2400., 90.],
         [880., 660.],
-        "Fiote Castle",
+        "Xeno",
     );
     sender.workspace = ws;
     let anchor = sender.pid;

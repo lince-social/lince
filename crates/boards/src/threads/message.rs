@@ -154,13 +154,23 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
     let f = st.f;
     let private = w.read(st.private);
     let name = st.text(w, r, f.author);
+    let author = w.schema.id("author").filter(|_| st.single && !private);
+    let uid = st.text(w, r, author);
+    let previous = match &above {
+        Some(Row::Message(id)) => Some(*id),
+        Some(Row::Turn(turn)) => Some(turn.first),
+        Some(Row::Steps { ids, .. }) => ids.last().copied(),
+        _ => None,
+    };
     let above_name = match above {
         Some(Row::Message(p)) => Some(st.text(w, p, f.author)),
         Some(Row::Turn(turn)) => Some(st.text(w, turn.first, f.author)),
         Some(Row::Steps { ids, .. }) => ids.last().map(|p| st.text(w, *p, f.author)),
         _ => None,
     };
-    if above_name.as_deref() != Some(&*name) {
+    if above_name.as_deref() != Some(&*name)
+        || previous.is_some_and(|id| st.text(w, id, author) != uid)
+    {
         let who = w.node(
             row,
             NodeKind::Box,
@@ -175,7 +185,7 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
         );
         if st.single {
             if let Some(agent) = w.peek(st.agent).flatten() {
-                agent.face(w, who, &name, FACE);
+                agent.face(w, who, &uid, &name, FACE);
             }
         } else {
             w.node(
@@ -195,10 +205,13 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
         } else {
             Arc::from("Unknown author")
         };
-        kit::label(w, who, kit::BODY, kit::INK, &shown);
+        let author_label = kit::label(w, who, kit::BODY, kit::INK, &shown);
         if st.single
             && let Some(agent) = w.peek(st.agent).flatten()
         {
+            if !uid.is_empty() {
+                agent.author_link(w, author_label, &uid, &shown);
+            }
             let at = st.text(w, r, f.created);
             let said = agent.when(&at);
             if !said.is_empty() {

@@ -998,7 +998,33 @@ impl Host {
         if quantity.contains('.') {
             quantity.truncate(quantity.trim_end_matches('0').trim_end_matches('.').len());
         }
+        let actor = context
+            .standing
+            .threads
+            .get(thread)
+            .into_iter()
+            .flatten()
+            .find_map(|r| participants.iter().find(|p| p.id == r.id))
+            .or_else(|| {
+                participants
+                    .iter()
+                    .filter(|p| p.id != local.uid)
+                    .min_by_key(|p| &p.id)
+            });
+        let actor_name = actor.map(|p| p.name.clone()).unwrap_or_default();
+        let actor = actor.map(|p| p.id.clone()).unwrap_or_default();
+        let (organ,organ_name) = store::sqlx::query_as::<_, (String,String)>(
+            "SELECT o.uid, CASE WHEN o.slug='local-organ' THEN 'Lince' ELSE o.head END
+             FROM record r LEFT JOIN actor_organ a ON a.person_uid=r.uid
+             JOIN record o ON o.uid=coalesce(a.organ_uid,r.organ_uid,(SELECT uid FROM record WHERE slug='local-organ'))
+             WHERE r.uid=? AND r.deleted_at IS NULL AND o.deleted_at IS NULL")
+             .bind(if actor.is_empty(){raw.source.as_deref().unwrap_or(&local.uid)}else{&actor})
+             .fetch_optional(pool).await.map_err(|error|error.to_string())?.unwrap_or_default();
         Ok(ThreadRow {
+            actor,
+            actor_name,
+            organ,
+            organ_name,
             quantity,
             running: live.working.iter().any(|(uid, _)| uid == thread),
             parent_thread: raw.parent_thread,

@@ -2,7 +2,7 @@ use super::{
     Panel,
     parts::{
         action, array, buttons, closed, closed_with, confirm, confirm_main, field, head, line,
-        main_buttons, note, only_when, scroll, section, status, text, title, toggle, words,
+        main_buttons, note, only_when, section, status, text, title, toggle, words,
     },
 };
 use crate::session::{MCP, McpReply};
@@ -91,7 +91,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         message: w.signal("".into()),
         busy: Cell::new(false),
     });
-    let body = scroll(w, parent);
+    let body = parent;
     let top = head(w, body);
     title(w, top, "MCP");
     note(

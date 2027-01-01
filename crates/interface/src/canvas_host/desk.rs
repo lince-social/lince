@@ -637,7 +637,7 @@ impl Desk {
             let nav = op == "navigate";
             let organ = grant
                 .subject
-                .is_some_and(|id| kind(&scene.placements[&id]) == Some(crate::sync::ORGAN.kind));
+                .is_some_and(|id| kind(&scene.placements[&id]) == Some(crate::fiote::KIND));
             let page = work.call.request["page"].as_str().map(str::to_owned);
             if nav && (!organ || page.is_none()) {
                 return work.fail("Choose a listed Organ destination");

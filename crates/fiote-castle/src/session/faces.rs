@@ -359,7 +359,7 @@ pub(super) fn stack(
             Visual::NONE,
         );
         let face = of(w, square, person, size);
-        w.rows.handlers.remove(&face);
+        p.actor_link(w, face, &person.id, &person.name, person.fiote());
         mark(p, w, square, &person.activity, person.fiote(), size);
     }
     if more > 0 {
@@ -587,51 +587,50 @@ fn light(w: &mut World, dots: Rc<[NodeIdx]>, i: usize, alive: Rc<Cell<bool>>) {
     w.after(DOTS_NS, move |w| light(w, dots, (i + 1) % 3, alive));
 }
 
-pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, size: f32) {
+pub(super) fn author(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    id: &str,
+    name: &str,
+    size: f32,
+) {
     let slot = w.node(
         parent,
         NodeKind::Box,
         LayoutStyle::default().fixed(size, size),
         Visual::NONE,
     );
-    let panel = p.clone();
-    let name = name.to_owned();
+    let (panel, id, name) = (p.clone(), id.to_owned(), name.to_owned());
     let person = w.memo(move |w| {
         w.get(panel.redraw);
-        let me = w.get(panel.me);
         let data = panel.data.borrow();
-        let s = data.as_ref().map(|s| &s.visible);
-        let people: Vec<Person> = s
-            .map(|s| {
-                array(&s["participants"])
+        let visible = data.as_ref().map(|s| &s.visible);
+        let found = visible
+            .and_then(|v| {
+                array(&v["participants"])
                     .iter()
-                    .filter_map(|v| serde_json::from_value::<Person>(v.clone()).ok())
-                    .collect()
+                    .find(|r| !id.is_empty() && r["id"] == id)
             })
-            .unwrap_or_default();
-        let found = people.iter().find(|p| p.name == name).cloned();
-        let fiote = found.as_ref().is_some_and(Person::fiote)
-            || s.is_some_and(|s| array(&s["fiotes"]).iter().any(|f| text(f, "title") == name));
-        match people.iter().find(|p| !me.is_empty() && p.id == me) {
-            Some(mine) if mine.name == name => return None,
-            Some(_) => (),
-            None => {
-                let persons = people.iter().filter(|p| !p.fiote()).count();
-                if !fiote && !people.is_empty() && persons <= 1 {
-                    return None;
-                }
-            }
-        }
-        Some(found.unwrap_or_else(|| Person {
-            id: name.clone(),
+            .and_then(|v| serde_json::from_value::<Person>(v.clone()).ok());
+        found.unwrap_or_else(|| Person {
+            id: id.clone(),
             name: name.clone(),
-            ..Person::default()
-        }))
+            kind: if visible.is_some_and(|s| array(&s["fiotes"]).iter().any(|f| f["record"] == id))
+            {
+                "fiote".into()
+            } else {
+                String::new()
+            },
+            ..Default::default()
+        })
     });
+    let panel = p.clone();
     w.effect(move |w| {
-        let Some(person) = w.read(person) else { return };
+        let person = w.read(person);
         w.untrack(|w| {
-            of(w, slot, &person, size);
+            let node = of(w, slot, &person, size);
+            panel.actor_link(w, node, &person.id, &person.name, person.fiote());
         });
     });
 }

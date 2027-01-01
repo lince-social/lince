@@ -296,6 +296,14 @@ pub struct ProteinChoice {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadRow {
+    #[serde(default)]
+    pub organ: String,
+    #[serde(default)]
+    pub organ_name: String,
+    #[serde(default)]
+    pub actor: String,
+    #[serde(default)]
+    pub actor_name: String,
     pub thread: String,
     pub title: String,
     #[serde(default)]

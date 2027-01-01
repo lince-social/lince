@@ -1,7 +1,7 @@
 use super::parts::{
     Row, action, array, ask, back, buttons, clock, closed_named, confirm, empty, field, head,
     hinted, hinted_with, in_list, line, list_keys, main_buttons, note, only_when, primary, row,
-    scroll, secret, section, status, text, title, title_line, typed, wanted, watch, words,
+    secret, section, status, text, title, title_line, typed, wanted, watch, words,
     words_and_buttons,
 };
 use super::{
@@ -36,7 +36,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             st.begin_provider_action();
         });
         w.untrack(|w| {
-            let body = scroll(w, page);
+            let body = look::column(w, page, look::PANEL_GAP);
             match which {
                 Providers::List => list(&panel, w, body),
                 Providers::Connect => connect(&panel, w, body),
@@ -1892,11 +1892,15 @@ mod tests {
         let secondary = w.styles.v(w.rows.vstyle[browser as usize]);
         assert!(primary.border > 0. && secondary.border > 0.);
         use lince_controls::theme::Token;
-        let tint = |strength| theme.colour(look::mixed(Token::SandBackground, Token::Accent, strength));
+        let tint =
+            |strength| theme.colour(look::mixed(Token::SandBackground, Token::Accent, strength));
         assert_eq!(primary.fill, tint(4));
         assert_eq!(primary.border_colour, tint(7));
         assert_eq!(secondary.fill, theme.colour(crate::session::CONTROL));
-        assert_eq!(secondary.border_colour, theme.colour(crate::session::QUIET_EDGE));
+        assert_eq!(
+            secondary.border_colour,
+            theme.colour(crate::session::QUIET_EDGE)
+        );
         assert_ne!(secondary.border_colour, primary.border_colour);
         stage.press(lince_content::text::keys::keysym::RETURN);
         stage.pump();
@@ -1961,9 +1965,14 @@ mod tests {
         );
         let endpoint = stage.find(Role::TextInput, "Endpoint").unwrap();
         assert_eq!(stage.w().focus.map(|f| f.1), Some(endpoint));
-        stage.w().set_field_text(endpoint, "http://127.0.0.1:11434/v1");
+        stage
+            .w()
+            .set_field_text(endpoint, "http://127.0.0.1:11434/v1");
         stage.pump();
-        assert_eq!(stage.w().rows.parent[status as usize], lince_content::rows::NIL);
+        assert_eq!(
+            stage.w().rows.parent[status as usize],
+            lince_content::rows::NIL
+        );
         assert_eq!(stage.w().focus.map(|f| f.1), Some(endpoint));
         stage.w().set_field_text(endpoint, "");
         stage.click(Role::Button, "Connect endpoint").unwrap();

@@ -51,7 +51,7 @@ impl Endpoint {
         self.stop(w);
     }
     fn accepts(&self,w:&World,page:Page)->bool {
-        w.peek(self.panel.page)==Some(page) || self.full &&
+        w.peek(self.panel.page)==Some(page) || (w.peek(self.panel.page)==Some(Page::Organs) && page==Page::Access) || self.full &&
             matches!(page,Page::Directory|Page::Files|Page::Offers|Page::Plugins|Page::Workspace)
     }
 }
@@ -59,7 +59,7 @@ impl Endpoint {
 pub(super) fn describe()->Value {
     let mut schema = catalog::describe();
     schema["sync_address"] = json!({
-        "subject":"Mounted Sync, Transfer, Location, Access or Organ panel UID. No part.",
+        "subject":"Mounted Sync, Transfer, Location or Xeno configuration panel UID. No part.",
         "direct":"Use sync-<family>/<Command> with its named arguments. Use enabled for Enable, uid for Remove, id for Stop and record for CancelMove. Existing directories use their saved folder. Binding only updates an existing UID.",
         "wrapper":"Use sync-request/<Request> with command and args. Watch takes page. Capture takes selected_only, host and colours. Use true for selected_only to limit capture to the current selection. Prepare CompareSelection privately on the panel.",
         "private":"For files, camera, private forms or credentials choose Prepare next action on that panel. Confirm there, use null arguments for the prepared command, then review the decision within 60 seconds. Keep private arguments out of behavior drafts.",

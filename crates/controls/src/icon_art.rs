@@ -1,4 +1,4 @@
-pub(crate) const COUNT: usize = 51;
+pub(crate) const COUNT: usize = 52;
 
 pub(crate) fn source(index: usize) -> &'static str {
     match index {
@@ -57,6 +57,7 @@ pub(crate) fn source(index: usize) -> &'static str {
         }
         49 => eye(),
         50 => copy_plus(),
+        51 => r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M10 2h4l.6 2.6 2.2 1.3 2.6-.7 2 3.5-1.9 1.9v2.8l1.9 1.9-2 3.5-2.6-.7-2.2 1.3L14 22h-4l-.6-2.6-2.2-1.3-2.6.7-2-3.5 1.9-1.9v-2.8L2.6 8.7l2-3.5 2.6.7 2.2-1.3Z"/><circle cx="12" cy="12" r="3.5"/></svg>"##,
         _ => panic!("unknown icon index {index}"),
     }
 }

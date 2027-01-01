@@ -9,8 +9,8 @@ mod navigation;
 mod overview;
 mod pages;
 mod pairing;
-pub(super) use navigation::mount;
-use navigation::{Detail, Nav, Route};
+pub use navigation::{Actors, Nav, general, mount};
+use navigation::{Detail, Route};
 pub enum Command {
     Identity {
         host: String,
@@ -143,7 +143,7 @@ pub(crate) mod testing {
         let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
         d.w().add_item(
             1,
-            "Organ Castle",
+            "Xeno",
             Rc::new(move |w: &mut W, item, root| {
                 w.set_layout(root, look::column_layout().h(Sizing::Fit));
                 build(w, item, root);

@@ -16,7 +16,8 @@ const ROW_H: f32 = 52.;
 #[derive(Clone, PartialEq)]
 enum Entry {
     Section {
-        quantity: i8,
+        path: GroupPath,
+        name: String,
         count: usize,
         expanded: bool,
     },
@@ -143,25 +144,163 @@ fn quantity(row: &Row) -> i8 {
     }
 }
 
-fn entries(rows: &[Row], group: bool, collapsed: &BTreeSet<i8>) -> Vec<Entry> {
-    let mut out = Vec::new();
-    for (sign, _) in GROUPS {
-        let rows: Vec<_> = rows.iter().filter(|r| quantity(r) == sign).collect();
-        let expanded = !collapsed.contains(&sign);
-        out.push(Entry::Section {
-            quantity: sign,
-            count: rows.len(),
-            expanded,
-        });
-        if expanded {
-            out.extend(related(&rows, group));
+pub(super) type GroupPath = Vec<(String, String)>;
+
+const DIMENSIONS: [&str; 3] = ["Organ", "Actor", "State"];
+
+fn groups(defaults: &Value) -> Vec<&'static str> {
+    let Some(selected) = defaults["groups"].as_array() else {
+        return vec!["State"];
+    };
+    let mut levels = Vec::new();
+    for key in selected {
+        if let Some(&name) = DIMENSIONS.iter().find(|&&name| key == name)
+            && !levels.contains(&name)
+            && !(name == "Organ" && levels.contains(&"Actor"))
+        {
+            levels.push(name);
         }
     }
+    levels
+}
+
+fn entries(rows: &[Row], levels: &[&str], collapsed: &BTreeSet<GroupPath>) -> Vec<Entry> {
+    fn add(
+        out: &mut Vec<Entry>,
+        rows: &[&Row],
+        levels: &[&str],
+        path: &mut GroupPath,
+        collapsed: &BTreeSet<GroupPath>,
+    ) {
+        let Some((&level, rest)) = levels.split_first() else {
+            out.extend(related(rows));
+            return;
+        };
+        let mut parts: Vec<(String, String, Vec<&Row>)> = Vec::new();
+        if level == "State" {
+            for (sign, name) in GROUPS {
+                parts.push((
+                    sign.to_string(),
+                    name.into(),
+                    rows.iter()
+                        .copied()
+                        .filter(|r| quantity(r) == sign)
+                        .collect(),
+                ));
+            }
+        } else {
+            for &r in rows {
+                let (key, name, fallback) = if level == "Actor" {
+                    (&r.actor, &r.actor_name, "Unaddressed")
+                } else {
+                    (&r.organ, &r.organ_name, "Unknown Organ")
+                };
+                if let Some((_, _, list)) = parts.iter_mut().find(|(id, _, _)| id == key) {
+                    list.push(r)
+                } else {
+                    let label = if !name.is_empty() {
+                        name
+                    } else if !key.is_empty() {
+                        key
+                    } else {
+                        fallback
+                    };
+                    parts.push((key.clone(), label.to_string(), vec![r]));
+                }
+            }
+        }
+        for (id, name, list) in parts {
+            if list.is_empty() && (!path.is_empty() || !rest.is_empty()) {
+                continue;
+            }
+            path.push((level.to_owned(), id));
+            let expanded = !collapsed.contains(path);
+            out.push(Entry::Section {
+                path: path.clone(),
+                name,
+                count: list.len(),
+                expanded,
+            });
+            if expanded {
+                add(out, &list, rest, path, collapsed)
+            }
+            path.pop();
+        }
+    }
+    let mut out = vec![];
+    add(
+        &mut out,
+        &rows.iter().collect::<Vec<_>>(),
+        levels,
+        &mut vec![],
+        collapsed,
+    );
     out
 }
 
-fn related(rows: &[&Row], group: bool) -> Vec<Entry> {
-    let out = grouped(rows, group);
+fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
+    let defaults = p.defaults;
+    let anchor = Rc::new(Cell::new(parent));
+    let toggle = anchor.clone();
+    let b = icon_plain(w, parent, Icon::Group, "Group threads", move |w| {
+        popover(
+            w,
+            toggle.get(),
+            "Group threads",
+            [228., 236.],
+            move |w, root, _| {
+                let body = w.node(
+                    root,
+                    NodeKind::Box,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.))
+                        .pad_xy(12., 10.)
+                        .gap(6.),
+                    popover_look(),
+                );
+                caption(w, body, "Group by");
+                w.effect(move |w| {
+                    let levels = groups(&w.get(defaults));
+                    w.untrack(|w| {
+                        for (i, name) in levels.iter().enumerate() {
+                            let mut next = levels.clone();
+                            next.remove(i);
+                            plain(w, body, &format!("{}. {name}  ×", i + 1), move |w| {
+                                settings::threads::set(w, defaults, "groups", json!(next))
+                            });
+                        }
+                        for name in DIMENSIONS {
+                            if levels.contains(&name) {
+                                continue;
+                            }
+                            if name == "Organ" && levels.contains(&"Actor") {
+                                caption(w, body, "Organ must precede Actor");
+                                continue;
+                            }
+                            let mut next = levels.clone();
+                            next.push(name);
+                            plain(w, body, &format!("+ {name}"), move |w| {
+                                settings::threads::set(w, defaults, "groups", json!(next))
+                            });
+                        }
+                        if !levels.is_empty() {
+                            plain(w, body, "Clear grouping", move |w| {
+                                settings::threads::set(w, defaults, "groups", json!([]))
+                            });
+                        }
+                    })
+                });
+                body
+            },
+            None,
+        );
+    });
+    anchor.set(b);
+    w.rows.handlers.entry(b).or_default().tooltip = Some("Group threads".into());
+}
+
+fn related(rows: &[&Row]) -> Vec<Entry> {
+    let out = grouped(rows);
     let listed = |id: &str| {
         out.iter()
             .any(|e| matches!(e, Entry::Thread(r) if r.thread == id))
@@ -189,7 +328,7 @@ fn related(rows: &[&Row], group: bool) -> Vec<Entry> {
     main
 }
 
-fn grouped(rows: &[&Row], group: bool) -> Vec<Entry> {
+fn grouped(rows: &[&Row]) -> Vec<Entry> {
     let needs: Vec<&Row> = rows
         .iter()
         .copied()
@@ -200,7 +339,7 @@ fn grouped(rows: &[&Row], group: bool) -> Vec<Entry> {
         .copied()
         .filter(|r| r.pinned && !needs_you(r.activity()))
         .collect();
-    let mut recent: Vec<&Row> = rows
+    let recent: Vec<&Row> = rows
         .iter()
         .copied()
         .filter(|r| !r.pinned && !needs_you(r.activity()))
@@ -212,27 +351,7 @@ fn grouped(rows: &[&Row], group: bool) -> Vec<Entry> {
             out.extend(list.iter().map(|r| Entry::Thread((*r).clone())));
         }
     }
-    if recent.is_empty() {
-        return out;
-    }
-    if !group {
-        out.extend(recent.into_iter().map(|r| Entry::Thread(r.clone())));
-        return out;
-    }
-    recent.sort_by(|a, b| a.source_title.cmp(&b.source_title));
-    let mut last: Option<&str> = None;
-    for r in recent {
-        if last != Some(r.source_title.as_str()) {
-            let name = if r.source_title.is_empty() {
-                "Fiote threads"
-            } else {
-                r.source_title.as_str()
-            };
-            out.push(Entry::Heading(name.into()));
-            last = Some(r.source_title.as_str());
-        }
-        out.push(Entry::Thread(r.clone()));
-    }
+    out.extend(recent.into_iter().map(|r| Entry::Thread(r.clone())));
     out
 }
 
@@ -268,6 +387,7 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         w.set_focus(Some(search));
     }
     let panel = p.clone();
+    grouping(p, w, top);
     let new = icon_plain(w, top, Icon::Plus, "New thread", move |w| panel.open_new(w));
     w.rows.handlers.entry(new).or_default().tooltip = Some("New thread · Ctrl+N".into());
     w.effect(move |w| {
@@ -278,6 +398,7 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         w.untrack(|w| {
             let mut q = w.peek(query).unwrap_or_default();
             if q.search != typed {
+                q.offset = 0;
                 q.search = typed;
                 w.set(query, q);
             }
@@ -292,11 +413,46 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     });
     run(p, w, &arrival);
     list(p, w, side, &arrival);
-    let panel = p.clone();
-    plain(w, side, "Settings", move |w| {
-        let section = panel.section.get();
-        panel.open_page(w, Page::Settings(section));
+    let pages = look::row(w, side, look::COLUMN_GAP);
+    let total = p.total;
+    w.effect(move |w| {
+        let count = w.get(total);
+        let at = w.get(query).offset;
+        if at > 0 && at >= count {
+            let mut next = w.get(query);
+            next.offset = count.saturating_sub(1) / LIMIT * LIMIT;
+            w.set(query, next);
+            return;
+        }
+        if count <= LIMIT {
+            return;
+        }
+        w.untrack(|w| {
+            for (label, target) in [
+                ("Previous", at.checked_sub(LIMIT)),
+                ("Next", (at + LIMIT < count).then_some(at + LIMIT)),
+            ] {
+                if let Some(offset) = target {
+                    plain(w, pages, label, move |w| {
+                        let mut q = w.peek(query).unwrap_or_default();
+                        q.offset = offset;
+                        w.set(query, q);
+                    });
+                }
+            }
+            caption(
+                w,
+                pages,
+                &format!("{}/{}", at / LIMIT + 1, count.div_ceil(LIMIT)),
+            );
+        })
     });
+    let panel = p.clone();
+    let cog = icon_plain(w, side, Icon::Settings, "Settings", move |w| {
+        settings::root(&panel, w, Section::General);
+        panel.open_page(w, Page::Settings(Section::General));
+    });
+    w.rows.handlers.entry(cog).or_default().tooltip = Some("Configuration".into());
 }
 
 fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
@@ -306,7 +462,6 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
     w.effect(move |w| {
         let mut query = Query {
             limit: LIMIT,
-            offset: 0,
             ..w.get(panel.query)
         };
         if !w.read(shown) {
@@ -384,7 +539,7 @@ fn step(p: &Rc<Panel>, w: &mut World, nav: &Nav, from: &str, by: isize) -> bool 
 }
 
 fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
-    let (rows, query) = (p.rows, p.query);
+    let (rows, defaults) = (p.rows, p.defaults);
     let item = p.item;
     let hovered = w.signal(false);
     let requests = w.signal(Vec::new());
@@ -398,7 +553,7 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     }
     let collapsed = p.collapsed_threads;
     let lines = w.memo(move |w| {
-        let group = w.get(query).group;
+        let levels = groups(&w.get(defaults));
         let mut rows = w.get(rows);
         for (thread, record) in w.get(requests).into_iter().rev() {
             if let Some(row) = Rc::make_mut(&mut rows)
@@ -410,7 +565,7 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
                 row.words = format!("{} asks for access", who.name);
             }
         }
-        entries(&rows, group, &w.get(collapsed))
+        entries(&rows, &levels, &w.get(collapsed))
     });
     let cursor = p.cursor;
     let stop = w.memo(move |w| {
@@ -468,10 +623,11 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
             let Some(entry) = w.read(entry) else { return };
             w.untrack(|w| match entry {
                 Entry::Section {
-                    quantity,
+                    path,
+                    name,
                     count,
                     expanded,
-                } => section(&p, w, row, quantity, count, expanded),
+                } => section(&p, w, row, path, &name, count, expanded),
                 Entry::Heading(name) => heading(w, row, &name),
                 Entry::Thread(r) => thread(&p, w, row, &r, &nav),
             });
@@ -525,15 +681,22 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     });
 }
 
-fn section(p: &Panel, w: &mut World, row: NodeIdx, sign: i8, count: usize, expanded: bool) {
-    let name = GROUPS.iter().find(|(value, _)| *value == sign).unwrap().1;
+fn section(
+    p: &Panel,
+    w: &mut World,
+    row: NodeIdx,
+    path: GroupPath,
+    name: &str,
+    count: usize,
+    expanded: bool,
+) {
     let button = w.node(
         row,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
             .h(Sizing::Fixed(ROW_H))
-            .pad_xy(4., 0.)
+            .pad_xy(4. + (path.len() - 1) as f32 * 12., 0.)
             .gap(8.)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
@@ -556,8 +719,8 @@ fn section(p: &Panel, w: &mut World, row: NodeIdx, sign: i8, count: usize, expan
     let collapsed = p.collapsed_threads;
     pressable(w, button, &label, move |w| {
         let mut next = w.peek(collapsed).unwrap_or_default();
-        if !next.remove(&sign) {
-            next.insert(sign);
+        if !next.remove(&path) {
+            next.insert(path.clone());
         }
         w.set(collapsed, next);
     });
@@ -663,10 +826,11 @@ fn destination(
     after: bool,
 ) -> Option<(i8, Vec<String>)> {
     let target = lines.get(into)?;
-    let sign = lines[..=into].iter().rev().find_map(|item| match item {
-        Entry::Section { quantity, .. } => Some(*quantity),
-        _ => None,
-    })?;
+    let sign = match target {
+        Entry::Thread(r) => quantity(r),
+        Entry::Section { path, .. } => path.iter().find(|(k, _)| k == "State")?.1.parse().ok()?,
+        Entry::Heading(_) => return None,
+    };
     let mut order: Vec<_> = rows
         .iter()
         .filter(|r| r.thread != id && quantity(r) == sign)
@@ -1028,25 +1192,19 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                 LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(4., 4.),
                 Visual::NONE,
             );
-            for (name, flip) in [
-                (
-                    "Open work",
-                    (|q: &mut Query| q.open_work = !q.open_work) as fn(&mut Query),
-                ),
-                ("Group by Record", |q: &mut Query| q.group = !q.group),
-            ] {
+            for (name, flip) in [(
+                "Open work",
+                (|q: &mut Query| q.open_work = !q.open_work) as fn(&mut Query),
+            )] {
                 let n = plain(w, line, name, move |w| {
                     let mut q = w.peek(query).unwrap_or_default();
                     flip(&mut q);
+                    q.offset = 0;
                     w.set(query, q);
                 });
                 w.effect(move |w| {
                     let q = w.get(query);
-                    let on = if name == "Open work" {
-                        q.open_work
-                    } else {
-                        q.group
-                    };
+                    let on = q.open_work;
                     w.untrack(|w| {
                         w.semantics(
                             n,
@@ -1171,14 +1329,7 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                     },
                 );
                 plain(w, line, "Clear filter", move |w| {
-                    let group = w.peek(query).unwrap_or_default().group;
-                    w.set(
-                        query,
-                        Query {
-                            group,
-                            ..Query::default()
-                        },
-                    );
+                    w.set(query, Query::default());
                     if w.rows.is_live(search) {
                         w.set_field_text(search, "");
                     }
@@ -1278,8 +1429,47 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
             }
         });
     });
+    let tools = look::column(w, nav, look::COLUMN_GAP);
+    let (state, page, drawer) = (p.general, p.page, p.drawer);
+    w.effect(move |w| {
+        if w.get(page) != Page::Settings(Section::General) {
+            return;
+        }
+        let add = state.add_label(w);
+        w.untrack(|w| {
+            let line = look::row(w, tools, look::COLUMN_GAP);
+            if add == Some("Add Organ") {
+                let initial = w.peek(state.search).unwrap_or_default();
+                let slot = holder(w, line);
+                let layout = settings::parts::field_layout(w, slot);
+                let search = look::input(w, slot, layout, "Search Organs", &initial, 2048);
+                follow_height(w, search, layout);
+                placeholder(
+                    w,
+                    slot,
+                    search,
+                    "Search Organs",
+                    look::input_text(),
+                    FIELD_PAD,
+                );
+                w.effect(move |w| {
+                    if let Some((query, _)) = w.field_value(search) {
+                        w.set(state.search, query.to_string())
+                    }
+                });
+            }
+            if let Some(label) = add {
+                let button = icon_plain(w, line, Icon::Plus, label, move |w| {
+                    state.add(w);
+                    w.set(drawer, false)
+                });
+                look::tip(w, button, label, false);
+            }
+        });
+    });
     let mut buttons = vec![back];
     for (section, name) in settings::SECTIONS {
+        let name = look::tr_text(name);
         let n = w.node(
             nav,
             NodeKind::Box,
@@ -1322,7 +1512,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         );
         let page = p.page;
         w.effect(move |w| {
-            let open = w.get(page) == Page::Settings(section);
+            let open = matches!(w.get(page),Page::Settings(s) if settings::parent(s)==section);
             w.untrack(|w| {
                 w.set_visual(
                     bar,
@@ -1348,7 +1538,10 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     settings::keep_nav(p, w, &buttons);
     let page = p.page;
     w.effect(move |w| {
-        let voice = w.get(page) == Page::Settings(Section::Voice);
+        let voice = matches!(
+            w.get(page),
+            Page::Settings(Section::Voice | Section::Providers)
+        );
         w.untrack(|w| {
             for n in &buttons {
                 if voice {
@@ -1527,6 +1720,55 @@ mod tests {
     }
 
     #[test]
+    fn group_paths_are_ordered_distinct_and_keyed_by_identity() {
+        let mut sample = rows(&["one", "two", "three"]);
+        for (i, r) in sample.iter_mut().enumerate() {
+            r.actor = format!("actor{i}");
+            r.actor_name = "Same name".into();
+            r.organ = if i == 2 { "other" } else { "here" }.into();
+            r.organ_name = "Same label".into();
+            r.quantity = "1".into();
+        }
+        for dims in [
+            vec![],
+            vec!["Organ", "State"],
+            vec!["State", "Actor"],
+            vec!["Organ", "Actor", "State"],
+            vec!["Organ", "State", "Actor"],
+        ] {
+            let lines = entries(&sample, &dims, &BTreeSet::new());
+            assert_eq!(listed(&lines).len(), 3);
+            if !dims.is_empty() {
+                let grouped = lines
+                    .iter()
+                    .filter_map(|e| {
+                        if let Entry::Section { path, .. } = e {
+                            Some(path)
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(grouped.iter().map(|p| p.len()).max(), Some(dims.len()));
+                let path = grouped
+                    .iter()
+                    .find(|path| path.len() == dims.len())
+                    .unwrap();
+                let closed = entries(&sample, &dims, &BTreeSet::from([(**path).clone()]));
+                assert_eq!(
+                    listed(&closed).len(),
+                    if dims.contains(&"Actor") { 2 } else { 1 }
+                );
+            }
+        }
+        assert_eq!(
+            groups(&json!({"groups":["Actor","Actor","State","unknown","Organ"]})),
+            ["Actor", "State"]
+        );
+        assert_eq!(groups(&json!({"groups":[]})), Vec::<&str>::new());
+    }
+
+    #[test]
     fn quantities_drive_sections_and_dragging_reorders_without_changing_other_threads() {
         let mut rows = rows(&["first", "second", "checked", "working"]);
         rows[0].quantity = "4.2".into();
@@ -1534,7 +1776,7 @@ mod tests {
         rows[2].quantity = "0.00".into();
         rows[3].quantity = "-1".into();
         rows[3].parent_thread = Some("first".into());
-        let lines = entries(&rows, false, &BTreeSet::new());
+        let lines = entries(&rows, &["State"], &BTreeSet::new());
         assert_eq!(
             listed(&lines),
             [(1, "working"), (3, "first"), (4, "second"), (6, "checked")]
@@ -1544,7 +1786,11 @@ mod tests {
             Some((1, vec!["second".into(), "first".into()]))
         );
         assert_eq!(destination(&rows, &lines, "first", 3, true), None);
-        let hidden = entries(&rows, false, &BTreeSet::from([0]));
+        let hidden = entries(
+            &rows,
+            &["State"],
+            &BTreeSet::from([vec![("State".into(), "0".into())]]),
+        );
         assert_eq!(
             listed(&hidden),
             [(1, "working"), (3, "first"), (4, "second")]

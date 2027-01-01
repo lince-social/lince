@@ -102,6 +102,9 @@ fn link(
 }
 
 pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
+    if nav.embedded {
+        return cards(w, root, snap, nav);
+    }
     let bar = look::row(w, root, look::COLUMN_GAP);
     let filter = field(
         w,
@@ -470,4 +473,307 @@ fn identity_page(w: &mut W, body: Node, snap: Signal<Value>, uid: &str) {
             }
         });
     });
+}
+
+const CARD_HEIGHT: f32 = 112.;
+
+fn grid(w: &mut W, root: Node, capped: bool) -> Node {
+    let mut layout = look::column_layout().gap(look::PANEL_GAP);
+    if capped {
+        layout = layout.scroll_y();
+        layout.max[1] = CARD_HEIGHT * 3. + look::PANEL_GAP * 2.;
+    }
+    let grid = w.node(
+        root,
+        if capped {
+            NodeKind::Scroll
+        } else {
+            NodeKind::Box
+        },
+        layout,
+        Visual::NONE,
+    );
+    let item = w.rows.item[root as usize];
+    w.effect(move |w| {
+        let width = w.item_size(item)[0];
+        let available = if width > 720. { width - 260. } else { width };
+        let cols = (available / (210. * w.theme_of(item).spacing()))
+            .floor()
+            .clamp(1., 6.) as u16;
+        w.set_layout(
+            grid,
+            LayoutStyle {
+                dir: lince_content::style::Dir::Grid { cols },
+                ..layout
+            },
+        );
+    });
+    grid
+}
+
+fn card(
+    w: &mut W,
+    grid: Node,
+    name: &str,
+    description: &str,
+    state: &str,
+    ink: u32,
+    open: impl Fn(&mut W) + 'static,
+) -> (Node, Node) {
+    let tile = w.node(
+        grid,
+        NodeKind::Box,
+        look::column_layout()
+            .h(Sizing::Fixed(CARD_HEIGHT))
+            .gap(look::INPUT_PAD)
+            .pad(look::PANEL_PAD)
+            .clip(),
+        look::control_visual(),
+    );
+    let top = look::row(w, tile, look::COLUMN_GAP);
+    w.label(
+        top,
+        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        look::text(look::LEAD, look::INK),
+        name,
+    );
+    for (label, colour) in [(description, look::MUTED), (state, ink)] {
+        w.label(
+            tile,
+            LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+            look::text(look::SMALL, colour),
+            label,
+        );
+    }
+    look::make_button(w, tile, Some(name.into()), open);
+    w.set_navigates(tile, true);
+    look::hover_visual(
+        w,
+        tile,
+        look::control_visual(),
+        Visual {
+            fill: look::HOVER_TINT,
+            ..look::button_visual()
+        },
+    );
+    (tile, top)
+}
+
+fn public<'a>(data: &'a Value, uid: &str, topic: &str, key: &str) -> &'a str {
+    rows(data, topic)
+        .iter()
+        .find(|r| r["uid"] == uid)
+        .and_then(|r| r["extension"][key].as_str())
+        .unwrap_or_default()
+}
+
+fn cards(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
+    let saved = grid(w, root, false);
+    let nearby = look::column(w, root, look::PANEL_GAP);
+    w.effect(move |w| {
+        let data = w.get(snap);
+        let query = w.get(nav.search).trim().to_lowercase();
+        let options = w.get(nav.defaults);
+        let near_open = w.get(nav.nearby);
+        let local = w.get(nav.local);
+        let pinned = |r: &Value| {
+            options["organ_pins"][string(r, "uid")]
+                .as_bool()
+                .unwrap_or(r["slug"] == "local-organ")
+        };
+        let has = |fields: &[&str]| fields.iter().any(|v| v.to_lowercase().contains(&query));
+        let mut organs = rows(&data, "organs").iter().collect::<Vec<_>>();
+        organs.sort_by_key(|r| !pinned(r));
+        let mut seen = std::collections::BTreeSet::new();
+        let others = rows(&data, "nearby")
+            .iter()
+            .filter(|r| {
+                let key = string(r, "node_id");
+                !key.is_empty()
+                    && seen.insert(key)
+                    && !organs.iter().any(|o| o["contact"]["node_id"] == key)
+            })
+            .collect::<Vec<_>>();
+        let expanded = near_open.unwrap_or(!others.is_empty());
+        w.untrack(|w| {
+            let mut shown = 0;
+            for row in organs {
+                let uid = string(row, "uid");
+                let own = uid == local;
+                let name = if own {
+                    "Lince"
+                } else if string(row, "head").is_empty() {
+                    uid
+                } else {
+                    string(row, "head")
+                };
+                let mut key = public(&data, uid, "roster", "root_key");
+                let node = string(&row["contact"], "node_id");
+                if key.is_empty() {
+                    key = node
+                }
+                let code = public(&data, uid, "pairing", "invite");
+                if !has(&[
+                    name,
+                    string(row, "head"),
+                    uid,
+                    string(row, "body"),
+                    node,
+                    key,
+                    code,
+                ]) {
+                    continue;
+                }
+                shown += 1;
+                let (sub, state, ink) = status(row, &data);
+                let target = uid.to_string();
+                let pin = pinned(row);
+                let state = if pin {
+                    format!("Pinned · {state}")
+                } else {
+                    state
+                };
+                let (tile, top) = card(w, saved, name, &sub, &state, ink, move |w| {
+                    nav.open(w, Route::Organ(target.clone(), Detail::Summary))
+                });
+                let mut actions = vec![if pin { "Unpin" } else { "Pin" }];
+                if !key.is_empty() {
+                    actions.push("Copy public key")
+                }
+                if !code.is_empty() {
+                    actions.push("Copy pairing code")
+                }
+                actions.push("Copy Organ UID");
+                if !own {
+                    actions.push("Remove Organ")
+                }
+                let (uid, key, code) = (uid.to_owned(), key.to_owned(), code.to_owned());
+                crate::castle::menu_for(
+                    w,
+                    top,
+                    Some(tile),
+                    "…",
+                    &format!("Options for {name}"),
+                    actions.clone(),
+                    move |w, i| match actions[i] {
+                        "Pin" | "Unpin" => {
+                            let mut prefs = w.peek(nav.defaults).unwrap_or_default();
+                            prefs["organ_pins"][&uid] = json!(!pin);
+                            w.set(nav.defaults, prefs);
+                        }
+                        "Copy public key" => w.copy_text(&key),
+                        "Copy pairing code" => w.copy_text(&code),
+                        "Copy Organ UID" => w.copy_text(&uid),
+                        _ => nav.open(w, Route::Remove(uid.clone())),
+                    },
+                );
+            }
+            if shown == 0 && !data.is_null() {
+                note(w, saved, "No matching Organs");
+            }
+            let filtered = others
+                .into_iter()
+                .filter(|r| {
+                    has(&[
+                        "name",
+                        "claimed_name",
+                        "node_id",
+                        "fingerprint",
+                        "uid",
+                        "address",
+                    ]
+                    .map(|k| string(r, k)))
+                        || r["addresses"].to_string().to_lowercase().contains(&query)
+                })
+                .collect::<Vec<_>>();
+            let title = format!(
+                "{} Nearby · {}",
+                if expanded { "⌄" } else { "›" },
+                filtered.len()
+            );
+            button(w, nearby, &title, move |w| {
+                w.set(nav.nearby, Some(!expanded))
+            });
+            if !expanded {
+                return;
+            }
+            if filtered.is_empty() {
+                note(w, nearby, "No nearby Cells found.");
+                button(w, nearby, "Proximity settings", move |w| {
+                    nav.open(w, Route::Settings)
+                });
+                return;
+            }
+            let cards = grid(w, nearby, true);
+            for r in filtered {
+                let node = string(r, "node_id").to_owned();
+                let name = r["name"]
+                    .as_str()
+                    .or(r["claimed_name"].as_str())
+                    .unwrap_or("Unnamed claim");
+                card(
+                    w,
+                    cards,
+                    name,
+                    string(r, "fingerprint"),
+                    "Nearby · Review identity",
+                    look::MUTED,
+                    move |w| nav.open(w, Route::Peer(node.clone())),
+                );
+            }
+        })
+    });
+}
+
+pub(super) fn remove(
+    p: &Rc<Panel>,
+    w: &mut W,
+    body: Node,
+    snap: Signal<Value>,
+    nav: Nav,
+    uid: &str,
+) {
+    let data = w.get(snap);
+    let Some(row) = rows(&data, "organs")
+        .iter()
+        .find(|r| r["uid"] == uid && r["slug"] != "local-organ")
+    else {
+        return;
+    };
+    let name = string(row, "head");
+    note(
+        w,
+        body,
+        &format!("Remove {name} from this Cell? Data on the other Organ is preserved."),
+    );
+    let request = if row["contact"].is_object() {
+        json!({"action":"forget-organ-contact","target":uid})
+    } else {
+        json!({"action":"delete-record","target":uid,"expected_address":{"head":row["head"],"body":row["body"]}})
+    };
+    let original = row.clone();
+    let (panel, status) = (p.clone(), p.feedback());
+    let buttons = look::wrap_row(w, body);
+    button(w, buttons, "Cancel", move |w| nav.home(w));
+    look::action_button(
+        w,
+        buttons,
+        "Remove Organ",
+        p.busy,
+        look::ActionStyle::Destructive,
+        move |w| {
+            if !rows(&w.get(snap), "organs").contains(&original) {
+                w.set(
+                    status,
+                    "This Organ changed. Open it again before removing it.".into(),
+                );
+                return;
+            }
+            panel.call(
+                w,
+                Request::Organ(Command::Act(request.clone())),
+                move |w, _| nav.home(w),
+            );
+        },
+    );
 }

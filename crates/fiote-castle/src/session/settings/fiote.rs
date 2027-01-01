@@ -205,7 +205,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     let rec = record.to_owned();
     let mut library = Value::Null;
     let status: Memo<Value> = w.memo(move |w| {
-        let mut state = w.get(fiote)
+        let mut state = w
+            .get(fiote)
             .filter(|s| text(&s.visible, "record") == rec)
             .map(|s| s.visible.clone())
             .unwrap_or(Value::Null);
@@ -289,6 +290,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
         });
     }
     touches(p, w, body, record, status, &picking);
+    super::actor_record(p, w, body, record);
     let (panel, rec) = (p.clone(), record.to_owned());
     let (source, id) = (p.clone(), record.to_owned());
     super::parts::closed_with(
@@ -334,6 +336,10 @@ fn go(p: &Rc<Panel>, w: &mut World, to: Leave) {
             let open = w.peek(p.settings.open).flatten();
             p.settings.want.replace(open);
             w.set(p.settings.open, None);
+            p.open_page(
+                w,
+                crate::session::Page::Settings(crate::session::Section::General),
+            );
         }
         Leave::Open(record) => w.set(p.settings.open, Some(record)),
     }
@@ -454,7 +460,9 @@ fn header(
     let on = w.node(
         head,
         NodeKind::Box,
-        LayoutStyle::column().gap(0.).align(Align::End, Align::Start),
+        LayoutStyle::column()
+            .gap(0.)
+            .align(Align::End, Align::Start),
         Visual::NONE,
     );
     let (panel, rec) = (p.clone(), record.to_owned());
@@ -561,7 +569,9 @@ fn status_line(
                 "Needs a provider" | "Off · Needs a provider" => {
                     let (p, r) = (panel.clone(), rec.clone());
                     let steps = trailing(w, line);
-                    action(w, steps, "Connect a provider", move |w| connect_for(&p, w, &r));
+                    action(w, steps, "Connect a provider", move |w| {
+                        connect_for(&p, w, &r)
+                    });
                 }
                 "Choose a model" | "Off · Choose a model" => {
                     let at = model_at.clone();
@@ -2234,7 +2244,11 @@ mod tests {
                 let mut draft = Draft::new(&json!({}), &json!({}), &json!({"skills":true}));
                 draft.context["skills"] = false.into();
                 draft.budget = "128".into();
-                panel.settings.drafts.borrow_mut().insert("design".into(), draft);
+                panel
+                    .settings
+                    .drafts
+                    .borrow_mut()
+                    .insert("design".into(), draft);
                 let reset = w.signal(0);
                 bar(&panel, w, root, "design", reset);
             }),

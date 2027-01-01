@@ -275,6 +275,18 @@ pub(super) fn menu(
     options: Vec<&'static str>,
     select: impl Fn(&mut W, usize) + 'static,
 ) {
+    menu_for(w, parent, None, symbol, name, options, select);
+}
+
+pub(super) fn menu_for(
+    w: &mut W,
+    parent: Node,
+    card: Option<Node>,
+    symbol: &str,
+    name: &str,
+    options: Vec<&'static str>,
+    select: impl Fn(&mut W, usize) + 'static,
+) {
     let trigger = w.label(
         parent,
         look::button_layout(),
@@ -305,7 +317,7 @@ pub(super) fn menu(
         popup::escape_closes(w, frame, Rc::new(move |w| popup::close(w, item)));
     });
     let label = name.to_owned();
-    look::make_button(w, trigger, Some(name.into()), move |w| {
+    let open = Rc::new(move |w: &mut W| {
         let theme = w.theme_of(w.rows.item[trigger as usize]);
         let size = [
             218. * theme.spacing(),
@@ -324,6 +336,11 @@ pub(super) fn menu(
             None,
         );
     });
+    if let Some(card) = card {
+        let show = open.clone();
+        w.rows.handlers.entry(card).or_default().context = Some(Rc::new(move |w, _, _| show(w)));
+    }
+    look::make_button(w, trigger, Some(name.into()), move |w| open(w));
     look::tip(w, trigger, name, false);
     popup::picker_trigger(w, trigger);
 }

@@ -125,13 +125,13 @@ impl Host {
             }
             let config = self.load(&record.uid)?.ok_or_else(|| {
                 format!(
-                    "Configure {} in the Fiote Castle before mentioning it.",
+                    "Configure {} in Xeno before mentioning it.",
                     record.head
                 )
             })?;
             if !config.settings.enabled {
                 return Err(format!(
-                    "{} has a disabled connection. Enable it in the Fiote Castle.",
+                    "{} has a disabled connection. Enable it in Xeno.",
                     record.head
                 ));
             }

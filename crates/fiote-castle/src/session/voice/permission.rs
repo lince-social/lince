@@ -126,7 +126,7 @@ impl Endpoint {
     fn live(&self, w: &World) -> bool {
         let p = &self.panel;
         w.rt.scope_alive(self.scope)
-            && w.peek(p.page) == Some(Page::Settings(Section::Permissions))
+            && matches!(w.peek(p.page), Some(Page::Settings(Section::Advanced)))
             && w.cell_source(p.item).is_none()
             && !w.is_inert(p.item)
             && w.items
@@ -145,7 +145,7 @@ impl Endpoint {
                 .get(&p.item)
                 .is_some_and(|s| Rc::ptr_eq(s, self))
         {
-            return Err("Open Allow one voice action in this Fiote Castle's Permissions".into());
+            return Err("Open Allow one voice action in this Xeno's Permissions".into());
         }
         ready(p, &op)?;
         let import = matches!(&op, Operation::Import { .. });
@@ -246,7 +246,11 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
     panel.sync_routing(w);
     let note = panel.voice_status;
     parts::status(w, body, "Voice permission status", note);
-    caption(w, body, "Choose one action for Geist to review within 60 seconds. Listening uses the selected microphone and may send speech to the selected assistant at your provider’s rates. Playback uses the selected speaker.");
+    caption(
+        w,
+        body,
+        "Choose one action for Geist to review within 60 seconds. Listening uses the selected microphone and may send speech to the selected assistant at your provider’s rates. Playback uses the selected speaker.",
+    );
     let choices = slot.clone();
     {
         let row = parts::buttons(w, body);
@@ -256,7 +260,12 @@ pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx)
             ("Allow one wake recording", Operation::Example),
             ("Allow saving wake examples", Operation::SaveExamples),
             ("Allow discarding wake examples", Operation::Forget),
-            ("Choose one wake reference for import", Operation::Import { path: String::new() }),
+            (
+                "Choose one wake reference for import",
+                Operation::Import {
+                    path: String::new(),
+                },
+            ),
             ("Allow ending this conversation", Operation::EndConversation),
             (
                 "Allow reading the last reply aloud",
@@ -329,15 +338,15 @@ pub fn dispatch(
         .borrow()
         .get(&item)
         .cloned()
-        .ok_or("Open Settings, then Permissions, then Allow one voice action")?;
+        .ok_or("Open Settings, then Advanced, then Allow one voice action")?;
     if !slot.live(w) || w.gated() || w.has_live_modal() {
-        return Err("Use Allow one voice action in the open Fiote Castle on this computer".into());
+        return Err("Use Allow one voice action in the open Xeno on this computer".into());
     }
     let p = &slot.panel;
     let held = slot.grant.borrow();
     let grant = held
         .as_ref()
-        .ok_or("Allow exactly one voice action in Settings, Permissions")?;
+        .ok_or("Allow exactly one voice action in Advanced")?;
     if member != name(&grant.op)
         || grant.expires <= Instant::now()
         || grant.state != State::current(p)

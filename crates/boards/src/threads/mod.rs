@@ -47,7 +47,8 @@ pub trait ThreadAgent {
     fn stop(&self, _w: &mut World, _parent: NodeIdx) -> bool {
         false
     }
-    fn face(&self, _w: &mut World, _parent: NodeIdx, _author: &str, _size: f32) {}
+    fn face(&self, _w: &mut World, _parent: NodeIdx, _id: &str, _author: &str, _size: f32) {}
+    fn author_link(&self, _w: &mut World, _node: NodeIdx, _id: &str, _name: &str) {}
     fn when(&self, _at: &str) -> String {
         String::new()
     }
@@ -477,7 +478,7 @@ pub fn thread_view(
     let said = st.status;
     composer::single::collapse(w, status, move |w| w.get(said).is_empty());
     follow_messages(w, &st);
-    page(w, col, &st);
+    let controls = page(w, col, &st);
     dialog(w, col, &st);
     receipts(w, &st);
     let s = st.clone();
@@ -492,6 +493,7 @@ pub fn thread_view(
     });
     let (s1, s2, s3, s4, s5) = (st.clone(), st.clone(), st.clone(), st.clone(), st.clone());
     lince_component_hosts::ThreadHandle {
+        controls,
         thread,
         delete: Rc::new(move |w: &mut World| w.set(s1.confirm, Some(thread))),
         submit: Rc::new(move |w: &mut World, text: &str| {
@@ -985,7 +987,7 @@ fn follow_messages(w: &mut World, st: &Rc<St>) {
     });
 }
 
-fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
+fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) -> NodeIdx {
     if st.single {
         if let Some(host) = w.ext::<AgentHost>() {
             let s = st.clone();
@@ -1003,8 +1005,14 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             });
         }
         messages(w, col, st);
+        let controls = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.)),
+            Visual::NONE,
+        );
         composer::composer(w, col, st);
-        return;
+        return controls;
     }
     let title_slot = w.node(
         col,
@@ -1096,6 +1104,7 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     }
     messages(w, col, st);
     composer::composer(w, col, st);
+    bar
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

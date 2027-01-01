@@ -64,10 +64,11 @@ pub enum Icon {
     ChevronRight,
     Eye,
     CopyPlus,
+    Settings,
 }
 
 const COUNT: usize = crate::icon_art::COUNT;
-const _: () = assert!(Icon::CopyPlus as usize + 1 == COUNT);
+const _: () = assert!(Icon::Settings as usize + 1 == COUNT);
 
 pub const RASTER: u32 = 128;
 pub const BASE_SIZE: f32 = 24.0;

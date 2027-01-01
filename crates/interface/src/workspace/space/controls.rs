@@ -1018,7 +1018,9 @@ fn commands(w: &mut World, bar: NodeIdx, h: &Rc<Surface>, compact: bool) {
 fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
     if w.peek(h.pin).flatten().is_some() {
         button(w, panel, "Remove pinned journey", h, |h, w| {
-            w.set(h.pin, None);
+            if !journey::remember(w, h, None) {
+                w.set(h.message, "Could not remove this journey".into());
+            }
             w.set_always(h.menu, Menu::Layers);
         });
     }

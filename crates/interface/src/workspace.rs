@@ -44,6 +44,7 @@ mod key {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     space: Option<Text>,
+    earth_pin: Option<Text>,
     preview: Arc<[[f64; 4]]>,
     terrain: Vec<(Pid, [f64;2], lince_scene::spatial::TerrainEffectSpec)>,
     canvas_id: u64,
@@ -78,6 +79,10 @@ impl Saved {
         let toolbar = pid_of(lince_workspace::Kind::Toolbar);
         Saved {
             space: space::source(scene, ws.pid),
+            earth_pin: match scene.settings.get(&(Pid::NIL, space::pin_key(ws.pid))) {
+                Some(Value::Text(raw)) => Some(raw.clone()),
+                _ => None,
+            },
             preview: ws.z_order.iter().rev()
                 .filter_map(|pid| scene.placements.get(pid))
                 .filter(|p| p.pin.is_none() && p.layer == 0 && p.visibility == Visibility::Always)
@@ -879,6 +884,7 @@ pub(crate) fn canvas_changed(
             {
                 current.name.clone_from(&update.name);
                 current.space.clone_from(&update.space);
+                current.earth_pin.clone_from(&update.earth_pin);
                 current.terrain.clone_from(&update.terrain);
                 current.preview.clone_from(&update.preview);
                 current.order = update.order;

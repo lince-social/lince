@@ -29,6 +29,62 @@ pub(super) struct Pin {
     path: Arc<[Coordinate]>,
 }
 
+pub(crate) fn pin_key(pid: Pid) -> Text {
+    format!("earth.pin.{}", pid.ulid()).into()
+}
+
+fn references(pin: &Pin) -> Option<Text> {
+    let value = serde_json::to_string(&(&pin.source, &pin.records)).ok()?;
+    restore(&value).map(|_| value.into())
+}
+
+pub(super) fn restore(raw: &str) -> Option<Pin> {
+    if raw.len() > 32768 {
+        return None;
+    }
+    let (source, records): (String, Vec<String>) = serde_json::from_str(raw).ok()?;
+    if source.is_empty()
+        || !(1..=64).contains(&records.len())
+        || records.iter().any(String::is_empty)
+    {
+        return None;
+    }
+    Some(Pin {
+        source,
+        records,
+        points: vec![],
+        path: Arc::default(),
+    })
+}
+
+pub(super) fn remember(w: &mut World, h: &Surface, pin: Option<Pin>) -> bool {
+    let raw = pin.as_ref().and_then(references);
+    if pin.is_some() && raw.is_none() {
+        return false;
+    }
+    if !h.temporary.get()
+        && !h.adder.record(vec![SceneOp::Setting {
+            pid: Pid::NIL,
+            key: pin_key(h.pid),
+            value: raw.clone().map(Value::Text),
+        }])
+    {
+        return false;
+    }
+    if let Some(sh) = w.ext::<Shared>()
+        && let Some(ws) = sh
+            .feed
+            .borrow_mut()
+            .workspaces
+            .iter_mut()
+            .find(|s| s.pid == h.pid)
+    {
+        ws.earth_pin = raw;
+    }
+    w.set(h.pin, pin);
+    true
+}
+
 struct Subscription {
     scope: lince_content::reactive::ScopeId,
     page: Signal<Arc<Page>>,
@@ -358,15 +414,19 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
                     return;
                 };
                 let path = w.peek(path).unwrap_or_default();
-                w.set(
-                    h.pin,
+                if !remember(
+                    w,
+                    &h,
                     Some(Pin {
                         source: source.clone(),
                         records: records.clone(),
                         points: points.clone(),
                         path,
                     }),
-                );
+                ) {
+                    w.set(status, "Could not save these stops in Earth".into());
+                    return;
+                }
                 w.set(status, "Pinned in Earth · remove under Layers".into());
             });
         }
@@ -625,4 +685,28 @@ mod tests {
                 .all(|p| (0.0..360.).contains(&cam.screen(*p, [360., 218.])[0]))
         );
     }
+}
+
+#[test]
+fn pins_restore_identifiers_only_and_bound_the_authorization_request() {
+    let mut pin = Pin {
+        source: "person".into(),
+        records: (0..64).map(|i| format!("stop-{i}")).collect(),
+        points: vec![Coordinate {
+            latitude: 51.1789,
+            longitude: -1.8262,
+        }],
+        path: Arc::from([Coordinate {
+            latitude: 51.1789,
+            longitude: -1.8262,
+        }]),
+    };
+    let raw = references(&pin).unwrap();
+    assert!(!raw.contains("51.1789"));
+    let fresh = restore(&raw).unwrap();
+    assert_eq!(fresh.records, pin.records);
+    assert!(fresh.points.is_empty() && fresh.path.is_empty());
+    pin.records.push("excess".into());
+    assert!(references(&pin).is_none());
+    assert!(restore(r#"["person", []]"#).is_none());
 }

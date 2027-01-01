@@ -4,6 +4,7 @@ mod frame;
 mod ground;
 pub(crate) use frame::cameras;
 mod journey;
+pub(crate) use journey::pin_key;
 pub(crate) use earth::connect;
 mod navigation;
 mod objects;
@@ -297,7 +298,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 rig: Default::default(),
                 visiting: w.signal(None),
                 journey: RefCell::new(None),
-                pin: w.signal(None),
+                pin: w.signal(ws.earth_pin.as_deref().and_then(journey::restore)),
                 pinned: RefCell::new(None),
                 terrain: RefCell::new(terrain),
                 data: RefCell::new(data),

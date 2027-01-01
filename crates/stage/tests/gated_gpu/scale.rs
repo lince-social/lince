@@ -4,6 +4,9 @@ use lince_wire::scale::{AtomCloud, ScaleInstance, ScaleMesh, ScaleView};
 use lince_world::scale::{atom_visibility, inspect, render::Layer};
 use std::sync::{Arc, mpsc};
 
+#[cfg(feature = "measure")]
+#[path = "scale/earth_trip.rs"]
+mod earth_trip;
 #[path = "scale/atoms.rs"]
 mod atoms;
 #[path = "routes.rs"]

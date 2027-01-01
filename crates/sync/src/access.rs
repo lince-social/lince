@@ -7,12 +7,6 @@ fn send(p: &Rc<Panel>, w: &mut W, v: Value) {
     p.send(w, Request::Access(Command(v)));
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
-    Users,
-    Roles,
-}
-
 const PAGE: usize = 8;
 const TITLE: f32 = 22.;
 const HEADING: f32 = 18.;
@@ -20,10 +14,6 @@ const LINE: f32 = 14.;
 
 fn line(w: &mut W, p: Node, s: &str) {
     look::paragraph(w, p, LINE, look::INK, s);
-}
-
-fn is_user(row: &Value) -> bool {
-    matches!(string(row, "kind"), "person" | "user")
 }
 
 fn id_of(row: &Value) -> String {
@@ -58,14 +48,8 @@ pub fn roles(w: &mut W, root: Node, item: ItemId) {
     if let Some(bridge) = w.ext::<Behaviors>() {
         (bridge.mount)(w, &p, scroll, false);
     }
-    mount_as(&p, w, scroll, true);
-}
-
-pub(super) fn mount(p: &Rc<Panel>, w: &mut W, root: Node) {
-    mount_as(p, w, root, false)
-}
-
-fn mount_as(p: &Rc<Panel>, w: &mut W, root: Node, roles_only: bool) {
+    let root = scroll;
+    let p = &p;
     let catalog = w.signal(Rc::new(Vec::<Value>::new()));
     let ready = w.signal(false);
     let generation = w.signal(0u32);
@@ -80,7 +64,7 @@ fn mount_as(p: &Rc<Panel>, w: &mut W, root: Node, roles_only: bool) {
             })
         });
     });
-    build(p, w, root, catalog, ready, generation, roles_only);
+    build(p, w, root, catalog, ready, generation);
 }
 
 fn build(
@@ -90,37 +74,11 @@ fn build(
     catalog: Signal<Rc<Vec<Value>>>,
     ready: Signal<bool>,
     generation: Signal<u32>,
-    roles_only: bool,
 ) {
-    look::label(
-        w,
-        root,
-        TITLE,
-        look::INK,
-        if roles_only {
-            "Roles"
-        } else {
-            "Access Control"
-        },
-    );
-    look::label(w, root, LINE, look::INK, "Local Organ · owner connection");
-    let tab = w.signal(if roles_only { Tab::Roles } else { Tab::Users });
+    look::label(w, root, TITLE, look::INK, look::tr(look::Tr::Roles));
     let page = w.signal(0usize);
     let selected = w.signal(None::<String>);
     let tabs = look::wrap_row(w, root);
-    for (label, t) in [
-        (look::tr(look::Tr::Users), Tab::Users),
-        (look::tr(look::Tr::Roles), Tab::Roles),
-    ] {
-        if roles_only {
-            break;
-        }
-        button(w, tabs, label, move |w| {
-            w.set(tab, t);
-            w.set(page, 0);
-            w.set(selected, None);
-        });
-    }
     button(w, tabs, look::tr(look::Tr::Refresh), move |w| {
         let n = w.peek(generation).unwrap_or(0);
         w.set(generation, n.wrapping_add(1));
@@ -150,27 +108,20 @@ fn build(
     );
     let list = look::stack(w, root);
     w.effect(move |w| {
-        let (t, all, at) = (w.get(tab), w.get(catalog), w.get(page));
-        w.untrack(|w| entries(w, list, t, &all, at, page, selected));
+        let (all, at) = (w.get(catalog), w.get(page));
+        w.untrack(|w| entries(w, list, &all, at, page, selected));
     });
     let editor = look::stack(w, root);
     let p = p.clone();
     w.effect(move |w| {
-        let (t, chosen, all, ready) = (w.get(tab), w.get(selected), w.get(catalog), w.get(ready));
+        let (chosen, all, ready) = (w.get(selected), w.get(catalog), w.get(ready));
         w.untrack(|w| {
             if !ready {
-                return line(
-                    w,
-                    editor,
-                    "Waiting for users and Roles. Use Refresh to retry.",
-                );
+                return line(w, editor, "Waiting for Roles. Use Refresh to retry.");
             }
             let entry = chosen.as_ref().and_then(|id| {
-                all.iter().find(|r| {
-                    (t == Tab::Users) == is_user(r)
-                        && string(r, "kind") != "permission_catalog"
-                        && id_of(r) == *id
-                })
+                all.iter()
+                    .find(|r| string(r, "kind") == "role" && id_of(r) == *id)
             });
             if chosen.is_some() && entry.is_none() {
                 return line(
@@ -179,10 +130,7 @@ fn build(
                     "This entry is no longer available. Refresh or select another.",
                 );
             }
-            match t {
-                Tab::Users => user(&p, w, editor, entry, &all),
-                Tab::Roles => role(&p, w, editor, entry, &all),
-            }
+            role(&p, w, editor, entry, &all);
         });
     });
 }
@@ -191,22 +139,12 @@ fn build(
 fn entries(
     w: &mut W,
     list: Node,
-    t: Tab,
     all: &[Value],
     at: usize,
     page: Signal<usize>,
     selected: Signal<Option<String>>,
 ) {
-    let shown: Vec<&Value> = all
-        .iter()
-        .filter(|r| {
-            if t == Tab::Users {
-                is_user(r)
-            } else {
-                string(r, "kind") == "role"
-            }
-        })
-        .collect();
+    let shown: Vec<&Value> = all.iter().filter(|r| string(r, "kind") == "role").collect();
     let count = shown.len();
     let at = at.min(count.saturating_sub(1) / PAGE);
     let heading = look::wrap_row(w, list);
@@ -215,25 +153,9 @@ fn entries(
         heading,
         HEADING,
         look::INK,
-        &format!(
-            "{} ({count})",
-            if t == Tab::Users {
-                look::tr(look::Tr::Users)
-            } else {
-                look::tr(look::Tr::Roles)
-            }
-        ),
+        &format!("{} ({count})", look::tr(look::Tr::Roles)),
     );
-    button(
-        w,
-        heading,
-        if t == Tab::Users {
-            "New user"
-        } else {
-            "New Role"
-        },
-        move |w| w.set(selected, None),
-    );
+    button(w, heading, "New Role", move |w| w.set(selected, None));
     for row in shown.iter().skip(at * PAGE).take(PAGE) {
         let id = id_of(row);
         let name = string(row, "name");
@@ -242,26 +164,7 @@ fn entries(
         } else {
             name
         };
-        let title = if t == Tab::Users {
-            let roles = names(row, "roles");
-            format!(
-                "{name} · {} · {}{}",
-                string(row, "username"),
-                if roles.is_empty() {
-                    "No Roles".to_owned()
-                } else {
-                    roles.join(", ")
-                },
-                if row["active"] == false {
-                    " · soft-deleted"
-                } else {
-                    ""
-                }
-            )
-        } else {
-            name.to_owned()
-        };
-        button(w, list, &title, move |w| w.set(selected, Some(id.clone())));
+        button(w, list, name, move |w| w.set(selected, Some(id.clone())));
     }
     if count == 0 {
         line(w, list, "No entries to show.");
@@ -410,14 +313,21 @@ pub fn record(w: &mut W, item: ItemId, root: Node, id: &str, fiote: bool) {
                 if let Some(all) = data.as_array()
                     && let Some(row) = all.iter().find(|r| r["id"] == actor && r["fiote"] == true)
                 {
-                    user(&panel, w, controls, Some(row), all);
+                    user(&panel, w, controls, Some(row), all, None);
                 }
             })
         });
     }
 }
 
-pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Value]) {
+pub(super) fn user(
+    p: &Rc<Panel>,
+    w: &mut W,
+    parent: Node,
+    entry: Option<&Value>,
+    all: &[Value],
+    nav: Option<organ::Nav>,
+) {
     let create = entry.is_none();
     let empty = json!({});
     let row = entry.unwrap_or(&empty);
@@ -575,7 +485,15 @@ pub(super) fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>
                     json!({"action":"update-user","user":user,"username":username,"name":name,"password":pw})
                 };
                 v["profile"] = json!({"description":value(w,description),"revision":revision,"picture":w.peek(picture).flatten(),"clear":w.peek(clear)});
-                send(&panel, w, v);
+                if let Some(nav) = nav {
+                    panel.call(w, Request::Access(Command(v)), move |w, value| {
+                        if let Some(uid) = value["created"].as_str() {
+                            nav.user(w, uid);
+                        }
+                    })
+                } else {
+                    send(&panel, w, v)
+                }
             },
         );
     }
@@ -1087,7 +1005,7 @@ mod tests {
                 w.signal(false),
                 w.signal(0u32),
             );
-            build(&p, w, root, catalog, ready, generation, false);
+            build(&p, w, root, catalog, ready, generation);
             k.set(Some((catalog, ready)));
         });
         let (catalog, ready) = kept.get().expect("built");
@@ -1098,24 +1016,25 @@ mod tests {
         ]));
         d.w().set(ready, true);
         d.pump();
+        let mut profile = double(move |w, item, root| {
+            let p = Panel::new(w, item, Page::Access);
+            let actor = json!({"kind":"user","id":"u1","name":"Ana","username":"ana","roles":["Owner"],"has_credentials":true,"active":true});
+            user(&p, w, root, Some(&actor), &[], None);
+        });
         assert!(
-            d.find(
-                Role::TextInput,
-                "Record UID for effective authority preview"
-            )
-            .is_some(),
-            "in the new user's form too"
+            profile
+                .find(
+                    Role::TextInput,
+                    "Record UID for effective authority preview"
+                )
+                .is_some()
         );
-        d.click(Role::Button, "Ana · ana · Owner")
-            .expect("the user");
-        d.pump();
-        assert!(d.find(Role::Label, "Active").is_some());
-        d.click(Role::Button, "Soft-delete user…")
+        assert!(profile.find(Role::Label, "Active").is_some());
+        profile
+            .click(Role::Button, "Soft-delete user…")
             .expect("the standing");
-        d.pump();
-        assert!(d.find(Role::TextInput, "Optional note").is_some());
-        d.click(Role::Button, "Roles").expect("the tab");
-        d.pump();
+        profile.pump();
+        assert!(profile.find(Role::TextInput, "Optional note").is_some());
         d.click(Role::Button, "Owner").expect("the Role");
         d.pump();
         assert!(
@@ -1172,14 +1091,12 @@ mod tests {
                 w.signal(false),
                 w.signal(0u32),
             );
-            build(&p, w, root, catalog, ready, generation, false);
+            build(&p, w, root, catalog, ready, generation);
             k.set(Some((catalog, ready)));
         });
         let (catalog, ready) = kept.get().expect("built");
         d.w().set(catalog, Rc::new(vec![json!({"kind":"role","id":"7","name":"Owner","revision":1,"permissions":[],"policy":{"read":{"kind_eq":"plain"},"grants":[]}})]));
         d.w().set(ready, true);
-        d.pump();
-        d.click(Role::Button, "Roles").expect("the tab");
         d.pump();
         d.click(Role::Button, "Owner").expect("the Role");
         d.pump();

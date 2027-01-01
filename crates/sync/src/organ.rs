@@ -9,7 +9,7 @@ mod navigation;
 mod overview;
 mod pages;
 mod pairing;
-pub use navigation::{Actors, Nav, general, mount};
+pub use navigation::{Actors, Nav, general};
 use navigation::{Detail, Route};
 pub enum Command {
     Identity {

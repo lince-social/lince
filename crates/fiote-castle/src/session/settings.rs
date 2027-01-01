@@ -98,6 +98,35 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn reset(&self, w: &mut World) {
+        self.drafts.borrow_mut().clear();
+        self.provider_action
+            .set(self.provider_action.get().wrapping_add(1));
+        self.creating.set(false);
+        self.connecting.set(false);
+        self.saving.set(false);
+        self.model_menu.set(false);
+        self.refreshing_models.set(false);
+        self.pending.set(false);
+        self.want.take();
+        self.stop.take();
+        self.for_fiote.take();
+        self.turn_on.take();
+        self.choose_model.take();
+        self.back.take();
+        w.set(self.providers, Providers::List);
+        w.set(self.open, None);
+        w.set(self.accounts, Arc::new(Value::Null));
+        w.set(self.programs, Arc::new(Value::Null));
+        w.set(self.beside, Arc::default());
+        w.set(self.list, None);
+        w.set(self.fiote, None);
+        w.set(self.note, "".into());
+        w.set(self.saved, "".into());
+        w.set(self.catalog_note, "".into());
+        w.set(self.leave, None);
+        w.set(self.login, None);
+    }
     pub(super) fn new(w: &mut World) -> Self {
         Self {
             providers: w.signal(Providers::List),

@@ -786,6 +786,7 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         }
         (to, extra)
     });
+    let portraits = look::row(w, parent, look::FOCUS_PAD);
     let line = w.node(
         parent,
         NodeKind::Box,
@@ -821,7 +822,7 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                 .collect();
             people.extend(extra.iter().cloned());
             if !people.is_empty() {
-                faces::stack(&panel, w, line, &people, 20., 14., look::SAND_FILL);
+                faces::stack(&panel, w, portraits, &people, 20., 14., look::SAND_FILL);
             }
             let names: Vec<&str> = people.iter().map(|p| p.name.as_str()).collect();
             let said = if names.is_empty() {
@@ -831,14 +832,12 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             } else {
                 format!("{} this time", names.join(", "))
             };
-            if people.len() <= 3 {
-                w.label(
-                    line,
-                    LayoutStyle::default(),
-                    look::text(look::BODY, look::INK),
-                    "+",
-                );
-            }
+            w.label(
+                line,
+                LayoutStyle::default(),
+                look::text(look::BODY, look::INK),
+                "+",
+            );
             w.rows.handlers.entry(line).or_default().tooltip =
                 Some(format!("To · {said} · Choose who answers").into());
             w.semantics(

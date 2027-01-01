@@ -99,7 +99,6 @@ pub struct Nav {
     pub search: Signal<String>,
     pub(super) local: Signal<String>,
     pub(super) nearby: Signal<Option<bool>>,
-    pub(super) embedded: bool,
     path: Signal<Vec<Route>>,
     camera: Signal<Option<Node>>,
 }
@@ -120,8 +119,13 @@ impl Nav {
             nearby: w.signal(None),
             path: w.signal(vec![Route::Home]),
             camera: w.signal(None),
-            embedded: true,
         }
+    }
+    pub fn reset(self, w: &mut W) {
+        self.home(w);
+        w.set(self.search, String::new());
+        w.set(self.nearby, None);
+        w.set(self.local, String::new());
     }
     pub fn home(self, w: &mut W) {
         self.open(w, Route::Home)
@@ -224,6 +228,7 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
         (*route != Route::Home).then_some(move |w: &mut W| nav.back(w)),
     );
     let mut pages = vec![
+        Route::Pair,
         Route::Register,
         Route::Connect,
         Route::Settings,
@@ -245,7 +250,7 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
             .collect(),
         move |w, index| nav.open(w, pages[index].clone()),
     );
-    if nav.embedded && *route == Route::Home {
+    if *route == Route::Home {
         return;
     }
     let shortcuts = look::wrap_row(w, root);
@@ -264,21 +269,12 @@ fn header(w: &mut W, root: Node, route: &Route, nav: Nav) {
     }
 }
 
-pub fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
-    let defaults = w.signal(Value::Null);
-    let mut nav = Nav::new(w, defaults);
-    nav.embedded = false;
-    general(panel, w, root, nav, Actors::default());
-}
-
 pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actors) {
-    if nav.embedded
-        && let Some(bridge) = w.ext::<Behaviors>()
-    {
+    if let Some(bridge) = w.ext::<Behaviors>() {
         (bridge.mount)(w, panel, root, false);
     }
     let catalog = w.signal(Rc::new(Vec::new()));
-    if nav.embedded {
+    if actors.profile.is_some() {
         panel.watch(w, Page::Access, move |w, data| {
             w.set(
                 catalog,
@@ -375,18 +371,15 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                 );
                 look::copyable_output(w, name);
             }
-            let home = *route == Route::Home;
             let alerts = look::column(w, page, 0.);
             w.effect(move |w| {
                 let online = w.get(connected);
                 let state = w.get(global);
                 let message = w.get(status);
                 w.untrack(|w| {
-                    if (home && !nav.embedded) || !online {
+                    if !online {
                         let row = look::row(w, alerts, look::COLUMN_GAP);
-                        let label = if online {
-                            look::tr_text("Local Organ connected").into()
-                        } else if state.is_empty() {
+                        let label = if state.is_empty() {
                             look::tr_text("Disconnected").into()
                         } else {
                             state.clone()
@@ -395,10 +388,7 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                             w,
                             row,
                             "Connection",
-                            look::text(
-                                look::SMALL,
-                                if online { look::MUTED } else { look::WARNING },
-                            ),
+                            look::text(look::SMALL, look::WARNING),
                             move |_| label.clone(),
                         );
                         button(w, row, look::tr_text("Reconnect"), move |w| {
@@ -470,12 +460,12 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                                 }
                                 pages::user_links(&panel, w, body, nav, uid);
                                 if let Some(row) = row {
-                                    crate::access::user(&panel, w, body, Some(row), &all);
+                                    crate::access::user(&panel, w, body, Some(row), &all, None);
                                 } else {
                                     note(w, body, "Account details unavailable");
                                 }
                             } else if !local.is_empty() {
-                                crate::access::user(&panel, w, body, None, &all);
+                                crate::access::user(&panel, w, body, None, &all, Some(nav));
                             }
                         })
                     });
@@ -484,7 +474,7 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                 Route::Remove(uid) => overview::remove(&p, w, body, snap, nav, uid),
                 Route::Organ(uid, detail) => {
                     overview::details(&p, w, body, snap, nav, uid, *detail, drafts.clone());
-                    if *detail == Detail::Summary && nav.embedded {
+                    if *detail == Detail::Summary && actors.profile.is_some() {
                         let (uid, panel, hooks) = (uid.clone(), p.clone(), actors.clone());
                         let roster = look::column(w, body, look::PANEL_GAP);
                         w.effect(move |w| {

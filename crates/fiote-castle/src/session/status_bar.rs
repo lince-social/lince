@@ -82,7 +82,7 @@ pub(super) fn customize(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     history(p, w, body);
 }
 
-fn directory(s: &Value) -> &str {
+pub(super) fn directory(s: &Value) -> &str {
     match text(&s["project"], "directory") {
         "" => text(&s["working_directory"], "effective"),
         path => path,

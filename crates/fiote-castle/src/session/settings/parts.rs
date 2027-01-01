@@ -95,8 +95,12 @@ pub(in crate::session) fn ask(
         return;
     }
     let id = w.run(Some(p.item), None, &spec);
+    let (generation, at) = (p.generation, w.peek(p.generation));
     w.on_run_end(id, move |w, state| {
         w.forget_run(id);
+        if at != w.peek(generation) {
+            return;
+        }
         let reply = match state {
             RunState::Done(Some(reply)) => reply
                 .get::<Arc<Status>>()

@@ -411,6 +411,9 @@ pub struct Panel {
     section: Cell<Section>,
     fresh: RefCell<Fresh>,
     starting: Rc<Cell<bool>>,
+    created: RefCell<Option<(Value, String, String)>>,
+    generation: Signal<u64>,
+    preferences: RefCell<Value>,
     overlay: Cell<Option<NodeIdx>>,
     first: RefCell<Option<(String, String, Vec<lince_component_hosts::ThreadFile>)>>,
     handle: RefCell<Option<ThreadHandle>>,
@@ -1468,6 +1471,9 @@ impl Panel {
             before: Cell::new(Page::NewThread),
             section: Cell::new(Section::General),
             starting: Default::default(),
+            created: Default::default(),
+            generation: w.signal(0),
+            preferences: Default::default(),
             overlay: Default::default(),
             fresh: Default::default(),
             first: Default::default(),
@@ -1496,7 +1502,12 @@ impl Panel {
         (self.record.borrow().clone(), self.thread.borrow().clone())
     }
     pub fn kept(&self, w: &World) -> (String, String, bool, String) {
-        let defaults = w.peek(self.defaults).unwrap_or(Value::Null);
+        let mut defaults = w.peek(self.defaults).unwrap_or(Value::Null);
+        if let Some(me) = w.peek(self.me).filter(|id| !id.is_empty()) {
+            let mut by_actor = self.preferences.borrow().clone();
+            by_actor[&me] = defaults;
+            defaults = json!({"actor":me, "preferences":by_actor});
+        }
         (
             self.origin.borrow().clone(),
             self.source.borrow().clone(),
@@ -1520,7 +1531,16 @@ impl Panel {
         self.source.replace(source.into());
         self.compact.set(compact);
         if let Ok(value) = serde_json::from_str::<Value>(defaults) {
-            w.set(self.defaults, value);
+            if let Some(actor) = value["actor"]
+                .as_str()
+                .filter(|_| value["preferences"].is_object())
+            {
+                self.preferences.replace(value["preferences"].clone());
+                w.set(self.me, actor.to_owned());
+                w.set(self.defaults, value["preferences"][actor].clone());
+            } else {
+                w.set(self.defaults, value);
+            }
         }
         self.sync_routing(w);
     }
@@ -1706,9 +1726,10 @@ impl Panel {
         }
         let id = w.run(Some(self.item), None, &spec);
         let p = self.clone();
+        let generation = w.peek(self.generation);
         w.on_run_end(id, move |w, state| {
             w.forget_run(id);
-            if !w.rt.signal_alive(p.status.id) {
+            if !w.rt.signal_alive(p.status.id) || generation != w.peek(p.generation) {
                 return;
             }
             let reply = match state {
@@ -1857,9 +1878,49 @@ impl Panel {
     }
     fn know_me(&self, w: &mut World, s: &Value) {
         let me = text(s, "me");
-        if !me.is_empty() && w.peek(self.me).as_deref() != Some(me) {
-            w.set(self.me, me.to_owned());
+        let old = w.peek(self.me).unwrap_or_default();
+        if me.is_empty() || old == me {
+            return;
         }
+        w.set(self.me, me.to_owned());
+        if old.is_empty() {
+            return;
+        }
+        let generation = w.peek(self.generation).unwrap_or_default();
+        w.set(self.generation, generation.wrapping_add(1));
+        self.preferences.borrow_mut()[&old] = w.peek(self.defaults).unwrap_or_default();
+        w.set(self.defaults, self.preferences.borrow()[me].clone());
+        self.leave_voice(w);
+        self.general.reset(w);
+        self.settings.reset(w);
+        self.first.take();
+        self.fresh.take();
+        self.created.take();
+        self.starting.set(false);
+        self.drafts.borrow_mut().clear();
+        self.pins.borrow_mut().clear();
+        self.directory_grants.borrow_mut().clear();
+        self.directory_pick.take();
+        self.thread.take();
+        self.record.take();
+        self.source.take();
+        self.origin.take();
+        self.data.take();
+        self.before.set(Page::NewThread);
+        self.section.set(Section::General);
+        w.set(self.query, Query::default());
+        w.set(self.collapsed_threads, BTreeSet::new());
+        w.set(self.status, "".into());
+        w.set(self.cursor, String::new());
+        w.set(self.mentioned, Vec::new());
+        w.set(self.rows, Rc::default());
+        w.set(self.drawer, false);
+        w.set(self.page, Page::NewThread);
+        w.set(self.dashboards, None);
+        w.set(self.accounts, Rc::new(Value::Null));
+        w.notify(self.target_changed.id);
+        w.notify(self.redraw.id);
+        self.sync_routing(w);
     }
     pub fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
         !participant.is_empty() && w.get(self.me) == participant
@@ -2455,6 +2516,7 @@ impl Panel {
             });
             let panel = p.clone();
             w.effect(move |w| {
+                w.get(panel.generation);
                 let settings = w.read(in_settings);
                 w.untrack(|w| {
                     if settings {
@@ -2502,6 +2564,7 @@ impl Panel {
             );
             let panel = p.clone();
             w.effect(move |w| {
+                w.get(panel.generation);
                 let page = w.get(panel.page);
                 if page == Page::Conversation {
                     w.get(panel.conversation);
@@ -2727,5 +2790,37 @@ fn xeno_keeps_a_draft_through_context_and_organ_navigation() {
             .out
             .iter()
             .any(|req| matches!(req,Request::Run{spec,..} if spec.contains("\"NewThread\"")))
+    );
+}
+
+#[test]
+fn xeno_isolates_identity_preferences_and_drops_the_previous_draft() {
+    let mounted = Rc::new(std::cell::OnceCell::new());
+    let holder = mounted.clone();
+    let mut stage = test_stage(
+        [840., 620.],
+        Rc::new(move |w, item, root| {
+            let panel = Panel::new(w, item, "", "", "view");
+            panel.know_me(w, &json!({"me":"first"}));
+            w.set(panel.defaults, json!({"organ_pins":{"mine":false}}));
+            (panel.builder())(w, item, root);
+            assert!(holder.set(panel).is_ok());
+        }),
+    );
+    let panel = mounted.get().unwrap();
+    let field = stage.find(Role::TextInput, "Message").unwrap();
+    stage.w().set_field_text(field, "Private");
+    stage.click(Role::Button, "Inspect context").unwrap();
+    panel.know_me(stage.w(), &json!({"me":"second"}));
+    stage.pump();
+    assert!(stage.find(Role::Button, "Close context").is_none());
+    let next = stage.find(Role::TextInput, "Message").unwrap();
+    assert_eq!(stage.w().field_text(next), Some(""));
+    assert!(stage.w().peek(panel.defaults).unwrap().is_null());
+    panel.know_me(stage.w(), &json!({"me":"first"}));
+    stage.pump();
+    assert_eq!(
+        stage.w().peek(panel.defaults).unwrap()["organ_pins"]["mine"],
+        false
     );
 }

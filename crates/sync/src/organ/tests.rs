@@ -40,7 +40,25 @@ fn loaded() -> (StageDouble, Calls) {
             Ok(id)
         }))));
         let p = Panel::new(w, item, Page::Organs);
-        (p.builder(false))(w, item, root);
+        let defaults = w.signal(Value::Null);
+        let nav = Nav::new(w, defaults);
+        let filter = field(w, root, "Find by name, address or UID", "", 2048);
+        w.effect(move |w| {
+            let q = w
+                .field_value(filter)
+                .map(|(v, _)| v.to_string())
+                .unwrap_or_default();
+            w.set(nav.search, q);
+        });
+        let body = w.node(
+            root,
+            NodeKind::Box,
+            look::column_layout()
+                .h(Sizing::Fill(1.))
+                .pad(look::PANEL_PAD),
+            Visual::NONE,
+        );
+        general(&p, w, body, nav, Actors::default());
     });
     snapshot(
         &mut d,
@@ -51,6 +69,10 @@ fn loaded() -> (StageDouble, Calls) {
 }
 
 fn click(d: &mut StageDouble, label: &str) {
+    if matches!(label, "Register Organ" | "Add contact") && d.find(Role::Button, label).is_none() {
+        open_page(d, label);
+        return;
+    }
     d.click(Role::Button, label)
         .unwrap_or_else(|e| panic!("{label}: {e}"));
     d.pump();
@@ -189,7 +211,8 @@ fn same_names_keep_their_uid_after_filtering_and_reordering() {
     }
     d.w().set_field_text(find, "unknown");
     d.pump();
-    click(&mut d, "Clear search");
+    d.w().set_field_text(find, "");
+    d.pump();
     assert_eq!(d.c.w.field_text(find), Some(""));
     snapshot(&mut d, &calls, json!({"organs":[second,first]}));
     click(&mut d, "Lúcia · abc2");
@@ -243,7 +266,7 @@ fn a_changed_address_or_draft_invalidates_review_and_keeps_the_edit() {
 #[test]
 fn access_and_device_settings_stay_with_their_organ() {
     let (mut d, calls) = loaded();
-    click(&mut d, "Mine");
+    click(&mut d, "Lince");
     assert!(d.find(Role::Button, "My devices").is_some());
     assert!(d.find(Role::Button, "Delete Organ").is_none());
     click(&mut d, "Organs");

@@ -215,7 +215,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             w,
             title_field,
             "New thread",
-            [245., 154.],
+            [245., 200.],
             move |w, root, close| {
                 let menu = look::column(w, root, look::FOCUS_PAD);
                 let done = close.clone();
@@ -233,6 +233,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
                     done(w);
                     p.open_page(w, Page::Settings(Section::Fiotes));
                 });
+                let disabled = w.signal(true);
+                let call = look::guarded_button(w, menu, "Call", disabled, |_| {});
+                w.rows.handlers.entry(call).or_default().tooltip =
+                    Some("Send a message before starting a call".into());
                 menu
             },
             None,
@@ -650,14 +654,6 @@ fn choice(
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    let mark = w.node(
-        line,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .fixed(16., 16.)
-            .align(Align::Centre, Align::Centre),
-        Visual::NONE,
-    );
     if id == AUTOMATIC {
         w.node(
             line,
@@ -666,15 +662,26 @@ fn choice(
             Visual::NONE,
         );
     } else {
-        faces::face(w, line, id, name, "", 0, true, 20.);
+        let face = faces::face(w, line, id, name, "", 0, true, 20.);
+        p.actor_link(w, face, id, name, true);
     }
     let words = look::column(w, line, 0.);
-    w.label(
+    let actor = w.label(
         words,
         LayoutStyle::default().w(Sizing::Fill(1.)),
         look::text(look::BODY, look::INK),
         name,
     );
+    p.actor_link(w, actor, id, name, true);
+    let mark = w.node(
+        line,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(28., 28.)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
+    let toggle = if id == AUTOMATIC { line } else { mark };
     let key = id.to_owned();
     let dashboards = p.dashboards;
     let state = w.memo(move |w| {
@@ -704,7 +711,7 @@ fn choice(
     });
     let panel = p.clone();
     let key = id.to_owned();
-    pressable(w, line, name, move |w| {
+    pressable(w, toggle, name, move |w| {
         let mut fresh = panel.fresh.borrow_mut();
         if key == AUTOMATIC {
             fresh.automatic = !fresh.automatic;
@@ -741,11 +748,15 @@ fn choice(
         } else {
             !fresh.automatic && fresh.to.contains(&key)
         };
-        if on {
-            lince_controls::icon::glyph(w, mark, Icon::Check, 16., look::INK);
-        }
+        lince_controls::icon::glyph(
+            w,
+            mark,
+            if on { Icon::Check } else { Icon::Plus },
+            16.,
+            look::INK,
+        );
         w.semantics(
-            line,
+            toggle,
             Semantics {
                 role: Role::Button,
                 name: Some(name.as_str().into()),
@@ -755,7 +766,7 @@ fn choice(
             },
         );
     });
-    line
+    toggle
 }
 
 #[derive(Clone, PartialEq)]
@@ -993,6 +1004,12 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                     }
                 }
                 let chat_only = fresh.chat_only.contains(id);
+                if !chat_only {
+                    let (q,uid)=(panel.clone(),id.clone());
+                    let location=dashboards.as_ref().filter(|s|text(&s.visible,"record")==id).map(|s|status_bar::directory(&s.visible)).filter(|s|!s.is_empty()).unwrap_or("Fiote folder and access");
+                    let directory=plain(w,one,location,move|w|settings::open_fiote(&q,w,&uid));
+                    w.rows.handlers.entry(directory).or_default().tooltip=Some("Review the working folder and tools for this Fiote".into());
+                }
                 if chat_only || uses_model(&accounts, id) {
                     let (q, fiote) = (panel.clone(), id.clone());
                     chat_only_button(w, line, &name, chat_only, move |w| {
@@ -1285,8 +1302,11 @@ fn message(
         submit,
     );
     let panel = p.clone();
+    let generation = w.peek(p.generation);
     w.on_cleanup(move |w| {
-        if let Some(text) = w.field_text(field) {
+        if generation == w.peek(panel.generation)
+            && let Some(text) = w.field_text(field)
+        {
             panel.fresh.borrow_mut().text = text.to_owned();
         }
     });
@@ -1417,7 +1437,13 @@ fn add_panel(
                     let name: Arc<str> = name.into();
                     let id = w.fetch(grant, 4194305);
                     w.set(panel.status, "Reading file…".into());
-                    w.on_cleanup(move |w| w.cancel_fetch(id));
+                    let status = panel.status;
+                    w.on_cleanup(move |w| {
+                        w.cancel_fetch(id);
+                        if w.peek(status).as_deref() == Some("Reading file…") {
+                            w.set(status, "".into());
+                        }
+                    });
                     w.effect(move |w| {
                         if let Some(result) = w.fetched(id) {
                             w.untrack(|w| {
@@ -1552,11 +1578,18 @@ fn send(
     w.set(p.status, "Starting the thread…".into());
     let busy = busy.clone();
     let source = fresh.source.clone();
+    let key = json!({"source":source,"recipients":recipients,"title":fresh.title.trim(),"choices":choices});
+    let previous = p.created.take();
+    if let Some((prior, source, thread)) = previous
+        && prior == key
+    {
+        busy.set(false);
+        return deliver(p, w, field, fresh, typed, &source, &thread);
+    }
     p.quiet(
         w,
         "NewThread",
-        json!({"source":source,"title":title,"recipients":recipients,
-            "choices":choices}),
+        json!({"source":source,"title":title,"recipients":recipients,"choices":choices}),
         move |p, w, s| {
             busy.set(false);
             let Some(s) = s else { return };
@@ -1569,31 +1602,45 @@ fn send(
                 || *p.fresh.borrow() != fresh
                 || w.field_text(field).unwrap_or_default().trim() != typed
             {
+                p.created
+                    .replace(Some((key, text(s, "opened_source").into(), thread.into())));
                 w.set(
                     p.status,
                     "The thread was created. Review your draft before sending.".into(),
                 );
                 return;
             }
-            remember(p, w, &fresh);
-            {
-                let mut fresh = p.fresh.borrow_mut();
-                fresh.title.clear();
-                fresh.files.clear();
-                fresh.text.clear();
-                fresh.choices.clear();
-                fresh.chat_only.clear();
-                fresh.ready = false;
-            }
-            if w.rows.is_live(field) {
-                w.set_field_text(field, "");
-            }
-            p.first
-                .replace(Some((thread.to_owned(), typed, fresh.files)));
-            w.set(p.status, "".into());
-            p.open_thread(w, text(s, "opened_source"), thread);
+            deliver(p, w, field, fresh, typed, text(s, "opened_source"), thread);
         },
     );
+}
+
+fn deliver(
+    p: &Rc<Panel>,
+    w: &mut World,
+    field: NodeIdx,
+    fresh: Fresh,
+    typed: String,
+    source: &str,
+    thread: &str,
+) {
+    remember(p, w, &fresh);
+    {
+        let mut fresh = p.fresh.borrow_mut();
+        fresh.title.clear();
+        fresh.files.clear();
+        fresh.text.clear();
+        fresh.choices.clear();
+        fresh.chat_only.clear();
+        fresh.ready = false;
+    }
+    if w.rows.is_live(field) {
+        w.set_field_text(field, "");
+    }
+    p.first
+        .replace(Some((thread.to_owned(), typed, fresh.files)));
+    w.set(p.status, "".into());
+    p.open_thread(w, source, thread);
 }
 
 #[cfg(test)]
@@ -1688,6 +1735,12 @@ mod tests {
         assert_eq!(stage.w().field_text(p.message.get()), Some("Edited draft"));
         assert!(p.first.borrow().is_none());
         assert!(p.thread.borrow().is_empty());
+        stage.w().focus_field(p.message.get());
+        stage.press(keysym::RETURN);
+        stage.pump();
+        assert_eq!(sent(stage.w()).len(), 1);
+        assert_eq!(&*p.thread.borrow(), "created");
+        assert_eq!(p.first.borrow().as_ref().unwrap().1, "Edited draft");
     }
 
     #[test]

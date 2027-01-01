@@ -101,132 +101,6 @@ fn link(
     );
 }
 
-pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
-    if nav.embedded {
-        return cards(w, root, snap, nav);
-    }
-    let bar = look::row(w, root, look::COLUMN_GAP);
-    let filter = field(
-        w,
-        root,
-        look::tr_text("Find by name, address or UID"),
-        "",
-        2048,
-    );
-    let matches = w.memo(move |w| {
-        let query = w.field_value(filter).map(|(s, _)| s).unwrap_or_default();
-        let query = query.trim().to_lowercase();
-        let data = w.get(snap);
-        let organs = rows(&data, "organs");
-        let mut names = std::collections::HashMap::new();
-        for row in organs {
-            *names
-                .entry(string(row, "head").trim().to_lowercase())
-                .or_insert(0usize) += 1;
-        }
-        let mut items = Vec::new();
-        for row in organs {
-            let uid = string(row, "uid");
-            let name = string(row, "head").trim();
-            if !query.is_empty()
-                && ![
-                    name,
-                    uid,
-                    string(row, "body"),
-                    string(&row["contact"], "node_id"),
-                ]
-                .iter()
-                .any(|s| s.to_lowercase().contains(&query))
-            {
-                continue;
-            }
-            let label = if name.is_empty() {
-                uid.to_owned()
-            } else if names[&name.to_lowercase()] > 1 {
-                format!("{name} · {uid}")
-            } else {
-                name.to_owned()
-            };
-            let (sub, state, ink) = status(row, &data);
-            items.push((
-                row["slug"] != "local-organ",
-                uid.to_owned(),
-                label,
-                sub,
-                state,
-                ink,
-            ));
-        }
-        items.sort_by_key(|row| row.0);
-        (data.is_null(), organs.len(), items)
-    });
-    look::value_label(
-        w,
-        bar,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        look::SECTION,
-        look::INK,
-        "Organ count",
-        move |w| {
-            let (loading, total, items) = w.read(matches);
-            if loading {
-                look::tr_text("Loading Organs…").into()
-            } else if items.len() != total {
-                format!("{} / {total} Organs", items.len()).into()
-            } else if total == 1 {
-                "1 Organ".into()
-            } else {
-                format!("{total} Organs").into()
-            }
-        },
-    );
-    look::primary_button(w, bar, look::tr_text("Register Organ"), move |w| {
-        nav.open(w, Route::Register)
-    });
-    let list = look::stack(w, root);
-    look::keyed(
-        w,
-        list,
-        move |w| w.read(matches).2,
-        move |w, parent, (_, uid, name, sub, state, ink)| {
-            let part = look::column(w, parent, 0.);
-            let uid = uid.clone();
-            link(w, part, name, sub, state, *ink, move |w| {
-                nav.open(w, Route::Organ(uid.clone(), Detail::Summary))
-            });
-            part
-        },
-    );
-    let empty = look::stack(w, root);
-    w.effect(move |w| {
-        let (loading, total, items) = w.read(matches);
-        if !loading && items.is_empty() {
-            w.untrack(|w| {
-                if total == 0 {
-                    note(
-                        w,
-                        empty,
-                        look::tr_text("Add a contact with a pairing code or register an address."),
-                    );
-                } else {
-                    note(w, empty, look::tr_text("No matching Organs"));
-                    button(w, empty, look::tr_text("Clear search"), move |w| {
-                        w.set_field_text(filter, "");
-                        w.set_focus(Some(filter));
-                    });
-                }
-            });
-        }
-    });
-    let more = look::wrap_row(w, root);
-    button(w, more, look::tr_text("My devices"), move |w| {
-        nav.open(w, Route::Devices)
-    });
-    button(w, more, look::tr_text("Local settings"), move |w| {
-        nav.open(w, Route::Settings)
-    });
-}
-
 pub(super) fn register(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, snap: Signal<Value>) {
     note(
         w,
@@ -567,7 +441,7 @@ fn public<'a>(data: &'a Value, uid: &str, topic: &str, key: &str) -> &'a str {
         .unwrap_or_default()
 }
 
-fn cards(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
+pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
     let saved = grid(w, root, false);
     let nearby = look::column(w, root, look::PANEL_GAP);
     w.effect(move |w| {
@@ -584,6 +458,15 @@ fn cards(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
         let has = |fields: &[&str]| fields.iter().any(|v| v.to_lowercase().contains(&query));
         let mut organs = rows(&data, "organs").iter().collect::<Vec<_>>();
         organs.sort_by_key(|r| !pinned(r));
+        let mut names = std::collections::HashMap::new();
+        for row in &organs {
+            let name = if row["slug"] == "local-organ" {
+                "Lince"
+            } else {
+                string(row, "head")
+            };
+            *names.entry(name.trim().to_lowercase()).or_insert(0usize) += 1;
+        }
         let mut seen = std::collections::BTreeSet::new();
         let others = rows(&data, "nearby")
             .iter()
@@ -607,6 +490,14 @@ fn cards(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                 } else {
                     string(row, "head")
                 };
+                let distinct;
+                let name =
+                    if !own && names.get(&name.trim().to_lowercase()).copied().unwrap_or(0) > 1 {
+                        distinct = format!("{name} · {uid}");
+                        &distinct
+                    } else {
+                        name
+                    };
                 let mut key = public(&data, uid, "roster", "root_key");
                 let node = string(&row["contact"], "node_id");
                 if key.is_empty() {

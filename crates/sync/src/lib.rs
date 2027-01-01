@@ -261,8 +261,6 @@ impl Panel {
                         | Page::Offers
                         | Page::Plugins
                         | Page::Workspace
-                        | Page::Access
-                        | Page::Organs
                 )
             );
             let frame = w.node(
@@ -280,10 +278,10 @@ impl Panel {
             );
             let (pad, gap) = match w.peek(p.page) {
                 Some(Page::Transfers) => (14., 10.),
-                Some(Page::Organs | Page::Directory) => (look::PANEL_PAD, look::PANEL_GAP),
+                Some(Page::Directory) => (look::PANEL_PAD, look::PANEL_GAP),
                 _ => (12., 8.),
             };
-            let body = if full_sync || matches!(w.peek(p.page), Some(Page::Organs | Page::Transfers)) {
+            let body = if full_sync || matches!(w.peek(p.page), Some(Page::Transfers)) {
                 w.node(
                     frame,
                     NodeKind::Box,
@@ -317,7 +315,7 @@ impl Panel {
         if full_sync {
             castle::mount(self, w, body, framed, true);
         }
-        let content = if framed && !full_sync && matches!(w.peek(self.page), Some(Page::Organs | Page::Transfers)) {
+        let content = if framed && !full_sync && matches!(w.peek(self.page), Some(Page::Transfers)) {
             w.node(body, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.)).gap(look::COLUMN_GAP).clip(), Visual::NONE)
         } else {
             body
@@ -331,7 +329,7 @@ impl Panel {
         }
         if !matches!(
             w.peek(self.page),
-            Some(Page::Access | Page::Transfers | Page::Organs)
+            Some(Page::Transfers)
         ) {
             let status = self.status;
             look::status(w, body, "Status", move |w| w.get(status));
@@ -344,11 +342,10 @@ impl Panel {
                 Page::Files => blobs::mount(&p, w, body),
                 Page::Offers => offers::mount(&p, w, body),
                 Page::Plugins => plugins::mount(&p, w, body),
-                Page::Access => access::mount(&p, w, body),
+                Page::Access | Page::Organs => {}
                 Page::Transfers => transfer::mount(&p, w, body),
                 Page::Location => location::mount(&p, w, body),
                 Page::Workspace => workspace::mount(&p, w, body),
-                Page::Organs => organ::mount(&p, w, body),
             });
         });
     }

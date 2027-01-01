@@ -453,13 +453,23 @@ impl<H: Host> Stage<H> {
         let mut input = self.take_camera_input(vi, t_present);
         let local_input = self.seat.camera3d.view == Some(vi);
         let jump = local_input && std::mem::take(&mut self.seat.camera3d.jump);
-        let fast = local_input
-            && (self.seat.camera3d.sprint || self.seat.mods.0 & lince_wire::Mods::SHIFT != 0);
+        let fast = local_input && self.seat.camera3d.sprint;
         if input.held & bit(command::CAMERA_JUMP) != 0 {
             input.held |= UP;
         }
         let workspace = self.shell.views[vi as usize].workspace;
         let edit = self.workspace_mode(workspace) == Mode::Edit;
+        if local_input {
+            let mods = if input.held & FLY != 0 { self.seat.mods.0 } else { 0 };
+            let factor = self.seat.camera3d.pace(t_present, mods);
+            let ctl = &mut self.spatial.views[k].ctl;
+            let (mode, before) = ctl.travel.unwrap_or((SpatialTravel::Fly, 1.));
+            let speed = (before * factor).clamp(0.25, 4.);
+            if speed != before && mode != SpatialTravel::Orbit {
+                ctl.travel = Some((mode, speed));
+                self.send_ui(UiEvent::TravelChanged { workspace, mode, speed });
+            }
+        }
         let Spatial {
             views,
             worlds,
@@ -549,6 +559,7 @@ impl<H: Host> Stage<H> {
         let scale_speed = surface.map_or(1., |field| {
             (1. + (cam.pos.z - super::surface::height(field, cam.pos)).max(0.) * 0.0006).min(1e7)
         });
+        let base_speed = speed;
         let speed = if fast && mode != SpatialTravel::Orbit {
             speed * 3.
         } else {
@@ -764,7 +775,7 @@ impl<H: Host> Stage<H> {
             self.send_ui(UiEvent::TravelChanged {
                 workspace,
                 mode,
-                speed,
+                speed: base_speed,
             });
         }
         if !edit

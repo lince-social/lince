@@ -359,7 +359,7 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                 SUB,
                 &format!("Look sensitivity  {:.2}×", h.sensitivity.get()),
             );
-            for (label, step) in [("Slower", 0.8), ("Faster", 1.25)] {
+            for (label, step) in [("−", 0.8), ("+", 1.25)] {
                 button(w, row, label, h, move |h, w| {
                     h.sensitivity
                         .set((h.sensitivity.get() * step).clamp(0.25, 3.));
@@ -479,7 +479,7 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                 panel,
                 14.,
                 INK,
-                "Walk through a door or select its entrance. Scroll or use + and − to zoom. Drag to orbit. Click a shape to measure it, then use Focus.\n\nW A S D move. Q and E change height. Arrows turn. Walk follows local gravity. In walking mode, drag to look around.\n\nDouble Space switches between Fly and Walk. Hold Space to climb in Fly. Double-tap forward for a burst of speed.\n\nEdit the selected object or save the current camera as a destination. Shift boosts movement. Space jumps on foot. Use the workspace toolbar for speed, Walk, Fly and Orbit.",
+                "Walk through a door or select its entrance. Scroll or use + and − to zoom. Drag to orbit. Click a shape to measure it, then use Focus.\n\nW A S D move. Q and E change height. Arrows turn. Walk follows local gravity. In walking mode, drag to look around.\n\nDouble Space switches between Fly and Walk. Hold Space to climb in Fly. Double-tap and hold forward for 3× speed. While moving, Shift raises speed and Ctrl lowers it by 20% every 300 ms.\n\nEdit the selected object or save the current camera as a destination. Space jumps on foot. Use the workspace toolbar for Walk, Fly and Orbit.",
             );
         }
         Menu::Edit => editor(w, panel, h),

@@ -56,7 +56,33 @@ pub(crate) struct Camera3dInput {
     taps: Taps,
     approach: Option<(Ns, [f64; 2])>,
     pub sprint: bool,
+    tempo: Option<(u32, Ns)>,
     pub jump: bool,
+}
+
+impl Camera3dInput {
+    pub(crate) fn pace(&mut self, now: Ns, mods: u32) -> f64 {
+        use lince_wire::Mods;
+        let key = mods & (Mods::SHIFT | Mods::CTRL);
+        let factor: f64 = match key {
+            Mods::SHIFT => 1.2,
+            Mods::CTRL => 0.8,
+            _ => {
+                self.tempo = None;
+                return 1.;
+            }
+        };
+        let (_, at) = self
+            .tempo
+            .filter(|(held, _)| *held == key)
+            .unwrap_or((key, now));
+        if now < at {
+            return 1.;
+        }
+        let ticks = 1 + (now - at) / TAP_INTERVAL;
+        self.tempo = Some((key, at.saturating_add(ticks * TAP_INTERVAL)));
+        factor.powi(ticks.min(16) as i32)
+    }
 }
 
 fn fold(keysym: Keysym) -> Keysym {
@@ -134,7 +160,13 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn camera_key_pressed(&mut self, keysym: Keysym, bit: u16, time: Ns, repeat: bool) -> bool {
+    pub(crate) fn camera_key_pressed(
+        &mut self,
+        keysym: Keysym,
+        bit: u16,
+        time: Ns,
+        repeat: bool,
+    ) -> bool {
         if self.seat.ime.is_some() {
             self.camera_keys_released();
             return false;
@@ -194,6 +226,7 @@ impl<H: Host> Stage<H> {
         c.keys.clear();
         c.held = 0;
         c.sprint = false;
+        c.tempo = None;
         c.jump = false;
         c.taps = Taps::default();
         c.approach = None;
@@ -278,6 +311,22 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tap_tests {
     use super::*;
+
+    #[test]
+    fn pace_repeats_by_elapsed_time_and_resets_on_release() {
+        use lince_wire::Mods;
+        let mut input = Camera3dInput::default();
+        assert_eq!(input.pace(0, Mods::SHIFT), 1.2);
+        assert_eq!(input.pace(TAP_INTERVAL - 1, Mods::SHIFT), 1.);
+        assert_eq!(input.pace(2 * TAP_INTERVAL, Mods::SHIFT), 1.2 * 1.2);
+        assert_eq!(input.pace(2 * TAP_INTERVAL, Mods::CTRL), 0.8);
+        assert_eq!(input.pace(2 * TAP_INTERVAL, 0), 1.);
+        assert_eq!(input.pace(2 * TAP_INTERVAL + 1, Mods::CTRL), 0.8);
+        assert_eq!(
+            input.pace(2 * TAP_INTERVAL + 2, Mods::CTRL | Mods::SHIFT),
+            1.
+        );
+    }
 
     #[test]
     fn independent_actions_consume_disjoint_pairs() {

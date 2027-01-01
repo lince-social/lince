@@ -575,7 +575,7 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let focus = self.seat.router.focus();
-        let mods = if mods.0 == Mods::SHIFT
+        let mods = if matches!(mods.0, Mods::SHIFT | Mods::CTRL)
             && self.seat.bindings.command(mods, keysym).is_none()
             && self.seat.bindings.command(Mods(0), keysym).and_then(command::camera_bit).is_some()
         { Mods(0) } else { mods };

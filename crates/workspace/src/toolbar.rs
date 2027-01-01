@@ -54,7 +54,6 @@ pub enum Control {
 pub const CONTROLS: [(Control, f32); 10] = [
     (Control::Focus, 80.0 * SCALE),
     (Control::Tiling, 80.0 * SCALE),
-    (Control::View, 60.0 * SCALE),
     (Control::Floor, SIDE),
     (Control::Recenter, SIDE),
     (Control::BringHere, SIDE),
@@ -62,6 +61,7 @@ pub const CONTROLS: [(Control, f32); 10] = [
     (Control::Percent, 64.0 * SCALE),
     (Control::ZoomIn, SIDE),
     (Control::Shortcuts, SIDE),
+    (Control::View, 60.0 * SCALE),
 ];
 pub const GAP: f32 = 6.0;
 pub const CAPTION: f32 = look::BODY * SCALE;
@@ -174,11 +174,11 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
         let (model, bell) = (model.clone(), bell.clone());
         w.effect(move |w| {
             let grouped = w.read(grouped);
-            let (buttons, base) = w.untrack(|w| {
+            let base = w.untrack(|w| {
                 if grouped {
                     strip(w, row, item, &model, workspace, bell.as_ref())
                 } else {
-                    (row, EDIT_W + 2. * PAD + voice_width(w))
+                    EDIT_W + 2. * PAD + voice_width(w)
                 }
             });
             let layout = model.clone();
@@ -187,7 +187,7 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
                 let width = w.item_size(item)[0];
                 (
                     spatial,
-                    spatial && width > 0. && width < base + COMPACT_TRAVEL,
+                    spatial && width > 0. && width < base + TRAVEL_WIDTH,
                 )
             });
             let layout = model.clone();
@@ -197,8 +197,8 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
                     let width = base + if spatial { TRAVEL_WIDTH } else { 0. };
                     w.control_size(item, [width, if stacked { 2. * ROW_H } else { ROW_H }]);
                     if spatial {
-                        let (target, before) = if stacked {
-                            let target = w.node(
+                        let target = if stacked {
+                            w.node(
                                 root,
                                 NodeKind::Box,
                                 LayoutStyle::row()
@@ -208,12 +208,11 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
                                     .gap(GAP)
                                     .align(Align::End, Align::Centre),
                                 Visual::NONE,
-                            );
-                            (target, PAD * 2.)
+                            )
                         } else {
-                            (buttons, base)
+                            row
                         };
-                        spatial_controls(w, target, item, workspace, &layout, before);
+                        spatial_controls(w, target, item, workspace, &layout);
                     }
                 });
             });
@@ -221,8 +220,7 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
     })
 }
 
-const TRAVEL_WIDTH: f32 = 396.;
-const COMPACT_TRAVEL: f32 = 264.;
+const TRAVEL_WIDTH: f32 = 3. * (58. + GAP);
 
 fn voice_width(w: &World) -> f32 {
     if w.ext::<VoiceIndicator>().is_some() {
@@ -232,14 +230,7 @@ fn voice_width(w: &World) -> f32 {
     }
 }
 
-fn spatial_controls(
-    w: &mut World,
-    row: NodeIdx,
-    item: ItemId,
-    workspace: u8,
-    model: &Model,
-    base: f32,
-) {
+fn spatial_controls(w: &mut World, row: NodeIdx, item: ItemId, workspace: u8, model: &Model) {
     use lince_content::vocab::SpatialTravel::{Fly, Orbit, Walk};
     let travel = model.travel;
     let state = w.signal(
@@ -275,47 +266,6 @@ fn spatial_controls(
             );
         });
     }
-    let roomy = w.memo(move |w| w.item_size(item)[0] >= base + TRAVEL_WIDTH - 4.);
-    w.effect(move |w| {
-        if w.read(roomy) {
-            for (label, multiplier) in [("Slower", 0.5), ("Faster", 2.)] {
-                look::button(w, row, label, move |w| {
-                    let Some((mode, speed)) = w.peek(state) else {
-                        return;
-                    };
-                    let speed = (speed * multiplier).clamp(0.25, 4.);
-                    w.camera(item, CameraOp::Travel { mode, speed });
-                    w.set(state, (mode, speed));
-                });
-            }
-            look::value_label(
-                w,
-                row,
-                LayoutStyle::default(),
-                13.,
-                INK,
-                "Movement speed",
-                move |w| Arc::from(format!("{}×", w.get(state).1)),
-            );
-        } else {
-            let n = look::button(w, row, "Speed", move |w| {
-                let Some((mode, speed)) = w.peek(state) else {
-                    return;
-                };
-                let speed = if speed >= 4. {
-                    0.25
-                } else {
-                    (speed * 2.).min(4.)
-                };
-                w.camera(item, CameraOp::Travel { mode, speed });
-                w.set(state, (mode, speed));
-            });
-            w.effect(move |w| {
-                let v = w.get(state).1;
-                w.untrack(|w| rename(w, n, format!("{}×", v).into()));
-            });
-        }
-    });
 }
 
 fn strip(
@@ -325,7 +275,7 @@ fn strip(
     model: &Rc<Model>,
     workspace: u8,
     bell: Option<&Bell>,
-) -> (NodeIdx, f32) {
+) -> f32 {
     let strip = w.node(
         row,
         NodeKind::Scroll,
@@ -347,6 +297,10 @@ fn strip(
             w.scroll_group_to(group, [x + (steps[0] + steps[1]) * WHEEL_STEP, 0.0]);
         });
     for &(c, width) in &CONTROLS {
+        if c == Control::View {
+            make_control(w, row, c, width, model, item, workspace);
+            continue;
+        }
         let n = make_control(w, strip, c, width, model, item, workspace);
         w.rows.handlers.entry(n).or_default().wheel = Some(wheel.clone());
     }
@@ -354,8 +308,7 @@ fn strip(
         let button = bell(w, strip);
         w.rows.handlers.entry(button).or_default().wheel = Some(wheel);
     }
-    let base = SIZE[0] + voice_width(w) - if bell.is_some() { 0. } else { CONTROL_H + GAP };
-    (strip, base)
+    SIZE[0] + voice_width(w) - if bell.is_some() { 0. } else { CONTROL_H + GAP }
 }
 
 pub fn standalone(

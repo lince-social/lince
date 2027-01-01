@@ -9,7 +9,7 @@ use lince_controls::look;
 use lince_controls::theme::Token;
 use std::f64::consts::TAU;
 
-pub const FACE: u32 = look::faded(look::token(Token::SandBackground), 245);
+pub const FACE: u32 = look::token(Token::SandBackground);
 pub const EVENTS: u32 = look::token(Token::ClockEvent);
 pub const PRESENT: u32 = look::token(Token::ClockPresent);
 pub const SECONDARY: u32 = look::token(Token::ClockMuted);
@@ -27,7 +27,7 @@ pub struct Look {
 impl Default for Look {
     fn default() -> Look {
         Look {
-            face: rgba(246, 247, 250, 245),
+            face: rgba(246, 247, 250, 255),
             track: rgba(120, 128, 140, 255),
             events: rgba(14, 100, 86, 255),
             present: rgba(200, 64, 48, 255),

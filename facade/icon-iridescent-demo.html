@@ -2482,7 +2482,7 @@
           <svg><use href="#left" /></svg>Generations
         </button>
         <div class="row">
-          <button class="textButton" id="watchPhoto" title="Start live mode with this photo">
+          <button class="textButton" id="watchPhoto" title="Open this photo in Live mode, paused for editing">
             <svg><use href="#liveIcon" /></svg>Live</button
           ><button class="icon" id="closePhoto" aria-label="Close photo">
             <svg><use href="#close" /></svg>
@@ -5835,7 +5835,7 @@
         $("defaults").hidden = !enabled && !!selection.origin;
         updateControls();
       }
-      function startLive(batch, index) {
+      function startLive(batch, index, { paused = false } = {}) {
         if (motion) return;
         toggleLoop(false);
         cancelPreview();
@@ -5849,7 +5849,7 @@
           params: { ...photo.params },
           changes: new Map(),
           progress: 0,
-          paused: false,
+          paused,
         };
         settings = structuredClone(batch.settings);
         setLiveMode(true);
@@ -5885,7 +5885,7 @@
       $("liveView").onclick = () => startLive(selection.batch, 0);
       $("watchPhoto").onclick = () => {
         $("photo").close();
-        startLive(inspecting, photoIndex);
+        startLive(inspecting, photoIndex, { paused: true });
         $("liveView").focus();
       };
       $("pauseLive").onclick = pauseLive;

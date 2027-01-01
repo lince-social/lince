@@ -248,7 +248,7 @@ pub struct TileStore {
     root: PathBuf,
     client: reqwest::Client,
     slots: Semaphore,
-    in_flight: AsyncMutex<HashMap<Tile, TileDownload>>,
+    in_flight: AsyncMutex<HashMap<(Tile, u8), TileDownload>>,
     progress: Mutex<BTreeMap<Tile, TileProgress>>,
     quota_root: PathBuf,
     storage: Arc<AsyncMutex<()>>,
@@ -370,6 +370,18 @@ impl TileStore {
         if !tile.valid() || tile.z > 12 || tile.z > self.settings.max_zoom {
             return Err("Invalid relief or imagery tile".into());
         }
+        if allow_network && self.settings.online {
+            return self.shared(tile, if elevation { 2 } else { 1 }).await;
+        }
+        self.surface_one(tile, elevation, false).await
+    }
+
+    async fn surface_one(
+        &self,
+        tile: Tile,
+        elevation: bool,
+        allow_network: bool,
+    ) -> Result<Bytes, String> {
         let layer = if elevation {
             "elevation-raster"
         } else {
@@ -420,25 +432,39 @@ impl TileStore {
         if !tile.valid() || tile.z > self.settings.max_zoom {
             return Err("Tile is outside the configured detail range".into());
         }
+        self.shared(tile, 0).await
+    }
+
+    async fn shared(&self, tile: Tile, layer: u8) -> Result<Bytes, String> {
+        let key = (tile, layer);
         let cell = {
             let mut requests = self.in_flight.lock().await;
             if requests.len() >= 1024 {
                 requests.retain(|_, cell| Arc::strong_count(cell) > 1);
             }
-            requests.entry(tile).or_default().clone()
+            requests.entry(key).or_default().clone()
         };
         let result = cell
-            .get_or_init(|| async { self.load_one(tile, true).await })
+            .get_or_init(|| async {
+                if layer == 0 {
+                    self.load_one(tile, true).await
+                } else {
+                    self.surface_one(tile, layer == 2, true).await
+                }
+            })
             .await
             .clone();
         let mut requests = self.in_flight.lock().await;
         if requests
-            .get(&tile)
+            .get(&key)
             .is_some_and(|current| Arc::ptr_eq(current, &cell))
         {
-            requests.remove(&tile);
+            requests.remove(&key);
         }
         drop(requests);
+        if layer != 0 {
+            return result;
+        }
         self.update(tile, |state| {
             state.finished = result.is_ok();
             state.error = result.as_ref().err().cloned();
@@ -513,7 +539,13 @@ impl TileStore {
             .get(url)
             .send()
             .await
-            .map_err(|_| "Cannot reach the map server")?
+            .map_err(|e| {
+                if e.is_timeout() {
+                    "Map request timed out"
+                } else {
+                    "Cannot reach the map server"
+                }
+            })?
             .error_for_status()
             .map_err(|error| {
                 format!(

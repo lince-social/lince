@@ -717,14 +717,14 @@ fn earth_mesh(
         };
         let [columns, rows] = patch.grid(side, plan, &s.globe, &field);
         let count = columns.len() * rows.len();
-        let triangles = (columns.len() - 1) * (rows.len() - 1) * 12;
+        let grid_indices = (columns.len() - 1) * (rows.len() - 1) * 12;
         if vertices + count + if textured && !shared { 9363 } else { 0 } > 299900
-            || indices + triangles > MAX_INDICES
+            || indices + grid_indices > MAX_INDICES
         {
             break;
         }
         let mut points = Vec::with_capacity(count);
-        let mut faces = Vec::with_capacity(triangles);
+        let mut faces = Vec::with_capacity(grid_indices);
         let mut texels = if textured {
             image.unwrap().1.pixels.clone()
         } else {

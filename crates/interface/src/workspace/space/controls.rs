@@ -1094,21 +1094,48 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         },
         h,
         |h, w| {
-            let mut map = h.earth.borrow_mut();
-            let online = !map.online;
-            map.set_online(online);
-            drop(map);
-            h.refresh(w);
-            w.set_always(h.menu, Menu::Layers);
+            let online = !h.earth.borrow().online;
+            earth::configure(w, h, online, None);
         },
     );
+    if let Some(src) = w.ext::<earth::Sources>()
+        && let Some(settings) = src.2.borrow().as_ref()
+    {
+        let online = settings.online;
+        for (size, name) in [(256, "256 MB"), (1024, "1 GB"), (4096, "4 GB")] {
+            button(w, row, name, h, move |h, w| {
+                earth::configure(w, h, online, Some(size))
+            });
+        }
+        look::label(
+            w,
+            panel,
+            12.,
+            SUB,
+            &format!(
+                "Cache {} MB · OSM z{} · imagery z{} · {} archives",
+                settings.storage_megabytes,
+                settings.max_zoom.min(14),
+                settings.max_zoom.min(12),
+                settings.archives.len()
+            ),
+        );
+        let server = settings.server.split('/').nth(2).unwrap_or("Map Castle");
+        look::label(
+            w,
+            panel,
+            12.,
+            SUB,
+            &format!("Visible tile coordinates → {server} / VersaTiles"),
+        );
+    }
     look::label(
         w,
         panel,
         12.,
         SUB,
         if info.online {
-            "Visible tiles · Map Castle source and cache limits"
+            "Metered? Switch to local data. Sources and regions in Map Castle."
         } else {
             "Offline · saved tiles and bundled regions"
         },

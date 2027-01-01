@@ -18,15 +18,102 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) struct Sources(pub Maps, pub tokio::runtime::Handle);
+type Decode = tokio::sync::OnceCell<Result<Arc<Data>, Arc<str>>>;
+#[derive(Default)]
+struct Tiles(RefCell<HashMap<Key, std::sync::Weak<Decode>>>);
+impl Tiles {
+    fn request(&self, key: Key) -> Arc<Decode> {
+        let mut tiles = self.0.borrow_mut();
+        if let Some(tile) = tiles.get(&key).and_then(std::sync::Weak::upgrade) {
+            return tile;
+        }
+        if tiles.len() > 256 {
+            tiles.retain(|_, v| v.strong_count() != 0);
+        }
+        let tile = Arc::new(Decode::new());
+        tiles.insert(key, Arc::downgrade(&tile));
+        tile
+    }
+}
+pub(super) struct Sources(
+    pub Maps,
+    pub tokio::runtime::Handle,
+    pub RefCell<Option<lince_map::Settings>>,
+    Tiles,
+);
 
 pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle) {
-    w.set_ext(Rc::new(Sources(maps, runtime)));
-    if let Some(all) = w.ext::<Surfaces>() {
-        for h in all.mounted.borrow().iter() {
-            h.refresh(w)
+    let mut changes = maps.changes();
+    w.set_ext(Rc::new(Sources(
+        maps.clone(),
+        runtime.clone(),
+        RefCell::default(),
+        Tiles::default(),
+    )));
+    let poster = w.poster();
+    let task = runtime.spawn(async move {
+        loop {
+            let revision = *changes.borrow_and_update();
+            let result = maps.store().await.map(|store| store.settings().clone());
+            poster.post(move |w| {
+                let Some(src) = w.ext::<Sources>() else {
+                    return;
+                };
+                if revision != *src.0.changes().borrow() {
+                    return;
+                }
+                *src.2.borrow_mut() = result.as_ref().ok().cloned();
+                src.3.0.borrow_mut().clear();
+                if let Some(all) = w.ext::<Surfaces>() {
+                    for h in all.mounted.borrow().iter() {
+                        let mut map = h.earth.borrow_mut();
+                        map.set_online(result.as_ref().is_ok_and(|s| s.online));
+                        map.cache.clear();
+                        if let Err(e) = &result {
+                            map.status = e.to_string();
+                        }
+                        drop(map);
+                        h.refresh(w);
+                        if w.peek(h.menu) == Some(Menu::Layers) {
+                            w.set_always(h.menu, Menu::Layers);
+                        }
+                    }
+                }
+            });
+            if changes.changed().await.is_err() {
+                break;
+            }
         }
-    }
+    });
+    w.on_cleanup(move |_| task.abort());
+}
+
+pub(super) fn configure(w: &mut World, h: &Rc<Surface>, online: bool, limit: Option<u64>) {
+    let Some(src) = w.ext::<Sources>() else {
+        return;
+    };
+    let maps = src.0.clone();
+    let poster = w.poster();
+    let item = h.item;
+    src.1.spawn(async move {
+        if let Err(e) = maps.configure(online, limit).await {
+            poster.post(move |w| {
+                let Some(all) = w.ext::<Surfaces>() else {
+                    return;
+                };
+                let Some(c) = all
+                    .mounted
+                    .borrow()
+                    .iter()
+                    .find(|c| c.item == item)
+                    .cloned()
+                else {
+                    return;
+                };
+                w.set(c.message, e.to_string());
+            });
+        }
+    });
 }
 
 #[derive(Clone, Copy)]
@@ -175,10 +262,11 @@ struct Style {
 
 #[derive(Default)]
 pub(super) struct Map {
-    cache: HashMap<Key, (Data, u64)>,
+    cache: HashMap<Key, (Arc<Data>, u64, Arc<Decode>)>,
     waiting: HashMap<Key, (u64, tokio::task::JoinHandle<()>)>,
     pub composites: RefCell<HashMap<Patch, Composite>>,
-    retry: bool,
+    retry: Option<Instant>,
+    attempts: HashMap<Key, u8>,
     misses: HashMap<Key, Instant>,
     pub theme: [u32; 3],
     pub live: u32,
@@ -281,19 +369,33 @@ impl Data {
     }
 }
 
+fn backoff(error: &str, attempt: u8) -> u64 {
+    if error.contains("404") || error.contains("No coverage") {
+        return 900;
+    }
+    let base = if error.contains("429") {
+        60
+    } else if error.contains("timed out") {
+        6
+    } else {
+        3
+    };
+    (base << attempt.min(7)).min(600)
+}
+
 async fn load(maps: Maps, key: Key, online: bool) -> Result<Data, Arc<str>> {
     let Key(kind, p) = key;
+    let store = maps.store().await?;
     let (name, z) = match kind {
         Kind::City(_) => ("osm", 14),
         Kind::Photo => ("sat", 12),
         Kind::Elevation => ("dem", 12),
     };
-    let Patch { z, x, y } = p.parent(z.min(p.z));
+    let Patch { z, x, y } = p.parent(z.min(p.z).min(store.settings().max_zoom));
     let t = Tile { z, x, y };
     if let Some(bytes) = lince_map::samples::earth(name, t) {
         return maps.render(move || Data::decode(key, t, bytes)).await;
     }
-    let store = maps.store().await?;
     let bytes = match kind {
         Kind::City(_) => store.local_or_load(t, online).await?,
         _ => store.surface(t, kind == Kind::Elevation, online).await?,
@@ -468,6 +570,8 @@ impl Map {
     pub fn set_online(&mut self, online: bool) {
         self.pause();
         self.misses.clear();
+        self.attempts.clear();
+        self.retry = None;
         self.status.clear();
         self.online = online;
     }
@@ -487,7 +591,7 @@ impl Map {
             };
             let (p, _) = Patch::containing(c, 12);
             for z in (1..=12).rev() {
-                if let Some((data, _)) = self.cache.get(&Key(Kind::Elevation, p.parent(z))) {
+                if let Some((data, _, _)) = self.cache.get(&Key(Kind::Elevation, p.parent(z))) {
                     h = data.sample(Patch::containing(c, z).1);
                     break;
                 }
@@ -534,7 +638,9 @@ impl Map {
         };
         (1..=p.z).rev().find_map(|z| {
             let k = p.parent(z);
-            self.cache.get(&Key(kind, k)).map(|(a, _)| (k, a))
+            self.cache
+                .get(&Key(kind, k))
+                .map(|(a, _, _)| (k, a.as_ref()))
         })
     }
 
@@ -669,6 +775,11 @@ impl Surface {
         let Some(src) = w.ext::<Sources>() else {
             return;
         };
+        if let Some(settings) = src.2.borrow().as_ref()
+            && map.online != settings.online
+        {
+            map.set_online(settings.online);
+        }
         let wanted = map.demand(plan, g);
         let online = map.online;
         map.clock += 1;
@@ -684,22 +795,32 @@ impl Surface {
                 true
             }
         });
+        let now = Instant::now();
         map.misses
-            .retain(|key, t| wanted.contains(key) && t.elapsed() < Duration::from_secs(30));
+            .retain(|key, until| wanted.contains(key) && (!online || *until > now));
+        map.attempts.retain(|key, _| wanted.contains(key));
         map.coverage = map.progress(plan, g, &wanted);
-        if online && !map.misses.is_empty() && !map.retry {
-            map.retry = true;
+        if online
+            && let Some(&until) = map.misses.values().min()
+            && map.retry.is_none_or(|t| t > until)
+        {
+            map.retry = Some(until);
             let h = Rc::downgrade(self);
-            w.after(30_100_000_000, move |w| {
-                if let Some(h) = h.upgrade() {
-                    h.earth.borrow_mut().retry = false;
-                    h.refresh(w);
-                }
-            });
+            w.after(
+                until.saturating_duration_since(now).as_nanos() as u64 + 1_000_000,
+                move |w| {
+                    if let Some(h) = h.upgrade()
+                        && h.earth.borrow().retry == Some(until)
+                    {
+                        h.earth.borrow_mut().retry = None;
+                        h.refresh(w);
+                    }
+                },
+            );
         }
         let mut pending = vec![];
         for key in wanted {
-            if let Some((_, stamp)) = map.cache.get_mut(&key) {
+            if let Some((_, stamp, _)) = map.cache.get_mut(&key) {
                 *stamp = generation
             } else if !map.waiting.contains_key(&key) && !map.misses.contains_key(&key) {
                 pending.push(key)
@@ -715,8 +836,12 @@ impl Surface {
             let maps = src.0.clone();
             let poster = w.poster();
             let item = self.item;
+            let request = src.3.request(key);
             let task = src.1.spawn(async move {
-                let result = load(maps, key, online).await;
+                let result = request
+                    .get_or_init(|| async move { load(maps, key, online).await.map(Arc::new) })
+                    .await
+                    .clone();
                 poster.post(move |w| {
                     let Some(all) = w.ext::<Surfaces>() else {
                         return;
@@ -742,11 +867,19 @@ impl Surface {
                     match result {
                         Ok(data) => {
                             let clock = m.clock;
-                            m.cache.insert(key, (data, clock));
+                            m.cache.insert(key, (data, clock, request));
+                            m.attempts.remove(&key);
+                            if m.misses.is_empty() {
+                                m.status.clear();
+                            }
                         }
                         Err(e) => {
                             m.status = e.to_string();
-                            m.misses.insert(key, Instant::now());
+                            let attempt = m.attempts.entry(key).or_default();
+                            let seconds = backoff(&e, *attempt);
+                            *attempt = attempt.saturating_add(1);
+                            m.misses
+                                .insert(key, Instant::now() + Duration::from_secs(seconds));
                         }
                     }
                     drop(m);
@@ -839,14 +972,15 @@ mod tests {
         assert!(wanted.contains(&centre));
         let image = || {
             (
-                Data {
+                Arc::new(Data {
                     pixels: Arc::default(),
                     labels: vec![],
                     mesh: Default::default(),
                     outlines: vec![],
                     heights: vec![],
-                },
+                }),
                 0,
+                Arc::new(Decode::new()),
             )
         };
         map.cache.insert(centre, image());

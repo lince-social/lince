@@ -205,6 +205,34 @@ impl Maps {
         }
         Ok(slot)
     }
+    pub(crate) fn changes(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.revision.subscribe()
+    }
+    pub(crate) async fn configure(&self, online: bool, limit: Option<u64>) -> Result<(), Arc<str>> {
+        let cache = self.cache.as_ref().ok_or("Map storage unavailable")?;
+        let mut slot = self.loaded().await?;
+        let state = slot.as_mut().ok_or("Map storage unavailable")?;
+        let mut settings = state.settings.clone();
+        settings.online = online;
+        if let Some(limit) = limit {
+            settings.storage_megabytes = limit;
+        }
+        if settings == state.settings {
+            return Ok(());
+        }
+        let next = settings.clone();
+        let dir = cache.clone();
+        let store = tokio::task::spawn_blocking(move || TileStore::new(next, dir))
+            .await
+            .map_err(|e| e.to_string())??;
+        settings.save_atomic(&cache.join("settings.json"))?;
+        state.settings = settings;
+        state.store = store;
+        state.revision += 1;
+        self.revision.send_replace(state.revision);
+        Ok(())
+    }
+
     async fn execute(&self, engine: Arc<engine::Engine>, req: Request, ctx: RunCtx) -> Outcome {
         let cache = self.cache.as_ref().ok_or("Map storage unavailable")?;
         let mut slot = self.loaded().await?;

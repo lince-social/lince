@@ -65,11 +65,12 @@ impl Host {
     pub async fn local_branches(
         &self,
         thread: &str,
+        fiote: String,
         directory: &Path,
         current: &str,
         switch: Option<&str>,
     ) -> Result<Vec<String>, String> {
-        let record = self.thread_fiote(thread).await?;
+        let record = self.session_target(thread, Some(fiote)).await?;
         let project = self
             .turn_project(&record, thread)
             .await?

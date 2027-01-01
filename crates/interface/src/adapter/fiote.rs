@@ -155,7 +155,12 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
     };
     let restored_record =
         (!query.thread.is_empty() && !query.record.is_empty()).then(|| query.record.clone());
-    let request = if !query.thread.is_empty() {
+    let request = if !query.thread.is_empty() && !query.record.is_empty() {
+        cell::FioteRequest::InspectParticipant {
+            thread: query.thread,
+            record: query.record,
+        }
+    } else if !query.thread.is_empty() {
         cell::FioteRequest::InspectThread {
             thread: query.thread,
         }
@@ -191,7 +196,8 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
             Ok(status) => status,
             Err(error) => {
                 let uid = match &request {
-                    cell::FioteRequest::InspectThread { thread } => thread,
+                    cell::FioteRequest::InspectThread { thread }
+                    | cell::FioteRequest::InspectParticipant { thread, .. } => thread,
                     cell::FioteRequest::Inspect { record }
                     | cell::FioteRequest::InspectDashboard { record } => record,
                     _ => return Err(error.into()),
@@ -452,6 +458,7 @@ impl Adapter {
                     let choices = host
                         .local_branches(
                             &request.thread,
+                            request.fiote,
                             std::path::Path::new(&request.directory),
                             &request.current,
                             request.switch.as_deref(),

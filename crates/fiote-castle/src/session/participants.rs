@@ -155,7 +155,12 @@ fn roster(
         kind: AUTO.into(),
         ..Default::default()
     }];
-    for f in array(&status["fiotes"]) {
+    let dashboard = w.get(p.dashboards);
+    let extra = dashboard.as_ref().map_or(&Value::Null, |s| &s.visible);
+    for f in array(&status["fiotes"])
+        .iter()
+        .chain(array(&extra["fiotes"]))
+    {
         let id = text(f, "record");
         if !id.is_empty() && id != me && !people.iter().any(|a| a.id == id) {
             people.push(Person {
@@ -211,12 +216,36 @@ fn roster(
     (people, chosen)
 }
 
+pub(super) fn automatic_id(s: &Value) -> &str {
+    [
+        text(&s["session"]["context"], "fiote"),
+        text(&s["intake"], "record"),
+    ]
+    .into_iter()
+    .find(|id| !id.is_empty())
+    .unwrap_or_default()
+}
+
 pub(super) fn fiotes(p: &Panel, w: &mut World, draft: Option<Signal<()>>) -> Vec<Person> {
     let (people, chosen) = roster(p, w, draft);
     let data = p.data.borrow();
-    let automatic = data
-        .as_ref()
-        .map_or("", |s| text(&s.visible["intake"], "record"));
+    let status = data.as_ref().map_or(&Value::Null, |s| &s.visible);
+    let automatic = automatic_id(status);
+    if draft.is_none() && status["recipients"].is_null() && !text(status, "record").is_empty() {
+        let id = text(status, "record");
+        return vec![
+            people
+                .iter()
+                .find(|a| a.id == id)
+                .cloned()
+                .unwrap_or_else(|| Person {
+                    id: id.into(),
+                    name: id.into(),
+                    kind: "fiote".into(),
+                    ..Default::default()
+                }),
+        ];
+    }
     chosen
         .iter()
         .filter_map(|(id, _)| {
@@ -257,7 +286,7 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
             .data
             .borrow()
             .as_ref()
-            .map(|s| text(&s.visible["intake"], "record").to_owned())
+            .map(|s| automatic_id(&s.visible).to_owned())
             .unwrap_or_default();
         let mut portraits = chosen
             .iter()
@@ -304,10 +333,11 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
         } else {
             names.join(", ")
         };
-        (said, portraits)
+        let automatic = chosen.iter().any(|(id, _)| id == AUTO);
+        (said, portraits, automatic)
     });
     w.effect(move |w| {
-        let (said, portraits) = w.read(summary);
+        let (said, portraits, automatic) = w.read(summary);
         let expanded = w.get(open);
         w.untrack(|w| {
             if portraits.is_empty() {
@@ -321,7 +351,11 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
                 Semantics {
                     role: Role::Button,
                     name: Some(look::tr_text("Participants").into()),
-                    value: Some(said.into()),
+                    value: Some(if automatic {
+                        look::tr_text("Automatic").into()
+                    } else {
+                        said.into()
+                    }),
                     expanded: Some(expanded),
                     ..Default::default()
                 },
@@ -331,6 +365,7 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
 }
 
 fn update(p: &Rc<Panel>, w: &mut World, draft: Option<Signal<()>>, id: &str, mode: Option<bool>) {
+    w.set(p.blocked, None);
     if let Some(changed) = draft {
         let mut f = p.fresh.borrow_mut();
         if id == AUTO {
@@ -351,6 +386,9 @@ fn update(p: &Rc<Panel>, w: &mut World, draft: Option<Signal<()>>, id: &str, mod
                     }
                 }
             }
+        }
+        if !f.to.contains(&f.focused_fiote) {
+            f.focused_fiote.clear();
         }
         drop(f);
         if w.peek(p.status).as_deref() == Some(new_thread::CHOOSE_RECIPIENT) {

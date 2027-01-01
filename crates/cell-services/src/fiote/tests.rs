@@ -461,6 +461,7 @@ async fn agent_login_check_and_conversation_workflow() {
     host.running.lock().await.clear();
     let status = host
         .handle(Request::SessionOptions {
+            record: None,
             thread: thread.clone(),
         })
         .await
@@ -468,6 +469,7 @@ async fn agent_login_check_and_conversation_workflow() {
     assert!(status.agent_session.unwrap().connected);
     let status = host
         .handle(Request::SessionSetOption {
+            record: None,
             thread: thread.clone(),
             option: "model".into(),
             value: "large".into(),
@@ -495,6 +497,7 @@ async fn agent_login_check_and_conversation_workflow() {
         if turn == 0 {
             let status = host
                 .handle(Request::SessionSetOption {
+                    record: None,
                     thread: thread.clone(),
                     option: "speed".into(),
                     value: true.into(),

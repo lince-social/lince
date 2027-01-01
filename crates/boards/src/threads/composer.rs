@@ -852,6 +852,9 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
         (host.0)(w, st.item, st.def.record, thread)
     });
     if let Some(agent) = agent {
+        if st.single && !literal && !agent.allow_send(w, &text, &links) {
+            return;
+        }
         agent.workspace_turn(w, false);
     }
     writing(w, st, false);

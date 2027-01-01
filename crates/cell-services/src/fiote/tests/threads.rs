@@ -364,6 +364,61 @@ async fn chat_only_withholds_tools_for_one_speaker_in_one_thread() {
 }
 
 #[tokio::test]
+async fn inspecting_a_secondary_fiote_does_not_reroute_the_thread() {
+    let (host, _, _root, first, thread) = fixture(false).await;
+    let second = add_fiote(&host, &first, "Research").await;
+    let other = add_fiote(&host, &first, "Other").await;
+    let actor = person(&host, "Gabriel").await;
+    let selected = vec![
+        always(&first),
+        Recipient {
+            id: second.clone(),
+            mode: RecipientMode::Mentioned,
+        },
+        always(&actor),
+    ];
+    host.set_recipients(&thread, selected.clone())
+        .await
+        .unwrap();
+    let inspect = |record: &str| Request::InspectParticipant {
+        thread: thread.clone(),
+        record: record.into(),
+    };
+    let view = host.handle(inspect(&second)).await.unwrap();
+    assert_eq!(view.record, second);
+    assert_eq!(view.recipients, selected);
+    assert_eq!(host.thread_fiote(&thread).await.unwrap(), first);
+    assert_eq!(
+        host.session_target(&thread, Some(second.clone()))
+            .await
+            .unwrap(),
+        second
+    );
+    assert!(host.session_target(&thread, Some(actor)).await.is_err());
+    assert!(host.session_target(&thread, Some(other)).await.is_err());
+    let choice = ThreadChoice {
+        fiote: second.clone(),
+        reasoning: Some("high".into()),
+        ..Default::default()
+    };
+    let view = host
+        .handle(Request::ThreadChoose {
+            thread: thread.clone(),
+            choice: choice.clone(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(view.record, second);
+    assert_eq!(view.thread_choices, vec![choice]);
+    assert_eq!(view.recipients, selected);
+    host.set_recipients(&thread, vec![always(&first)])
+        .await
+        .unwrap();
+    assert_eq!(host.handle(inspect(&second)).await.unwrap().record, first);
+    assert!(host.session_target(&thread, Some(second)).await.is_err());
+}
+
+#[tokio::test]
 async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
     let (host, _, _root, design, thread) = fixture(false).await;
     let research = add_fiote(&host, &design, "Research").await;

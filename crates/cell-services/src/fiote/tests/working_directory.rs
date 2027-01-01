@@ -517,6 +517,7 @@ async fn working_directory_external_sessions_reopen_when_the_inherited_directory
         approve_fixture_agent(&host, &record).await;
         let status = host
             .handle(Request::SessionOptions {
+                record: None,
                 thread: thread.clone(),
             })
             .await

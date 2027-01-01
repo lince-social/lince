@@ -259,6 +259,23 @@ fn waits(
     uid.map_or_else(String::new, |uid| panel.waits(w, &uid))
 }
 impl lince_boards::threads::ThreadAgent for CastleAgent {
+    fn allow_send(
+        &self,
+        w: &mut World,
+        text: &str,
+        links: &[lince_boards::threads::mentions::Link],
+    ) -> bool {
+        if self.source.is_some() {
+            return true;
+        }
+        let body = {
+            let uids = self.uids.lock().unwrap_or_else(PoisonError::into_inner);
+            lince_boards::threads::mentions::encode(text, links, |id| {
+                uids.uid(id).map(ToString::to_string)
+            })
+        };
+        self.panel.allow_send(w, &body)
+    }
     fn workspace_turn(&self, w: &mut World, stop: bool) {
         if self.source.is_none() {
             crate::canvas_host::desk::turn(w, self.panel.target(), stop, Some(self.item));
@@ -719,6 +736,9 @@ fn fiote_sign_in_uses_the_park_display_and_literal_arguments() {
 
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     login::install(w);
+    w.set_ext(Rc::new(lince_fiote_castle::session::MessageReferences(
+        cell::fiote::references,
+    )));
     w.set_ext(Rc::new(crate::canvas_host::balloon::LocalIds(uids.clone())));
     w.set_ext(Rc::new(lince_fiote_castle::session::Browser(Rc::new(
         open_sign_in,

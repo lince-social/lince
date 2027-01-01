@@ -218,7 +218,7 @@ impl Host {
             }
         }
         drop(running);
-        self.open_session_options(thread).await?;
+        self.open_session_options(thread, None).await?;
         Ok(record)
     }
     pub(in crate::fiote) async fn set_session_directories(
@@ -259,7 +259,7 @@ impl Host {
         self.agents.sessions.lock().await.remove(&key);
         runtime.close().await;
         drop(running);
-        self.open_session_options(thread).await?;
+        self.open_session_options(thread, None).await?;
         Ok(record)
     }
 
@@ -333,8 +333,9 @@ impl Host {
     pub(in crate::fiote) async fn open_session_options(
         &self,
         thread: &str,
+        record: Option<String>,
     ) -> Result<String, String> {
-        let record = self.thread_fiote(thread).await?;
+        let record = self.session_target(thread, record).await?;
         let running = self.running.lock().await;
         if running.contains_key(&(thread.to_string(), record.clone())) {
             return Ok(record);
@@ -372,10 +373,11 @@ impl Host {
     pub(in crate::fiote) async fn set_session_option(
         &self,
         thread: &str,
+        record: Option<String>,
         option: &str,
         value: &Value,
     ) -> Result<String, String> {
-        let record = self.thread_fiote(thread).await?;
+        let record = self.session_target(thread, record).await?;
         let key = (thread.to_string(), record.clone());
         let running = self.running.lock().await;
         let runtime = self

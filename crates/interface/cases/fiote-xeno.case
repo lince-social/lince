@@ -9,6 +9,10 @@ wait for button "Inspect context" in "Xeno"
 wait for list "Threads" in "Xeno" value "1 thread"
 wait rest
 snapshot "draft"
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
+click button "Lynx" in "Xeno"
+wait rest
+snapshot "resting"
 click button "Participants" in "Xeno"
 wait for button "Automatic" in "Xeno" checked
 wait for button "Lince Fiote" in "Xeno" unchecked
@@ -20,6 +24,8 @@ wait rest
 snapshot "participants"
 click button "Lince Fiote" in "Xeno"
 wait for button "Lince Fiote" in "Xeno" unchecked
+wait gone button "Fiote settings" in "Xeno"
+expect button "Inspect context" in "Xeno" absent
 click button "Automatic" in "Xeno"
 key Escape
 wait gone button "Close participants" in "Xeno"
@@ -118,6 +124,12 @@ wait for button "When mentioned · Lince Fiote" in "Xeno"
 wait rest
 snapshot "live-participants"
 key Escape
+click button "Fiote settings" in "Xeno"
+wait for button "Configure Lince Fiote" in "Fiote settings"
+snapshot "fiote-picker"
+click button "Configure Lince Fiote" in "Fiote settings"
+wait for button "Fiote settings" in "Xeno" value "Lince Fiote"
+wait for button "Participants" in "Xeno" value "Development Fiote, Lince Fiote"
 wait for field "Message" in "Xeno" value "Keep this reply"
 click button "Settings" in "Xeno"
 click button "← Thread 1" in "Xeno"

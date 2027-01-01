@@ -69,6 +69,41 @@ impl Host {
             .ok_or_else(|| "No Fiote answers in this thread. Choose one in Participants.".into())
     }
 
+    pub(super) async fn selected_fiote(&self, thread: &str, record: &str) -> Result<bool, String> {
+        self.checked_thread(thread).await?;
+        if record.is_empty() || record == "automatic" {
+            return Ok(false);
+        }
+        let recipients = self.stored_recipients(thread)?.unwrap_or_default();
+        if recipients.iter().any(|r| r.id == record) {
+            return self.is_fiote(record).await;
+        }
+        if recipients.iter().any(|r| r.id == "automatic") {
+            return Ok(self
+                .intake_selection()
+                .await?
+                .is_some_and(|i| i.record == record));
+        }
+        Ok(false)
+    }
+
+    pub(super) async fn session_target(
+        &self,
+        thread: &str,
+        record: Option<String>,
+    ) -> Result<String, String> {
+        let Some(record) = record else {
+            return self.thread_fiote(thread).await;
+        };
+        if self.selected_fiote(thread, &record).await?
+            || self.thread_fiote_of(thread).await?.as_deref() == Some(&record)
+        {
+            Ok(record)
+        } else {
+            Err("Choose a Fiote in this thread.".into())
+        }
+    }
+
     pub(super) async fn thread_fiote_of(&self, thread: &str) -> Result<Option<String>, String> {
         if !nucleus::valid_uid(thread, "r") {
             return Err("Choose a valid thread identifier.".into());
@@ -669,7 +704,9 @@ impl Host {
         thread: &str,
         fiote: &str,
     ) -> Result<bool, String> {
-        if self.thread_fiote_of(thread).await?.as_deref() == Some(fiote) {
+        if self.selected_fiote(thread, fiote).await?
+            || self.thread_fiote_of(thread).await?.as_deref() == Some(fiote)
+        {
             return Ok(true);
         }
         Ok(

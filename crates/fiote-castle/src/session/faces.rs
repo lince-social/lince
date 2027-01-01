@@ -365,7 +365,7 @@ pub(super) fn stack(
             p.actor_link(w, face, &person.id, &person.name, person.fiote());
             mark(p, w, square, &person.activity, person.fiote(), size);
         } else {
-            w.rows.handlers.entry(face).or_default().tooltip = None;
+            w.rows.handlers.remove(&face);
         }
     }
     if more > 0 {

@@ -256,7 +256,9 @@ fn source(w: &mut World, panel: &Panel, fresh: Option<Signal<()>>) -> Option<Arc
     let data = data?;
     let thread = panel.thread.borrow();
     let status = &data.visible;
+    let target = w.get(panel.inspected_fiote);
     if thread.is_empty()
+        || (!target.is_empty() && target != text(status, "record"))
         || *panel.data_thread.borrow() != *thread
         || (status["session"].is_object() && text(&status["session"], "thread") != *thread)
         || (status["agent_session"].is_object()

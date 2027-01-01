@@ -28,6 +28,9 @@ pub struct AgentHost(
     pub Rc<dyn Fn(&mut World, ItemId, RecordId, RecordId) -> Option<Rc<dyn ThreadAgent>>>,
 );
 pub trait ThreadAgent {
+    fn allow_send(&self, _w: &mut World, _text: &str, _links: &[mentions::Link]) -> bool {
+        true
+    }
     fn preview(&self, _w: &mut World, _message: RecordId) -> Option<Arc<str>> {
         None
     }

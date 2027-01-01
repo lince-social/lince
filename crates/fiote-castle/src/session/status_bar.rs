@@ -13,11 +13,11 @@ enum Field {
 }
 
 const FIELDS: [(Field, &str, &str); 7] = [
+    (Field::Activity, "show_activity", "Thread activity"),
     (Field::Directory, "show_directory", "Working directory"),
     (Field::Branch, "show_branch", "Git branch"),
     (Field::Model, "show_model", "Thread model"),
     (Field::Effort, "show_effort", "Reasoning effort"),
-    (Field::Activity, "show_activity", "Thread activity"),
     (Field::Speed, "show_tps", "Tokens per second"),
     (Field::Plan, "show_plan", "Plan usage"),
 ];
@@ -217,6 +217,10 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64, estimate: &mut u64) -
     }
     let data = p.data.borrow();
     let s = data.as_ref().map_or(&Value::Null, |s| &s.visible);
+    let inspecting = w.get(p.inspected_fiote);
+    if field != Field::Activity && !inspecting.is_empty() && active(s) != inspecting {
+        return String::new();
+    }
     match field {
         Field::Directory => {
             let dir = directory(s);
@@ -226,7 +230,7 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64, estimate: &mut u64) -
             std::path::Path::new(dir)
                 .file_name()
                 .and_then(|s| s.to_str())
-                .unwrap_or(if dir.is_empty() { "Folder" } else { dir })
+                .unwrap_or(if dir.is_empty() { "No folder" } else { dir })
                 .into()
         }
         Field::Branch => text(s, "branch").into(),
@@ -266,8 +270,15 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64, estimate: &mut u64) -
         Field::Activity => state(s, &p.thread.borrow()).into(),
         Field::Speed => {
             let live = w.get(p.replies);
-            if !live.is_empty() {
-                *estimate = live.iter().filter_map(|(_, _, rate)| *rate).sum();
+            let mut replying = array(&s["participants"])
+                .iter()
+                .filter(|a| a["replying"] == true || a["activity"] == "working");
+            let speaker = replying.next();
+            let scoped = speaker.map_or(s["recipients"].is_null(), |a| {
+                text(a, "id") == active(s) && replying.next().is_none()
+            });
+            if scoped && live.len() == 1 {
+                *estimate = live[0].2.unwrap_or_default();
                 if *estimate > 0 {
                     return format!("≈{estimate} t/s");
                 }
@@ -308,22 +319,14 @@ fn concise(value: &str, max: usize) -> String {
     format!("{}…{end}", value.chars().take(max - 6).collect::<String>())
 }
 
-pub(super) fn draft(
+fn bar(
     p: &Rc<Panel>,
     w: &mut World,
     parent: NodeIdx,
-    changed: Signal<()>,
-    options: Signal<bool>,
-) -> NodeIdx {
-    let row = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::wrap()
-            .w(Sizing::Fill(1.))
-            .gaps(4., 4.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
+    draft: Option<Signal<()>>,
+    options: Option<Signal<bool>>,
+) -> (NodeIdx, NodeIdx) {
+    let row = look::row(w, parent, 4.);
     w.semantics(
         row,
         Semantics {
@@ -332,12 +335,157 @@ pub(super) fn draft(
             ..Default::default()
         },
     );
+    let left = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .gap(4.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let right = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.))
+            .gaps(4., 4.)
+            .align(Align::End, Align::Centre),
+        Visual::NONE,
+    );
+    let panel = p.clone();
+    let people = w.memo(move |w| {
+        let people = participants::fiotes(&panel, w, draft);
+        let data = panel.data.borrow();
+        let s = data.as_ref().map_or(&Value::Null, |s| &s.visible);
+        let current = if draft.is_some() {
+            new_thread::recipient(&panel.fresh.borrow(), s)
+                .unwrap_or_default()
+                .to_owned()
+        } else {
+            let target = w.get(panel.inspected_fiote);
+            if target.is_empty() {
+                active(s).into()
+            } else {
+                target
+            }
+        };
+        (people, current)
+    });
+    let panel = p.clone();
+    parts::only_when(w, right, move |w| {
+        let (actors, _) = w.read(people);
+        !actors.is_empty()
+            || (draft.is_some() && panel.fresh.borrow().automatic && panel.data.borrow().is_none())
+    });
+    let slot = w.node(right, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let panel = p.clone();
+    w.effect(move |w| {
+        let (actors, current) = w.read(people);
+        let Some(actor) = actors
+            .iter()
+            .find(|a| a.id == current)
+            .or_else(|| actors.first())
+        else {
+            return;
+        };
+        let panel = panel.clone();
+        w.untrack(|w| {
+            let button = w.node(
+                slot,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .min_h(26.)
+                    .pad_xy(4., 2.)
+                    .gap(4.)
+                    .align(Align::Centre, Align::Centre),
+                Visual::NONE,
+            );
+            let face = faces::of(w, button, actor, 19.);
+            w.rows.handlers.remove(&face);
+            look::label(w, button, look::SMALL, SECONDARY, &concise(&actor.name, 16));
+            picker_marker(w, button);
+            let name = actor.name.clone();
+            let list = actors.clone();
+            look::make_button(w, button, Some("Fiote settings".into()), move |w| {
+                let (panel, list) = (panel.clone(), list.clone());
+                popover(
+                    w,
+                    button,
+                    "Fiote settings",
+                    [250., 280.],
+                    move |w, root, close| {
+                        let (viewport, col) = scroll_page(w, root);
+                        for person in &list {
+                            let (id, q, done) = (person.id.clone(), panel.clone(), close.clone());
+                            let pick = option_button(w, col, &person.name, move |w| {
+                                done(w);
+                                if let Some(changed) = draft {
+                                    q.fresh.borrow_mut().focused_fiote = id.clone();
+                                    w.notify(changed.id);
+                                } else {
+                                    w.set(q.inspected_fiote, id.clone());
+                                }
+                            });
+                            w.semantics(
+                                pick,
+                                Semantics {
+                                    role: Role::Button,
+                                    name: Some(format!("Configure {}", person.name).into()),
+                                    ..Default::default()
+                                },
+                            );
+                        }
+                        if let Some(options) = options {
+                            let done = close.clone();
+                            option_button(w, col, "Reply options", move |w| {
+                                done(w);
+                                let show = !w.peek(options).unwrap_or(false);
+                                w.set(options, show)
+                            });
+                        }
+                        viewport
+                    },
+                    None,
+                );
+            });
+            look::flat_button(w, button, 0);
+            w.semantics(
+                button,
+                Semantics {
+                    role: Role::Button,
+                    name: Some("Fiote settings".into()),
+                    value: Some(name.into()),
+                    ..Default::default()
+                },
+            );
+        });
+    });
+    (left, right)
+}
+
+pub(super) fn draft(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    changed: Signal<()>,
+    options: Signal<bool>,
+    choose_record: Signal<bool>,
+) -> NodeIdx {
+    let (left, row) = bar(p, w, parent, Some(changed), Some(options));
+    let link = plain(w, left, "Link a Record", move |w| {
+        w.set(choose_record, true)
+    });
+    let panel = p.clone();
+    parts::only_when(w, link, move |w| {
+        w.get(changed);
+        !w.get(choose_record) && panel.fresh.borrow().source.is_none()
+    });
     let area = w.node(
         row,
         NodeKind::Box,
         LayoutStyle::wrap()
             .gaps(4., 4.)
-            .align(Align::Start, Align::Centre),
+            .align(Align::End, Align::Centre),
         Visual::NONE,
     );
     let panel = p.clone();
@@ -355,7 +503,9 @@ pub(super) fn draft(
             .chain(data.iter())
             .find(|s| !id.is_empty() && text(&s.visible, "record") == id)
             .map_or(&Value::Null, |s| &s.visible);
-        let fiotes = array(&info["fiotes"]);
+        let fiotes = dashboard
+            .as_ref()
+            .map_or_else(|| array(&status["fiotes"]), |s| array(&s.visible["fiotes"]));
         let account = w.get(panel.accounts);
         let selected = ThreadModel::resolve(
             &account,
@@ -369,18 +519,27 @@ pub(super) fn draft(
                 continue;
             }
             let value = match field {
-                Field::Directory => std::path::Path::new(directory(info))
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_owned(),
+                Field::Directory if f.chat_only.contains(id) => String::new(),
+                Field::Directory => std::path::Path::new(
+                    f.folders
+                        .get(id)
+                        .map_or_else(|| directory(info), |v| v.split(" [").next().unwrap_or(v)),
+                )
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("No folder")
+                .to_owned(),
                 Field::Branch => text(info, "branch").into(),
                 Field::Model if f.chat_only.contains(id) => {
                     look::tr(look::Tr::FioteChatOnly).into()
                 }
                 Field::Model if !selected.model.is_empty() => selected.model.clone(),
-                Field::Model => text(&info["settings"], "model").into(),
-                Field::Effort => selected.reasoning.clone().unwrap_or_default(),
+                Field::Model => info["settings"]["model"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Model")
+                    .into(),
+                Field::Effort => selected.reasoning.clone().unwrap_or_else(|| "Auto".into()),
                 Field::Plan => quota::summary(&info["plan_usage"], quota::now()),
                 Field::Activity | Field::Speed => String::new(),
             };
@@ -388,62 +547,41 @@ pub(super) fn draft(
                 values.push((label, concise(&value, 20)))
             }
         }
-        let configurable = !participants::fiotes(&panel, w, Some(changed)).is_empty();
-        (values, f.automatic, configurable)
+        values
     });
     w.effect(move |w| {
-        let (values, automatic, configurable) = w.read(values);
+        let values = w.read(values);
         w.untrack(|w| {
             for (name, value) in &values {
-                let text = look::label(w, area, look::STATUS, SECONDARY, value);
-                look::tip(w, text, name, false);
-            }
-            if automatic {
-                look::label(w, area, look::SMALL, SECONDARY, look::tr_text("Automatic"));
-            } else if configurable {
-                let button = icon_plain(
-                    w,
+                let button = w.label(
                     area,
-                    lince_controls::icon::Icon::General,
-                    "Reply options",
-                    move |w| {
-                        let show = !w.peek(options).unwrap_or(false);
-                        w.set(options, show)
-                    },
+                    LayoutStyle::default().min_h(26.).pad_xy(5., 4.),
+                    look::text(look::SMALL, SECONDARY),
+                    value,
                 );
-                look::flat_choice(w, button, move |w| w.get(options));
+                look::make_button(w, button, Some((*name).into()), move |w| {
+                    let show = !w.peek(options).unwrap_or(false);
+                    w.set(options, show);
+                });
+                look::flat_button(w, button, 0);
+                look::tip(w, button, name, false);
             }
         });
     });
     row
 }
 
-pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
+pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> (NodeIdx, NodeIdx) {
     let pick = details::FolderPick::default();
     details::folder_granted(p, w, &pick);
-    let row = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::wrap()
-            .w(Sizing::Fill(1.))
-            .gaps(4., 4.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    w.semantics(
-        row,
-        Semantics {
-            role: Role::Group,
-            name: Some("Status bar".into()),
-            ..Default::default()
-        },
-    );
+    let (left, row) = bar(p, w, parent, None, None);
     let clock = w.signal(quota::now());
     let shown = p.shown(w);
     let mut buttons = Vec::with_capacity(FIELDS.len());
     for (field, key, name) in FIELDS {
         let panel = p.clone();
         let mut estimate = 0;
+        let mut owner = String::new();
         let value = w.memo(move |w| {
             if w.get(panel.defaults)[key] == false {
                 return String::new();
@@ -457,10 +595,19 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
             } else {
                 0
             };
+            if field == Field::Speed {
+                w.get(panel.redraw);
+                let data = panel.data.borrow();
+                let id = data.as_ref().map_or("", |s| active(&s.visible));
+                if id != owner {
+                    owner = id.into();
+                    estimate = 0;
+                }
+            }
             label(&panel, w, field, now, &mut estimate)
         });
         let button = w.node(
-            row,
+            if field == Field::Activity { left } else { row },
             NodeKind::Box,
             LayoutStyle::row()
                 .min_h(26.)
@@ -521,11 +668,8 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
             } else {
                 None
             };
-            w.rows.handlers.entry(button).or_default().tooltip = Some(
-                access
-                    .unwrap_or_else(|| format!("{hint} · {current}"))
-                    .into(),
-            );
+            w.rows.handlers.entry(button).or_default().tooltip =
+                Some(format!("{} · {current}", access.as_deref().unwrap_or(hint)).into());
             w.semantics(
                 button,
                 Semantics {
@@ -540,7 +684,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
     for (button, value) in buttons.into_iter().rev() {
         parts::only_when(w, button, move |w| !w.read(value).is_empty());
     }
-    row
+    (left, row)
 }
 
 fn open(
@@ -710,12 +854,13 @@ fn choices(
                     close.clone(),
                     option["id"].clone(),
                 );
+                let record = active(s).to_owned();
                 option_button(w, body, &label, move |w| {
                     c(w);
                     q.call(
                         w,
                         "SessionSetOption",
-                        json!({"thread":id,"option":key,"value":value}),
+                        json!({"thread":id,"record":record,"option":key,"value":value}),
                     );
                 });
             }
@@ -726,7 +871,7 @@ fn choices(
                 body,
                 "Load conversation choices · no tokens",
                 "SessionOptions",
-                json!({"thread":thread}),
+                json!({"thread":thread,"record":active(s)}),
             );
         }
         return;
@@ -786,6 +931,7 @@ fn branches(
     close: &Rc<dyn Fn(&mut World)>,
 ) {
     let request = Branches {
+        fiote: active(s).into(),
         thread: thread.into(),
         directory: directory(s).into(),
         current: text(s, "branch").into(),

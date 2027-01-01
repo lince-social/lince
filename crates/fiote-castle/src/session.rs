@@ -35,6 +35,7 @@ use std::{
     sync::Arc,
 };
 
+pub struct MessageReferences(pub fn(&str) -> BTreeSet<String>);
 pub struct Browser(pub Rc<dyn Fn(&mut World, &str, Signal<Arc<str>>)>);
 pub type ForThread =
     dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, Rc<dyn Fn(&mut World)>) -> Option<ThreadHandle>;
@@ -74,6 +75,7 @@ pub const HISTORY: &str = "fiote.plan_history ";
 pub const BRANCHES: &str = "fiote.branches ";
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Branches {
+    pub fiote: String,
     pub thread: String,
     pub directory: String,
     pub current: String,
@@ -214,9 +216,6 @@ impl Lacks {
             (false, _) => "Needs a provider".into(),
         }
     }
-    fn said(self, name: &str) -> String {
-        format!("{name} · {}", self.state())
-    }
     fn repairs(
         self,
         p: &Rc<Panel>,
@@ -355,6 +354,8 @@ struct Fresh {
     mentioned: BTreeSet<String>,
     automatic: bool,
     ready: bool,
+    focused_fiote: String,
+    folders: BTreeMap<String, String>,
     choices: BTreeMap<String, Value>,
     chat_only: BTreeSet<String>,
 }
@@ -377,6 +378,8 @@ pub struct Panel {
     voice_changed: Signal<()>,
     voice_status: Signal<Arc<str>>,
     recipient: RefCell<Option<String>>,
+    inspected_fiote: Signal<String>,
+    blocked: Signal<Option<(String, String)>>,
     people_open: Signal<bool>,
     people_button: Cell<NodeIdx>,
     directory: Signal<Rc<Vec<Person>>>,
@@ -1347,6 +1350,8 @@ impl Panel {
             voice_changed: w.signal(()),
             voice_status: w.signal("".into()),
             recipient: Default::default(),
+            inspected_fiote: w.signal(String::new()),
+            blocked: w.signal(None),
             people_open: w.signal(false),
             people_button: Cell::new(lince_content::rows::NIL),
             directory: w.signal(Rc::default()),
@@ -1705,7 +1710,16 @@ impl Panel {
         self.inspecting.set(true);
         let (record, thread) = self.target();
         if !thread.is_empty() {
-            self.call(w, "InspectThread", json!({"thread":thread}));
+            let selected = w.peek(self.inspected_fiote).unwrap_or_default();
+            if selected.is_empty() {
+                self.call(w, "InspectThread", json!({"thread":thread}));
+            } else {
+                self.call(
+                    w,
+                    "InspectParticipant",
+                    json!({"thread":thread,"record":selected}),
+                );
+            }
         } else if record.is_empty() {
             self.call(w, "Directory", Value::Null);
         } else {
@@ -1749,6 +1763,11 @@ impl Panel {
                         p.record.replace(selected.into());
                         w.notify(p.target_changed.id);
                     }
+                    if w.peek(p.inspected_fiote)
+                        .is_some_and(|id| !id.is_empty() && id != selected)
+                    {
+                        w.notify(p.target_changed.id);
+                    }
                     p.accept(w, reply.clone());
                     w.set(p.status, "".into());
                 }
@@ -1770,6 +1789,19 @@ impl Panel {
                 .borrow()
                 .as_ref()
                 .is_none_or(|old| old != &snapshot);
+        if !self.thread.borrow().is_empty()
+            && let Some(selected) = w.peek(self.inspected_fiote).filter(|s| !s.is_empty())
+            && let Some(recipients) = snapshot.visible["recipients"].as_array()
+        {
+            if !recipients.iter().any(|r| {
+                text(r, "id") == selected
+                    || (r["id"] == "automatic"
+                        && participants::automatic_id(&snapshot.visible) == selected)
+            }) {
+                w.set(self.inspected_fiote, String::new());
+                w.set(self.blocked, None);
+            }
+        }
         let record = text(&snapshot.visible, "record");
         if self.inspecting.get() && (record.is_empty() || record == *self.record.borrow()) {
             self.inspecting.set(false);
@@ -1832,6 +1864,8 @@ impl Panel {
         w.set(self.status, "".into());
         w.set(self.cursor, String::new());
         w.set(self.mentioned, Vec::new());
+        w.set(self.blocked, None);
+        w.set(self.inspected_fiote, String::new());
         w.set(self.rows, Rc::default());
         w.set(self.drawer, false);
         w.set(self.page, Page::NewThread);
@@ -1911,6 +1945,7 @@ impl Panel {
     }
     fn open_page(self: &Rc<Self>, w: &mut World, page: Page) {
         let now = w.peek(self.page).unwrap_or(Page::NewThread);
+        w.set(self.blocked, None);
         let page = match page {
             Page::Conversation | Page::Details if self.thread.borrow().is_empty() => {
                 Page::NewThread
@@ -1940,6 +1975,7 @@ impl Panel {
         self.source.replace(source.into());
         if *self.thread.borrow() != thread {
             self.thread.replace(thread.into());
+            w.set(self.inspected_fiote, String::new());
             w.notify(self.target_changed.id);
         }
         w.notify(self.conversation.id);
@@ -2147,6 +2183,7 @@ impl Panel {
         }
         let note = if !thread.is_empty() {
             self.thread.borrow_mut().clear();
+            w.set(self.inspected_fiote, String::new());
             self.source.borrow_mut().clear();
             self.marking.borrow_mut().clear();
             w.set(self.cursor, String::new());
@@ -2223,7 +2260,11 @@ impl Panel {
             if !w.read(shown) {
                 return;
             }
-            let (record, thread) = panel.target();
+            let (mut record, thread) = panel.target();
+            let selected = w.get(panel.inspected_fiote);
+            if !thread.is_empty() {
+                record = selected;
+            }
             let query = Watch {
                 record: record.clone(),
                 thread: thread.clone(),
@@ -2345,6 +2386,7 @@ impl Panel {
         self.directory_pick.take();
         self.directory_grants.borrow_mut().clear();
         self.thread.borrow_mut().clear();
+        w.set(self.inspected_fiote, String::new());
         self.record.replace(record.into());
         w.notify(self.conversation.id);
         self.data.take();

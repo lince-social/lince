@@ -37,6 +37,7 @@ mod history;
 mod intake;
 pub mod laboratory;
 mod mentions;
+pub use mentions::references;
 mod output;
 #[cfg(unix)]
 mod pairings;
@@ -176,6 +177,7 @@ fn reads(request: &Request) -> bool {
             | Request::AssistantDirectory { .. }
             | Request::AssistantInspect { .. }
             | Request::InspectThread { .. }
+            | Request::InspectParticipant { .. }
             | Request::Inspect { .. }
             | Request::InspectDashboard { .. }
             | Request::InspectToolHistory { .. }
@@ -1123,8 +1125,11 @@ impl Host {
                 return self.thread_status(&thread).await;
             }
             Request::ThreadChoose { thread, choice } => {
+                let record = choice.fiote.clone();
                 self.thread_choose(&thread, choice).await?;
-                return self.thread_status(&thread).await;
+                return self
+                    .handle_record(Request::InspectParticipant { thread, record })
+                    .await;
             }
             Request::Writing { thread, writing } => {
                 self.writing(&thread, writing).await?;
@@ -1242,13 +1247,14 @@ impl Host {
             );
         let inspected = match &request {
             Request::InspectThread { thread }
+            | Request::InspectParticipant { thread, .. }
             | Request::ProjectAccess {
                 thread: Some(thread),
                 ..
             }
             | Request::ThreadProject { thread, .. }
             | Request::RefreshInstructions { thread, .. }
-            | Request::SessionOptions { thread }
+            | Request::SessionOptions { thread, .. }
             | Request::SessionReset { thread }
             | Request::SessionSetOption { thread, .. }
             | Request::SessionDirectories { thread, .. } => Some(thread.clone()),
@@ -1426,6 +1432,12 @@ impl Host {
                 record
             }
 
+            Request::InspectParticipant { thread, record } => {
+                if !self.selected_fiote(&thread, &record).await? {
+                    return self.thread_status(&thread).await;
+                }
+                record
+            }
             Request::InspectThread { thread } => match self.thread_fiote_of(&thread).await? {
                 Some(fiote) => fiote,
                 None => {
@@ -1434,6 +1446,7 @@ impl Host {
                     if !engine::operation_origin::is_delegated()
                         && status.recipients.iter().any(|r| r.id == "automatic")
                     {
+                        status.intake = self.intake_selection().await?;
                         self.inspect_automatic_context(&thread, &mut status).await?;
                     }
                     return Ok(status);
@@ -1510,16 +1523,22 @@ impl Host {
                 record
             }
             Request::SessionReset { thread } => self.reset_session(&thread).await?,
-            Request::SessionOptions { thread } => self.open_session_options(&thread).await?,
+            Request::SessionOptions { thread, record } => {
+                self.open_session_options(&thread, record).await?
+            }
             Request::SessionDirectories {
                 thread,
                 directories,
             } => self.set_session_directories(&thread, directories).await?,
             Request::SessionSetOption {
                 thread,
+                record,
                 option,
                 value,
-            } => self.set_session_option(&thread, &option, &value).await?,
+            } => {
+                self.set_session_option(&thread, record, &option, &value)
+                    .await?
+            }
             Request::AgentDiscover { record, config } => {
                 self.discover_agent(&record, config).await?;
                 record

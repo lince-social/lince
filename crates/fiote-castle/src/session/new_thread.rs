@@ -106,14 +106,22 @@ fn ready(s: &Value, id: &str) -> Option<bool> {
 
 pub(super) fn recipient<'a>(fresh: &'a Fresh, status: &'a Value) -> Option<&'a str> {
     if fresh.automatic {
-        status["intake"]["record"]
-            .as_str()
-            .filter(|id| !id.is_empty())
-    } else if let [id] = fresh.to.as_slice() {
-        (!id.is_empty()).then_some(id)
-    } else {
-        None
+        let id = text(&status["intake"], "record");
+        return (!id.is_empty()).then_some(id);
     }
+    if !fresh.focused_fiote.is_empty() && fresh.to.contains(&fresh.focused_fiote) {
+        return Some(&fresh.focused_fiote);
+    }
+    fresh
+        .to
+        .iter()
+        .find(|id| {
+            array(&status["fiotes"])
+                .iter()
+                .any(|f| text(f, "record") == *id)
+        })
+        .or_else(|| (fresh.to.len() == 1).then(|| &fresh.to[0]))
+        .map(String::as_str)
 }
 
 pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World, changed: Option<Signal<()>>) {
@@ -194,18 +202,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     });
     w.part_key(heading, "geist-authority");
     let choose_record = w.signal(false);
-    let slot = look::column(w, heading, 0.);
-    let panel = p.clone();
-    let show_source = w.memo(move |w| {
-        w.get(changed);
-        w.get(choose_record) || panel.fresh.borrow().source.is_some()
-    });
-    let panel = p.clone();
-    w.effect(move |w| {
-        if w.read(show_source) {
-            w.untrack(|w| within(&panel, w, slot, changed, choose_record));
-        }
-    });
     let panel = p.clone();
     more_button(w, top, "Thread menu", move |w| {
         let panel = panel.clone();
@@ -269,6 +265,18 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     if let Some(lynx) = w.ext::<lince_component_hosts::RestingLynx>() {
         (lynx.0)(w, timeline);
     }
+    let slot = look::column(w, page, 0.);
+    let panel = p.clone();
+    let show_source = w.memo(move |w| {
+        w.get(changed);
+        w.get(choose_record) || panel.fresh.borrow().source.is_some()
+    });
+    let panel = p.clone();
+    w.effect(move |w| {
+        if w.read(show_source) {
+            w.untrack(|w| within(&panel, w, slot, changed, choose_record));
+        }
+    });
     let controls = w.node(
         page,
         NodeKind::Scroll,
@@ -286,7 +294,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     let panel = p.clone();
     let visible = w.memo(move |w| {
         w.get(changed);
-        w.get(options) || panel.fresh.borrow().automatic
+        w.get(options) && !participants::fiotes(&panel, w, Some(changed)).is_empty()
     });
     let panel = p.clone();
     w.effect(move |w| {
@@ -318,7 +326,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
                 let private = operator_group(w, rest);
                 assistant::mount(&panel, w, private);
             } else {
-                message(&panel, w, rest, adding, changed, options);
+                message(&panel, w, rest, adding, changed, options, choose_record);
             }
         });
     });
@@ -475,67 +483,6 @@ fn head_text(w: &mut World, sub: SubId, head: FieldId) -> Option<Arc<str>> {
     (!title.trim().is_empty()).then_some(title)
 }
 
-#[derive(Clone, PartialEq)]
-enum Repair {
-    Fiote {
-        id: String,
-        name: String,
-        lacks: Lacks,
-    },
-    Nobody {
-        first: String,
-        no_account: bool,
-    },
-}
-
-fn automatic_repair(p: &Panel, w: &mut World) -> Option<Repair> {
-    let accounts = w.get(p.accounts);
-    let no_account = accounts.as_array()?.is_empty();
-    let dashboards = w.get(p.dashboards);
-    let status = dashboards.as_ref().map(|s| &s.visible);
-    w.get(p.redraw);
-    let data = p.data.borrow();
-    let current = data.as_ref().map(|s| &s.visible);
-    let ready = |id: &str| status.and_then(|s| ready(s, id));
-    let intake = [status, current]
-        .into_iter()
-        .flatten()
-        .map(|s| &s["intake"])
-        .find(|i| !text(i, "record").is_empty());
-    if let Some(intake) = intake {
-        let id = text(intake, "record");
-        let off = intake["enabled"] == false;
-        let lacks = status
-            .and_then(|s| Lacks::of(s, id, no_account))
-            .or_else(|| {
-                (ready(id).is_none() && (no_account || off)).then_some(Lacks {
-                    off,
-                    provider: no_account,
-                    model: false,
-                })
-            })?;
-        let name = match text(intake, "title") {
-            "" => "Lince Fiote",
-            title => title,
-        };
-        return Some(Repair::Fiote {
-            id: id.into(),
-            name: name.into(),
-            lacks,
-        });
-    }
-    let roster = current.map(fiotes).unwrap_or_default();
-    (no_account || (!roster.is_empty() && roster.iter().all(|(id, _)| ready(id) == Some(false))))
-        .then(|| Repair::Nobody {
-            first: roster
-                .into_iter()
-                .next()
-                .map(|(id, _)| id)
-                .unwrap_or_default(),
-            no_account,
-        })
-}
-
 fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, narrow: Memo<bool>) {
     let item = p.item;
     let stacked = w.memo(move |w| {
@@ -545,31 +492,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
     let lines = look::stack(w, parent);
     w.part_key(lines, "geist-authority");
     let panel = p.clone();
-    let automatic = w.memo(move |w| {
-        w.get(changed);
-        panel.fresh.borrow().automatic.then(|| {
-            (
-                w.get(panel.defaults)["automatic"] == "local",
-                automatic_repair(&panel, w),
-            )
-        })
-    });
-    let panel = p.clone();
     w.effect(move |w| {
-        if let Some((_, repair)) = w.read(automatic) {
-            w.untrack(|w| {
-                match repair {
-                    Some(Repair::Fiote { id, name, lacks }) => {
-                        cannot_answer(&panel, w, lines, &id, &name, lacks)
-                    }
-                    Some(Repair::Nobody { first, no_account }) => {
-                        nobody_answers(&panel, w, lines, &first, no_account)
-                    }
-                    None => {}
-                }
-            });
-            return;
-        }
         let accounts = w.get(panel.accounts);
         let dashboards = w.get(panel.dashboards);
         w.get(changed);
@@ -582,15 +505,9 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
         let fresh = panel.fresh.borrow().clone();
         let all = model_offers(&accounts);
         let stacked = w.read(stacked);
-        let no_account = accounts.as_array().is_some_and(Vec::is_empty);
         w.untrack(|w| {
-            for id in &fresh.to {
-                if !roster.iter().any(|(r,_)|r==id){continue}
-                let name = roster
-                    .iter()
-                    .find(|(r, _)| r == id)
-                    .map_or(id.as_str(), |(_, n)| n.as_str())
-                    .to_owned();
+            let Some(id) = recipient(&fresh,data.as_ref().map_or(&Value::Null,|s|&s.visible)) else {return};
+            if let Some((id,name))=roster.iter().find(|(r,_)|r==id) {
                 let one = look::column(w, lines, 4.);
                 let line = w.node(
                     one,
@@ -700,11 +617,24 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                     }
                 }
                 let chat_only = fresh.chat_only.contains(id);
-                if !chat_only {
+                if !chat_only && w.cell_source(panel.item).is_none() && dashboards.as_ref().is_some_and(|s|text(&s.visible,"record")==id && !s.visible["agent"].is_object()){
+                    let folders=look::wrap_row(w,one);
                     let (q,uid)=(panel.clone(),id.clone());
-                    let location=dashboards.as_ref().filter(|s|text(&s.visible,"record")==id).map(|s|status_bar::directory(&s.visible)).filter(|s|!s.is_empty()).unwrap_or("Fiote folder and access");
-                    let directory=plain(w,one,location,move|w|settings::open_fiote(&q,w,&uid));
-                    w.rows.handlers.entry(directory).or_default().tooltip=Some("Review the working folder and tools for this Fiote".into());
+                    let choose=lince_sync::chooser(w,panel.item,lince_content::vocab::FileMode::Read,lince_content::vocab::FileScope::Folder,move|w,grant,name|{
+                        let name=name.replace(['\r','\n','[',']']," ");
+                        q.fresh.borrow_mut().folders.insert(uid.clone(),format!("{name} [{grant}]"));
+                        w.notify(changed.id);
+                    });
+                    let location=fresh.folders.get(id).and_then(|v|v.split(" [").next()).unwrap_or("Choose folder");
+                    let directory=plain(w,folders,location,choose);
+                    look::tip(w,directory,"This thread only. Allows edits and offline commands.",false);
+                    if fresh.folders.contains_key(id){
+                        let (q,uid)=(panel.clone(),id.clone());
+                        plain(w,folders,"Use default folder",move|w|{
+                            q.fresh.borrow_mut().folders.remove(&uid);
+                            w.notify(changed.id);
+                        });
+                    }
                 }
                 if chat_only || uses_model(&accounts, id) {
                     let (q, fiote) = (panel.clone(), id.clone());
@@ -745,94 +675,64 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
                         },
                     );
                 }
-                if let Some(lacks) = dashboards
-                    .as_ref()
-                    .and_then(|s| Lacks::of(&s.visible, id, no_account))
-                {
-                    cannot_answer(&panel, w, one, id, &name, lacks);
-                }
             }
         });
     });
 }
 
-fn cannot_answer(
-    p: &Rc<Panel>,
-    w: &mut World,
-    parent: NodeIdx,
-    id: &str,
-    name: &str,
-    lacks: Lacks,
-) {
-    let line = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(8.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    let said = lacks.said(name);
-    let n = w.label(
-        line,
-        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::SMALL, SECONDARY),
-        &said,
-    );
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Label,
-            name: Some(format!("{name} can't answer").into()),
-            value: Some(said.into()),
-            ..Default::default()
-        },
-    );
-    lacks.repairs(p, w, line, id, name, false);
+pub(super) fn provider_notice(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+    let panel = p.clone();
+    let panel_dashboards = p.dashboards;
+    let blocked = p.blocked;
+    w.effect(move |w| {
+        let Some((id, name)) = w.get(blocked) else {
+            return;
+        };
+        w.untrack(|w| {
+            let row = look::wrap_row(w, parent);
+            look::label(
+                w,
+                row,
+                look::SMALL,
+                SECONDARY,
+                &format!("{name} needs a provider."),
+            );
+            Lacks {
+                provider: true,
+                off: false,
+                model: false,
+            }
+            .repairs(&panel, w, row, &id, &name, false);
+            icon_plain(w, row, Icon::Close, "Dismiss provider setup", move |w| {
+                w.set(blocked, None)
+            });
+        });
+    });
+    w.effect(move |w| {
+        if let Some((id, _)) = w.get(blocked)
+            && w.get(panel_dashboards)
+                .as_ref()
+                .is_some_and(|s| ready(&s.visible, &id) == Some(true))
+        {
+            w.set(blocked, None);
+        }
+    });
 }
 
-fn nobody_answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, first: &str, no_account: bool) {
-    let line = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(8.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    let said = if no_account {
-        "No Fiote can answer · Needs a provider"
-    } else {
-        "No Fiote can answer · Needs a model"
-    };
-    let n = w.label(
-        line,
-        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::SMALL, SECONDARY),
-        said,
-    );
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Label,
-            name: Some("No Fiote can answer".into()),
-            value: Some(said.into()),
-            ..Default::default()
-        },
-    );
-    let (q, record) = (p.clone(), first.to_owned());
-    let b = if no_account {
-        plain(w, line, "Connect a provider", move |w| {
-            settings::connect_for(&q, w, &record)
+fn notice(p: &Panel, w: &mut World, id: String, status: &Value) {
+    let name = array(&status["fiotes"])
+        .iter()
+        .find(|f| text(f, "record") == id)
+        .map(|f| text(f, "title"))
+        .filter(|name| !name.is_empty())
+        .or_else(|| {
+            (text(&status["intake"], "record") == id)
+                .then(|| text(&status["intake"], "title"))
+                .filter(|s| !s.is_empty())
         })
-    } else {
-        plain(w, line, "Choose a model", move |w| {
-            settings::open_fiote(&q, w, &record)
-        })
-    };
-    w.part_key(b, "geist-authority");
+        .unwrap_or(&id)
+        .to_owned();
+    w.set(p.blocked, Some((id, name)));
 }
 
 fn message(
@@ -842,14 +742,14 @@ fn message(
     adding: Signal<bool>,
     changed: Signal<()>,
     options: Signal<bool>,
+    choose_record: Signal<bool>,
 ) {
-    let status = status_bar::draft(p, w, parent, changed, options);
+    provider_notice(p, w, parent);
+    let status = status_bar::draft(p, w, parent, changed, options, choose_record);
     let context = w.node(
         status,
         NodeKind::Box,
-        LayoutStyle::column()
-            .w(Sizing::Fill(1.))
-            .align(Align::End, Align::Centre),
+        LayoutStyle::row().align(Align::End, Align::Centre),
         Visual::NONE,
     );
     let defaults = p.defaults;
@@ -902,6 +802,7 @@ fn message(
             w.set(panel.status, "Write the first message".into());
             return;
         }
+        w.set(panel.blocked, None);
         w.set(pending, Some((typed, panel.fresh.borrow().clone())));
     };
     let panel = p.clone();
@@ -937,7 +838,9 @@ fn message(
             w.set(panel.status, CHOOSE_SOURCE.into());
             return;
         }
-        let next = first_message(&fresh, &accounts, dashboards.as_ref().map(|s| &s.visible));
+        let references = references(w, &typed);
+        let status = dashboards.as_ref().map(|s| &s.visible);
+        let next = first_message(&fresh, &accounts, status, &references);
         if next == FirstMessage::Checking {
             return;
         }
@@ -952,8 +855,19 @@ fn message(
                 return;
             }
             if let FirstMessage::Connect(id) = next {
-                settings::connect_for(&panel, w, &id);
+                notice(&panel, w, id, status.unwrap_or(&Value::Null));
             } else {
+                let mut fresh = fresh;
+                if fresh.automatic
+                    && let Some(s) = status
+                {
+                    fresh.focused_fiote = text(&s["intake"], "record").to_owned();
+                    panel
+                        .fresh
+                        .borrow_mut()
+                        .focused_fiote
+                        .clone_from(&fresh.focused_fiote);
+                }
                 send(&panel, w, field, &busy, fresh, typed);
             }
         });
@@ -1186,35 +1100,145 @@ enum FirstMessage {
     Send,
 }
 
-fn first_message(fresh: &Fresh, accounts: &Value, dashboard: Option<&Value>) -> FirstMessage {
-    if (!fresh.automatic && fresh.to.len() != 1)
-        || accounts.as_array().is_some_and(|a| !a.is_empty())
-    {
+fn references(w: &World, body: &str) -> BTreeSet<String> {
+    w.ext::<MessageReferences>()
+        .map_or_else(BTreeSet::new, |parse| (parse.0)(body))
+}
+
+fn first_message(
+    fresh: &Fresh,
+    accounts: &Value,
+    dashboard: Option<&Value>,
+    references: &BTreeSet<String>,
+) -> FirstMessage {
+    if !fresh.automatic && fresh.to.is_empty() && references.is_empty() {
         return FirstMessage::Send;
     }
     let Some(s) = dashboard else {
         return FirstMessage::Checking;
     };
-    let id = if fresh.automatic {
-        text(&s["intake"], "record")
-    } else {
-        &fresh.to[0]
-    };
-    if ready(s, id) == Some(true)
-        || (!fresh.automatic && !array(&s["fiotes"]).iter().any(|f| text(f, "record") == id))
-    {
-        return FirstMessage::Send;
+    let mut targets: Vec<&str> = fresh
+        .to
+        .iter()
+        .filter(|id| !fresh.mentioned.contains(*id))
+        .map(String::as_str)
+        .collect();
+    let roster = array(&s["fiotes"]);
+    for f in roster {
+        let id = text(f, "record");
+        let title = text(f, "title");
+        if references.contains(id)
+            || (!title.is_empty()
+                && references.contains(title)
+                && roster.iter().filter(|a| text(a, "title") == title).count() == 1)
+        {
+            targets.push(id);
+        }
     }
-    if !accounts.is_array() {
-        return FirstMessage::Checking;
+    if fresh.automatic && targets.is_empty() {
+        targets.push(text(&s["intake"], "record"));
     }
-    FirstMessage::Connect(id.to_owned())
+    for id in targets {
+        if id.is_empty() || !roster.iter().any(|f| text(f, "record") == id) {
+            continue;
+        }
+        let account = fresh.choices.get(id).map_or("", |c| text(c, "account"));
+        if account.is_empty() && ready(s, id) == Some(true) {
+            continue;
+        }
+        if !accounts.is_array() {
+            return FirstMessage::Checking;
+        }
+        let usable = array(accounts).iter().any(|a| {
+            !matches!(
+                text(a, "state"),
+                "found" | "pending" | "sign-in-again" | "plan-unavailable"
+            ) && if account.is_empty() {
+                ready(s, id).is_none() && array(&a["used_by"]).iter().any(|key| key == id)
+            } else {
+                text(a, "id") == account
+            }
+        });
+        if !usable {
+            return FirstMessage::Connect(id.to_owned());
+        }
+    }
+    FirstMessage::Send
 }
 
-fn thread_choices(fresh: &Fresh) -> Vec<Value> {
+impl Panel {
+    pub fn allow_send(&self, w: &mut World, body: &str) -> bool {
+        w.set(self.blocked, None);
+        if self.first.borrow().is_some() {
+            return true;
+        }
+        let data = self.data.borrow().clone();
+        let Some(data) = data.filter(|_| *self.data_thread.borrow() == *self.thread.borrow())
+        else {
+            w.set(self.status, "Waiting for participants…".into());
+            return false;
+        };
+        let s = &data.visible;
+        let mut fresh = Fresh::default();
+        for r in array(&s["recipients"]) {
+            let id = text(r, "id");
+            if id == AUTOMATIC {
+                fresh.automatic = true;
+                continue;
+            }
+            fresh.to.push(id.into());
+            if text(r, "mode") == "mentioned" {
+                fresh.mentioned.insert(id.into());
+            }
+        }
+        for choice in array(&s["thread_choices"]) {
+            fresh
+                .choices
+                .insert(text(choice, "fiote").into(), choice.clone());
+        }
+        let references = references(w, body);
+        let dashboard = w.get(self.dashboards);
+        let accounts = w.get(self.accounts);
+        let info = dashboard.as_ref().map(|s| &s.visible);
+        let result = if !fresh.automatic
+            && references.is_empty()
+            && fresh
+                .to
+                .iter()
+                .all(|id| !array(&s["fiotes"]).iter().any(|a| text(a, "record") == id))
+        {
+            FirstMessage::Send
+        } else {
+            first_message(&fresh, &accounts, info, &references)
+        };
+        match result {
+            FirstMessage::Send => {
+                if w.peek(self.status).as_deref() == Some("Waiting for participants…") {
+                    w.set(self.status, "".into())
+                }
+                true
+            }
+            FirstMessage::Connect(id) => {
+                notice(self, w, id, info.unwrap_or(s));
+                false
+            }
+            FirstMessage::Checking => {
+                w.set(self.status, "Waiting for participants…".into());
+                false
+            }
+        }
+    }
+}
+
+fn selected(fresh: &Fresh) -> impl Iterator<Item = &String> {
     fresh
         .to
         .iter()
+        .chain((fresh.automatic && !fresh.focused_fiote.is_empty()).then_some(&fresh.focused_fiote))
+}
+
+fn thread_choices(fresh: &Fresh) -> Vec<Value> {
+    selected(fresh)
         .filter_map(|id| {
             let choice = fresh.choices.get(id).cloned();
             if !fresh.chat_only.contains(id) {
@@ -1261,43 +1285,91 @@ fn send(
     };
     let choices = thread_choices(&fresh);
     w.set(p.status, "Starting the thread…".into());
-    let busy = busy.clone();
     let source = fresh.source.clone();
     let key = json!({"source":source,"recipients":recipients,"title":fresh.title.trim(),"choices":choices});
+    let folders = selected(&fresh)
+        .filter(|id| !fresh.chat_only.contains(*id))
+        .filter_map(|id| {
+            fresh
+                .folders
+                .get(id)
+                .map(|folder| (id.clone(), folder.clone()))
+        })
+        .collect();
+    let start = Start {
+        key,
+        field,
+        fresh,
+        typed,
+        folders,
+    };
     let previous = p.created.take();
     if let Some((prior, source, thread)) = previous
-        && prior == key
+        && prior == start.key
     {
-        busy.set(false);
-        return deliver(p, w, field, fresh, typed, &source, &thread);
+        return start.advance(p, w, source, thread);
     }
     p.quiet(
         w,
         "NewThread",
         json!({"source":source,"title":title,"recipients":recipients,"choices":choices}),
         move |p, w, s| {
-            busy.set(false);
-            let Some(s) = s else { return };
+            let Some(s) = s else {
+                p.starting.set(false);
+                return;
+            };
             let Some(thread) = s["opened_thread"].as_str().filter(|t| !t.is_empty()) else {
+                p.starting.set(false);
                 w.set(p.status, "The thread was not started".into());
                 return;
             };
-            if w.peek(p.page) != Some(Page::NewThread)
-                || p.message.get() != field
-                || *p.fresh.borrow() != fresh
-                || w.field_text(field).unwrap_or_default().trim() != typed
-            {
-                p.created
-                    .replace(Some((key, text(s, "opened_source").into(), thread.into())));
-                w.set(
-                    p.status,
-                    "The thread was created. Review your draft before sending.".into(),
-                );
-                return;
-            }
-            deliver(p, w, field, fresh, typed, text(s, "opened_source"), thread);
+            start.advance(p, w, text(s, "opened_source").into(), thread.into());
         },
     );
+}
+
+struct Start {
+    key: Value,
+    field: NodeIdx,
+    fresh: Fresh,
+    typed: String,
+    folders: Vec<(String, String)>,
+}
+
+impl Start {
+    fn advance(mut self, p: &Rc<Panel>, w: &mut World, source: String, thread: String) {
+        if w.peek(p.page) != Some(Page::NewThread)
+            || p.message.get() != self.field
+            || *p.fresh.borrow() != self.fresh
+            || w.field_text(self.field).unwrap_or_default().trim() != self.typed
+        {
+            p.starting.set(false);
+            p.created.replace(Some((self.key, source, thread)));
+            w.set(
+                p.status,
+                "The thread was created. Review your draft before sending.".into(),
+            );
+            return;
+        }
+        if let Some((record, directory)) = self.folders.pop() {
+            p.quiet(
+                w,
+                "ThreadProject",
+                json!({"record":record,"thread":thread,"directory":directory,"access":"commands"}),
+                move |p, w, reply| {
+                    if reply.is_some() {
+                        self.advance(p, w, source, thread);
+                    } else {
+                        p.starting.set(false);
+                        p.created.replace(Some((self.key, source, thread)));
+                    }
+                },
+            );
+            return;
+        }
+        p.starting.set(false);
+        deliver(p, w, self.field, self.fresh, self.typed, &source, &thread);
+    }
 }
 
 fn deliver(
@@ -1315,7 +1387,9 @@ fn deliver(
         fresh.title.clear();
         fresh.files.clear();
         fresh.text.clear();
+        fresh.focused_fiote.clear();
         fresh.choices.clear();
+        fresh.folders.clear();
         fresh.chat_only.clear();
         fresh.mentioned.clear();
         fresh.ready = false;
@@ -1327,6 +1401,7 @@ fn deliver(
         .replace(Some((thread.to_owned(), typed, fresh.files)));
     w.set(p.status, "".into());
     p.open_thread(w, source, thread);
+    w.set(p.inspected_fiote, fresh.focused_fiote);
 }
 
 #[cfg(test)]
@@ -1375,7 +1450,8 @@ mod tests {
                 );
                 let adding = w.signal(false);
                 let options = w.signal(false);
-                message(&p, w, root, adding, changed, options);
+                let choosing = w.signal(false);
+                message(&p, w, root, adding, changed, options, choosing);
                 assert!(mounted.set(p).is_ok());
             }),
         );
@@ -1408,6 +1484,11 @@ mod tests {
         assert!(sent(stage.w()).is_empty());
         assert_eq!(stage.w().peek(p.status).as_deref(), Some(CHOOSE_RECIPIENT));
         assert_eq!(stage.w().field_text(p.message.get()), Some("Unsent note"));
+        stage.w().set(p.dashboards,Some(Arc::new(Status{
+            visible:json!({"fiotes":[{"record":"current","title":"Current Fiote","dashboard":{"ready":true}}]}),
+            tokens:BTreeMap::new(),
+        })));
+        stage.pump();
         stage.click(Role::Button, "Current Fiote").unwrap();
         assert!(p.fresh.borrow().to.iter().any(|v| v == "missing"));
         stage.click(Role::Button, "Unavailable Actor").unwrap();
@@ -1529,14 +1610,17 @@ mod tests {
                 p.fresh.borrow_mut().automatic = true;
                 p.data.replace(Some(status(false)));
                 w.set(p.accounts, Rc::new(json!([])));
-                let changed = w.signal(());
-                let narrow = w.memo(|_| false);
-                answers(&p, w, root, changed, narrow);
+                provider_notice(&p, w, root);
                 assert!(mounted.set(p).is_ok());
             }),
         );
         let p = host.get().unwrap();
         let button = "Connect a provider for Design";
+        assert!(stage.find(Role::Button, button).is_none());
+        stage
+            .w()
+            .set(p.blocked, Some(("design".into(), "Design".into())));
+        stage.pump();
         let n = stage.find(Role::Button, button).unwrap();
         let [x, y, width, height] = stage.node_rect(n).unwrap();
         let point = [x + width / 2., y + height / 2.];
@@ -1828,6 +1912,9 @@ mod tests {
         };
         let empty = json!([]);
         let selected = Some(&dashboard);
+        let first_message = |f: &Fresh, a: &Value, s: Option<&Value>| {
+            super::first_message(f, a, s, &BTreeSet::new())
+        };
         assert_eq!(first_message(&draft, &empty, None), Checking);
         assert_eq!(first_message(&draft, &Value::Null, selected), Checking);
         assert_eq!(
@@ -1836,7 +1923,7 @@ mod tests {
         );
         assert_eq!(
             first_message(&draft, &json!([{"id":"account"}]), selected),
-            Send
+            Connect("intake".into())
         );
 
         draft.automatic = false;
@@ -1844,6 +1931,26 @@ mod tests {
         assert_eq!(
             first_message(&draft, &empty, selected),
             Connect("design".into())
+        );
+        draft.to.insert(0, "person".into());
+        assert_eq!(
+            first_message(&draft, &empty, selected),
+            Connect("design".into())
+        );
+        draft.mentioned.insert("design".into());
+        assert_eq!(first_message(&draft, &empty, selected), Send);
+        let mentions = BTreeSet::from(["design".into()]);
+        assert_eq!(
+            super::first_message(&draft, &empty, selected, &mentions),
+            Connect("design".into())
+        );
+        draft.choices.insert(
+            "design".into(),
+            json!({"fiote":"design","account":"other","model":"atlas"}),
+        );
+        assert_eq!(
+            super::first_message(&draft, &json!([{"id":"other"}]), selected, &mentions),
+            Send
         );
         for targets in [
             vec!["local"],

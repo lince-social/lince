@@ -106,13 +106,13 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         caption(w, view, "This thread is not available in this Cell.");
         return;
     };
-    let status = status_bar::mount(p, w, handle.controls);
+    new_thread::dashboards(p, w, None);
+    new_thread::provider_notice(p, w, handle.controls);
+    let (left, status) = status_bar::mount(p, w, handle.controls);
     let context = w.node(
         status,
         NodeKind::Box,
-        LayoutStyle::column()
-            .w(Sizing::Fill(1.))
-            .align(Align::End, Align::Centre),
+        LayoutStyle::row().align(Align::End, Align::Centre),
         Visual::NONE,
     );
     let defaults = p.defaults;
@@ -170,17 +170,26 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         });
     }
     let slot = w.node(
-        handle.controls,
+        left,
         NodeKind::Box,
         LayoutStyle::row().max_w(155.).clip(),
         Visual::NONE,
     );
     let (rows, id) = (p.rows, thread.clone());
+    let panel = p.clone();
     let from = w.memo(move |w| {
+        w.get(panel.redraw);
         w.get(rows)
             .iter()
             .find(|r| r.thread == id)
             .and_then(|r| r.source.clone().map(|s| (s, r.source_title.clone())))
+            .filter(|(source, _)| {
+                panel.data.borrow().as_ref().is_none_or(|s| {
+                    !array(&s.visible["fiotes"])
+                        .iter()
+                        .any(|f| text(f, "record") == source)
+                })
+            })
     });
     let (page, open, item) = (page.clone(), handle.open.clone(), p.item);
     w.effect(move |w| {
@@ -262,11 +271,11 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     }
     let first = p.first.borrow().clone();
     if let Some((_, text, files)) = first.filter(|(id, ..)| *id == thread) {
-        p.first.take();
         if !files.is_empty() {
             (handle.attach)(w, files);
         }
         (handle.submit)(w, &text);
+        p.first.take();
         (handle.focus)(w);
     } else if p.focus.replace(false) {
         (handle.focus)(w);
@@ -341,29 +350,6 @@ fn access_label_respects_chat_only_and_thread_overrides() {
     assert_eq!(label(&s), "Chat only");
     s["agent"] = json!({});
     assert!(project_access(&s).is_none());
-}
-
-#[cfg(test)]
-fn provider_recipient(s: &Value) -> Option<String> {
-    let (people, chosen) = addressable(s);
-    let mut failed = people
-        .iter()
-        .filter(|p| p.fiote() && p.activity == "failed");
-    if let Some(first) = failed.next() {
-        return failed.next().is_none().then(|| first.id.clone());
-    }
-    let mut recipients = chosen.iter().filter(|(_, always)| *always);
-    let (id, _) = recipients.next()?;
-    if recipients.next().is_some() {
-        return None;
-    }
-    if id == AUTOMATIC {
-        return s["intake"]["record"].as_str().map(str::to_owned);
-    }
-    people
-        .iter()
-        .any(|p| p.fiote() && p.id == *id)
-        .then(|| id.clone())
 }
 
 fn place(p: &Rc<Panel>, w: &mut World, compact: bool) {
@@ -1081,29 +1067,7 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{moving, provider_recipient};
-
-    #[test]
-    fn a_provider_repair_follows_the_reply_even_after_automatic_changes() {
-        let mut state = serde_json::json!({
-            "intake":{"record":"first"},
-            "recipients":[{"id":"automatic","mode":"always"}],
-            "participants":[
-                {"id":"first","name":"Design","kind":"fiote"},
-                {"id":"second","name":"Design","kind":"fiote"},
-                {"id":"friend","kind":"person"}
-            ]
-        });
-        assert_eq!(provider_recipient(&state).as_deref(), Some("first"));
-        state["recipients"][0]["id"] = "friend".into();
-        assert_eq!(provider_recipient(&state), None);
-        state["recipients"][0]["id"] = "first".into();
-        assert_eq!(provider_recipient(&state).as_deref(), Some("first"));
-        state["participants"][1]["activity"] = "failed".into();
-        assert_eq!(provider_recipient(&state).as_deref(), Some("second"));
-        state["participants"][0]["activity"] = "failed".into();
-        assert_eq!(provider_recipient(&state), None);
-    }
+    use super::moving;
 
     #[test]
     fn only_a_live_question_keeps_stop_available() {

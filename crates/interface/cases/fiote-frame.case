@@ -90,9 +90,12 @@ expect list "Threads" in "Xeno" value "1 thread"
 
 # 10. Enter before the first account opens setup. Going back leaves both
 # lines in the draft and creates neither a thread nor a failed message.
-wait for button "Connect a provider for Lince Fiote" in "Xeno"
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 click field "Message" in "Xeno"
 key Enter
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+expect field "Message" in "Xeno" value "First line\nsecond line"
+click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for field "Search providers" in "Xeno"
 click button "← New thread" in "Xeno"
 wait for field "Message" in "Xeno" focused
@@ -103,6 +106,8 @@ expect button "Participants" in "Xeno" value "Automatic"
 # 11. Send takes the same route. Connecting returns to the unsent draft.
 # Only the next Enter starts Automatic in the Fiote's own threads.
 click button "Send" in "Xeno"
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for button "More ways" in "Xeno"
 click button "More ways" in "Xeno"
 wait for field "Endpoint" in "Xeno"

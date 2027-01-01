@@ -66,6 +66,10 @@ pub enum Request {
     InspectThread {
         thread: String,
     },
+    InspectParticipant {
+        thread: String,
+        record: String,
+    },
     Behavior {
         record: String,
         prompt_parent: Option<String>,
@@ -109,6 +113,7 @@ pub enum Request {
     },
     SessionOptions {
         thread: String,
+        record: Option<String>,
     },
     SessionDirectories {
         thread: String,
@@ -116,6 +121,7 @@ pub enum Request {
     },
     SessionSetOption {
         thread: String,
+        record: Option<String>,
         option: String,
         value: Value,
     },

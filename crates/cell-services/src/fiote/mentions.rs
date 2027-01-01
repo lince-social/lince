@@ -31,7 +31,7 @@ fn linked_reference(text: &str) -> Option<(&str, usize)> {
     None
 }
 
-pub(super) fn references(body: &str) -> BTreeSet<String> {
+pub fn references(body: &str) -> BTreeSet<String> {
     let mut references = BTreeSet::new();
     let mut code = 0;
     let mut rest = body;

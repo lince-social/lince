@@ -1,0 +1,240 @@
+use super::*;
+use crate::workspace::Feed;
+use lince_map::Coordinate;
+
+pub(in crate::workspace::space) struct Window {
+    pub faces: Vec<([V; 3], u32)>,
+    eye: V,
+    width: f64,
+    height: f64,
+    radius: f64,
+}
+
+impl Window {
+    fn project(&self, p: V) -> V {
+        let t = self.eye.z / (self.eye.z - p.z);
+        let depth = self.eye.z.min(0.035) * (0.04 + t * 0.8);
+        self.eye.lerp(p, (self.eye.z - depth) / (self.eye.z - p.z))
+    }
+
+    fn side(&self, plane: usize, p: V) -> f64 {
+        let e = self.eye;
+        let x = e.z * p.x - e.x * p.z;
+        let y = e.z * p.y - e.y * p.z;
+        match plane {
+            0 => -p.z,
+            1 => self.width * (e.z - p.z) * 0.5 + x,
+            2 => self.width * (e.z - p.z) * 0.5 - x,
+            3 => y,
+            _ => self.height * (e.z - p.z) - y,
+        }
+    }
+
+    fn face(&mut self, points: [V; 4], colour: u32) {
+        if self.faces.len() >= 3000 || points.iter().any(|p| p.length() > self.radius) {
+            return;
+        }
+        let mut current = [V::ZERO; 16];
+        current[..4].copy_from_slice(&points);
+        let mut count = 4;
+        for plane in 0..5 {
+            let mut out = [V::ZERO; 16];
+            let mut n = 0;
+            let mut a = current[count - 1];
+            let mut da = self.side(plane, a);
+            for &b in &current[..count] {
+                let db = self.side(plane, b);
+                if n + 2 > out.len() {
+                    return;
+                }
+                if (da < 0.) != (db < 0.) {
+                    out[n] = a.lerp(b, da / (da - db));
+                    n += 1;
+                }
+                if db >= 0. {
+                    out[n] = b;
+                    n += 1;
+                }
+                da = db;
+                a = b;
+            }
+            if n < 3 {
+                return;
+            }
+            current = out;
+            count = n;
+        }
+        let a = self.project(current[0]);
+        for i in 2..count {
+            self.faces.push((
+                [a, self.project(current[i - 1]), self.project(current[i])],
+                colour,
+            ));
+        }
+    }
+
+    fn solid(&mut self, n: &Node, f: Rel) {
+        let half = V::from_array(n.size) * 0.5;
+        let corners: [V; 8] = std::array::from_fn(|i| {
+            let side = |k: usize| if i & (1usize << k) == 0 { -1. } else { 1. };
+            f.apply(half.mul_elem(V::new(side(0), side(1), side(2))))
+        });
+        let shade = |level: u32| {
+            let [_, r, g, b] = n.colour.to_be_bytes();
+            let [r, g, b] = [r, g, b].map(|c| (u32::from(c) * level / 100) as u8);
+            u32::from_be_bytes([0, r, g, b])
+        };
+        if n.form == Form::Body {
+            let tips = [V::X, V::Z, -V::X, -V::Z].map(|p| f.apply(p.mul_elem(half)));
+            for i in 0..4 {
+                for side in [1., -1.] {
+                    let pole = f.apply(V::Y * (half.y * side));
+                    self.face(
+                        [pole, tips[i], tips[(i + 1) % 4], pole],
+                        shade(if side > 0. { 100 } else { 72 }),
+                    );
+                }
+            }
+            return;
+        }
+        for (indices, light) in [
+            ([0, 2, 6, 4], 72),
+            ([1, 3, 7, 5], 72),
+            ([0, 1, 5, 4], 60),
+            ([2, 3, 7, 6], 100),
+            ([0, 1, 3, 2], 88),
+            ([4, 5, 7, 6], 88),
+        ] {
+            self.face(indices.map(|i| corners[i]), shade(light));
+        }
+    }
+}
+
+pub(super) fn preview(
+    child: &Surface,
+    source: Pid,
+    e: &Entrance,
+    eye: V,
+    feed: &Feed,
+    moving: bool,
+) -> Option<Window> {
+    let scene = child.data.try_borrow().ok()?;
+    let i = scene.nodes.iter().position(|n| !n.land.is_empty())?;
+    let body = Ellipsoid(V::from_array(scene.nodes[i].size) * 0.5);
+    let [lat, lon, h] = e.arrival;
+    if eye.z < 0.002 || lat.abs() > 90. || lon.abs() > 180. {
+        return None;
+    }
+    let origin = body.site([lat, lon, child.height(lat, lon) + (h - 1.68).max(0.)]);
+    let mut view = child.camera.borrow().clone();
+    view.node = i;
+    navigation::set_rotation(&mut view, origin.rot);
+    view.offset = origin.apply(-V::Z * view.distance).to_array();
+    let frames = child.frames(&scene, &view);
+    let mut window = Window {
+        eye,
+        width: e.width,
+        height: e.height,
+        radius: e.radius,
+        faces: Vec::new(),
+    };
+    let map = child.earth.borrow();
+    let field = child.terrain.borrow();
+    let floor = |x: f64, z: f64| {
+        let [lat, lon, _] = body.geographic(origin.apply(V::new(x, 0., z)));
+        let at = Coordinate {
+            latitude: lat,
+            longitude: lon,
+        };
+        let y = map.height(&scene, &field, lat, lon);
+        (
+            origin.inverse().apply(body.site([lat, lon, y]).trans),
+            map.sample_colour(&scene.globe, at),
+        )
+    };
+    let steps = if moving { 8 } else { 16 };
+    let mut row = Vec::new();
+    for j in 0..=steps {
+        let d = (j as f64 / steps as f64).powi(3) * e.radius * 0.99;
+        let span = (0.5 * e.width + d * (eye.x.abs() + e.width * 0.5) / eye.z).min(e.radius);
+        let mut next = Vec::with_capacity(2 * steps + 1);
+        for p in 0..=2 * steps {
+            let (point, c) = floor((p as f64 / steps as f64 - 1.) * span, -d);
+            if p > 0 && j > 0 {
+                window.face([row[p - 1], row[p], point, next[p - 1]], c);
+            }
+            next.push(point);
+        }
+        row = next;
+    }
+    for (node, f) in scene
+        .nodes
+        .iter()
+        .zip(&frames)
+        .filter(|(n, f)| n.mount.is_some() && n.form != Form::Frame && f.trans.length() <= e.radius)
+        .take(64)
+    {
+        window.solid(node, *f);
+    }
+    if e.depth == 2 {
+        for link in scene
+            .globe
+            .entrances
+            .iter()
+            .filter(|d| d.organ.is_empty() && d.depth > 0)
+            .take(4)
+        {
+            let Some(ws) = feed.workspaces.iter().find(|ws| {
+                ws.pid != child.pid && ws.pid != source && local(ws, link, !child.temporary.get())
+            }) else {
+                continue;
+            };
+            let site = origin.inverse().compose(&child.site(link, body));
+            let viewer = site.inverse().apply(eye);
+            if viewer.z <= 0. || viewer.length() > link.reveal || site.trans.length() > e.radius {
+                continue;
+            }
+            let quad = |x: f64, y: f64, w: f64, h: f64, z: f64| {
+                [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]]
+                    .map(|[a, b]| site.apply(V::new(x + a * w * 0.5, y + b * h * 0.5, z)))
+            };
+            window.face(
+                quad(0., link.height * 0.5, link.width, link.height, 0.),
+                0x203349,
+            );
+            let k = link.width.min(link.height) / (2. * link.radius);
+            for &[x, y, w, h] in ws.preview.iter().filter(|p| inside(link, **p)).take(64) {
+                let px = (x - link.arrival[0]) * k;
+                let py = link.height * 0.5 - (y - link.arrival[1]) * k;
+                window.face(quad(px, py, w * k, h * k, 0.02), 0x93b4d2);
+            }
+        }
+    }
+    Some(window)
+}
+
+#[test]
+fn aperture_clips_the_destination_to_the_opening_and_follows_the_eye() {
+    let mut window = Window {
+        eye: V::new(0., 1., 3.),
+        width: 2.,
+        height: 2.,
+        radius: 10.,
+        faces: vec![],
+    };
+    let p = V::new(0., 1., -3.);
+    assert_eq!(window.project(p).x, 0.);
+    window.eye.x = 0.8;
+    assert!(window.project(p).x > 0.39);
+    let quad = |z| [[-4., -3.], [4., -3.], [4., 5.], [-4., 5.]].map(|[x, y]| V::new(x, y, z));
+    window.face(quad(-15.), 0);
+    window.face(quad(2.), 0);
+    assert!(window.faces.is_empty());
+    window.face(quad(-2.), 0);
+    assert_eq!(window.faces.len(), 2);
+    for (face, _) in window.faces {
+        for point in face {
+            assert!(point.x.abs() <= 1. && (0.0..=2.).contains(&point.y));
+        }
+    }
+}

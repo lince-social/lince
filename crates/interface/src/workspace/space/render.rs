@@ -518,7 +518,13 @@ fn render(
         rect(-a - 0.045, 0., -a, b, 0., trim);
         rect(a, 0., a + 0.045, b, 0., trim);
         rect(-a - 0.045, b, a + 0.045, b + 0.045, 0., trim);
-        if let Some(shapes) = &portal.shapes {
+        if let Some(window) = &portal.window {
+            rect(-a, 0., a, b, 0., 0x85bfda);
+            for &(points, colour) in &window.faces {
+                let [p, q, r] = points.map(|p| f.apply(p));
+                draw.quad([p, q, r, r], [rgb(colour); 4]);
+            }
+        } else if let Some(shapes) = &portal.shapes {
             rect(-a, 0., a, b, 0., 0x172132);
             let scale = a.min(b * 0.5) / e.radius;
             let viewer = f.inverse().trans;

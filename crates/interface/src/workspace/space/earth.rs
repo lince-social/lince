@@ -474,6 +474,23 @@ impl Map {
         }
         h
     }
+    pub fn sample_colour(&self, globe: &Globe, c: Coordinate) -> u32 {
+        let city = painted(globe, c);
+        let p = Patch::containing(c, globe.detail).0;
+        if let Some((parent, tile)) = self.image(p, city) {
+            let [u, v] = Patch::containing(c, parent.z).1;
+            let [r, g, b, _] =
+                tile.pixels[(v * 256.) as usize * 256 + (u * 256.) as usize].to_le_bytes();
+            return u32::from_be_bytes([0, r, g, b]);
+        }
+        if city && self.theme[0] != 0 {
+            let [r, g, b, _] = self.theme[0].to_le_bytes();
+            u32::from_be_bytes([0, r, g, b])
+        } else {
+            0x859766
+        }
+    }
+
     pub fn building_ink(&self) -> u32 {
         self.style
             .layers

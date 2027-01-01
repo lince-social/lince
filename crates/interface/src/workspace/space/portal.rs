@@ -1,3 +1,5 @@
+mod window;
+
 use super::*;
 use lince_sync::{Page, Panel, Request, workspace::Command};
 use lince_world::scale::{frame::Rel, geodesy::Ellipsoid};
@@ -23,6 +25,7 @@ pub(super) struct Frame {
     pub index: usize,
     pub site: Rel,
     pub shapes: Option<Vec<[f64; 4]>>,
+    pub window: Option<window::Window>,
 }
 
 fn host(w: &World, pid: Pid) -> Option<Rc<Surface>> {
@@ -328,6 +331,7 @@ impl Surface {
         let half = (self.camera.borrow().fov.to_radians() * 0.5).tan();
         let aspect = f64::from(width / height.max(1.));
         let mut request = None;
+        let mut openings = 0;
         let sh = w.ext::<Shared>();
         for (index, e) in s.globe.entrances.iter().enumerate() {
             let site = plan.frame.compose(&self.site(e, plan.body));
@@ -349,7 +353,8 @@ impl Surface {
                 continue;
             }
             let mut shapes = None;
-            if e.depth > 0 && distance <= e.reveal {
+            let mut window = None;
+            if e.depth > 0 && distance <= e.reveal && openings < 4 {
                 if e.organ.is_empty() {
                     if let Some(sh) = &sh
                         && let Ok(feed) = sh.feed.try_borrow()
@@ -359,60 +364,28 @@ impl Surface {
                             .iter()
                             .find(|ws| local(ws, e, !self.temporary.get()))
                         {
-                            let mut visible: Vec<_> = ws
-                                .preview
-                                .iter()
-                                .copied()
-                                .filter(|p| inside(e, *p))
-                                .take(64)
-                                .collect();
-                            if e.depth == 2
-                                && ws.pid != self.pid
+                            if ws.pid != self.pid
                                 && let Some(child) = host(w, ws.pid)
-                                && let Ok(scene) = child.data.try_borrow()
                             {
-                                for link in scene
-                                    .globe
-                                    .entrances
-                                    .iter()
-                                    .filter(|l| l.organ.is_empty() && l.depth > 0)
-                                    .take(4)
-                                {
-                                    let Some(next) = feed.workspaces.iter().find(|v| {
-                                        v.pid != ws.pid
-                                            && v.pid != self.pid
-                                            && local(v, link, !ws.temporary)
-                                    }) else {
-                                        continue;
-                                    };
-                                    let dx = (link.site[1] - e.arrival[1])
-                                        * 111320.
-                                        * e.arrival[0].to_radians().cos();
-                                    let dy = (e.arrival[0] - link.site[0]) * 111320.;
-                                    if dx.hypot(dy) > e.radius.min(link.reveal) {
-                                        continue;
-                                    }
-                                    let k = link.width / (2. * link.radius);
-                                    for [x, y, a, b] in next
-                                        .preview
-                                        .iter()
-                                        .copied()
-                                        .filter(|p| inside(link, *p))
-                                        .take(64 - visible.len())
-                                    {
-                                        let p = [
-                                            dx + e.arrival[0] + (x - link.arrival[0]) * k,
-                                            dy + e.arrival[1] + (y - link.arrival[1]) * k,
-                                            a * k,
-                                            b * k,
-                                        ];
-                                        if inside(e, p) {
-                                            visible.push(p)
-                                        }
-                                    }
-                                }
+                                window = window::preview(
+                                    &child,
+                                    self.pid,
+                                    e,
+                                    site.inverse().trans,
+                                    &feed,
+                                    self.moving.get(),
+                                );
                             }
-                            shapes = Some(visible);
+                            shapes = Some(if window.is_some() {
+                                Vec::new()
+                            } else {
+                                ws.preview
+                                    .iter()
+                                    .copied()
+                                    .filter(|p| inside(e, *p))
+                                    .take(64)
+                                    .collect()
+                            });
                         } else if e.target == "square" {
                             shapes = Some(Vec::new())
                         }
@@ -426,10 +399,14 @@ impl Surface {
                     }
                 }
             }
+            if shapes.is_some() {
+                openings += 1;
+            }
             frames.push(Frame {
                 index,
                 site,
                 shapes,
+                window,
             });
         }
         drop(s);

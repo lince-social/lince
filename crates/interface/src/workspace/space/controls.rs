@@ -1290,6 +1290,20 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             "Offline · saved tiles and bundled regions"
         },
     );
+    look::label(
+        w,
+        panel,
+        12.,
+        SUB,
+        &format!(
+            "Loaded {} · cancelled {} · retries {}\nDecoded {:.1} MB · peak {:.1} MB · 64 MB limit",
+            info.completed,
+            info.cancelled,
+            info.retries,
+            info.resident() as f64 / 1048576.,
+            info.peak as f64 / 1048576.
+        ),
+    );
     for survey in &g.surveys {
         look::label(
             w,

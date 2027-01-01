@@ -38,6 +38,7 @@ pub(super) struct Sources(
     pub tokio::runtime::Handle,
     pub RefCell<Option<lince_map::Settings>>,
     Tiles,
+    Arc<tokio::sync::Semaphore>,
 );
 
 pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle) {
@@ -47,6 +48,7 @@ pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle
         runtime.clone(),
         RefCell::default(),
         Tiles::default(),
+        Arc::new(tokio::sync::Semaphore::new(4)),
     )));
     let poster = w.poster();
     let task = runtime.spawn(async move {
@@ -60,13 +62,27 @@ pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle
                 if revision != *src.0.changes().borrow() {
                     return;
                 }
-                *src.2.borrow_mut() = result.as_ref().ok().cloned();
-                src.3.0.borrow_mut().clear();
+                let previous = src.2.replace(result.as_ref().ok().cloned());
+                let changed = !previous
+                    .as_ref()
+                    .zip(result.as_ref().ok())
+                    .is_some_and(|(a, b)| {
+                        a.local_directory == b.local_directory
+                            && a.archives == b.archives
+                            && a.server == b.server
+                            && a.dataset_version == b.dataset_version
+                            && a.max_zoom == b.max_zoom
+                    });
+                if changed {
+                    src.3.0.borrow_mut().clear();
+                }
                 if let Some(all) = w.ext::<Surfaces>() {
                     for h in all.mounted.borrow().iter() {
                         let mut map = h.earth.borrow_mut();
                         map.set_online(result.as_ref().is_ok_and(|s| s.online));
-                        map.cache.clear();
+                        if changed {
+                            map.cache.clear();
+                        }
                         if let Err(e) = &result {
                             map.status = e.to_string();
                         }
@@ -282,12 +298,17 @@ pub(super) struct Map {
     pub live: u32,
     style: Style,
     clock: u64,
+    weights: HashMap<Key, usize>,
     pub range: f64,
     pub online: bool,
     pub city_mix: u8,
     source_max: Option<u8>,
     pub status: String,
     pub coverage: String,
+    pub completed: u64,
+    pub cancelled: u64,
+    pub retries: u64,
+    pub peak: usize,
 }
 impl Drop for Map {
     fn drop(&mut self) {
@@ -317,7 +338,29 @@ fn shrink(source: &[u32]) -> Arc<[u32]> {
     result.into()
 }
 
+const RESIDENT: usize = 64 * 1024 * 1024;
+
 impl Data {
+    fn bytes(&self) -> usize {
+        use std::mem::size_of_val;
+        size_of_val(self.pixels.as_ref())
+            + self
+                .smaller
+                .iter()
+                .map(|a| size_of_val(a.as_ref()))
+                .sum::<usize>()
+            + size_of_val(&self.heights[..])
+            + size_of_val(&self.mesh.vertices[..])
+            + size_of_val(&self.mesh.indices[..])
+            + size_of_val(&self.labels[..])
+            + self.labels.iter().map(|s| s.name.len()).sum::<usize>()
+            + size_of_val(&self.outlines[..])
+            + self
+                .outlines
+                .iter()
+                .map(|s| size_of_val(&s.path[..]))
+                .sum::<usize>()
+    }
     fn decode(key: Key, tile: Tile, bytes: &[u8]) -> Result<Self, String> {
         let mut data = Self::read(key, tile, bytes)?;
         if !data.pixels.is_empty() {
@@ -631,6 +674,7 @@ impl Map {
 
     pub fn set_online(&mut self, online: bool) {
         self.pause();
+        self.weights.clear();
         self.misses.clear();
         self.attempts.clear();
         self.retry = None;
@@ -752,6 +796,30 @@ impl Map {
         }
     }
 
+    pub fn resident(&self) -> usize {
+        self.cache.values().map(|(v, _, _)| v.bytes()).sum()
+    }
+
+    fn reclaim(&mut self) {
+        let mut bytes = self.resident();
+        if self.cache.len() > 144 || bytes > RESIDENT {
+            let mut by_age: Vec<_> = self
+                .cache
+                .iter()
+                .map(|(&k, (v, stamp, _))| (*stamp, k, v.bytes()))
+                .collect();
+            by_age.sort_unstable_by_key(|&(stamp, _, _)| stamp);
+            for (_, k, size) in by_age {
+                if self.cache.len() <= 144 && bytes <= RESIDENT {
+                    break;
+                }
+                self.cache.remove(&k);
+                bytes -= size;
+            }
+        }
+        self.peak = self.peak.max(bytes);
+    }
+
     fn demand(&mut self, plan: &Plan, globe: &Globe) -> Vec<Key> {
         let mut out = vec![];
         let mut seen = HashSet::new();
@@ -796,6 +864,22 @@ impl Map {
             }
         }
         out.truncate(112);
+        self.weights.retain(|k, _| seen.contains(k));
+        let mut budget = RESIDENT;
+        for (i, k) in out.iter().enumerate() {
+            let cost = if let Some((d, _, _)) = self.cache.get(k) {
+                let bytes = d.bytes();
+                self.weights.insert(*k, bytes);
+                bytes
+            } else {
+                self.weights.get(k).copied().unwrap_or(0)
+            };
+            if cost > budget {
+                out.truncate(i);
+                break;
+            }
+            budget -= cost;
+        }
         out
     }
 }
@@ -866,6 +950,7 @@ impl Surface {
         map.composites
             .borrow_mut()
             .retain(|p, _| plan.patches.contains(p));
+        let waiting = map.waiting.len();
         map.waiting.retain(|key, (_, handle)| {
             if !wanted.contains(key) {
                 handle.abort();
@@ -874,6 +959,8 @@ impl Surface {
                 true
             }
         });
+        let cancelled = waiting - map.waiting.len();
+        map.cancelled += cancelled as u64;
         let now = Instant::now();
         map.misses
             .retain(|key, until| wanted.contains(key) && (!online || *until > now));
@@ -905,20 +992,25 @@ impl Surface {
                 pending.push(key)
             }
         }
-        while map.cache.len() > 144 {
-            let Some(key) = map.cache.iter().min_by_key(|(_, x)| x.1).map(|(&k, _)| k) else {
-                break;
-            };
-            map.cache.remove(&key);
-        }
+        map.reclaim();
         for key in pending.into_iter().take(4 - map.waiting.len()) {
             let maps = src.0.clone();
             let poster = w.poster();
             let item = self.item;
             let request = src.3.request(key);
+            let admission = src.4.clone();
+            if map.attempts.contains_key(&key) {
+                map.retries += 1;
+            }
             let task = src.1.spawn(async move {
                 let result = request
-                    .get_or_init(|| async move { load(maps, key, online).await.map(Arc::new) })
+                    .get_or_init(|| async move {
+                        let _permit = admission
+                            .acquire_owned()
+                            .await
+                            .map_err(|_| Arc::<str>::from("Map service closed"))?;
+                        load(maps, key, online).await.map(Arc::new)
+                    })
                     .await
                     .clone();
                 poster.post(move |w| {
@@ -945,6 +1037,7 @@ impl Surface {
                     m.waiting.remove(&key);
                     match result {
                         Ok(data) => {
+                            m.completed += 1;
                             let clock = m.clock;
                             m.cache.insert(key, (data, clock, request));
                             m.attempts.remove(&key);

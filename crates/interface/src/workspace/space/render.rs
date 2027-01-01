@@ -739,6 +739,9 @@ fn clip_face(points: &mut [V; 8], length: usize, plane: V) -> usize {
     count
 }
 
+const MAP_BIAS: f64 = 0.0004;
+const MAP_BIAS_LIMIT: f64 = 0.001;
+
 fn drape(
     base: &[Vertex],
     columns: &[f64],
@@ -750,13 +753,12 @@ fn drape(
 ) -> bool {
     let mut remaining = 12000usize;
     let mut previous = None;
-    let mut bias = 0.000004;
+    let mut bias = MAP_BIAS;
     let mut polygon = [V::ZERO; 8];
     for t in mesh.indices.chunks_exact(3) {
         let colour = mesh.vertices[t[0] as usize].1;
-        if previous != Some(colour) {
-            bias += 0.000001;
-            previous = Some(colour);
+        if previous.replace(colour).is_some_and(|c| c != colour) {
+            bias = (bias + 0.00004).min(MAP_BIAS_LIMIT);
         }
         let uv = [t[0], t[1], t[2]].map(|id| {
             let [u, v] = mesh.vertices[id as usize].0;
@@ -1214,7 +1216,8 @@ fn earth_mesh(
             };
             let start = details.len() as u32;
             let colour = if l.symbol { map.theme[2] } else { map.theme[1] } | 0xff000000;
-            let bias = (0.06 * size).clamp(0.044, 3.0) / p.length();
+            let bias =
+                ((0.06 * size).clamp(0.044, 3.0) / p.length()).max(MAP_BIAS_LIMIT + MAP_BIAS);
             for &([u, v], _) in &text.vertices {
                 let xy = site(u as f64 * size / metre, v as f64 * size / metre);
                 let Some(ground) = surface(xy) else {
@@ -1442,8 +1445,8 @@ fn a_vector_crossing_a_ridge_follows_the_ground_and_falls_back_as_one_patch() {
     assert!(points.iter().any(|v| v.pos[2] > 0.99));
     let mut area = 0.;
     for t in faces.chunks_exact(6) {
-        let [a, b, c] =
-            [t[0], t[1], t[2]].map(|i| V::from_array(points[i as usize].pos.map(f64::from)));
+        let [a, b, c] = [t[0], t[1], t[2]]
+            .map(|i| V::from_array(points[i as usize].pos.map(f64::from)) / (1. - MAP_BIAS));
         area += (b - a).cross(c - a).z.abs() * 0.5;
         let p = (a + b + c) / 3.;
         assert!((p.z - (1. - (2. * p.x - 1.).abs())).abs() < 0.0001);

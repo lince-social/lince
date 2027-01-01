@@ -20,6 +20,8 @@ settle 1.4
 snapshot "approach"
 hover button "Show controls"
 wait for button "Fly"
+hover button "Fly"
+settle 0.35
 place "Time Castle"
 wait for group "Time Castle"
 settle 0.6
@@ -27,7 +29,7 @@ snapshot "clock"
 click button "Fly"
 settle 0.5
 press Space
-sleep 0.9
+sleep 0.25
 release Space
 settle 0.4
 snapshot "clock-from-above"

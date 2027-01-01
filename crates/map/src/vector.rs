@@ -140,6 +140,20 @@ pub fn label_position(
 }
 
 impl Mesh {
+    pub(crate) fn detail(self, pixels: &[u32]) -> Self {
+        if let Some(&c) = pixels.first()
+            && !self.indices.is_empty()
+            && self
+                .indices
+                .iter()
+                .all(|&i| self.vertices[i as usize].1 == c)
+            && pixels.iter().all(|&p| p == c)
+        {
+            return Self::default();
+        }
+        self
+    }
+
     pub(crate) fn clipped(mut self) -> Self {
         let inside = |p: [f32; 2]| p.into_iter().all(|v| (0.0..=256.0).contains(&v));
         if self.vertices.iter().all(|&(p, _)| inside(p)) {
@@ -354,6 +368,19 @@ pub fn lettering(name: &str) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn solid_water_has_only_one_surface_and_subpixel_features_survive() {
+        let tile = |c| Mesh {
+            vertices: vec![([0., 0.], c), ([256., 0.], c), ([256., 256.], c)],
+            indices: vec![0, 1, 2],
+        };
+        let water = 0xff754624;
+        let pixels = [water; 4];
+        assert!(tile(water).detail(&pixels).indices.is_empty());
+        assert_eq!(tile(1).detail(&pixels).indices.len(), 3);
+        assert_eq!(tile(water).detail(&[water, 1]).indices.len(), 3);
+    }
+
     #[test]
     fn strokes_are_cut_at_the_true_crossing_of_each_tile_edge() {
         let mesh = Mesh {

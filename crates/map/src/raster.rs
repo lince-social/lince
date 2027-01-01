@@ -269,17 +269,22 @@ impl Frame {
         }
         let stroke_scale = 2_f32.powi(i32::from(tile.z + detail) - 15).clamp(0.5, 8.);
         frame.paint_features(tile, source, layers, stroke_scale)?;
-        let pixels = frame
+        let pixels: Arc<[u32]> = frame
             .image
             .data()
             .chunks_exact(4)
             .map(|c| u32::from_le_bytes([c[0], c[1], c[2], 255]))
             .collect();
         Ok(crate::vector::Ground {
+            mesh: frame
+                .vector
+                .take()
+                .unwrap_or_default()
+                .clipped()
+                .detail(&pixels),
             pixels,
             labels: std::mem::take(&mut frame.labels),
             outlines: std::mem::take(&mut frame.outlines),
-            mesh: frame.vector.take().unwrap_or_default().clipped(),
         })
     }
 

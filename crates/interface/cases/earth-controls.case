@@ -1,0 +1,25 @@
+case ordinary_narrow
+tags workspace
+output 860x1600 scale 2
+timeout 70
+patience 10
+data "ordinary-narrow"
+
+hover button "Show controls"
+wait for button "2D / 3D"
+settle 0.5
+snapshot "plan"
+click button "2D / 3D"
+wait for button "Fly"
+settle 0.75
+expect button "Edit mode" painted
+expect button "Walk" painted
+expect button "Fly" painted
+expect button "Orbit" painted
+snapshot "movement"
+click button "Walk"
+click button "Fly"
+click button "2D / 3D"
+wait gone button "Walk"
+expect button "Edit mode" painted
+tree

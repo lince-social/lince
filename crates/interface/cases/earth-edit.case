@@ -31,8 +31,10 @@ settle 0.5
 snapshot "moved"
 key Delete
 wait gone group "Time Castle"
+settle 0.45
 snapshot "removed"
 key Ctrl+Z
 wait for group "Time Castle"
+settle 0.45
 snapshot "undo"
 tree

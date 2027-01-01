@@ -1,0 +1,39 @@
+case ordinary_clock
+tags workspace
+output 1600x1000
+timeout 90
+patience 15
+data "ordinary-clock-workspace"
+
+place "Time Castle"
+wait for group "Time Castle"
+settle 0.5
+snapshot "plan"
+hover button "Show controls"
+click button "2D / 3D"
+settle 0.6
+wait for button "Fly"
+snapshot "spatial"
+click button "Fly"
+settle 0.3
+press S
+sleep 0.45
+release S
+settle 0.45
+snapshot "retreat"
+click button "2D / 3D"
+edit on
+wait for group "Edit panel"
+settle 0.4
+click group "Time Castle"
+settle 0.4
+snapshot "selected"
+key Delete
+wait gone group "Time Castle"
+settle 0.45
+snapshot "deleted"
+key Ctrl+Z
+wait for group "Time Castle"
+settle 0.45
+snapshot "undo"
+tree

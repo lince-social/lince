@@ -173,26 +173,56 @@ pub fn toolbar(model: Rc<Model>, workspace: u8, bell: Option<Bell>) -> Builder {
         let grouped = w.memo(move |w| !watched.toolbar_split(w, workspace));
         let (model, bell) = (model.clone(), bell.clone());
         w.effect(move |w| {
-            if w.read(grouped) {
-                w.untrack(|w| strip(w, row, item, &model, workspace, bell.as_ref()));
-            } else {
-                let spatial = model.is_spatial(w, workspace);
+            let grouped = w.read(grouped);
+            let (buttons, base) = w.untrack(|w| {
+                if grouped {
+                    strip(w, row, item, &model, workspace, bell.as_ref())
+                } else {
+                    (row, EDIT_W + 2. * PAD + voice_width(w))
+                }
+            });
+            let layout = model.clone();
+            let arrangement = w.memo(move |w| {
+                let spatial = layout.is_spatial(w, workspace);
+                let width = w.item_size(item)[0];
+                (
+                    spatial,
+                    spatial && width > 0. && width < base + COMPACT_TRAVEL,
+                )
+            });
+            let layout = model.clone();
+            w.effect(move |w| {
+                let (spatial, stacked) = w.read(arrangement);
                 w.untrack(|w| {
-                    let base = EDIT_W + 2. * PAD + voice_width(w);
-                    w.control_size(
-                        item,
-                        [base + if spatial { TRAVEL_WIDTH } else { 0. }, ROW_H],
-                    );
+                    let width = base + if spatial { TRAVEL_WIDTH } else { 0. };
+                    w.control_size(item, [width, if stacked { 2. * ROW_H } else { ROW_H }]);
                     if spatial {
-                        spatial_controls(w, row, item, workspace, &model, base);
+                        let (target, before) = if stacked {
+                            let target = w.node(
+                                root,
+                                NodeKind::Box,
+                                LayoutStyle::row()
+                                    .w(Sizing::Fill(1.0))
+                                    .h(Sizing::Fixed(ROW_H))
+                                    .pad(PAD)
+                                    .gap(GAP)
+                                    .align(Align::End, Align::Centre),
+                                Visual::NONE,
+                            );
+                            (target, PAD * 2.)
+                        } else {
+                            (buttons, base)
+                        };
+                        spatial_controls(w, target, item, workspace, &layout, before);
                     }
                 });
-            }
+            });
         });
     })
 }
 
 const TRAVEL_WIDTH: f32 = 396.;
+const COMPACT_TRAVEL: f32 = 264.;
 
 fn voice_width(w: &World) -> f32 {
     if w.ext::<VoiceIndicator>().is_some() {
@@ -295,7 +325,7 @@ fn strip(
     model: &Rc<Model>,
     workspace: u8,
     bell: Option<&Bell>,
-) {
+) -> (NodeIdx, f32) {
     let strip = w.node(
         row,
         NodeKind::Scroll,
@@ -325,19 +355,7 @@ fn strip(
         w.rows.handlers.entry(button).or_default().wheel = Some(wheel);
     }
     let base = SIZE[0] + voice_width(w) - if bell.is_some() { 0. } else { CONTROL_H + GAP };
-    let m = model.clone();
-    w.effect(move |w| {
-        let spatial = m.is_spatial(w, workspace);
-        w.untrack(|w| {
-            w.control_size(
-                item,
-                [base + if spatial { TRAVEL_WIDTH } else { 0. }, ROW_H],
-            );
-            if spatial {
-                spatial_controls(w, strip, item, workspace, &m, base);
-            }
-        });
-    });
+    (strip, base)
 }
 
 pub fn standalone(

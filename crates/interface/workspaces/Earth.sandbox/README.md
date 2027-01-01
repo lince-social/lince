@@ -4,9 +4,9 @@ A fresh interactive desktop starts on foot at the Stonehenge coordinates in Eart
 
 ## First walk
 
-1. Reveal **Earth settings** in the top-right corner to see coordinates, clearance and source credits. The starting point is at the Stonehenge coordinates. The bundled data does not contain a surveyed monument model.
+1. The top-right corner shows map credits for six seconds when Earth opens. Move the pointer back to that corner or focus **Earth settings** for coordinates, clearance, credits and license links. The starting point is at the Stonehenge coordinates. The bundled data does not contain a surveyed monument model.
 2. Walk through the doorway, click its label or face it and press **F**. In Square, select **Return to Earth**. The return control sits at the arrival point. The initial link uses workspace IDs. A separately imported copy resolves the name Square on first entry and can create it if missing.
-3. Reveal the bottom-left controls to switch between **Walk**, **Fly** and **Orbit** in 3D. Double-tap Space to switch between walking and flying. Space jumps on foot and climbs in flight. Q descends. Double-tap and hold forward to sprint, or hold Shift.
+3. Reveal the bottom-left controls to switch between **Walk**, **Fly** and **Orbit** in 3D. Double-tap Space to switch between walking and flying. Space jumps on foot and climbs in flight. Q descends. Double-tap and hold forward to sprint, or hold Shift. On a narrow screen the movement group wraps onto its own row.
 4. Open **Earth settings → Layers** for **Adaptive**, **Terrain** or **City**, elevation, map features, fog and view distance. Go to **Porto Alegre**, **Stonehenge**, **Alps** or a latitude and longitude. Leave **Clearance m** empty for an orbit, enter 1.68 to walk or enter a greater distance to fly that many metres above the ground. To check the Porto Alegre streets from low flight enter `-30.03368`, `-51.15939` and `4`.
 5. Choose **Street** to raise the display limit to z18. City detail above z14 comes from drawing smaller areas of the same vector tiles. Imagery and heights have a z12 ceiling. **Enable visible downloads** sets the shared Map network preference. **Use local data only** turns it off. The panel lists cache limits and the tile hosts that can learn which region you are viewing. Offline coverage is limited to the [samples](../../../map/data/earth/README.md) and local data.
 6. In **Layers**, choose **Streets** or **Photo** and click the ground to change a patch. **Raise** and **Dig** change height. **Tunnel** cuts a sloping passage under a solid roof. Set the heading before placing it. Its radius ranges from 12 to 48 m and each workspace supports 16 passages. **Undo last stroke** removes the last brush action. **Floor · Topology editor** opens the existing floor tools. Their origin is the workspace’s `floor_origin`, in latitude and longitude. One hundred floor units correspond to one metre.
@@ -16,7 +16,7 @@ A fresh interactive desktop starts on foot at the Stonehenge coordinates in Eart
 
 Open **Earth settings → Layers** to choose which of **Roads**, **Photos** and **Heights** may download. These switches affect Earth requests. The Map Castle still manages the vector server, saved regions and archives. Use **Metered** to limit new requests to z12 for roads and z9 for imagery and relief. It is a manual setting. Saved, bundled and cached tiles can still show finer detail. **Use local data only** takes precedence.
 
-The download controls apply to Earth views on this desktop. The selected style, layers, fog, view distance, alignment, speed, look sensitivity and preview preference follow the visitor. A change to ground elevation, a painted patch, an authored room or an entrance edits the workspace.
+View distance has Auto, 500 m, 5 km, 25 km and 100 km settings. Fog starts off. Enabling it changes the appearance without changing the download range. A high camera keeps enough coverage to reach the ground. The download controls apply to Earth views on this desktop. The selected style, map features, fog, view distance, alignment, speed, look sensitivity and preview preference follow the visitor. A change to ground elevation, a painted patch, an authored room or an entrance edits the workspace.
 
 ## Place a Sand
 
@@ -46,7 +46,7 @@ The older [Universe](previews/universe.png) and [millimetre](previews/reopened.p
 
 ## Native checks
 
-The [Square round trip](../../cases/scale-portal.case) exercises the nearby entrance and the two Porto Alegre styles. The [geographic replay](../../cases/earth-regions.case) uses four typed destinations including a 7.8 km descent and a low pass beyond the sample area. The [clock](../../cases/earth-placement.case), [edit and undo](../../cases/earth-edit.case) and [flight](../../cases/earth-taps.case) replays exercise the ordinary workspace tools.
+The [Square round trip](../../cases/scale-portal.case) exercises the nearby entrance and the two Porto Alegre styles. The [orbit replay](../../cases/earth-orbit.case) follows the same Earth from the global view through South America, Brazil and Rio Grande do Sul to Porto Alegre. The [geographic replay](../../cases/earth-regions.case) visits four typed destinations including a 7.8 km descent and a low pass beyond the sample area. It then compares two ranges and fog settings in the Alps. The [surface replay](../../cases/earth-brush.case) paints a 1 km photo patch across Porto Alegre, raises the terrain and checks the undo controls for both changes. The [clock](../../cases/earth-placement.case), [edit and undo](../../cases/earth-edit.case) and [flight](../../cases/earth-taps.case) replays exercise the ordinary workspace tools. The [flat workspace](../../cases/earth-ordinary.case) and [narrow toolbar](../../cases/earth-controls.case) cases run the same controls away from Earth.
 
 ## Authoring
 

@@ -14,7 +14,7 @@ Choose a preset for its guide and captures. **Plan** opens the tasks below. The 
 
 | Preset | First action and result | Two ways to go deeper | Workflows |
 | --- | --- | --- | --- |
-| 1 · [Earth](../../crates/interface/workspaces/Scale.sandbox/README.md) · [Plan](#preset-scale) | Fly to the 1 mm mark and return after a detour to the Sun | Change reference frames and orbits · Edit destinations and local landmarks | 02, 10, 11, 35 |
+| 1 · [Earth](../../crates/interface/workspaces/Earth.sandbox/README.md) · [Plan](#preset-scale) | Fly to the 1 mm mark and return after a detour to the Sun | Change reference frames and orbits · Edit destinations and local landmarks | 02, 10, 11, 35 |
 | 2 · [Geist](../../crates/interface/workspaces/Geist.sandbox/README.md) · [Plan](#preset-geist) | Teach a pendulum, then test it against the rule | Change the environment · Decide when to abstain | 24–28, 55 |
 | 3 · [Ailuros](../../crates/interface/workspaces/Ailuros.sandbox/README.md) · [Plan](#preset-ailuros) | Fix one wire and watch the pin, scope and lamp agree | Route the board · Repair a rover | 03, 12–23 |
 | 4 · [Village](../../crates/interface/workspaces/Village.sandbox/README.md) · [Plan](#preset-village) | Widen a door on a plan and walk through it | Register a site survey · Build across a valley | 04–09, 64, 65 |
@@ -106,7 +106,7 @@ Find an entire working example beside Sands and Castles. Choose a Lince preset, 
 
 ## Earth — From the cosmic web to a millimetre
 
-The current package is [Scale.sandbox](../../crates/interface/workspaces/Scale.sandbox/README.md). [Earth](earth.md) is the planned name. The bundled scene still uses illustrative geography and orbital positions.
+The [Earth sandbox](../../crates/interface/workspaces/Earth.sandbox/README.md) opens at Stonehenge. The globe uses NASA photography and can stream mapped streets, imagery and elevations. The astronomy tour uses illustrative orbital phases and a separate model of the studio at Redenção.
 
 **Planned first action.** Reveal destinations and the scale ruler in the top-right Earth component. Fly from the cosmic web to Porto Alegre, walk through the door and inspect the 40 mm ball. Save a view on the middle inlay, visit the Sun and return.
 
@@ -656,7 +656,7 @@ Start with the light off. Try the first action and choose **Next stop**. **Take 
 
 ### 02 · Earth — From the Observable Universe to a Millimetre
 
-The [bundled preset](../../crates/interface/workspaces/Scale.sandbox/README.md) is available. See [Earth in Rust](#scale-native) for the proposed Earth workspace, map streaming, world pins, physical interactions and portals.
+The [bundled preset](../../crates/interface/workspaces/Earth.sandbox/README.md) is available. See [Earth in Rust](#scale-native) for the native workspace, map streaming, world pins, physical interactions and portals.
 
 - [x] [Package the preset and its assets](#scale-package). Review and import a fresh private copy that survives removal of the source.
 - [ ] [Support local frames, working planes and optional grids](#scale-frames). Keep flat canvases working and space free of a universal floor.
@@ -673,8 +673,8 @@ This expands the original Earth proposal, from orbit to the front door. Explore 
 
 #### Build the portable preset
 
-- [x] Ship [Scale.sandbox](../../crates/interface/workspaces/Scale.sandbox/README.md) with Lince. The [definition](../../crates/interface/workspaces/Scale.sandbox/Workspace.lingua) sits at the root of the package.
-- [x] Ship the astronomy, geography, terrain, models, materials, inline land texture and sample Records inside the [definition](../../crates/interface/workspaces/Scale.sandbox/Workspace.lingua). Include a preview, units and [credits](../../crates/interface/workspaces/Scale.sandbox/README.md).
+- [x] Ship [Earth.sandbox](../../crates/interface/workspaces/Earth.sandbox/README.md) with Lince. The [definition](../../crates/interface/workspaces/Earth.sandbox/Workspace.lingua) sits at the root of the package.
+- [x] Ship the astronomy, geography, terrain, models, materials, inline land texture and sample Records inside the [definition](../../crates/interface/workspaces/Earth.sandbox/Workspace.lingua). Include a preview, units and [credits](../../crates/interface/workspaces/Earth.sandbox/README.md).
 - [ ] Identify the source, units, date and coverage of each dataset. Mark illustrative geometry and the example home so people can distinguish them from surveyed features.
 - [x] Review the package in the ordinary [Workspace importer](../../crates/interface/src/workspace/config/import.rs). Use **Create private copy** to import or cancel to return to the original canvas.
 - [x] Give local objects and sample Records fresh identities. [Compare two imports](../../crates/nucleus/tests/space_workspace.rs) and verify parent links, destinations and the shared counter.
@@ -738,34 +738,34 @@ This expands the original Earth proposal, from orbit to the front door. Explore 
 
 #### Earth in Rust · Shared controls, world pins and portals
 
-[Native refactor plan](earth.md) · [Shared ground](earth.md#merge-the-floor-editor-into-earth) · [Transfer routes](earth.md#a-journey-with-two-views) · [Cross-organ portals](earth.md#position-areas-across-workspaces-and-organs) · [Performance checks](earth.md#performance-contract)
+[Desktop guide](../../crates/interface/workspaces/Earth.sandbox/README.md) · [Shared ground](../../crates/stage/src/stage/spatial/surface.rs) · [Transfer routes](../../crates/interface/src/workspace/space/journey.rs) · [Portals](../../crates/interface/src/workspace/space/portal.rs) · [Release probe](../../crates/stage/tests/gated_gpu/scale/earth_trip.rs)
 
 **First visit.** Open Earth in 3D on foot at Stonehenge, facing the site with a nearby entrance to Square. Walk there and back, place a room, push its door and roll the ball. Fly to Porto Alegre and watch photography give way to mapped streets as you approach a block. Come back to the same door. Keep **Observable Universe** as a destination for the existing guided tour. On later visits restore the saved view.
 
 [Browser demo](../facade/index.html) · [Controls and limits](../facade/README.md) · [Source credits](../facade/SOURCES.md) · [Interaction plan](../facade/PLAN.md) · [Browser checks](../facade/smoke.cjs)
 
-See [what runs in Rust](earth.md#what-runs-in-rust) and the [native walkthrough](../../crates/interface/workspaces/Scale.sandbox/README.md). The unchecked items below remain end-to-end acceptance goals, including cases that already have partial native coverage. The browser demonstrates the experience, including a deliberately small room experiment. Use the results below to evaluate native designs. The browser's tile tree, storage format, renderer and contact calculations can all change.
+The [Stage camera](../../crates/stage/src/stage/spatial/camera.rs) owns navigation. Earth contributes [geographic conversions](../../crates/interface/src/workspace/space/frame.rs), terrain and [map detail](../../crates/interface/src/workspace/space/earth.rs). Ordinary Sands use the same placement and edit tools in both views. The browser remains a visual reference. Open checks include scenarios that still need coverage beyond the native replays.
 
 ##### Make the world the workspace
 
-- [ ] Extend [Environment](../../crates/nucleus/src/canvas/declaration/environment.rs) and [Space](../../crates/nucleus/src/canvas/declaration/space.rs) with a named spatial frame, arrival pose, surface sources, edit layers, anchors and entrances. Keep the seed locations in [Scale.sandbox](../../crates/interface/workspaces/Scale.sandbox/README.md). Let other workspaces use a plane, another body or open space.
-- [ ] Use the [same Stage camera](../../crates/stage/src/stage/spatial/camera.rs), coordinates, input, placement, editing, depth and picking for every workspace. Give Earth a curved ground surface. Project the same Sands from above in 2D. Dragging the planet must never uncover a flat desktop or move a rectangular map window. The grid belongs to Square.
+- [ ] Extend [Environment](../../crates/nucleus/src/canvas/declaration/environment.rs) and [Space](../../crates/nucleus/src/canvas/declaration/space.rs) with a named spatial frame, arrival pose, surface sources, edit layers, anchors and entrances. Keep the seed locations in [Earth.sandbox](../../crates/interface/workspaces/Earth.sandbox/README.md). Let other workspaces use a plane, another body or open space.
+- [x] Use the [same Stage camera](../../crates/stage/src/stage/spatial/camera.rs), coordinates, input, placement, editing, depth and picking for every workspace. Give Earth a curved ground surface. Project the same Sands from above in 2D. Dragging the planet must never uncover a flat desktop or move a rectangular map window. The grid belongs to Square.
 - [ ] Connect Earth to the [frame hierarchy](../../crates/world/src/scale/frame.rs). Record body, coordinates, units, horizontal and vertical references and orientation. Use a local tangent frame for drawing, placement and physics. Rebase without moving an anchor, changing velocity or introducing a contact impulse. Test the date line, poles, a trip through space and the [millimetre mark](#scale-precision).
 - [ ] Support a smooth sphere and a registered ellipsoid. The demo sphere has a radius of 6,371,008.8 m. Its Stonehenge origin is 51.1789° N, 1.8262° W. In a local frame X points east, Z south and Y up. Distinguish absolute elevation from clearance above the floor in every coordinate editor.
 
 ##### Shared movement and the Earth component
 
-The [Earth checklist](earth.md#controls-and-movement) defines the shared bindings and toolbar layout. The [Earth component](earth.md#earth-component) owns geographic settings and readings.
+The [toolbar](../../crates/workspace/src/toolbar.rs) and [Stage input](../../crates/stage/src/input/camera3d.rs) are shared. The [Earth component](../../crates/interface/src/workspace/space/controls.rs) owns geographic settings and readings.
 
-- [ ] Preserve the bottom-left controls in their original order. Append Walk and Fly on the right in every 3D workspace and size the strip to fit.
-- [ ] Double-tap Space to switch Walk and Fly. Use Space to jump in Walk and hold it to rise in Fly. Double-tap forward for fast travel in either mode.
-- [ ] Reveal Earth settings, geographic destinations, height, coordinates, coverage and licenses from the top-right corner. Keep them inside the panel.
+- [x] Preserve the bottom-left controls in their original order. Append Walk and Fly on the right in every 3D workspace and size the strip to fit.
+- [x] Double-tap Space to switch Walk and Fly. Use Space to jump in Walk and hold it to rise in Fly. Double-tap forward for fast travel in either mode.
+- [x] Reveal Earth settings, geographic destinations, height, coordinates, coverage and licenses from the top-right corner. Keep them inside the panel.
 - [ ] Keep transitions interruptible. Stop held input on blur, editing and focus changes. Give keyboard users the same actions, including precise placement and a motion-free jump. Persist preferences independently of the shared scene.
 - [ ] Give picking, camera collision, walking, physics and drawing the same surface revision. Sweep a moving body across steps, slopes, walls and thin obstacles. Handle a fast descent, a late higher or lower tile and a cold start without tunnelling, falling through a seam or launching a visitor.
 
 ##### Stream the map the camera can see
 
-- [ ] Ship a photographic globe and a small starting region. On pan, rotation, zoom, walking, flight, resize, field of view, resolution, layer change, mask edit or resume, recompute visible coverage. Include the last resting frame. A change of position at the same height must fetch newly visible detail.
+- [x] Ship a photographic globe and a small starting region. On pan, rotation, zoom, walking, flight, resize, field of view, resolution, layer change, mask edit or resume, recompute visible coverage. Include the last resting frame. A change of position at the same height must fetch newly visible detail.
 - [ ] Use [projected error](../../crates/world/src/scale/view.rs), distance, viewing angle, viewport and source limits to select detail per patch. Reject off-screen patches and those beyond the horizon or useful visibility. Give the point under the pointer or gaze and the walkable foreground priority. Refine a distant hillside only when it contributes visible pixels.
 - [ ] Save view distance and distance fog independently per visitor under Layers. Offer Auto and a ground radius from 500 m to 100 km across Walk, Fly and Orbit. Let Auto account for terrain elevation and camera clearance. Show the effective radius when an overhead view needs more coverage. Keep a coarse globe beyond it. Start with fog off. Compare the same street and mountain views at two ranges, then toggle fog without changing tile requests or revealing hidden labels.
 - [ ] Track imagery, elevation and vector coverage independently by provider, data version, projection, layer and tile address. Deduplicate requests across patches. Reuse the best cached ancestor while children download, decode and upload. Replace coverage without a hole or a sudden switch from streets to photography. Redraw cached geometry as the view tightens beyond its source resolution.
@@ -777,10 +777,10 @@ The [Earth checklist](earth.md#controls-and-movement) defines the shared binding
 
 - [ ] Merge [Floor editor effects](../../crates/interface/src/canvas_host/topology.rs), sampled terrain edits and new brushes into one surface. Confirm that a change under a road affects walking, picking, the route and ground-following items together, including after undo and restart.
 - [ ] Configure City through the [theme tokens](../../crates/presentation-models/src/tokens.rs). Check roads, footprints, water, labels, routes and contrast in both the dashboard and Earth. Switching colours should fetch no tiles or rebuild geometry.
-- [ ] **Terrain** combines imagery and elevation. **City** draws mapped water, parks, blocks and streets, with independent controls for street names, building footprints, places and symbols. Draw vector roads, names and map symbols directly on the surface. Let the user select a style or transition automatically between them. Keep the same selection and camera while switching.
+- [x] **Terrain** combines imagery and elevation. **City** draws mapped water, parks, blocks and streets, with independent controls for street names, building footprints, places and symbols. Draw vector roads, names and map symbols directly on the surface. Let the user select a style or transition automatically between them. Keep the same selection and camera while switching.
 - [ ] Keep streets, footprints, measured heights and surveyed meshes distinct. Preserve height provenance, including estimates from floor counts. Leave missing buildings or heights unknown. Accept georeferenced local meshes or photogrammetry where available. Check datum, units, date and alignment. Offer control points for registration. Choose one collision surface per location and suppress duplicate terrain or roofs.
 - [ ] Store ordered brush strokes as workspace data with geographic extent, radius, falloff, source or signed height and author. Paint City into Terrain or restore Terrain over City across tile edges. Mask labels too. Undo and redo a whole stroke, then clear the cache and reopen.
-- [ ] Keep untouched ground a thin collidable shell. Dig or raise it locally, refreshing rendering, collision, navigation and surface attachments together. Allocate volume only where [caves or overhangs](#workflow-09) require it.
+- [x] Keep untouched ground a thin collidable shell. Dig or raise it locally, refreshing rendering, collision, navigation and surface attachments together. Allocate volume only where [caves or overhangs](#workflow-09) require it.
 
 ##### Pin a house and let its contents move
 
@@ -801,7 +801,7 @@ A world pin fixes an object's pose in a named workspace frame. Ground following 
 
 - [ ] Extend [Position Areas](../../crates/workspace/src/areas/navigation.rs) with stable destinations on another organ. Test distinct preview, entry and editing rights. A visitor must be able to cross a link without permission to change it.
 - [ ] Configure reveal distance and destination extent independently. Render at most two levels through visible apertures. Stop cycles, keep the destination inactive during preview and clear every affected view on revocation.
-- [ ] Author a visible trigger volume with a source pose, radius or shape, destination workspace, arrival frame, XYZ, orientation and optional reverse link. In normal mode name the target and show its coordinates. Permit walking into the volume, clicking its label or pressing E nearby. Let each end be edited independently.
+- [ ] Author a visible trigger volume with a source pose, radius or shape, destination workspace, arrival frame, XYZ, orientation and optional reverse link. In normal mode name the target and show its coordinates. Permit walking into the volume, clicking its label or pressing F nearby. Let each end be edited independently.
 - [ ] Use [Area crossings](../../crates/dynamics/src/triggers.rs) and swept tests so a fast visitor cannot skip a thin doorway. Require an exit before rearming at arrival. Ignore accidental crossings while placing or editing. Prevent loops on overlapping return pads.
 - [ ] Resolve the target, check access and find safe ground before committing focus. Handle locked, missing, offline or obstructed destinations with the source intact. A link conveys no permissions. Confirm unfamiliar shared destinations.
 - [ ] Hand over input and camera once. Suspend local drawing, map work, motion and timers in the old workspace. Keep authorized shared services independent of the local view. Manual switching resumes a saved view. A portal uses its authored arrival.
@@ -809,7 +809,7 @@ A world pin fixes an object's pose in a named workspace frame. Ground following 
 
 ##### Native acceptance runs
 
-See the [full Earth acceptance runs](earth.md#acceptance-runs), including both workspace types and the reported Porto Alegre failures.
+The [desktop checks](../../.github/scripts/design-checks.sh) include [clock placement](../../crates/interface/cases/earth-placement.case), [editing and undo](../../crates/interface/cases/earth-edit.case), [flight controls](../../crates/interface/cases/earth-taps.case), [terrain and photo brush undo](../../crates/interface/cases/earth-brush.case), [orbital detail](../../crates/interface/cases/earth-orbit.case), [ordinary workspace parity](../../crates/interface/cases/earth-ordinary.case), [narrow controls](../../crates/interface/cases/earth-controls.case), [the portal](../../crates/interface/cases/scale-portal.case), [four Porto Alegre views](../../crates/interface/cases/earth-regions.case), [the tour](../../crates/interface/cases/scale-workspace.case) and [reopening](../../crates/interface/cases/scale-workspace-reopen.case). The [Earth tests](../../crates/interface/src/workspace/space/tests.rs) cover ground, brush and view behavior. The [map replay](../../crates/map/tests/earth_trip.rs) reports cold and warm decode costs independently of rendering.
 
 | Run | Observable result |
 | --- | --- |
@@ -1258,7 +1258,7 @@ In [Geist.sandbox](../../crates/interface/workspaces/Geist.sandbox/README.md), c
 ### 58 · Share a ride across town
 
 - [ ] Map a pickup and offer one seat on [two legs of a journey](../../crates/engine/tests/transport_journey.rs).
-- [ ] Project the [same Protein journey](earth.md#a-journey-with-two-views) in the Transfer Sand, on Earth's streets or both. Exercise ordered stops, missing legs, approximate places, routed geometry and a live marker with two viewers who have different permissions.
+- [ ] Project the [same Protein journey](../../crates/interface/workspaces/Earth.sandbox/README.md#show-a-delivery) in the Transfer Sand, on Earth's streets or both. Exercise ordered stops, missing legs, approximate places, routed geometry and a live marker with two viewers who have different permissions.
 - [ ] Book the seat for the next rider as the first gets out. Check when location sharing ends for each rider.
 
 <a id="workflow-59"></a>

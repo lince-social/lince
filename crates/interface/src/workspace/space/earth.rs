@@ -612,7 +612,7 @@ impl Plan {
             .clamp(2., s.globe.detail as f64) as u8;
         let anchor = Patch::containing(origin, z).0;
         let mut candidates = vec![(0_f64, anchor)];
-        let mut inner = None;
+        let mut inner: Option<(i64, i64)> = None;
         let mut included = HashSet::from([anchor]);
         for level in (1..=z).rev() {
             let n = 1u32 << level;
@@ -626,7 +626,7 @@ impl Plan {
                         continue;
                     }
                     if let Some((ix, iy)) = inner
-                        && (ix..ix + 2).contains(&x)
+                        && (x - ix).rem_euclid(i64::from(n)) < 2
                         && (iy..iy + 2).contains(&y)
                     {
                         continue;
@@ -1347,6 +1347,40 @@ mod tests {
             map.progress(&plan, &space.globe, &wanted),
             format!("City · z{zoom}")
         );
+    }
+
+    #[test]
+    fn orbital_rings_never_draw_a_wrapped_parent_over_its_children() {
+        let space = super::super::tests::sample();
+        let mut v = space.camera.clone().unwrap();
+        v.node = space.nodes.iter().position(|n| !n.land.is_empty()).unwrap();
+        v.travel = Travel::Fly;
+        for [lat, lon, height] in [
+            [-18., -55., 4_400_000.],
+            [0., 179.99999, 5_800_000.],
+            [0., -179.99999, 5_800_000.],
+            [64., -170., 2_500_000.],
+            [-64., 170., 2_500_000.],
+        ] {
+            let site = navigation::surface(&space.nodes[v.node], [lat, lon, height]);
+            let rot = site.rot * navigation::angles([80., 0., 0.]);
+            navigation::set_rotation(&mut v, rot);
+            v.offset = (site.trans - rot.rotate(V::Z) * v.distance).to_array();
+            let plan = Plan::above(&space, &v, 1.6, 0., 1200.).unwrap();
+            assert!(!plan.patches.is_empty());
+            let mut seen = HashSet::new();
+            for &tile in &plan.patches {
+                assert!(seen.insert(tile));
+            }
+            for &tile in &plan.patches {
+                for z in 1..tile.z {
+                    assert!(
+                        !seen.contains(&tile.parent(z)),
+                        "{lat}, {lon} {tile:?} overlaps z{z}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

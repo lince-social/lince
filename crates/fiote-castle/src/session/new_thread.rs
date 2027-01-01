@@ -1124,15 +1124,19 @@ fn first_message(
         .map(String::as_str)
         .collect();
     let roster = array(&s["fiotes"]);
-    for f in roster {
-        let id = text(f, "record");
-        let title = text(f, "title");
-        if references.contains(id)
-            || (!title.is_empty()
-                && references.contains(title)
-                && roster.iter().filter(|a| text(a, "title") == title).count() == 1)
+    for reference in references {
+        if let Some(f) = roster
+            .iter()
+            .find(|f| text(f, "record") == reference || text(f, "slug") == reference)
         {
-            targets.push(id);
+            targets.push(text(f, "record"));
+        } else {
+            let mut named = roster.iter().filter(|f| text(f, "title") == reference);
+            if let Some(f) = named.next()
+                && named.next().is_none()
+            {
+                targets.push(text(f, "record"));
+            }
         }
     }
     if fresh.automatic && targets.is_empty() {
@@ -1901,7 +1905,7 @@ mod tests {
         let dashboard = json!({
             "intake": {"record":"intake"},
             "fiotes": [
-                {"record":"design","dashboard":{"ready":false}},
+                {"record":"design","slug":"studio","dashboard":{"ready":false}},
                 {"record":"intake","dashboard":{"ready":false}},
                 {"record":"local","dashboard":{"ready":true}}
             ]
@@ -1926,6 +1930,10 @@ mod tests {
             Connect("intake".into())
         );
 
+        assert_eq!(
+            super::first_message(&draft, &empty, selected, &BTreeSet::from(["local".into()])),
+            Send
+        );
         draft.automatic = false;
         draft.to = vec!["design".into()];
         assert_eq!(
@@ -1939,7 +1947,7 @@ mod tests {
         );
         draft.mentioned.insert("design".into());
         assert_eq!(first_message(&draft, &empty, selected), Send);
-        let mentions = BTreeSet::from(["design".into()]);
+        let mentions = BTreeSet::from(["studio".into()]);
         assert_eq!(
             super::first_message(&draft, &empty, selected, &mentions),
             Connect("design".into())

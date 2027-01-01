@@ -1255,7 +1255,7 @@ impl Host {
             | Request::ThreadProject { thread, .. }
             | Request::RefreshInstructions { thread, .. }
             | Request::SessionOptions { thread, .. }
-            | Request::SessionReset { thread }
+            | Request::SessionReset { thread, .. }
             | Request::SessionSetOption { thread, .. }
             | Request::SessionDirectories { thread, .. } => Some(thread.clone()),
             _ => None,
@@ -1522,14 +1522,15 @@ impl Host {
                 self.retry_assignment(&record, &thread).await?;
                 record
             }
-            Request::SessionReset { thread } => self.reset_session(&thread).await?,
+            Request::SessionReset { thread, record } => self.reset_session(&thread, record).await?,
             Request::SessionOptions { thread, record } => {
                 self.open_session_options(&thread, record).await?
             }
             Request::SessionDirectories {
                 thread,
+                record,
                 directories,
-            } => self.set_session_directories(&thread, directories).await?,
+            } => self.set_session_directories(&thread, record, directories).await?,
             Request::SessionSetOption {
                 thread,
                 record,

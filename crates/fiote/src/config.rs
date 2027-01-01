@@ -33,6 +33,7 @@ pub enum Request {
     },
     SessionReset {
         thread: String,
+        record: Option<String>,
     },
     AgentLogout {
         record: String,
@@ -117,6 +118,7 @@ pub enum Request {
     },
     SessionDirectories {
         thread: String,
+        record: Option<String>,
         directories: Vec<PathBuf>,
     },
     SessionSetOption {
@@ -592,6 +594,8 @@ pub struct PromptSource {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FioteChoice {
     pub record: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,

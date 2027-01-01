@@ -22,6 +22,7 @@ pub(super) fn samples() -> Vec<(&'static str,Value)> {
         json!({"Delete":{"record":"agent"}}),
         json!({"Create":{"head":"Example"}}),
         json!({"InspectThread":{"thread":"thread"}}),
+        json!({"InspectParticipant":{"thread":"thread","record":"agent"}}),
         json!({"Behavior":{"record":"agent","prompt_parent":null,"run_assigned":false}}),
         json!({"WorkingDirectory":{"record":"agent","directory":"/fixture"}}),
         json!({"ProjectAccess":{"record":"agent","thread":null,"directory":"/fixture","scope":"folder","confirmed":false}}),

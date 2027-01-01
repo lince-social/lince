@@ -982,6 +982,7 @@ fn a_streamed_reply_grows_in_place_and_is_made_again_only_when_it_must() {
 
 #[derive(Default)]
 struct Asked {
+    blocked: std::cell::Cell<bool>,
     stops: std::cell::Cell<u32>,
     connects: std::cell::Cell<u32>,
     writing: std::cell::Cell<u32>,
@@ -990,6 +991,14 @@ struct Asked {
 struct FakeAgent(Rc<Asked>);
 
 impl lince_boards::threads::ThreadAgent for FakeAgent {
+    fn allow_send(
+        &self,
+        _: &mut lince_content::world::World,
+        _: &str,
+        _: &[lince_boards::threads::mentions::Link],
+    ) -> bool {
+        !self.0.blocked.get()
+    }
     fn watch(&self, _: &mut lince_content::world::World) {}
     fn controls(&self, _: &mut lince_content::world::World, _: lince_content::rows::NodeIdx) {}
     fn commands(
@@ -1019,6 +1028,7 @@ impl lince_boards::threads::ThreadAgent for FakeAgent {
 
 fn with_agent(d: &mut StageDouble) -> Rc<Asked> {
     let asked = Rc::new(Asked::default());
+    d.w().set_ext(asked.clone());
     let agent = asked.clone();
     d.w().set_ext(Rc::new(lince_boards::threads::AgentHost(Rc::new(
         move |_, _, _, _| -> Option<Rc<dyn lince_boards::threads::ThreadAgent>> {
@@ -1270,6 +1280,28 @@ fn dragging_over_rendered_paragraphs_copies_the_selected_unicode_text() {
     pointer(&mut d, release, local);
     d.press_key(u32::from('c'), Mods(Mods::CTRL));
     assert_eq!(&*d.c.w.selections[&(d.c.w.next_selection - 1)], source);
+}
+
+#[test]
+fn a_blocked_send_preserves_the_message_until_an_explicit_retry() {
+    let (mut d, b, _) = single_thread("Hello");
+    d.wait(Wait::Visible(Role::Label, "Hello".into()), 3)
+        .unwrap();
+    let asked = d.w().ext::<Asked>().unwrap();
+    asked.blocked.set(true);
+    d.click(Role::TextInput, "Message").unwrap();
+    d.text("Keep this reply");
+    d.press(keysym::RETURN);
+    assert_eq!(field_text(&d, "Message"), "Keep this reply");
+    asked.blocked.set(false);
+    assert!(
+        !b.outbox()
+            .take()
+            .iter()
+            .any(|(_, a)| matches!(a, Action::CreateMessage { .. } | Action::PostMessage { .. }))
+    );
+    d.press(keysym::RETURN);
+    assert_eq!(b.outbox().take().iter().filter(|(_,a)|matches!(a,Action::CreateMessage{thread:201,body} if &**body=="Keep this reply")).count(),1);
 }
 
 #[test]

@@ -521,7 +521,7 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             body,
             "Load conversation choices · no tokens",
             "SessionOptions",
-            json!({"thread":thread}),
+            json!({"thread":thread,"record":s["record"]}),
         );
     }
     if !thread.is_empty() && *p.thread.borrow() == thread {
@@ -530,7 +530,7 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             body,
             "Use Fiote's settings again",
             "SessionReset",
-            json!({"thread":thread}),
+            json!({"thread":thread,"record":s["record"]}),
         );
         for (kind, label) in [
             ("image", "Images"),
@@ -565,14 +565,14 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         if session["connected"] != true {
             return;
         }
-        let record = p.record.borrow().clone();
+        let record = text(s, "record");
         options(
             p,
             w,
             body,
             &session["state"]["options"],
             Some(thread),
-            &record,
+            record,
         );
     }
 }
@@ -588,14 +588,16 @@ pub(super) fn folders(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         return;
     }
     let body = operator_group(w, body);
-    directories::show(p, w, body, "session.directories", &session["directories"]);
+    let record = text(s, "record").to_owned();
+    let key = format!("session.directories/{thread}/{record}");
+    directories::show(p, w, body, &key, &session["directories"]);
     let thread = thread.to_owned();
     p.button(w, body, "Save session directories", move |p, w| {
-        let directories = directories::paths(p, w, "session.directories");
+        let directories = directories::paths(p, w, &key);
         p.call(
             w,
             "SessionDirectories",
-            json!({"thread":thread,"directories":directories}),
+            json!({"thread":thread,"record":record,"directories":directories}),
         );
     });
 }
@@ -638,7 +640,7 @@ fn options(
                     p.call(
                         w,
                         "SessionSetOption",
-                        json!({"thread":thread,"option":id,"value":value}),
+                        json!({"thread":thread,"record":record,"option":id,"value":value}),
                     );
                 } else {
                     send(

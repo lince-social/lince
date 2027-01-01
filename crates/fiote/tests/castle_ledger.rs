@@ -81,6 +81,10 @@ const LEDGER: &[(&str, Home)] = &[
     ),
     ("fiote.Create", Control("Create", "Settings → General → Lince → Add Actor → New Fiote")),
     (
+        "fiote.InspectParticipant",
+        Control("Fiote settings", "Thread status bar → a participating Fiote"),
+    ),
+    (
         "fiote.InspectThread",
         Nothing("The Castle's status watch asks for the shown thread by itself."),
     ),

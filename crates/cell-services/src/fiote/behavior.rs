@@ -169,7 +169,7 @@ impl Host {
     }
 
     pub(super) async fn fiote_choices(&self) -> Result<Vec<FioteChoice>, String> {
-        let rows: Vec<(String, String)> = store::sqlx::query_as("SELECT r.uid, r.head FROM record r JOIN record_extension e ON e.record_uid = r.uid WHERE e.namespace = 'lince.fiote' AND r.deleted_at IS NULL ORDER BY r.head, r.uid LIMIT 10001")
+        let rows: Vec<(String, String, Option<String>)> = store::sqlx::query_as("SELECT r.uid, r.head, r.slug FROM record r JOIN record_extension e ON e.record_uid = r.uid WHERE e.namespace = 'lince.fiote' AND r.deleted_at IS NULL ORDER BY r.head, r.uid LIMIT 10001")
             .fetch_all(&self.engine.store.pool).await.map_err(|e| e.to_string())?;
         if rows.len() > 10_000 {
             return Err("Fiote discovery supports up to 10,000 Fiotes. Narrow the local hierarchy before using assistant discovery.".into());
@@ -179,7 +179,7 @@ impl Host {
             .map_err(|e| e.to_string())?
         {
             Some(predicate) => {
-                let records: Vec<&str> = rows.iter().map(|(record, _)| record.as_str()).collect();
+                let records: Vec<&str> = rows.iter().map(|(record, ..)| record.as_str()).collect();
                 store::assertions::object_uids_from_subjects(
                     &self.engine.store.pool,
                     &records,
@@ -191,10 +191,11 @@ impl Host {
             None => HashMap::new(),
         };
         let listed: std::collections::HashSet<String> =
-            rows.iter().map(|(record, _)| record.clone()).collect();
+            rows.iter().map(|(record, ..)| record.clone()).collect();
         Ok(rows
             .into_iter()
-            .map(|(record, title)| FioteChoice {
+            .map(|(record, title, slug)| FioteChoice {
+                slug,
                 parent: parents
                     .remove(&record)
                     .filter(|parents| parents.len() == 1)

@@ -203,8 +203,12 @@ pub(super) async fn apply_pending(
 }
 
 impl Host {
-    pub(in crate::fiote) async fn reset_session(&self, thread: &str) -> Result<String, String> {
-        let record = self.thread_fiote(thread).await?;
+    pub(in crate::fiote) async fn reset_session(
+        &self,
+        thread: &str,
+        record: Option<String>,
+    ) -> Result<String, String> {
+        let record = self.session_target(thread, record).await?;
         let running = self.running.lock().await;
         if running.contains_key(&(thread.to_string(), record.clone())) {
             return Err("Stop the current reply before resetting conversation choices.".into());
@@ -218,15 +222,15 @@ impl Host {
             }
         }
         drop(running);
-        self.open_session_options(thread, None).await?;
-        Ok(record)
+        self.open_session_options(thread, Some(record)).await
     }
     pub(in crate::fiote) async fn set_session_directories(
         &self,
         thread: &str,
+        record: Option<String>,
         directories: Vec<PathBuf>,
     ) -> Result<String, String> {
-        let record = self.thread_fiote(thread).await?;
+        let record = self.session_target(thread, record).await?;
         let key = (thread.to_string(), record.clone());
         let running = self.running.lock().await;
         if running.contains_key(&key) {
@@ -259,8 +263,7 @@ impl Host {
         self.agents.sessions.lock().await.remove(&key);
         runtime.close().await;
         drop(running);
-        self.open_session_options(thread, None).await?;
-        Ok(record)
+        self.open_session_options(thread, Some(record)).await
     }
 
     pub(in crate::fiote) async fn agent_session_status(

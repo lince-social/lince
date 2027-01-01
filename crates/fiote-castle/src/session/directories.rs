@@ -5,7 +5,7 @@ use lince_content::{
 };
 
 pub(super) fn is_field(key: &str) -> bool {
-    matches!(key, "session.directories" | "agent.additional_directories")
+    key.starts_with("session.directories/") || key == "agent.additional_directories"
 }
 
 pub(super) fn paths(p: &Panel, w: &World, key: &str) -> Vec<String> {
@@ -21,7 +21,7 @@ pub(super) fn paths(p: &Panel, w: &World, key: &str) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, key: &'static str, value: &Value) {
+pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, key: &str, value: &Value) {
     let initial = array(value)
         .iter()
         .filter_map(Value::as_str)
@@ -41,12 +41,14 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, key: &'static st
         body,
         "One full path per line. Delete a line to remove that context root.",
     );
+    let key = key.to_owned();
     p.button(w, body, "Browse and add directory", move |p, w| {
         if p.directory_pick.borrow().is_some() || p.entry.pick.get().is_some() {
             return;
         }
         let (record, thread) = p.target();
-        p.directory_pick.replace(Some((record, thread, key.into())));
+        p.directory_pick
+            .replace(Some((record, thread, key.clone())));
         w.pick_file(p.item, FileMode::Read, FileScope::Folder, false);
     });
 }

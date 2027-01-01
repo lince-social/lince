@@ -2665,7 +2665,6 @@
         size: f32, noiseSeed: u32, dyeCount: u32,
         mirror: f32,
         shear: f32,
-        gravity: f32,
         calm: f32,
         ca: f32,
         sa: f32,
@@ -2681,17 +2680,8 @@
         lightAngle: f32,
         lc: f32,
         ls: f32,
-        wellX: f32,
-        wellY: f32,
         cellScale: f32,
         facetScale: f32,
-        panX: f32,
-        panY: f32,
-        scaleX: f32,
-        scaleY: f32,
-        lean: f32,
-        perspective: f32,
-        bulge: f32,
         brushCos: f32,
         brushSin: f32,
         brushWidth: f32,
@@ -2761,7 +2751,6 @@
         noiseBase = tile * 65536u;
         let mirror = scenes[tile].mirror;
         let shear = scenes[tile].shear;
-        let gravity = scenes[tile].gravity;
         let calm = scenes[tile].calm;
         let ca = scenes[tile].ca;
         let sa = scenes[tile].sa;
@@ -2777,17 +2766,8 @@
         let lightAngle = scenes[tile].lightAngle;
         let lc = scenes[tile].lc;
         let ls = scenes[tile].ls;
-        let wellX = scenes[tile].wellX;
-        let wellY = scenes[tile].wellY;
         let cellScale = scenes[tile].cellScale;
         let facetScale = scenes[tile].facetScale;
-        let panX = scenes[tile].panX;
-        let panY = scenes[tile].panY;
-        let scaleX = scenes[tile].scaleX;
-        let scaleY = scenes[tile].scaleY;
-        let lean = scenes[tile].lean;
-        let perspective = scenes[tile].perspective;
-        let bulge = scenes[tile].bulge;
         let brushCos = scenes[tile].brushCos;
         let brushSin = scenes[tile].brushSin;
         let brushWidth = scenes[tile].brushWidth;
@@ -2796,11 +2776,9 @@
         var pigment: array<f32, MAX_COLORS>;
         var weights: array<f32, WAVE_COUNT>;
         let z = sqrt(max(0, 1 - u * u - v * v));
-        let viewX = (u - panX) * scaleX + lean * (v - panY);
-        let viewY = (v - panY) * scaleY;
-        let depth = (1.11 - 0.2 * z) * (1 + bulge * (0.5 - z)) / (1 + perspective * v);
-        var axis = (viewX * ct + viewY * st) * depth;
-        var transverse = (viewY * ct - viewX * st) * depth;
+        let depth = 1.11 - 0.2 * z;
+        var axis = (u * ct + v * st) * depth;
+        var transverse = (v * ct - u * st) * depth;
         let mirrorFold = scenes[tile].waves[K_KALEIDOSCOPE].strength;
         if (mirrorFold != 0) {
           let distanceToCenter = sqrt(axis * axis + transverse * transverse);
@@ -2826,15 +2804,10 @@
           axis += amount * (0.5 * tanh(24 * snapX) - snapX);
           transverse += amount * (0.5 * tanh(24 * snapY) - snapY);
         }
-        let sx = axis +
+        let gx = axis +
           mirror * (sqrt(axis * axis + 0.00064) - 0.32 - axis) +
           0.37 * shear * sin(3.6 * transverse + phase);
-        let sy = transverse + 0.34 * shear * axis;
-        let pullX = sx - wellX;
-        let pullY = sy - wellY;
-        let attraction = gravity / (1 + 2.9 * (pullX * pullX + pullY * pullY));
-        let gx = sx + 1.48 * pullX * attraction;
-        let gy = sy + 1.48 * pullY * attraction;
+        let gy = transverse + 0.34 * shear * axis;
         let wind = calm * cloud(1.78 * gx + 21, 1.78 * gy);
         let tide = calm * cloud(1.78 * gx, 1.78 * gy + 52);
         var sum = 0.0;
@@ -3073,8 +3046,7 @@
           0.16 * h -
           0.37 * pocket +
           crystal * (0.84 * cutX + 0.46 * cutY - 0.62 * diagonal) +
-          0.082 * distortion * (biasX * nx + biasY * ny) +
-          0.21 * weights[K_GRAVITY] * abs(attraction);
+          0.082 * distortion * (biasX * nx + biasY * ny);
         let filament = sin(8 * coarse + 4 * py + phase + 2.8 * h);
         let vortex = sin(7 * tangent + 5 * coarse + phase + 1.3 * tide);
         let thin = fine *
@@ -3113,13 +3085,11 @@
           thickness *= 0.37 + 0.63 * transmission(weights[K_STRATA]);
           relief += 0.84 * tanh(3 * weights[K_STRATA]) * cos(6.2831853 * level);
         }
-        if (weights[K_CRACKLE] != 0 || weights[K_FIBERS] != 0 || frost != 0) {
-          let splitLine = noise(8.6 * gx + 0.75 * h, 8.6 * gy + tide) + 0.12 * thin;
-          let fissure = tanh(3 * weights[K_CRACKLE]) * exp(-220 * splitLine * splitLine);
+        if (weights[K_FIBERS] != 0 || frost != 0) {
           let fiber = tanh(3 * weights[K_FIBERS]) * noise(12 * gx + phase, 106 * gy + 6 * tide);
           let haze = noise(83 * gx + h, 83 * gy + thin);
-          thickness += -0.04 * fissure + 0.028 * fiber + 0.054 * max(0, frost) * haze;
-          relief += -2.34 * fissure + 1.48 * fiber + 0.6 * frost * haze;
+          thickness += 0.028 * fiber + 0.054 * max(0, frost) * haze;
+          relief += 1.48 * fiber + 0.6 * frost * haze;
         }
         let pathLight = iridescence * (4.1 * facing + 2.4 * arcSinh(15 * thickness) + 0.74 * thin + 0.68 * h);
         let polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
@@ -3127,11 +3097,10 @@
         let settling = 6.4 * tanh(3 * weights[K_POOLING]) * tanh(4 * thickness + 0.5 * relief);
         var flecks = 0.0;
         var capillary = 0.0;
-        if (weights[K_GRANULES] != 0 || weights[K_BLEED] != 0) {
+        if (weights[K_GRANULES] != 0) {
           let grains = tanh(3 * drive(weights[K_GRANULES]));
-          let wick = noise(3.2 * gx, 31 * gy + 3.7 * h + 1.7 * thin);
           flecks = 4.5 * grains * noise(129 * gx, 130 * gy);
-          capillary = 4.5 * grains * noise(167 * gy, 174 * gx) + 4.7 * tanh(3 * weights[K_BLEED]) * wick;
+          capillary = 4.5 * grains * noise(167 * gy, 174 * gx);
           mixing *= 0.36 + 0.64 * transmission(weights[K_GRANULES]);
         }
         if (marbling > 0) {
@@ -3300,10 +3269,9 @@
           g += abs(pair) * (low.g + (high.g - low.g) * shade - g);
           b += abs(pair) * (low.b + (high.b - low.b) * shade - b);
         }
-        let chalk = tanh(3 * weights[K_CHALK]);
-        let milk = 0.42 * max(0, chalk) + 0.26 * max(0, frost) + 0.32 * max(0, tanh(3 * weights[K_PEARL]));
+        let milk = 0.26 * max(0, frost) + 0.32 * max(0, tanh(3 * weights[K_PEARL]));
         let ink = 1.46 * tanh(3 * weights[K_INK]) * (1 - 0.77 * concentration);
-        let binder = exp(0.65 * min(0, chalk) - ink);
+        let binder = exp(-ink);
         r = r * binder + milk;
         g = g * binder + milk;
         b = b * binder + milk;
@@ -3463,7 +3431,6 @@
         const symmetry = field.symmetry.strength;
         const mirror = 1 - exp(-3.4 * max(0, symmetry) ** 2);
         const shear = tanh(2.6 * max(0, -symmetry));
-        const gravity = tanh(1.6 * field.gravity.strength);
         const calm = 1 / (1 + 5 * max(0, -field.turbulence.strength));
         const tau = PI * 2;
         const angle = random() * tau,
@@ -3483,12 +3450,8 @@
           lc = cos(lightAngle),
           ls = sin(lightAngle);
         const tintAngle = random() * tau;
-        const wellX = 0.47 * st + 0.25 * focal,
-          wellY = 0.39 * ct - 0.19 * sa;
         const cellScale = 5.6 + 4.8 * tilt;
         const facetScale = 2.4 + 3.1 * offset;
-        const zoom = exp(-0.83 * tanh(1.6 * field.magnify.strength));
-        const aspect = exp(0.58 * tanh(1.5 * field.stretch.strength));
         const bearing = angle + 1.56 * tanh(1.5 * field.slant.strength);
         const dyes = colors.map((hex, j) => {
           const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -3514,7 +3477,6 @@
           constants: {
             mirror,
             shear,
-            gravity,
             calm,
             ca,
             sa,
@@ -3530,17 +3492,8 @@
             lightAngle,
             lc,
             ls,
-            wellX,
-            wellY,
             cellScale,
             facetScale,
-            panX: 0.7 * tanh(1.7 * field.panx.strength),
-            panY: 0.7 * tanh(1.7 * field.pany.strength),
-            scaleX: zoom / aspect,
-            scaleY: zoom * aspect,
-            lean: 0.76 * tanh(1.4 * field.skew.strength),
-            perspective: 0.34 * tanh(1.6 * field.perspective.strength),
-            bulge: 0.68 * tanh(1.6 * field.barrel.strength),
             brushCos: cos(bearing),
             brushSin: sin(bearing),
             brushWidth: exp(-0.96 * tanh(1.55 * field.brushwidth.strength)),
@@ -3560,7 +3513,6 @@
         const {
           mirror,
           shear,
-          gravity,
           calm,
           ca,
           sa,
@@ -3576,17 +3528,8 @@
           lightAngle,
           lc,
           ls,
-          wellX,
-          wellY,
           cellScale,
           facetScale,
-          panX,
-          panY,
-          scaleX,
-          scaleY,
-          lean,
-          perspective,
-          bulge,
           brushCos,
           brushSin,
           brushWidth,
@@ -3630,11 +3573,9 @@
         const swatches = dyes.map((_, i) => field["pigment" + (i + 1)]);
         function sample(u, v, output, k) {
           const z = sqrt(max(0, 1 - u * u - v * v));
-          const viewX = (u - panX) * scaleX + lean * (v - panY);
-          const viewY = (v - panY) * scaleY;
-          const depth = ((1.11 - 0.2 * z) * (1 + bulge * (0.5 - z))) / (1 + perspective * v);
-          let axis = (viewX * ct + viewY * st) * depth;
-          let transverse = (viewY * ct - viewX * st) * depth;
+          const depth = 1.11 - 0.2 * z;
+          let axis = (u * ct + v * st) * depth;
+          let transverse = (v * ct - u * st) * depth;
           const mirrorFold = field.kaleidoscope.strength;
           if (mirrorFold !== 0) {
             const distanceToCenter = sqrt(axis * axis + transverse * transverse);
@@ -3660,16 +3601,11 @@
             axis += amount * (0.5 * tanh(24 * snapX) - snapX);
             transverse += amount * (0.5 * tanh(24 * snapY) - snapY);
           }
-          const sx =
+          const gx =
             axis +
             mirror * (sqrt(axis * axis + 0.00064) - 0.32 - axis) +
             0.37 * shear * sin(3.6 * transverse + phase);
-          const sy = transverse + 0.34 * shear * axis;
-          const pullX = sx - wellX,
-            pullY = sy - wellY;
-          const attraction = gravity / (1 + 2.9 * (pullX * pullX + pullY * pullY));
-          const gx = sx + 1.48 * pullX * attraction;
-          const gy = sy + 1.48 * pullY * attraction;
+          const gy = transverse + 0.34 * shear * axis;
           const wind = calm * cloud(1.78 * gx + 21, 1.78 * gy),
             tide = calm * cloud(1.78 * gx, 1.78 * gy + 52);
           let sum = 0,
@@ -3936,8 +3872,7 @@
             0.16 * h -
             0.37 * pocket +
             crystal * (0.84 * cutX + 0.46 * cutY - 0.62 * diagonal) +
-            0.082 * distortion * (biasX * nx + biasY * ny) +
-            0.21 * field.gravity.here * abs(attraction);
+            0.082 * distortion * (biasX * nx + biasY * ny);
           const filament = sin(8 * coarse + 4 * py + phase + 2.8 * h);
           const vortex = sin(7 * tangent + 5 * coarse + phase + 1.3 * tide);
           const thin =
@@ -3977,13 +3912,11 @@
             thickness *= 0.37 + 0.63 * field.strata.pass;
             relief += 0.84 * tanh(3 * field.strata.here) * cos(6.2831853 * level);
           }
-          if (field.crackle.here !== 0 || field.fibers.here !== 0 || frost !== 0) {
-            const splitLine = noise(8.6 * gx + 0.75 * h, 8.6 * gy + tide) + 0.12 * thin;
-            const fissure = tanh(3 * field.crackle.here) * exp(-220 * splitLine * splitLine);
+          if (field.fibers.here !== 0 || frost !== 0) {
             const fiber = tanh(3 * field.fibers.here) * noise(12 * gx + phase, 106 * gy + 6 * tide);
             const haze = noise(83 * gx + h, 83 * gy + thin);
-            thickness += -0.04 * fissure + 0.028 * fiber + 0.054 * max(0, frost) * haze;
-            relief += -2.34 * fissure + 1.48 * fiber + 0.6 * frost * haze;
+            thickness += 0.028 * fiber + 0.054 * max(0, frost) * haze;
+            relief += 1.48 * fiber + 0.6 * frost * haze;
           }
           const pathLight =
             iridescence * (4.1 * facing + 2.4 * asinh(15 * thickness) + 0.74 * thin + 0.68 * h);
@@ -3992,11 +3925,10 @@
           const settling = 6.4 * tanh(3 * field.pooling.here) * tanh(4 * thickness + 0.5 * relief);
           let flecks = 0.0;
           let capillary = 0.0;
-          if (field.granules.here !== 0 || field.bleed.here !== 0) {
+          if (field.granules.here !== 0) {
             const grains = tanh(3 * field.granules.drive);
-            const wick = noise(3.2 * gx, 31 * gy + 3.7 * h + 1.7 * thin);
             flecks = 4.5 * grains * noise(129 * gx, 130 * gy);
-            capillary = 4.5 * grains * noise(167 * gy, 174 * gx) + 4.7 * tanh(3 * field.bleed.here) * wick;
+            capillary = 4.5 * grains * noise(167 * gy, 174 * gx);
             mixing *= 0.36 + 0.64 * field.granules.pass;
           }
           if (marbling > 0) {
@@ -4199,11 +4131,9 @@
             g += abs(pair) * (low.g + (high.g - low.g) * shade - g);
             b += abs(pair) * (low.b + (high.b - low.b) * shade - b);
           }
-          const chalk = tanh(3 * field.chalk.here);
-          const milk =
-            0.42 * max(0, chalk) + 0.26 * max(0, frost) + 0.32 * max(0, tanh(3 * field.pearl.here));
+          const milk = 0.26 * max(0, frost) + 0.32 * max(0, tanh(3 * field.pearl.here));
           const ink = 1.46 * tanh(3 * field.ink.here) * (1 - 0.77 * concentration);
-          const binder = exp(0.65 * min(0, chalk) - ink);
+          const binder = exp(-ink);
           r = r * binder + milk;
           g = g * binder + milk;
           b = b * binder + milk;
@@ -4367,13 +4297,6 @@
           1.8,
         ],
         [
-          "gravity",
-          "Gravity",
-          32,
-          "Pulls the flow and its colors toward a point chosen by the seed. Negative values push material out of that well.",
-          0.54,
-        ],
-        [
           "symmetry",
           "Symmetry",
           18,
@@ -4512,38 +4435,9 @@
           2.3,
         ],
         [
-          "bleed",
-          "Bleed",
-          "Draws thin, branching trails of color out of a wet edge. Negative values pull pigment away from the trails.",
-          4,
-        ],
-        ["magnify", "Zoom", "Magnifies the center of the image. Negative values show a wider area."],
-        [
           "rotation",
           "Rotation",
           "Rotates the material clockwise inside the circle. Negative values turn it counterclockwise.",
-        ],
-        ["panx", "Pan X", "Slides the material to the right. Negative values move it to the left."],
-        ["pany", "Pan Y", "Slides the material down. Negative values move it up."],
-        [
-          "stretch",
-          "Stretch",
-          "Stretches the image horizontally and compresses it vertically. Negative values reverse the stretch.",
-        ],
-        [
-          "skew",
-          "Skew",
-          "Slants the image sideways, moving its top to the right. Negative values lean left.",
-        ],
-        [
-          "perspective",
-          "Perspective",
-          "Makes the top look farther away and the bottom closer. Negative values tilt the surface the other way.",
-        ],
-        [
-          "barrel",
-          "Lens bulge",
-          "Magnifies the middle relative to the edge like a convex lens. Negative values pinch the center.",
         ],
         [
           "braid",
@@ -4591,12 +4485,6 @@
           "Cross waves",
           "Sends two sets of waves across each other to form a shifting lattice. Negative values invert the crests.",
           3,
-        ],
-        [
-          "crackle",
-          "Crackle",
-          "Splits the surface into fine dark cracks. Negative values turn the cracks into bright seams.",
-          6,
         ],
         [
           "bubbles",
@@ -4736,11 +4624,6 @@
           "Makes overlapping pigments absorb more light as they mix. Negative values make the mix luminous.",
         ],
         [
-          "chalk",
-          "Chalk",
-          "Gives the colors a pale, chalky body. Negative values make them richer and more transparent.",
-        ],
-        [
           "poster",
           "Posterize",
           "Groups neighboring tones into distinct color steps. Negative values draw tones closer to the midrange.",
@@ -4802,37 +4685,14 @@
         ...extraControls.map(([key, name, help, frequency = 2.1]) => [key, name, 0, help, frequency]),
       ];
       const groups = {
-        Brushwork: [
-          "paintiness",
-          "marbling",
-          "brushwidth",
-          "length",
-          "slant",
-          "splay",
-          "taper",
-          "bristles",
-          "dryness",
-          "impasto",
-        ],
-        Pigment: ["diffusion", ...pigmentKeys, "granules", "pooling", "bleed"],
-        Framing: [
-          "symmetry",
-          "magnify",
-          "rotation",
-          "panx",
-          "pany",
-          "stretch",
-          "skew",
-          "perspective",
-          "barrel",
-        ],
+        Pigment: ["diffusion", ...pigmentKeys, "granules", "pooling"],
+        Framing: ["symmetry", "rotation"],
         Flow: [
           "twist",
           "ribbons",
           "turbulence",
           "curvature",
           "ripples",
-          "gravity",
           "viscosity",
           "braid",
           "whorls",
@@ -4848,7 +4708,6 @@
           "cells",
           "facets",
           "fluting",
-          "crackle",
           "bubbles",
           "scrape",
           "frost",
@@ -4886,19 +4745,20 @@
           "vignette",
           "fill",
         ],
-        Color: [
-          "saturation",
-          "heat",
-          "hue",
-          "tint",
-          "vibrance",
-          "split",
-          "ink",
-          "chalk",
-          "poster",
-          "duotone",
-        ],
+        Color: ["saturation", "heat", "hue", "tint", "vibrance", "split", "ink", "poster", "duotone"],
         Shape: ["kaleidoscope", "repeat", "mosaic", "offset", "oval", "square", "twins", "spiral", "spikes"],
+        Brushwork: [
+          "paintiness",
+          "marbling",
+          "brushwidth",
+          "length",
+          "slant",
+          "splay",
+          "taper",
+          "bristles",
+          "dryness",
+          "impasto",
+        ],
       };
       const waveBands = controls.map(([key, , , , band], i) => [
         key,
@@ -5039,7 +4899,7 @@
       }
 
       const batchWidth = 5;
-      const sceneStride = 36 + waveBands.length * 8 + maxColors * 9;
+      const sceneStride = 26 + waveBands.length * 8 + maxColors * 9;
       const previewSize = 112;
       const thumbnailSize = 288;
       function releaseFrame(image) {
@@ -6149,7 +6009,6 @@
             marbling: { intensity: 66, dispersion: 25, detail: 16, gloss: 45, bloom: 56 },
             pooling: { curvature: 55, saturation: 100, gloss: 56 },
             scrape: { paintiness: 100, curvature: 53, gloss: 48 },
-            magnify: { curvature: 37, detail: 84, ribbons: 55 },
             azimuth: { gloss: 99, shadow: 66, polarization: 57 },
           };
           Object.assign(params, examples[key]);

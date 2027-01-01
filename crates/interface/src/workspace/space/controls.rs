@@ -130,7 +130,21 @@ fn stop(h: &Rc<Surface>, w: &mut World) {
     w.set(h.menu, Menu::None);
 }
 fn back(h: &Rc<Surface>, w: &mut World) {
-    h.go(w, h.index.get().saturating_sub(1))
+    let previous = h.history.borrow_mut().pop_back();
+    if let Some(v) = previous.filter(|v| v.node < h.data.borrow().nodes.len()) {
+        if let Some(index) = h
+            .data
+            .borrow()
+            .destinations
+            .iter()
+            .position(|d| d.view.node == v.node)
+        {
+            h.index.set(index);
+        }
+        h.approach(w, v);
+    } else {
+        h.go(w, h.index.get().saturating_sub(1))
+    }
 }
 fn next(h: &Rc<Surface>, w: &mut World) {
     let len = h.data.borrow().destinations.len();
@@ -320,6 +334,22 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
         Menu::Navigate => {
             commands(w, panel, h, true);
             readings(w, panel, h);
+            let row = look::row(w, panel, 4.);
+            look::label(
+                w,
+                row,
+                12.,
+                SUB,
+                &format!("Look sensitivity  {:.2}×", h.sensitivity.get()),
+            );
+            for (label, step) in [("Slower", 0.8), ("Faster", 1.25)] {
+                button(w, row, label, h, move |h, w| {
+                    h.sensitivity
+                        .set((h.sensitivity.get() * step).clamp(0.25, 3.));
+                    h.refresh(w);
+                    w.set_always(h.menu, Menu::Navigate)
+                });
+            }
             use lince_wire::scale::SurfaceAlignment::*;
             look::label(
                 w,
@@ -810,6 +840,9 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         }
         if let Some(c) = surface.upgrade() {
             match *event {
+                ShellEvent::SurfaceAim { workspace, target } if workspace == c.stage => {
+                    c.aim(w, target)
+                }
                 ShellEvent::SurfaceView {
                     workspace,
                     pose,
@@ -934,6 +967,16 @@ fn commands(w: &mut World, bar: NodeIdx, h: &Rc<Surface>, compact: bool) {
     button(w, row, "Back", h, back);
     button(w, row, "Next", h, next);
     button(w, row, "Stop", h, stop);
+    button(w, row, "Home", h, |h, w| {
+        let index = h
+            .data
+            .borrow()
+            .destinations
+            .iter()
+            .position(|d| d.name == "Stonehenge")
+            .unwrap_or(0);
+        h.go(w, index)
+    });
     let row = if compact { look::row(w, bar, 4.) } else { row };
     button(w, row, "−", h, |h, w| h.zoom(w, 1.8));
     button(w, row, "+", h, |h, w| h.zoom(w, 1. / 1.8));

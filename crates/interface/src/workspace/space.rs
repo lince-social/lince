@@ -104,6 +104,7 @@ struct Surfaces {
 }
 
 struct Surface {
+    history: RefCell<std::collections::VecDeque<View>>,
     tour_saved: Cell<bool>,
     temporary: Cell<bool>,
     pid: Pid,
@@ -273,6 +274,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
             .unwrap_or(0);
         let surface = w.within(w.rt.root(), |w| {
             let host = Rc::new(Surface {
+                history: RefCell::default(),
                 tour_saved: Cell::new(ground::Ground::at(&data, &view).is_none()),
                 temporary: Cell::new(ws.temporary),
                 pid: ws.pid,
@@ -470,11 +472,34 @@ impl Surface {
     }
 
     fn fly(self: &Rc<Self>, w: &mut World, view: View) {
+        let old = self.camera.borrow().clone();
+        if old != view {
+            let mut history = self.history.borrow_mut();
+            if history.back() != Some(&old) {
+                if history.len() >= lince_world::scale::navigation::HISTORY {
+                    history.pop_front();
+                }
+                history.push_back(old);
+            }
+        }
+        self.approach(w, view);
+    }
+
+    fn approach(self: &Rc<Self>, w: &mut World, view: View) {
         let id = self.stop();
         self.placing.set(None);
         w.set(self.menu, Menu::None);
         w.set(self.message, String::new());
         self.seek.set(true);
+        if w.ext::<Shared>()
+            .is_some_and(|sh| sh.components.model().settings_now(w).reduced_motion)
+        {
+            *self.camera.borrow_mut() = view;
+            self.constrain();
+            self.remember();
+            self.refresh(w);
+            return;
+        }
         let flight = Flight::new(&self.data.borrow(), &self.camera.borrow(), view);
         self.moving.set(true);
         self.tick(w, flight, lince_wire::now_ns(), id);
@@ -515,6 +540,43 @@ impl Surface {
             }
             navigation::zoom(&self.data.borrow(), v, factor);
         });
+    }
+
+    fn aim(self: &Rc<Self>, w: &mut World, target: Option<[f32; 2]>) {
+        if self.editing.get() || self.flat.get() || w.peek(self.visiting).flatten().is_some() {
+            return;
+        }
+        let [width, height] = w.item_size(self.item);
+        let ray = navigation::ray(
+            &self.camera.borrow(),
+            target.unwrap_or([0.5, 0.5]),
+            f64::from(width / height.max(1.)),
+        );
+        if let Some(i) = self.hit_door(ray) {
+            self.enter(w, i);
+            return;
+        }
+        if target.is_none() {
+            return;
+        }
+        if let Some([lat, lon, alt]) = self.contact(ray) {
+            let Some(g) = ground::Ground::at(&self.data.borrow(), &self.camera.borrow()) else {
+                return;
+            };
+            let clearance = (g.at[2] - alt).max(0.);
+            let distance = (clearance * 0.35).max(1.68);
+            self.goto(
+                w,
+                lat,
+                lon,
+                distance,
+                if distance <= 1.68 {
+                    Travel::Walk
+                } else {
+                    Travel::Orbit
+                },
+            );
+        }
     }
 
     fn select(self: &Rc<Self>, w: &mut World, f: [f32; 2]) {

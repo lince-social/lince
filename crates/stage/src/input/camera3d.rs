@@ -54,6 +54,7 @@ pub(crate) struct Camera3dInput {
     pub since: Ns,
     pub looking: bool,
     taps: Taps,
+    approach: Option<(Ns, [f64; 2])>,
     pub sprint: bool,
     pub jump: bool,
 }
@@ -107,6 +108,32 @@ impl<H: Host> Stage<H> {
         true
     }
 
+    pub(crate) fn approach_click(&mut self, view: u32, pos: [f64; 2]) {
+        let v = &self.shell().views[view as usize];
+        let workspace = v.workspace;
+        if !self.has_workspace_surface(workspace) {
+            return;
+        }
+        let r = v.target;
+        let now = now_ns();
+        let c = self.camera_input_for(view);
+        if let Some((last, at)) = c.approach.take()
+            && now.saturating_sub(last) <= TAP_INTERVAL
+            && (at[0] - pos[0]).hypot(at[1] - pos[1]) <= 6.
+        {
+            let target = [
+                ((pos[0] - f64::from(r.x0)) / f64::from(r.width().max(1))) as f32,
+                ((pos[1] - f64::from(r.y0)) / f64::from(r.height().max(1))) as f32,
+            ];
+            self.send_ui(lince_wire::UiEvent::SurfaceAim {
+                workspace,
+                target: Some(target),
+            });
+        } else {
+            c.approach = Some((now, pos));
+        }
+    }
+
     pub(crate) fn camera_key_pressed(&mut self, keysym: Keysym, bit: u16) -> bool {
         let Some(view) = self
             .canvas_view(self.active_output())
@@ -142,6 +169,13 @@ impl<H: Host> Stage<H> {
                 c.jump = true;
             }
         }
+        if first && Some(bit) == command::camera_bit(command::CAMERA_USE) {
+            let workspace = self.shell().views[view as usize].workspace;
+            self.send_ui(lince_wire::UiEvent::SurfaceAim {
+                workspace,
+                target: None,
+            });
+        }
         self.camera_wants_frame(view);
         true
     }
@@ -153,10 +187,14 @@ impl<H: Host> Stage<H> {
         c.sprint = false;
         c.jump = false;
         c.taps = Taps::default();
+        c.approach = None;
     }
 
     pub(crate) fn camera_look(&mut self, view: u32, d: [f64; 2]) {
         let c = self.camera_input_for(view);
+        if d[0].hypot(d[1]) > 2.0 {
+            c.approach = None;
+        }
         c.look[0] += d[0] as f32;
         c.look[1] += d[1] as f32;
         self.camera_wants_frame(view);

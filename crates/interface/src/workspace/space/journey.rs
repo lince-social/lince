@@ -198,7 +198,7 @@ pub(super) fn pins(w: &mut World, h: &Rc<Surface>) {
         let page = feed(w, saved_scope(pin.source, pin.records.clone()));
         let h = c.clone();
         w.effect(move |w| {
-            let resolved = ordered(&pin.records, &w.get(page));
+            let resolved = ordered(&pin.records, w.get(page).as_ref());
             let complete = resolved.iter().all(Option::is_some);
             let stops: Vec<_> = resolved.into_iter().flatten().collect();
             let path = if complete && stops == pin.points {
@@ -258,7 +258,7 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
     w.on_cleanup(move |w| project(w, item, None));
     let page = feed(w, scope.clone());
     let order = records.clone();
-    let saved = w.memo(move |w| ordered(&order, &w.get(page)));
+    let saved = w.memo(move |w| ordered(&order, w.get(page).as_ref()));
     let live = w.signal(None::<(Coordinate, Instant)>);
     if let Some(record) = tracking {
         scope.live = true;

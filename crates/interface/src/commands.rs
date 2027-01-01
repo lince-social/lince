@@ -179,6 +179,7 @@ const TABLE: [(&str, &str, Scope, &str, bool); 174] = [
         "Q",
         false,
     ),
+    ("camera.use", "Use the doorway ahead", Scope::Canvas3d, "F", false),
     ("camera.jump", "Jump, climb or double-tap for flight", Scope::Canvas3d, "Space", false),
     ("camera.up", "Move up in 3D", Scope::Canvas3d, "E", false),
     (
@@ -1261,6 +1262,7 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "camera.left" => Some(command::CAMERA_LEFT),
         "camera.right" => Some(command::CAMERA_RIGHT),
         "camera.down" => Some(command::CAMERA_DOWN),
+        "camera.use" => Some(command::CAMERA_USE),
         "camera.jump" => Some(command::CAMERA_JUMP),
         "camera.up" => Some(command::CAMERA_UP),
         "camera.turn-left" => Some(command::CAMERA_TURN_LEFT),

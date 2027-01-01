@@ -3377,6 +3377,10 @@ impl<H: Host> Stage<H> {
             return;
         };
         let view = hit.view();
+        if btn==button::LEFT && self.output_mode(o)==Mode::Normal && self.seat.mods.0==0
+            && matches!(hit,Hit::Background{..}) && self.is_spatial(view){
+            self.approach_click(view,pos);
+        }
         let ppu = self.shell.views[view as usize].px_per_unit() as f32;
         let keep_selection = !self.seat.selection.rows().is_empty()
             && matches!(hit, Hit::Item { region: Some((_, _, flags, ..)), .. }

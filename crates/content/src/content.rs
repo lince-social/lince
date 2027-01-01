@@ -578,6 +578,7 @@ impl Content {
                 zoom,
                 tiled,
             }),
+            UiEvent::SurfaceAim {workspace,target}=>self.w.shell_event(&crate::world::ShellEvent::SurfaceAim{workspace,target}),
             UiEvent::SurfaceView { workspace,pose,centre,zoom } => self
                 .w.shell_event(&crate::world::ShellEvent::SurfaceView {workspace,pose,centre,zoom}),
             UiEvent::TravelChanged { workspace, mode, speed } => self

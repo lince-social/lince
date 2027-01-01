@@ -406,6 +406,7 @@ pub enum ShellEvent {
         windows: Vec<lince_wire::WindowId>,
     },
     CanvasView { workspace: u8, zoom: f64, tiled: bool },
+    SurfaceAim {workspace:u8, target:Option<[f32;2]>},
     SurfaceView { workspace:u8, pose: Option<lince_wire::scale::SurfacePose>, centre:[f64;2], zoom:f64 },
     TravelChanged { workspace: u8, mode: lince_wire::screen::SpatialTravel, speed: f64 },
     VisitWorkspace { workspace: u8, target: Arc<lince_wire::cards::HostedArrival> },

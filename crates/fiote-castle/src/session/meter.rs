@@ -281,11 +281,22 @@ pub(super) fn mount(
         NodeKind::Box,
         LayoutStyle::row()
             .min_h(look::MIN_TARGET)
-            .min_w(look::MIN_TARGET)
+            .min_w(32.)
+            .pad_xy(6., 3.)
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
-    let number = look::label(w, row, look::SMALL, SECONDARY, "");
+    let number = look::label(w, row, look::SMALL, look::INK, "");
+    look::hover_visual(
+        w,
+        row,
+        Visual::NONE,
+        Visual {
+            fill: look::HOVER,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
+    );
     look::make_button(w, row, Some("Inspect context".into()), move |w| {
         let next = !w.peek(open).unwrap_or(false);
         w.set(open, next);
@@ -408,7 +419,13 @@ pub(super) fn mount(
                 backdrop,
                 NodeKind::Box,
                 LayoutStyle::column(),
-                popover_look(),
+                Visual {
+                    fill: look::SURFACE,
+                    border: look::LINE,
+                    border_colour: look::CONTROL_EDGE,
+                    radius: look::TIP_RADIUS,
+                    ..Visual::NONE
+                },
             );
             w.semantics(
                 card,
@@ -427,7 +444,8 @@ pub(super) fn mount(
                     card,
                     LayoutStyle::column()
                         .fixed(width * 0.6, height * 0.6)
-                        .pad(look::COLUMN_GAP)
+                        .pad_xy((width * 0.025).clamp(10., 28.), 14.)
+                        .gap(10.)
                         .clip(),
                 );
             });
@@ -480,18 +498,9 @@ fn inspector(
     let layout = LayoutStyle::column()
         .w(Sizing::Fill(1.))
         .scroll_y()
-        .gap(6.)
-        .pad(8.);
-    let body = w.node(
-        slot,
-        NodeKind::Scroll,
-        layout,
-        Visual {
-            fill: CONTROL,
-            radius: 6.,
-            ..Visual::NONE
-        },
-    );
+        .gap(12.)
+        .pad_xy(4., 8.);
+    let body = w.node(slot, NodeKind::Scroll, layout, Visual::NONE);
     w.set_layout(body, layout.h(Sizing::Fill(1.)));
     let known = measured(status, thread, &counts);
     if known {

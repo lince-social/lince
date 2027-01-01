@@ -10,7 +10,8 @@ use lince_controls::icon::Icon;
 
 const KP_ENTER: u32 = 0xff8d;
 const AUTOMATIC: &str = "automatic";
-const CHOOSE_RECIPIENT: &str = "A saved Fiote is unavailable. Choose who answers before sending.";
+pub(super) const CHOOSE_RECIPIENT: &str =
+    "A saved Actor is unavailable. Review participants before sending.";
 const CHOOSE_SOURCE: &str = "The saved Record is unavailable. Choose where to start this thread.";
 
 fn fill(p: &Panel, w: &World) {
@@ -163,6 +164,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     p.ask_accounts(w);
     let changed = w.signal(());
     dashboards(p, w, Some(changed));
+    let body = participants::split(p, w, body, Some(changed));
     let page = conversation::shell(w, body);
     let top = w.node(
         page,
@@ -180,6 +182,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             w.untrack(|w| sidebar::drawer_button(&panel, w, drawer, "Threads"));
         }
     });
+    participants::trigger(p, w, top, Some(changed));
     let heading = look::column(w, top, look::FOCUS_PAD);
     let initial = p.fresh.borrow().title.clone();
     let title_holder = holder(w, heading);
@@ -207,7 +210,19 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         }
     });
     w.part_key(heading, "geist-authority");
-    within(p, w, heading, changed);
+    let choose_record = w.signal(false);
+    let slot = look::column(w, heading, 0.);
+    let panel = p.clone();
+    let show_source = w.memo(move |w| {
+        w.get(changed);
+        w.get(choose_record) || panel.fresh.borrow().source.is_some()
+    });
+    let panel = p.clone();
+    w.effect(move |w| {
+        if w.read(show_source) {
+            w.untrack(|w| within(&panel, w, slot, changed, choose_record));
+        }
+    });
     let panel = p.clone();
     more_button(w, top, "Thread menu", move |w| {
         let panel = panel.clone();
@@ -242,7 +257,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             None,
         );
     });
-    to_line(p, w, page, changed);
     let timeline = w.node(
         page,
         NodeKind::Box,
@@ -273,7 +287,18 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         layout.max[1] = height;
         w.set_layout(controls, layout);
     });
-    answers(p, w, controls, changed, narrow);
+    let options = w.signal(false);
+    let panel = p.clone();
+    let visible = w.memo(move |w| {
+        w.get(changed);
+        w.get(options) || panel.fresh.borrow().automatic
+    });
+    let panel = p.clone();
+    w.effect(move |w| {
+        if w.read(visible) {
+            w.untrack(|w| answers(&panel, w, controls, changed, narrow))
+        }
+    });
     let composer = w.node(
         page,
         NodeKind::Box,
@@ -281,7 +306,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         Visual::NONE,
     );
     let adding = w.signal(false);
-    add_panel(p, w, composer, adding, changed);
+    add_panel(p, w, composer, adding, changed, choose_record);
     let rest = look::stack(w, composer);
     let panel = p.clone();
     let defaults = p.defaults;
@@ -298,15 +323,21 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
                 let private = operator_group(w, rest);
                 assistant::mount(&panel, w, private);
             } else {
-                message(&panel, w, rest, adding, changed);
+                message(&panel, w, rest, adding, changed, options);
             }
         });
     });
 }
 
-fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
+fn within(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    changed: Signal<()>,
+    choosing: Signal<bool>,
+) {
     let line = captioned(w, parent, "In");
-    let mut places: Vec<(Option<String>, String)> = vec![(None, own_threads(p))];
+    let mut places: Vec<(Option<String>, String)> = vec![(None, "No linked Record".into())];
     let rows = w.peek(p.rows).unwrap_or_default();
     let origin = p.origin.borrow().clone();
     let selected = p.fresh.borrow().source.clone();
@@ -358,7 +389,7 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
             }
         });
     }
-    let (panel, chosen, own) = (p.clone(), places.clone(), p.clone());
+    let (panel, chosen) = (p.clone(), places.clone());
     let at = {
         let source = p.fresh.borrow().source.clone();
         places.iter().position(|(id, _)| *id == source).unwrap_or(0)
@@ -369,13 +400,10 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
         line,
         lince_controls::DropdownDef {
             name: "In",
-            placeholder: "The Fiote's own threads",
+            placeholder: "No linked Record",
         },
         move |w| {
             let mut names = names.clone();
-            w.get(own.redraw);
-            w.get(changed);
-            names[0] = Arc::from(own_threads(&own));
             if let Some((sub, head)) = asked
                 && let Some(at) = names.get_mut(1)
             {
@@ -390,37 +418,32 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
         move |w| Some(w.get(picked)),
         move |w, i| {
             if let Some((id, _)) = chosen.get(i) {
-                panel.fresh.borrow_mut().source = id.clone();
+                let mut f = panel.fresh.borrow_mut();
+                f.source = id.clone();
+                f.missing_source = false;
+                drop(f);
+                w.set(choosing, false);
+                if w.peek(panel.status).as_deref() == Some(CHOOSE_SOURCE) {
+                    w.set(panel.status, "".into())
+                }
                 w.set(picked, i);
                 w.notify(changed.id);
             }
         },
     );
     quiet_combo(w, combo);
-}
-
-fn own_threads(p: &Panel) -> String {
-    let fresh = p.fresh.borrow();
-    p.data
-        .borrow()
-        .as_ref()
-        .and_then(|s| {
-            let fiotes = array(&s.visible["fiotes"]);
-            let first = if fresh.automatic {
-                Some(&s.visible["intake"])
-            } else {
-                fresh
-                    .to
-                    .iter()
-                    .find_map(|id| fiotes.iter().find(|f| text(f, "record") == id))
-            };
-            first.map(|f| text(f, "title").to_owned())
-        })
-        .filter(|t| !t.is_empty())
-        .map_or_else(
-            || "The Fiote's own threads".to_owned(),
-            |t| format!("{t}'s own threads"),
-        )
+    let panel = p.clone();
+    icon_plain(w, line, Icon::Close, "Unlink Record", move |w| {
+        let mut f = panel.fresh.borrow_mut();
+        f.source = None;
+        f.missing_source = false;
+        drop(f);
+        w.set(choosing, false);
+        if w.peek(panel.status).as_deref() == Some(CHOOSE_SOURCE) {
+            w.set(panel.status, "".into())
+        }
+        w.notify(changed.id);
+    });
 }
 
 fn head_of(p: &Panel, w: &mut World, uid: &str) -> Option<(SubId, FieldId)> {
@@ -455,318 +478,6 @@ fn head_text(w: &mut World, sub: SubId, head: FieldId) -> Option<Arc<str>> {
     let record = w.sub_record(sub, *keys.first()?)?;
     let title = w.cell(record, head).display();
     (!title.trim().is_empty()).then_some(title)
-}
-
-fn addressed(p: &Panel, roster: &[(String, String)]) -> (bool, Vec<(String, String)>) {
-    let fresh = p.fresh.borrow();
-    let chosen = roster
-        .iter()
-        .filter(|(id, _)| !fresh.automatic && fresh.to.contains(id))
-        .cloned()
-        .collect();
-    (fresh.automatic, chosen)
-}
-
-fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
-    let row = picker_line(w, parent);
-    w.part_key(row, "geist-authority");
-    let people_slot = look::row(w, row, look::INPUT_PAD);
-    let line = w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .fixed(30., 30.)
-            .align(Align::Centre, Align::Centre),
-        Visual::NONE,
-    );
-    let panel = p.clone();
-    recipient_toggle(p, w, line, move |w, closed| {
-        picker(&panel, w, line, changed, closed)
-    });
-    w.rows.handlers.entry(line).or_default().tooltip = Some("Choose who answers".into());
-    let panel = p.clone();
-    w.effect(move |w| {
-        w.get(changed);
-        w.get(panel.redraw);
-        let data = panel.data.borrow().clone();
-        let roster = data.map(|s| fiotes(&s.visible)).unwrap_or_default();
-        w.untrack(|w| {
-            let (automatic, chosen) = addressed(&panel, &roster);
-            let people: Vec<Person> = chosen
-                .iter()
-                .map(|(id, name)| Person {
-                    id: id.clone(),
-                    name: name.clone(),
-                    kind: "fiote".into(),
-                    ..Person::default()
-                })
-                .collect();
-            if !people.is_empty() {
-                faces::stack(&panel, w, people_slot, &people, 20., 14., look::SAND_FILL);
-            }
-            let said = if automatic {
-                "Automatic".to_owned()
-            } else if chosen.len() < panel.fresh.borrow().to.len() {
-                "Choose who answers".to_owned()
-            } else if chosen.is_empty() {
-                "No Fiote will answer".to_owned()
-            } else {
-                chosen
-                    .iter()
-                    .map(|(_, name)| name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            if !automatic && !people.is_empty() {
-                for person in &people {
-                    let label = w.label(
-                        people_slot,
-                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-                        look::text(look::SMALL, look::INK),
-                        &person.name,
-                    );
-                    panel.actor_link(w, label, &person.id, &person.name, true);
-                }
-            } else {
-                w.label(
-                    people_slot,
-                    LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-                    look::text(look::SMALL, look::INK),
-                    &said,
-                );
-            }
-            picker_marker(w, line);
-            let open = w.rows.semantics.get(&line).and_then(|s| s.expanded);
-            w.semantics(
-                line,
-                Semantics {
-                    role: Role::Button,
-                    name: Some("To".into()),
-                    value: Some(said.into()),
-                    expanded: Some(open.unwrap_or(false)),
-                    ..Default::default()
-                },
-            );
-        });
-    });
-}
-
-const CHOICE_HEIGHT: f32 = 34.;
-
-fn picker(
-    p: &Rc<Panel>,
-    w: &mut World,
-    anchor: NodeIdx,
-    changed: Signal<()>,
-    closed: lince_controls::popup::OnClose,
-) -> Option<ItemId> {
-    let panel = p.clone();
-    let count = p
-        .data
-        .borrow()
-        .as_ref()
-        .map_or(0, |s| fiotes(&s.visible).len());
-    let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
-        let col = w.node(
-            root,
-            NodeKind::Scroll,
-            LayoutStyle::column()
-                .w(Sizing::Fill(1.))
-                .h(Sizing::Fill(1.))
-                .pad(look::FOCUS_PAD)
-                .scroll_y(),
-            Visual::NONE,
-        );
-        let body = operator_group(w, col);
-        let p = panel.clone();
-        let again: Rc<RefCell<Option<String>>> = Rc::default();
-        let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
-        let choices = w.memo(move |w| {
-            w.get(p.redraw);
-            let mut roster = vec![(AUTOMATIC.to_owned(), "Automatic".to_owned())];
-            if let Some(data) = p.data.borrow().as_ref() {
-                roster.extend(fiotes(&data.visible));
-            }
-            roster
-        });
-        let p = panel.clone();
-        w.effect(move |w| {
-            let lines = w.read(choices);
-            let (again, drawn) = (again.clone(), drawn.clone());
-            w.untrack(|w| {
-                let wanted = again.borrow_mut().take();
-                let (keep, list) = (again.clone(), drawn.clone());
-                w.on_cleanup(move |w| {
-                    let focus = w.focus.map(|f| f.1);
-                    let mut list = list.borrow_mut();
-                    if let Some((_, key)) = list.iter().find(|(n, _)| Some(*n) == focus) {
-                        keep.replace(Some(key.clone()));
-                    }
-                    list.clear();
-                });
-                let mut restore = None;
-                for (id, name) in lines {
-                    let n = choice(&p, w, body, &id, &name, changed);
-                    if wanted.as_deref() == Some(id.as_str()) {
-                        restore = Some(n);
-                    }
-                    drawn.borrow_mut().push((n, id));
-                }
-                if wanted.is_some()
-                    && let Some(n) = restore.or_else(|| drawn.borrow().first().map(|v| v.0))
-                {
-                    w.set_focus(Some(n));
-                    w.reveal_after_layout(n);
-                }
-            });
-        });
-        col
-    };
-    let owner = w.rows.item[anchor as usize];
-    let width = w.item_size(owner)[0].clamp(160., 320.);
-    let theme = w.theme_of(owner);
-    let pad = theme.padding();
-    let row = (look::BODY * look::LINE_HEIGHT * theme.font() + 4. * pad).max(CHOICE_HEIGHT);
-    let frame = 2. * (look::LINE + look::FOCUS_PAD * pad);
-    let lead = look::SMALL * look::LINE_HEIGHT * theme.font();
-    let height = (frame + lead + row + count as f32 * (look::COLUMN_GAP * theme.spacing() + row))
-        .ceil()
-        .min(360.);
-    popover(w, anchor, "To", [width, height], build, Some(closed))
-}
-
-fn choice(
-    p: &Rc<Panel>,
-    w: &mut World,
-    parent: NodeIdx,
-    id: &str,
-    name: &str,
-    changed: Signal<()>,
-) -> NodeIdx {
-    let line = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .min_h(CHOICE_HEIGHT)
-            .pad_xy(6., 2.)
-            .gap(8.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    if id == AUTOMATIC {
-        w.node(
-            line,
-            NodeKind::Box,
-            LayoutStyle::default().fixed(20., 20.),
-            Visual::NONE,
-        );
-    } else {
-        let face = faces::face(w, line, id, name, "", 0, true, 20.);
-        p.actor_link(w, face, id, name, true);
-    }
-    let words = look::column(w, line, 0.);
-    let actor = w.label(
-        words,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        look::text(look::BODY, look::INK),
-        name,
-    );
-    p.actor_link(w, actor, id, name, true);
-    let mark = w.node(
-        line,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .fixed(28., 28.)
-            .align(Align::Centre, Align::Centre),
-        Visual::NONE,
-    );
-    let toggle = if id == AUTOMATIC { line } else { mark };
-    let key = id.to_owned();
-    let dashboards = p.dashboards;
-    let state = w.memo(move |w| {
-        if key == AUTOMATIC {
-            "Lince picks who answers"
-        } else if w
-            .get(dashboards)
-            .as_ref()
-            .and_then(|s| ready(&s.visible, &key))
-            == Some(false)
-        {
-            "Can't answer yet"
-        } else {
-            ""
-        }
-    });
-    w.effect(move |w| {
-        let note = w.read(state);
-        if !note.is_empty() {
-            w.label(
-                words,
-                LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(look::SMALL, SECONDARY),
-                note,
-            );
-        }
-    });
-    let panel = p.clone();
-    let key = id.to_owned();
-    pressable(w, toggle, name, move |w| {
-        let mut fresh = panel.fresh.borrow_mut();
-        if key == AUTOMATIC {
-            fresh.automatic = !fresh.automatic;
-            fresh.to.clear();
-        } else {
-            if let Some(data) = panel.data.borrow().as_ref() {
-                let roster = array(&data.visible["fiotes"]);
-                fresh
-                    .to
-                    .retain(|id| roster.iter().any(|f| text(f, "record") == id));
-            }
-            fresh.automatic = false;
-            if let Some(i) = fresh.to.iter().position(|x| *x == key) {
-                fresh.to.remove(i);
-            } else {
-                fresh.to.push(key.clone());
-            }
-        }
-        drop(fresh);
-        if w.peek(panel.status).as_deref() == Some(CHOOSE_RECIPIENT) {
-            w.set(panel.status, "".into());
-        }
-        w.notify(changed.id);
-    });
-    let panel = p.clone();
-    let key = id.to_owned();
-    let name = name.to_owned();
-    w.effect(move |w| {
-        w.get(changed);
-        let state = w.read(state);
-        let fresh = panel.fresh.borrow();
-        let on = if key == AUTOMATIC {
-            fresh.automatic
-        } else {
-            !fresh.automatic && fresh.to.contains(&key)
-        };
-        lince_controls::icon::glyph(
-            w,
-            mark,
-            if on { Icon::Check } else { Icon::Plus },
-            16.,
-            look::INK,
-        );
-        w.semantics(
-            toggle,
-            Semantics {
-                role: Role::Button,
-                name: Some(name.as_str().into()),
-                value: (!state.is_empty()).then(|| state.into()),
-                checked: Some(on),
-                ..Default::default()
-            },
-        );
-    });
-    toggle
 }
 
 #[derive(Clone, PartialEq)]
@@ -850,19 +561,8 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
     });
     let panel = p.clone();
     w.effect(move |w| {
-        if let Some((local, repair)) = w.read(automatic) {
+        if let Some((_, repair)) = w.read(automatic) {
             w.untrack(|w| {
-                look::label(
-                    w,
-                    lines,
-                    look::BODY,
-                    SECONDARY,
-                    if local {
-                        "A local model picks who answers"
-                    } else {
-                        "Lince picks who answers"
-                    },
-                );
                 match repair {
                     Some(Repair::Fiote { id, name, lacks }) => {
                         cannot_answer(&panel, w, lines, &id, &name, lacks)
@@ -890,6 +590,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
         let no_account = accounts.as_array().is_some_and(Vec::is_empty);
         w.untrack(|w| {
             for id in &fresh.to {
+                if !roster.iter().any(|(r,_)|r==id){continue}
                 let name = roster
                     .iter()
                     .find(|(r, _)| r == id)
@@ -1145,12 +846,9 @@ fn message(
     parent: NodeIdx,
     adding: Signal<bool>,
     changed: Signal<()>,
+    options: Signal<bool>,
 ) {
-    let status = look::row(w, parent, look::COLUMN_GAP);
-    let panel = p.clone();
-    icon_plain(w, status, Icon::General, "Customize status bar", move |w| {
-        panel.open_page(w, Page::Settings(Section::Threads))
-    });
+    let status = status_bar::draft(p, w, parent, changed, options);
     let context = w.node(
         status,
         NodeKind::Box,
@@ -1163,24 +861,21 @@ fn message(
     settings::parts::only_when(w, context, move |w| {
         w.get(defaults)["show_context"] != false
     });
-    let row = w.node(
-        parent,
+    let (holder, row) = look::message_box(w, parent);
+    plus(w, row, adding);
+    w.node(
+        row,
         NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(4.)
-            .align(Align::Start, Align::End),
+        LayoutStyle::default().w(Sizing::Fill(1.)),
         Visual::NONE,
     );
-    plus(w, row, adding);
-    let holder = holder(w, row);
     let style = look::text(look::INPUT, look::INK);
     let pad = FIELD_PAD;
     let layout = LayoutStyle {
         padding: pad,
         ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
     };
-    let field = look::scrolling_input(w, holder, layout, field_look(), style, 160.);
+    let field = look::scrolling_input(w, holder, layout, Visual::NONE, style, 160.);
     follow_height(w, field, layout);
     placeholder(w, holder, field, "Message…", style, pad);
     w.semantics(
@@ -1231,6 +926,7 @@ fn message(
         let dashboards = w.get(panel.dashboards);
         if !fresh.automatic && !fresh.to.is_empty() {
             w.get(panel.redraw);
+            let actors = w.get(panel.directory);
             let data = panel.data.borrow();
             let Some(roster) = data
                 .as_ref()
@@ -1239,11 +935,10 @@ fn message(
             else {
                 return;
             };
-            if fresh
-                .to
-                .iter()
-                .any(|id| !roster.iter().any(|f| text(f, "record") == id))
-            {
+            if fresh.to.iter().any(|id| {
+                !roster.iter().any(|f| text(f, "record") == id)
+                    && !actors.iter().any(|a| a.id == *id)
+            }) {
                 w.set(pending, None);
                 w.set(panel.status, CHOOSE_RECIPIENT.into());
                 return;
@@ -1321,6 +1016,7 @@ fn plus(w: &mut World, row: NodeIdx, adding: Signal<bool>) {
         let open = w.peek(adding).unwrap_or(false);
         w.set(adding, !open);
     });
+    look::field_action(w, plus);
     w.effect(move |w| {
         let open = w.get(adding);
         w.semantics(
@@ -1346,6 +1042,7 @@ fn add_panel(
     parent: NodeIdx,
     adding: Signal<bool>,
     changed: Signal<()>,
+    choose_record: Signal<bool>,
 ) {
     let files = look::column(w, parent, look::INPUT_PAD);
     let panel = p.clone();
@@ -1393,6 +1090,11 @@ fn add_panel(
                     ..Default::default()
                 },
             );
+            let add = plain(w, col, "Link Record", move |w| {
+                w.set(choose_record, true);
+                w.set(adding, false)
+            });
+            look::menu_option(w, add, true);
             if let Some(host) = w.ext::<lince_component_hosts::Dictation>() {
                 let q = p.clone();
                 (host.0)(
@@ -1556,7 +1258,9 @@ fn send(
     let mut recipients: Vec<Value> = fresh
         .to
         .iter()
-        .map(|id| json!({"id":id,"mode":"always"}))
+        .map(
+            |id| json!({"id":id,"mode":if fresh.mentioned.contains(id){"mentioned"}else{"always"}}),
+        )
         .collect();
     if fresh.automatic {
         recipients = vec![json!({"id":AUTOMATIC,"mode":"always"})];
@@ -1661,9 +1365,22 @@ mod tests {
                 p.fresh.borrow_mut().text = "Unsent note".into();
                 fill(&p, w);
                 let changed = w.signal(());
-                choice(&p, w, root, "current", "Current Fiote", changed);
+                participants::entry(
+                    &p,
+                    w,
+                    root,
+                    Some(changed),
+                    &Person {
+                        id: "current".into(),
+                        name: "Current Fiote".into(),
+                        kind: "fiote".into(),
+                        ..Default::default()
+                    },
+                    None,
+                );
                 let adding = w.signal(false);
-                message(&p, w, root, adding, changed);
+                let options = w.signal(false);
+                message(&p, w, root, adding, changed, options);
                 assert!(mounted.set(p).is_ok());
             }),
         );
@@ -1856,20 +1573,20 @@ mod tests {
                     tokens: BTreeMap::new(),
                 })));
                 let changed = w.signal(());
-                to_line(&p, w, root, changed);
+                let left = participants::split(&p, w, root, Some(changed));
+                participants::trigger(&p, w, left, Some(changed));
             }),
         );
-        stage.click(Role::Button, "To").unwrap();
+        stage.click(Role::Button, "Participants").unwrap();
         let last = stage.find(Role::Button, "Review").unwrap();
-        let popup = stage.w().rows.item[last as usize];
-        let size = stage.w().item_size(popup);
-        let item = stage.items.get_mut(&popup).unwrap();
-        item.pos = [0., 50.];
-        item.size = size;
-        item.level = lince_content::vocab::Lod::Live;
         let [x, y, width, height] = stage.node_rect(last).unwrap();
         stage.click_at([x + width / 2., y + height - 1.]);
-        assert_eq!(stage.w().rows.semantics[&last].checked, Some(true));
+        assert!(stage.w().rows.semantics.values().any(|s| {
+            s.name
+                .as_deref()
+                .is_some_and(|name| name == "Reviewer 17" || name == "Review")
+                && s.checked == Some(true)
+        }));
     }
 
     #[test]
@@ -1891,29 +1608,31 @@ mod tests {
                     tokens: BTreeMap::new(),
                 })));
                 let changed = w.signal(());
-                to_line(&p, w, root, changed);
+                let left = participants::split(&p, w, root, Some(changed));
+                participants::trigger(&p, w, left, Some(changed));
             }),
         );
-        stage.click(Role::Button, "To").unwrap();
+        stage.click(Role::Button, "Participants").unwrap();
         let last = stage.find(Role::Button, "Reviewer 17").unwrap();
-        let popup = stage.w().rows.item[last as usize];
-        let size = stage.w().item_size(popup);
-        let item = stage.items.get_mut(&popup).unwrap();
-        item.pos = [0., 40.];
-        item.size = size;
-        item.level = lince_content::vocab::Lod::Live;
+        stage.press(keysym::DOWN);
+        stage.pump();
         stage.press(keysym::END);
         stage.pump();
         assert_eq!(stage.w().focus.map(|f| f.1), Some(last));
         let [x, y, width, height] = stage.node_rect(last).unwrap();
-        assert!(height > 0. && y + height <= 40. + size[1] + 1.);
+        assert!(height > 0. && y + height <= 421.);
         stage.click_at([x + width / 2., y + height - 1.]);
-        assert_eq!(stage.w().rows.semantics[&last].checked, Some(true));
+        assert!(stage.w().rows.semantics.values().any(|s| {
+            s.name
+                .as_deref()
+                .is_some_and(|name| name == "Reviewer 17" || name == "Review")
+                && s.checked == Some(true)
+        }));
         stage.press(keysym::ESCAPE);
         stage.pump();
         assert!(stage.find(Role::Button, "Reviewer 17").is_none());
-        stage.click(Role::Button, "To").unwrap();
-        stage.click(Role::Button, "To").unwrap();
+        stage.click(Role::Button, "Participants").unwrap();
+        stage.click(Role::Button, "Close participants").unwrap();
         assert!(stage.find(Role::Button, "Reviewer 17").is_none());
     }
 

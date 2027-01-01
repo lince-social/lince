@@ -6,6 +6,7 @@ mod directories;
 mod faces;
 mod meter;
 mod new_thread;
+mod participants;
 mod questions;
 mod quota;
 mod settings;
@@ -138,6 +139,7 @@ struct Query {
 #[serde(default)]
 struct Person {
     id: String,
+    organ: String,
     name: String,
     kind: String,
     initials: String,
@@ -350,6 +352,7 @@ struct Fresh {
     source: Option<String>,
     missing_source: bool,
     to: Vec<String>,
+    mentioned: BTreeSet<String>,
     automatic: bool,
     ready: bool,
     choices: BTreeMap<String, Value>,
@@ -374,7 +377,9 @@ pub struct Panel {
     voice_changed: Signal<()>,
     voice_status: Signal<Arc<str>>,
     recipient: RefCell<Option<String>>,
-    recipient_menu: Rc<Cell<Option<ItemId>>>,
+    people_open: Signal<bool>,
+    people_button: Cell<NodeIdx>,
+    directory: Signal<Rc<Vec<Person>>>,
     record: RefCell<String>,
     thread: RefCell<String>,
     page: Signal<Page>,
@@ -445,29 +450,12 @@ enum Refocus {
 
 const SIDEBAR: f32 = 240.0;
 const NARROW: f32 = 680.0;
-const SECONDARY: u32 = look::mixed(
-    lince_controls::theme::Token::SandBackground,
-    lince_controls::theme::Token::Ink,
-    13,
-);
-const SIDE: u32 = look::SAND_FILL;
-const HOVER: u32 = look::mixed(
-    lince_controls::theme::Token::SandBackground,
-    lince_controls::theme::Token::Ink,
-    2,
-);
-const ROW_HOVER: u32 = look::CONTROL_FILL;
-const QUIET_EDGE: u32 = settings::parts::EDGE;
-const POPOVER_EDGE: u32 = look::mixed(
-    lince_controls::theme::Token::SandBackground,
-    lince_controls::theme::Token::Ink,
-    3,
-);
-const IDLE_SEND: u32 = look::mixed(
-    lince_controls::theme::Token::SandBackground,
-    lince_controls::theme::Token::Ink,
-    3,
-);
+const SECONDARY: u32 = look::MUTED;
+const SIDE: u32 = look::SURFACE;
+const HOVER: u32 = look::HOVER;
+const ROW_HOVER: u32 = look::HOVER;
+const QUIET_EDGE: u32 = look::CONTROL_EDGE;
+const POPOVER_EDGE: u32 = look::OPTION_HOVER;
 const SIDE_EDGE: u32 = QUIET_EDGE;
 const CONTROL: u32 = look::CONTROL_FILL;
 
@@ -496,7 +484,7 @@ const fn field_look() -> Visual {
 }
 fn popover_look() -> Visual {
     Visual {
-        fill: look::SAND_FILL,
+        fill: look::POPOVER,
         border: look::LINE,
         border_colour: POPOVER_EDGE,
         radius: look::RADIUS,
@@ -596,26 +584,6 @@ fn caption_left(w: &mut World, line: NodeIdx, caption: &str) {
         caption,
     );
 }
-fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    let row = captioned(w, parent, "To");
-    let layout = LayoutStyle::row()
-        .w(Sizing::Fill(1.))
-        .gap(6.)
-        .pad_xy(FIELD_PAD[0], 0.)
-        .align(Align::Start, Align::Centre);
-    let line = w.node(row, NodeKind::Box, layout, field_look());
-    follow_height(w, line, layout);
-    look::hover_visual(
-        w,
-        line,
-        field_look(),
-        Visual {
-            fill: QUIET_EDGE,
-            ..field_look()
-        },
-    );
-    line
-}
 fn picker_marker(w: &mut World, line: NodeIdx) {
     lince_controls::icon::chevron(w, line, true, SECONDARY);
 }
@@ -704,30 +672,8 @@ fn send_icon(
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
-    let ready = w.memo(ready);
-    w.effect(move |w| {
-        let on = w.read(ready);
-        w.set_visual(
-            b,
-            Visual {
-                fill: if on { look::PRIMARY_FILL } else { IDLE_SEND },
-                radius: 15.,
-                ..Visual::NONE
-            },
-        );
-        w.untrack(|w| {
-            w.label(
-                b,
-                LayoutStyle::default(),
-                lince_content::style::TextStyle {
-                    line_height: 1.,
-                    ..look::text(look::SECTION, if on { look::INK } else { SECONDARY })
-                },
-                "↑",
-            );
-        });
-    });
     look::make_button(w, b, Some(name.into()), f);
+    look::send_arrow(w, b, ready);
     look::tip(w, b, &format!("{name} · Enter"), false);
     b
 }
@@ -1171,55 +1117,6 @@ fn bare(mods: lince_content::vocab::Mods) -> bool {
     use lince_content::vocab::Mods;
     mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER) == 0
 }
-fn recipient_toggle(
-    p: &Panel,
-    w: &mut World,
-    line: NodeIdx,
-    show: impl Fn(&mut World, lince_controls::popup::OnClose) -> Option<ItemId> + 'static,
-) {
-    use lince_content::text::keys::keysym;
-    use lince_controls::popup;
-    let shown = p.recipient_menu.clone();
-    let slot = shown.clone();
-    let expanded = move |w: &mut World, open: bool| {
-        if let Some(sem) = w.rows.semantics.get_mut(&line) {
-            sem.expanded = Some(open);
-            w.sem_dirty.insert(line);
-        }
-    };
-    look::make_button(w, line, Some("To".into()), move |w| {
-        if let Some(item) = slot.take() {
-            popup::close(w, item);
-            return;
-        }
-        let closed = slot.clone();
-        let popup = show(
-            w,
-            Rc::new(move |w| {
-                closed.set(None);
-                expanded(w, false);
-            }),
-        );
-        slot.set(popup);
-        expanded(w, popup.is_some());
-    });
-    let slot = shown.clone();
-    look::on_key(w, line, move |w, _, key, _| {
-        if key == keysym::ESCAPE
-            && let Some(item) = slot.take()
-        {
-            popup::close(w, item);
-            return true;
-        }
-        false
-    });
-    w.on_cleanup(move |w| {
-        if let Some(item) = shown.take() {
-            popup::close(w, item);
-        }
-    });
-}
-
 #[derive(Clone, Copy)]
 enum PopoverAnchor {
     Control(NodeIdx),
@@ -1272,7 +1169,7 @@ fn popover_at(
         w.on_cleanup(move |w| w.keep_tab(item, false));
         let theme = w.theme_of(owner);
         let ground = Visual {
-            fill: theme.colour(look::SAND_FILL),
+            fill: theme.colour(look::POPOVER),
             border_colour: theme.colour(POPOVER_EDGE),
             ..popover_look()
         };
@@ -1430,7 +1327,9 @@ impl Panel {
             voice_changed: w.signal(()),
             voice_status: w.signal("".into()),
             recipient: Default::default(),
-            recipient_menu: Default::default(),
+            people_open: w.signal(false),
+            people_button: Cell::new(lince_content::rows::NIL),
+            directory: w.signal(Rc::default()),
             record: RefCell::new(record.into()),
             thread: RefCell::new(thread.into()),
             page: w.signal(if thread.is_empty() {
@@ -1636,8 +1535,8 @@ impl Panel {
                 true
             }
             keysym::ESCAPE if bare(mods) => {
-                if let Some(menu) = self.recipient_menu.take() {
-                    lince_controls::popup::close(w, menu);
+                if w.peek(self.people_open) == Some(true) {
+                    participants::close(self, w);
                     return true;
                 }
                 if let Page::Settings(section) = page
@@ -2469,11 +2368,23 @@ impl Panel {
                     ..Visual::NONE
                 },
             );
+            let separator = w.node(
+                frame,
+                NodeKind::Box,
+                LayoutStyle::default(),
+                Visual {
+                    fill: look::DIVIDER,
+                    ..Visual::NONE
+                },
+            );
             let main = w.node(frame, NodeKind::Box, main_layout, Visual::NONE);
             keys(&p, w, root);
             let item = p.item;
             let compact = p.compact.get();
-            let narrow = w.memo(move |w| compact || w.item_size(item)[0] < NARROW);
+            let opened = p.people_open;
+            let narrow = w.memo(move |w| {
+                compact || w.item_size(item)[0] < if w.get(opened) { NARROW + 276. } else { NARROW }
+            });
             let in_settings = {
                 let page = p.page;
                 w.memo(move |w| matches!(w.get(page), Page::Settings(_)))
@@ -2488,6 +2399,16 @@ impl Panel {
                         (true, false) => (gone, main_layout),
                         _ => (side_layout, main_layout),
                     };
+                    w.set_layout(
+                        separator,
+                        if narrow {
+                            gone
+                        } else {
+                            LayoutStyle::default()
+                                .w(Sizing::Fixed(look::LINE))
+                                .h(Sizing::Fill(1.))
+                        },
+                    );
                     w.set_layout(side, shown.0);
                     w.set_layout(main, shown.1);
                 });

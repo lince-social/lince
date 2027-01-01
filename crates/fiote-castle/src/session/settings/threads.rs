@@ -99,11 +99,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let body = scroll(w, page);
     title(w, body, "Threads");
     let s = section(w, body, "New threads");
-    note(
-        w,
-        s,
-        "These fill in New thread. Open threads never change.",
-    );
+    note(w, s, "These fill in New thread. Open threads never change.");
     let include = choice(
         p,
         w,
@@ -179,7 +175,34 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         w.untrack(|w| crate::session::voice::decision(&panel, w, local));
     });
     let s = section(w, body, "Status bar");
-    crate::session::status_bar::customize(p, w, s);
+    let configure = w.signal(true);
+    let configure_button = crate::session::plain(w, s, "Customize status bar", move |w| {
+        let next = !w.peek(configure).unwrap_or(true);
+        w.set(configure, next)
+    });
+    look::flat_choice(w, configure_button, move |w| w.get(configure));
+    let fields = look::column(w, s, look::COLUMN_GAP);
+    only_when(w, fields, move |w| w.get(configure));
+    crate::session::status_bar::customize(p, w, fields);
+    let defaults = p.defaults;
+    crate::session::plain(w, fields, "Reset status bar", move |w| {
+        let mut next = w.peek(defaults).unwrap_or_default();
+        if let Some(map) = next.as_object_mut() {
+            for key in [
+                "show_directory",
+                "show_branch",
+                "show_model",
+                "show_effort",
+                "show_activity",
+                "show_tps",
+                "show_plan",
+                "show_context",
+            ] {
+                map.remove(key);
+            }
+            w.set(defaults, next);
+        }
+    });
     let s = section(w, body, "What others see");
     let (on, off) = (p.defaults, p.defaults);
     toggle(

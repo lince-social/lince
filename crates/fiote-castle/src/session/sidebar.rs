@@ -238,6 +238,184 @@ fn entries(rows: &[Row], levels: &[&str], collapsed: &BTreeSet<GroupPath>) -> Ve
     out
 }
 
+fn reordered(levels: &[&'static str], from: usize, to: usize) -> Option<Vec<&'static str>> {
+    if from >= levels.len() || to >= levels.len() || from == to {
+        return None;
+    }
+    let mut changed = levels.to_vec();
+    let moved = changed.remove(from);
+    changed.insert(to, moved);
+    (groups(&json!({"groups":changed})) == changed).then_some(changed)
+}
+
+fn level_button(
+    w: &mut World,
+    row: NodeIdx,
+    mark: &str,
+    label: String,
+    defaults: Signal<Value>,
+    next: Option<Vec<&'static str>>,
+) {
+    let enabled = next.is_some();
+    let n = w.label(
+        row,
+        LayoutStyle::row()
+            .fixed(26., 28.)
+            .align(Align::Centre, Align::Centre),
+        look::text(
+            look::LEAD,
+            if enabled {
+                look::INK
+            } else {
+                look::CONTROL_EDGE
+            },
+        ),
+        mark,
+    );
+    if let Some(next) = next {
+        look::make_button(w, n, Some(label.clone().into()), move |w| {
+            settings::threads::set(w, defaults, "groups", json!(next))
+        });
+        look::hover_visual(
+            w,
+            n,
+            Visual::NONE,
+            Visual {
+                fill: look::PRESSED,
+                radius: look::RADIUS,
+                ..Visual::NONE
+            },
+        );
+    }
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Button,
+            name: Some(label.into()),
+            disabled: !enabled,
+            ..Default::default()
+        },
+    );
+}
+
+fn level_rows(w: &mut World, body: NodeIdx, defaults: Signal<Value>, levels: &[&'static str]) {
+    let rows: Rc<RefCell<Vec<NodeIdx>>> = Rc::default();
+    let target = w.signal(None::<usize>);
+    for (i, name) in levels.iter().enumerate() {
+        let name = look::tr_text(name);
+        let row = w.node(
+            body,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.))
+                .pad_xy(6., 3.)
+                .gap(3.)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
+        rows.borrow_mut().push(row);
+        let hover = w.signal(false);
+        w.on_hover(row, move |w, _, on| w.set(hover, on));
+        w.effect(move |w| {
+            let here = w.get(target) == Some(i);
+            let over = w.get(hover);
+            w.set_visual(
+                row,
+                Visual {
+                    fill: if here || over {
+                        look::OPTION_HOVER
+                    } else {
+                        look::OPTION
+                    },
+                    border: look::LINE,
+                    border_colour: if here {
+                        look::FOCUS
+                    } else {
+                        look::OPTION_HOVER
+                    },
+                    radius: look::RADIUS,
+                    ..Visual::NONE
+                },
+            );
+        });
+        w.label(
+            row,
+            LayoutStyle::default(),
+            look::text(look::LEAD, SECONDARY),
+            "⠿",
+        );
+        w.label(
+            row,
+            LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+            look::text(look::BODY, look::INK),
+            name,
+        );
+        level_button(
+            w,
+            row,
+            "↑",
+            format!("Move {name} up"),
+            defaults,
+            reordered(levels, i, i.saturating_sub(1)),
+        );
+        level_button(
+            w,
+            row,
+            "↓",
+            format!("Move {name} down"),
+            defaults,
+            reordered(levels, i, i + 1),
+        );
+        let mut removed = levels.to_vec();
+        removed.remove(i);
+        level_button(
+            w,
+            row,
+            "×",
+            format!("Remove {name}"),
+            defaults,
+            Some(removed),
+        );
+        let (rows, levels) = (rows.clone(), levels.to_vec());
+        let start = Cell::new([0.; 2]);
+        w.on_held(
+            row,
+            Rc::new(move |w, n, event| match event {
+                Held::Begin { point } => {
+                    if let Some((r, _)) = w.layout_bounds(n) {
+                        start.set([r[0] + point[0], r[1] + point[1]])
+                    }
+                }
+                Held::Move { travel } => {
+                    if travel[1].abs() < DRAG_TRAVEL {
+                        w.set(target, None);
+                        return;
+                    }
+                    let [x, y] = start.get();
+                    let (x, y) = (x + travel[0], y + travel[1]);
+                    let at = rows.borrow().iter().position(|node| {
+                        w.layout_bounds(*node)
+                            .is_some_and(|([a, b, width, height], _)| {
+                                x >= a && x < a + width && y >= b && y < b + height
+                            })
+                    });
+                    w.set(target, at.filter(|&to| reordered(&levels, i, to).is_some()));
+                }
+                Held::End { released } => {
+                    let next = w
+                        .peek(target)
+                        .flatten()
+                        .and_then(|to| reordered(&levels, i, to));
+                    w.set(target, None);
+                    if released && let Some(next) = next {
+                        settings::threads::set(w, defaults, "groups", json!(next))
+                    }
+                }
+            }),
+        );
+    }
+}
+
 fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
     let defaults = p.defaults;
     let anchor = Rc::new(Cell::new(parent));
@@ -252,7 +430,7 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
                 w,
                 toggle.get(),
                 look::tr_text("Group threads"),
-                [228., 236.],
+                [248., 246.],
                 move |w, root, _| {
                     let body = w.node(
                         root,
@@ -267,18 +445,7 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
                     w.effect(move |w| {
                         let levels = groups(&w.get(defaults));
                         w.untrack(|w| {
-                            for (i, name) in levels.iter().enumerate() {
-                                let mut next = levels.clone();
-                                next.remove(i);
-                                plain(
-                                    w,
-                                    body,
-                                    &format!("{}. {}  ×", i + 1, look::tr_text(name)),
-                                    move |w| {
-                                        settings::threads::set(w, defaults, "groups", json!(next))
-                                    },
-                                );
-                            }
+                            level_rows(w, body, defaults, &levels);
                             for name in DIMENSIONS {
                                 if levels.contains(&name) {
                                     continue;
@@ -289,9 +456,16 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
                                 }
                                 let mut next = levels.clone();
                                 next.push(name);
-                                plain(w, body, &format!("+ {}", look::tr_text(name)), move |w| {
-                                    settings::threads::set(w, defaults, "groups", json!(next))
-                                });
+                                let add = plain(
+                                    w,
+                                    body,
+                                    &format!("+ {}", look::tr_text(name)),
+                                    move |w| {
+                                        settings::threads::set(w, defaults, "groups", json!(next))
+                                    },
+                                );
+                                w.set_layout(add, look::button_layout().w(Sizing::Fill(1.)));
+                                look::menu_option(w, add, true);
                             }
                             if !levels.is_empty() {
                                 plain(w, body, look::tr_text("Clear grouping"), move |w| {
@@ -307,6 +481,7 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
         },
     );
     anchor.set(b);
+    look::field_action(w, b);
     w.rows.handlers.entry(b).or_default().tooltip = Some(look::tr_text("Group threads").into());
 }
 
@@ -366,39 +541,58 @@ fn grouped(rows: &[&Row]) -> Vec<Entry> {
     out
 }
 
-pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
-    let top = w.node(
-        side,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(4.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    let query = p.query;
-    let initial = w.peek(query).unwrap_or_default().search;
-    let holder = holder(w, top);
-    let pad = FIELD_PAD;
-    let layout = settings::parts::field_layout(w, holder);
-    let search = look::input(w, holder, layout, look::tr_text("Search"), &initial, 256);
+pub(super) fn search(w: &mut World, parent: NodeIdx, name: &str, initial: &str) -> NodeIdx {
+    let line = look::field_row(w, parent);
+    lince_controls::icon::glyph(w, line, Icon::Search, 14., SECONDARY);
+    let input = search_input(w, line, name, initial);
+    clear_search(w, line, input);
+    input
+}
+
+fn search_input(w: &mut World, line: NodeIdx, name: &str, initial: &str) -> NodeIdx {
+    let slot = holder(w, line);
+    let layout = settings::parts::field_layout(w, slot);
+    let search = look::input(w, slot, layout, look::tr_text(name), initial, 2048);
     follow_height(w, search, layout);
     w.set_visual(search, Visual::NONE);
-    w.set_visual(
-        holder,
-        Visual {
-            border_colour: SIDE_EDGE,
-            ..field_look()
-        },
-    );
     placeholder(
         w,
-        holder,
+        slot,
         search,
-        look::tr_text("Search"),
+        look::tr_text(name),
         look::input_text(),
-        pad,
+        FIELD_PAD,
     );
+    search
+}
+
+fn clear_search(w: &mut World, parent: NodeIdx, field: NodeIdx) {
+    let slot = w.node(parent, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    w.effect(move |w| {
+        if w.field_value(field).is_some_and(|(t, _)| !t.is_empty()) {
+            w.untrack(|w| {
+                let clear = icon_plain(
+                    w,
+                    slot,
+                    Icon::Close,
+                    look::tr_text("Clear search"),
+                    move |w| {
+                        w.set_field_text(field, "");
+                        w.focus_field(field);
+                    },
+                );
+                look::field_action(w, clear);
+            });
+        }
+    });
+}
+
+pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
+    let top = look::field_row(w, side);
+    lince_controls::icon::glyph(w, top, Icon::Search, 14., SECONDARY);
+    let query = p.query;
+    let initial = w.peek(query).unwrap_or_default().search;
+    let search = search_input(w, top, "Search", &initial);
     w.rows.handlers.entry(search).or_default().tooltip = Some("Search threads · Ctrl+F".into());
     p.search.set(search);
     if p.refocus.get() == Refocus::Search {
@@ -406,10 +600,12 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         w.set_focus(Some(search));
     }
     let panel = p.clone();
+    clear_search(w, top, search);
     grouping(p, w, top);
     let new = icon_plain(w, top, Icon::Plus, look::tr_text("New thread"), move |w| {
         panel.open_new(w)
     });
+    look::field_action(w, new);
     w.rows.handlers.entry(new).or_default().tooltip =
         Some(format!("{} · Ctrl+N", look::tr_text("New thread")).into());
     w.effect(move |w| {
@@ -821,21 +1017,9 @@ fn check_button(
         16.,
         if r.running { SIDE_EDGE } else { SECONDARY },
     );
-    if r.running {
-        look::tip(w, button, "Check after Fiote finishes", false);
-    } else {
+    if !r.running {
         let (panel, nav, id) = (p.clone(), nav.clone(), r.thread.clone());
-        look::hover_visual(
-            w,
-            button,
-            Visual::NONE,
-            Visual {
-                fill: HOVER,
-                radius: look::RADIUS,
-                ..Visual::NONE
-            },
-        );
-        pressable(w, button, &label, move |w| {
+        look::make_button(w, button, Some(label.clone().into()), move |w| {
             move_thread(&panel, w, &nav, &id, i8::from(checked), Vec::new());
         });
     }
@@ -958,8 +1142,8 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
             .h(Sizing::Fixed(ROW_H))
-            .pad_xy(4., 4.)
-            .gap(4.)
+            .pad_xy(5., 4.)
+            .gap(8.)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
@@ -1054,7 +1238,10 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     );
     let at = when(&r.last_activity);
     let second = activity_line(r, &at);
-    one_line(w, detail, look::SMALL, SECONDARY, &second);
+    let byline = one_line(w, detail, look::SMALL, SECONDARY, &second);
+    if let Some(person) = shown.iter().find(|actor| actor.name == second) {
+        p.actor_link(w, byline, &person.id, &person.name, person.fiote());
+    }
     w.label(
         detail,
         LayoutStyle::default(),
@@ -1085,23 +1272,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     dragging(p, w, line, r, nav);
     let check = check_button(p, w, card, r, title, nav);
     let can_check = !r.running;
-    w.on_hover(line, move |w, n, over| {
-        let ground = if over { ROW_HOVER } else { SIDE };
-        w.set_visual(
-            n,
-            Visual {
-                fill: if over { ROW_HOVER } else { 0 },
-                ..Visual::NONE
-            },
-        );
-        faces::reground(w, faces, ground);
-    });
-    let tip: Arc<str> = if r.preview.is_empty() {
-        title.into()
-    } else {
-        format!("{title} · {}", r.preview).into()
-    };
-    w.rows.handlers.entry(line).or_default().tooltip = Some(tip);
+    let hover = look::hover_group(w, card);
     let said: Arc<str> = spoken(r, title, &second, &at).into();
     let preview: Option<Arc<str>> = (!r.preview.is_empty()).then(|| r.preview.as_str().into());
     let (panel, keys, id) = (p.clone(), nav.clone(), r.thread.clone());
@@ -1150,7 +1321,17 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         let shown = matches!(w.get(panel.page), Page::Conversation | Page::Details)
             && *panel.thread.borrow() == id;
         let tab = w.read(stop) == id;
+        let fill = look::choice_fill(shown, w.get(hover));
         w.untrack(|w| {
+            w.set_visual(
+                card,
+                Visual {
+                    fill,
+                    radius: look::RADIUS,
+                    ..Visual::NONE
+                },
+            );
+            faces::reground(w, faces, if fill == 0 { SIDE } else { fill });
             w.rows.handlers.entry(line).or_default().focusable = tab;
             w.rows.handlers.entry(check).or_default().focusable = tab && can_check;
             w.set_visual(
@@ -1544,20 +1725,20 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
             settings::root(&panel, w, section);
             panel.open_page(w, Page::Settings(section))
         });
-        look::hover_visual(
-            w,
-            n,
-            Visual::NONE,
-            Visual {
-                fill: HOVER,
-                radius: look::RADIUS,
-                ..Visual::NONE
-            },
-        );
+        let hover = look::hover_group(w, n);
         let page = p.page;
         w.effect(move |w| {
             let open = matches!(w.get(page),Page::Settings(s) if settings::parent(s)==section);
+            let fill = look::choice_fill(open, w.get(hover));
             w.untrack(|w| {
+                w.set_visual(
+                    n,
+                    Visual {
+                        fill,
+                        radius: look::RADIUS,
+                        ..Visual::NONE
+                    },
+                );
                 w.set_visual(
                     bar,
                     Visual {
@@ -1772,6 +1953,18 @@ mod tests {
                 ..Default::default()
             })
             .collect()
+    }
+
+    #[test]
+    fn moving_levels_cannot_put_organ_under_actor() {
+        let levels = ["Organ", "State", "Actor"];
+        assert_eq!(
+            reordered(&levels, 1, 0),
+            Some(vec!["State", "Organ", "Actor"])
+        );
+        assert_eq!(reordered(&levels, 2, 0), None);
+        assert_eq!(reordered(&levels, 0, 2), None);
+        assert_eq!(reordered(&levels, 0, 3), None);
     }
 
     #[test]

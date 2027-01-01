@@ -10,7 +10,6 @@ enum Field {
     Activity,
     Speed,
     Plan,
-    Customize,
 }
 
 const FIELDS: [(Field, &str, &str); 7] = [
@@ -245,7 +244,6 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64, estimate: &mut u64) -
                 )
         }
         Field::Plan => quota::summary(&s["plan_usage"], now),
-        Field::Customize => "Customize status bar".into(),
     }
 }
 
@@ -262,6 +260,115 @@ fn concise(value: &str, max: usize) -> String {
         .rev()
         .collect::<String>();
     format!("{}…{end}", value.chars().take(max - 6).collect::<String>())
+}
+
+pub(super) fn draft(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    changed: Signal<()>,
+    options: Signal<bool>,
+) -> NodeIdx {
+    let row = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.))
+            .gaps(4., 4.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    w.semantics(
+        row,
+        Semantics {
+            role: Role::Group,
+            name: Some("Status bar".into()),
+            ..Default::default()
+        },
+    );
+    let area = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .gaps(4., 4.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let panel = p.clone();
+    let values = w.memo(move |w| {
+        w.get(changed);
+        w.get(panel.redraw);
+        let preferences = w.get(panel.defaults);
+        let data = panel.data.borrow();
+        let dashboard = w.get(panel.dashboards);
+        let status = data.as_ref().map_or(&Value::Null, |s| &s.visible);
+        let f = panel.fresh.borrow();
+        let id = new_thread::recipient(&f, status).unwrap_or_default();
+        let info = dashboard
+            .iter()
+            .chain(data.iter())
+            .find(|s| !id.is_empty() && text(&s.visible, "record") == id)
+            .map_or(&Value::Null, |s| &s.visible);
+        let fiotes = array(&info["fiotes"]);
+        let account = w.get(panel.accounts);
+        let selected = ThreadModel::resolve(
+            &account,
+            fiotes,
+            id,
+            f.choices.get(id).unwrap_or(&Value::Null),
+        );
+        let mut values = Vec::new();
+        for (field, key, label) in FIELDS {
+            if preferences[key] == false {
+                continue;
+            }
+            let value = match field {
+                Field::Directory => std::path::Path::new(directory(info))
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_owned(),
+                Field::Branch => text(info, "branch").into(),
+                Field::Model if f.chat_only.contains(id) => {
+                    look::tr(look::Tr::FioteChatOnly).into()
+                }
+                Field::Model if !selected.model.is_empty() => selected.model.clone(),
+                Field::Model => text(&info["settings"], "model").into(),
+                Field::Effort => selected.reasoning.clone().unwrap_or_default(),
+                Field::Plan => quota::summary(&info["plan_usage"], quota::now()),
+                Field::Activity | Field::Speed => String::new(),
+            };
+            if !value.is_empty() {
+                values.push((label, concise(&value, 20)))
+            }
+        }
+        (values, f.automatic, f.to.len())
+    });
+    w.effect(move |w| {
+        let (values, automatic, count) = w.read(values);
+        w.untrack(|w| {
+            for (name, value) in &values {
+                let text = look::label(w, area, look::STATUS, SECONDARY, value);
+                look::tip(w, text, name, false);
+            }
+            if automatic {
+                look::label(w, area, look::SMALL, SECONDARY, look::tr_text("Automatic"));
+            } else if count > 0 {
+                let button = icon_plain(
+                    w,
+                    area,
+                    lince_controls::icon::Icon::General,
+                    "Reply options",
+                    move |w| {
+                        let show = !w.peek(options).unwrap_or(false);
+                        w.set(options, show)
+                    },
+                );
+                look::flat_choice(w, button, move |w| w.get(options));
+            }
+        });
+    });
+    row
 }
 
 pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
@@ -313,14 +420,10 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
                 .gap(3.)
                 .pad_xy(6., 2.)
                 .align(Align::Centre, Align::Centre),
-            field_look(),
+            Visual::NONE,
         );
         buttons.push((button, value));
-        let tone = if matches!(field, Field::Activity | Field::Speed) {
-            look::ACCENT
-        } else {
-            look::INK
-        };
+        let tone = SECONDARY;
         w.bound_label(
             button,
             LayoutStyle::default(),
@@ -343,10 +446,11 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
         look::hover_visual(
             w,
             button,
-            field_look(),
+            Visual::NONE,
             Visual {
-                fill: QUIET_EDGE,
-                ..field_look()
+                fill: HOVER,
+                radius: look::RADIUS,
+                ..Visual::NONE
             },
         );
         w.effect(move |w| {
@@ -377,27 +481,6 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
     for (button, value) in buttons.into_iter().rev() {
         parts::only_when(w, button, move |w| !w.read(value).is_empty());
     }
-    let panel = p.clone();
-    let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
-    let at = anchor.clone();
-    let gear = icon_plain(
-        w,
-        row,
-        lince_controls::icon::Icon::General,
-        "Customize status bar",
-        move |w| {
-            open(
-                &panel,
-                w,
-                at.get(),
-                Field::Customize,
-                "Status bar",
-                &pick,
-                clock,
-            );
-        },
-    );
-    anchor.set(gear);
     row
 }
 
@@ -447,7 +530,7 @@ fn open(
     let (panel, pick) = (p.clone(), pick.clone());
     let size = match field {
         Field::Directory => [420., 380.],
-        Field::Customize | Field::Plan => [340., 388.],
+        Field::Plan => [340., 388.],
         Field::Speed => [360., 310.],
         Field::Activity => [300., 210.],
         _ => [320., 286.],
@@ -460,10 +543,6 @@ fn open(
         move |w, root, close| {
             let (viewport, col) = scroll_page(w, root);
             title(w, col, name);
-            if field == Field::Customize {
-                customize(&panel, w, col);
-                return viewport;
-            }
             let (p, pick, thread, close) =
                 (panel.clone(), pick.clone(), thread.clone(), close.clone());
             w.effect(move |w| {
@@ -544,7 +623,6 @@ fn open(
                             quota::show(w, col, &s["plan_usage"], now);
                             history(&p, w, col);
                         }
-                        Field::Customize => {}
                     }
                 });
             });
@@ -785,24 +863,15 @@ mod tests {
     }
 
     #[test]
-    fn status_popover_frames_the_viewport_with_padding_around_the_content() {
-        let mut stage = test_stage(
+    fn status_configuration_is_exclusive_to_thread_settings() {
+        let stage = test_stage(
             [540., 740.],
             Rc::new(|w, item, root| {
                 let panel = Panel::new(w, item, "design", "a", "");
                 mount(&panel, w, root);
             }),
         );
-        stage.click(Role::Button, "Customize status bar").unwrap();
-        let heading = stage.find(Role::Label, "Status bar").unwrap();
-        let w = stage.w();
-        let body = w.rows.parent[heading as usize] as usize;
-        let frame = w.rows.parent[body] as usize;
-        assert_eq!(w.rows.kind[frame], NodeKind::Scroll);
-        let padding = w.styles.l(w.rows.lstyle[frame]).padding;
-        assert!(padding.iter().all(|&side| side > 0.));
-        assert!(w.styles.v(w.rows.vstyle[frame]).border > 0.);
-        assert_eq!(w.styles.v(w.rows.vstyle[body]).border, 0.);
+        assert!(stage.find(Role::Button, "Customize status bar").is_none());
     }
 
     #[test]

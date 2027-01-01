@@ -121,15 +121,20 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     }
-    let actions = w.node(
-        col,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.0))
-            .gap(4.0)
-            .align(Align::Start, Align::End),
-        Visual::NONE,
-    );
+    let (row, actions) = if st.single {
+        lince_controls::look::message_box(w, col)
+    } else {
+        let actions = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.))
+                .gap(4.)
+                .align(Align::Start, Align::End),
+            Visual::NONE,
+        );
+        (actions, actions)
+    };
     let s = st.clone();
     let open_tools = move |w: &mut World| {
         let open = w.peek(s.composer.tools).unwrap_or(false);
@@ -170,19 +175,14 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     });
-    let row = if st.single {
+    if st.single {
         w.node(
             actions,
             NodeKind::Box,
-            LayoutStyle {
-                dir: lince_content::style::Dir::Free,
-                ..LayoutStyle::default().w(Sizing::Fill(1.0))
-            },
+            LayoutStyle::default().w(Sizing::Fill(1.)),
             Visual::NONE,
-        )
-    } else {
-        actions
-    };
+        );
+    }
     let high = if st.single {
         single::field_height(w, row)
     } else {
@@ -202,7 +202,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             w,
             row,
             layout,
-            single::field_visual(),
+            Visual::NONE,
             single::field_text(),
             160.0,
         )
@@ -994,10 +994,7 @@ pub(super) mod single {
 
     pub const ADD: &str = "Add to message";
     pub const FIELD_PAD: [f32; 4] = [10.0, 6.0, 10.0, 6.0];
-    const SECONDARY: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
     const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
-    const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
-    const IDLE_SEND: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 
     pub fn field_height(w: &World, at: NodeIdx) -> f32 {
         let theme = w.theme_of(w.rows.item[at as usize]);
@@ -1013,10 +1010,6 @@ pub(super) mod single {
             line_height: look::LINE_HEIGHT,
             ..crate::kit::text(crate::kit::LEAD, crate::kit::INK)
         }
-    }
-
-    pub const fn field_visual() -> Visual {
-        look::CONTROL
     }
 
     pub fn placeholder(
@@ -1073,16 +1066,7 @@ pub(super) mod single {
         icon::glyph(w, b, icon, 18.0, look::INK);
         look::make_button(w, b, Some(name.into()), f);
         look::tip(w, b, name, false);
-        look::hover_visual(
-            w,
-            b,
-            Visual::NONE,
-            Visual {
-                fill: HOVER,
-                radius: look::RADIUS,
-                ..Visual::NONE
-            },
-        );
+        look::field_action(w, b);
         b
     }
 
@@ -1093,44 +1077,14 @@ pub(super) mod single {
             LayoutStyle::row()
                 .fixed(30.0, 30.0)
                 .align(Align::Centre, Align::Centre),
-            Visual {
-                fill: look::PRIMARY_FILL,
-                radius: 15.0,
-                ..Visual::NONE
-            },
+            Visual::NONE,
         );
         look::make_button(w, b, Some("Send".into()), f);
         look::tip(w, b, "Send · Enter", false);
         b
     }
 
-    pub fn send_state(w: &mut World, b: NodeIdx, ready: impl Fn(&mut World) -> bool + 'static) {
-        let ready = w.memo(ready);
-        w.effect(move |w| {
-            let on = w.read(ready);
-            w.set_visual(
-                b,
-                Visual {
-                    fill: if on { look::PRIMARY_FILL } else { IDLE_SEND },
-                    radius: 15.0,
-                    ..Visual::NONE
-                },
-            );
-            w.untrack(|w| {
-                w.label(
-                    b,
-                    LayoutStyle::default(),
-                    TextStyle {
-                        face: 0,
-                        size: 18.0,
-                        line_height: 1.0,
-                        colour: if on { look::INK } else { SECONDARY },
-                    },
-                    "↑",
-                );
-            });
-        });
-    }
+    pub use lince_controls::look::send_arrow as send_state;
 
     pub fn collapse(w: &mut World, n: NodeIdx, empty: impl Fn(&mut World) -> bool + 'static) {
         w.effect(move |w| {

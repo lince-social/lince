@@ -24,6 +24,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     if matches!(refocus, Refocus::Menu | Refocus::OpenMenu(_)) {
         p.refocus.set(Refocus::Nothing);
     }
+    let body = participants::split(p, w, body, None);
     let col = shell(w, body);
     let header = w.node(
         col,
@@ -42,7 +43,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         }
     });
     if !p.thread.borrow().is_empty() {
-        to_line(p, w, header);
+        participants::trigger(p, w, header, None);
     }
     let heading = w.node(
         header,
@@ -714,12 +715,6 @@ fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, under: PopoverAnchor) {
 
 const AUTOMATIC: &str = "automatic";
 
-#[derive(Clone, PartialEq)]
-struct Addressed {
-    person: Person,
-    always: bool,
-}
-
 fn addressable(s: &Value) -> (Vec<Person>, Vec<(String, bool)>) {
     let mut people = vec![Person {
         id: AUTOMATIC.into(),
@@ -749,242 +744,6 @@ fn addressable(s: &Value) -> (Vec<Person>, Vec<(String, bool)>) {
         .map(|r| (text(r, "id").to_owned(), text(r, "mode") != "mentioned"))
         .collect();
     (people, chosen)
-}
-
-pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
-    let panel = p.clone();
-    let addressed = w.memo(move |w| {
-        w.get(panel.redraw);
-        let mentioned = w.get(panel.mentioned);
-        let data = panel.data.borrow().clone();
-        let Some(s) = data else {
-            return (Vec::new(), Vec::new());
-        };
-        let (people, chosen) = addressable(&s.visible);
-        let mut to: Vec<Addressed> = chosen
-            .into_iter()
-            .filter_map(|(id, always)| {
-                let person = people.iter().find(|p| p.id == id).cloned()?;
-                Some(Addressed { person, always })
-            })
-            .collect();
-        let mut extra: Vec<Person> = people
-            .iter()
-            .filter(|p| p.id != AUTOMATIC)
-            .filter(|p| mentioned.iter().any(|m| m.eq_ignore_ascii_case(&p.name)))
-            .filter(|p| !to.iter().any(|a| a.always && a.person.id == p.id))
-            .cloned()
-            .collect();
-        for person in to.iter_mut().map(|a| &mut a.person).chain(&mut extra) {
-            if array(&s.visible["thread_choices"])
-                .iter()
-                .any(|choice| text(choice, "fiote") == person.id && choice["chat_only"] == true)
-            {
-                person.name.push_str(" · ");
-                person.name.push_str(look::tr(look::Tr::FioteChatOnly));
-            }
-        }
-        (to, extra)
-    });
-    let portraits = look::row(w, parent, look::FOCUS_PAD);
-    let line = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .gap(2.)
-            .pad_xy(4., 2.)
-            .min_w(look::MIN_TARGET)
-            .min_h(look::BUTTON_MIN_H)
-            .align(Align::Centre, Align::Centre),
-        Visual::NONE,
-    );
-    look::hover_visual(
-        w,
-        line,
-        Visual::NONE,
-        Visual {
-            fill: HOVER,
-            ..Visual::NONE
-        },
-    );
-    let panel = p.clone();
-    recipient_toggle(p, w, line, move |w, close| picker(&panel, w, line, close));
-    w.rows.handlers.entry(line).or_default().tooltip =
-        Some("Choose who answers your messages here".into());
-    let panel = p.clone();
-    w.effect(move |w| {
-        let (to, extra) = w.read(addressed);
-        w.untrack(|w| {
-            let mut people: Vec<Person> = to
-                .iter()
-                .filter(|a| a.always)
-                .map(|a| a.person.clone())
-                .collect();
-            people.extend(extra.iter().cloned());
-            if !people.is_empty() {
-                faces::stack(&panel, w, portraits, &people, 20., 14., look::SAND_FILL);
-            }
-            let names: Vec<&str> = people.iter().map(|p| p.name.as_str()).collect();
-            let said = if names.is_empty() {
-                "No Fiote will answer".to_owned()
-            } else if extra.is_empty() {
-                names.join(", ")
-            } else {
-                format!("{} this time", names.join(", "))
-            };
-            w.label(
-                line,
-                LayoutStyle::default(),
-                look::text(look::BODY, look::INK),
-                "+",
-            );
-            w.rows.handlers.entry(line).or_default().tooltip =
-                Some(format!("To · {said} · Choose who answers").into());
-            w.semantics(
-                line,
-                Semantics {
-                    role: Role::Button,
-                    name: Some("To".into()),
-                    value: Some(said.into()),
-                    expanded: Some(
-                        w.rows
-                            .semantics
-                            .get(&line)
-                            .and_then(|s| s.expanded)
-                            .unwrap_or(false),
-                    ),
-                    ..Default::default()
-                },
-            );
-        });
-    });
-}
-
-fn picker(
-    p: &Rc<Panel>,
-    w: &mut World,
-    anchor: NodeIdx,
-    closed: lince_controls::popup::OnClose,
-) -> Option<ItemId> {
-    let thread = p.thread.borrow().clone();
-    if thread.is_empty() {
-        return None;
-    }
-    let panel = p.clone();
-    let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
-        let col = w.node(
-            root,
-            NodeKind::Scroll,
-            LayoutStyle::column()
-                .w(Sizing::Fill(1.))
-                .h(Sizing::Fill(1.))
-                .pad(8.)
-                .gap(8.)
-                .scroll_y(),
-            Visual::NONE,
-        );
-        let body = operator_group(w, col);
-        look::paragraph(
-            w,
-            body,
-            look::SMALL,
-            SECONDARY,
-            "Only for your messages. Others here choose their own.",
-        );
-        let p = panel.clone();
-        let thread = thread.clone();
-        let again: Rc<RefCell<Option<String>>> = Rc::default();
-        let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
-        let roster = w.memo(move |w| {
-            w.get(p.redraw);
-            p.data.borrow().as_ref().map(|s| addressable(&s.visible))
-        });
-        let p = panel.clone();
-        w.effect(move |w| {
-            let Some((people, chosen)) = w.read(roster) else {
-                return;
-            };
-            let (again, drawn) = (again.clone(), drawn.clone());
-            w.untrack(|w| {
-                let wanted = again.borrow_mut().take();
-                let (keep, list) = (again.clone(), drawn.clone());
-                w.on_cleanup(move |w| {
-                    let focus = w.focus.map(|f| f.1);
-                    let mut list = list.borrow_mut();
-                    if let Some((_, key)) = list.iter().find(|(n, _)| Some(*n) == focus) {
-                        keep.replace(Some(key.clone()));
-                    }
-                    list.clear();
-                });
-                for person in people {
-                    let mode = chosen
-                        .iter()
-                        .find(|(id, _)| *id == person.id)
-                        .map(|(_, always)| *always);
-                    let line = w.node(
-                        body,
-                        NodeKind::Box,
-                        LayoutStyle::row()
-                            .w(Sizing::Fill(1.))
-                            .gap(6.)
-                            .align(Align::Start, Align::Centre),
-                        Visual::NONE,
-                    );
-                    let photo = faces::of(w, line, &person, 20.);
-                    p.actor_link(w, photo, &person.id, &person.name, person.fiote());
-                    let name = words(
-                        w,
-                        line,
-                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-                        look::text(look::BODY, look::INK),
-                        &person.name,
-                    );
-                    p.actor_link(w, name, &person.id, &person.name, person.fiote());
-                    let modes: &[(&str, bool)] = if person.id == AUTOMATIC {
-                        &[("Always", true)]
-                    } else {
-                        &[("Always", true), ("When mentioned", false)]
-                    };
-                    for &(label, always) in modes {
-                        let on = mode == Some(always);
-                        let (q, id, thread) = (p.clone(), person.id.clone(), thread.clone());
-                        let chosen = chosen.clone();
-                        let n = plain(w, line, label, move |w| {
-                            let mut next: Vec<Value> = chosen
-                                .iter()
-                                .filter(|(other, _)| *other != id)
-                                .map(|(other, a)| {
-                                    json!({"id":other,"mode":if *a {"always"} else {"mentioned"}})
-                                })
-                                .collect();
-                            if !on {
-                                next.push(
-                                    json!({"id":id,"mode":if always {"always"} else {"mentioned"}}),
-                                );
-                            }
-                            q.call(w, "Recipients", json!({"thread":thread,"recipients":next}));
-                        });
-                        w.semantics(
-                            n,
-                            Semantics {
-                                role: Role::Button,
-                                name: Some(format!("{label} · {}", person.name).into()),
-                                checked: Some(on),
-                                ..Default::default()
-                            },
-                        );
-                        let key = format!("{}\u{1f}{label}", person.id);
-                        if wanted.as_deref() == Some(key.as_str()) {
-                            w.set_focus(Some(n));
-                        }
-                        drawn.borrow_mut().push((n, key));
-                    }
-                }
-            });
-        });
-        col
-    };
-    popover(w, anchor, "To", [360., 320.], build, Some(closed))
 }
 
 #[derive(Clone, Default, PartialEq)]

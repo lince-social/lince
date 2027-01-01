@@ -20,7 +20,7 @@ pub(in crate::session) const SECONDARY: u32 = crate::session::SECONDARY;
 pub(in crate::session) const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
 pub(in crate::session) const HAIRLINE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 pub(in crate::session) const EDGE: u32 = look::CONTROL_EDGE;
-const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
+const HOVER: u32 = look::HOVER;
 const TRACK_OFF: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
 const TRACK_ON: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
 const CAPTION: f32 = 112.;
@@ -49,7 +49,10 @@ const REST: Visual = Visual {
     shadow: None,
 };
 
-const HOVERED: Visual = Visual { fill: HOVER, ..REST };
+const HOVERED: Visual = Visual {
+    fill: HOVER,
+    ..REST
+};
 
 fn popover_visual() -> Visual {
     Visual {
@@ -688,7 +691,9 @@ pub(in crate::session) fn trailing(w: &mut World, parent: NodeIdx) -> NodeIdx {
         NodeKind::Box,
         LayoutStyle {
             padding: [-INSET, 0., 0., 0.],
-            ..LayoutStyle::row().gap(4.).align(Align::Start, Align::Centre)
+            ..LayoutStyle::row()
+                .gap(4.)
+                .align(Align::Start, Align::Centre)
         },
         Visual::NONE,
     )
@@ -1864,9 +1869,13 @@ pub(in crate::session) fn download_titled(
         move |w, body| {
             let row = buttons(w, body);
             let import = import.clone();
-            let i = action_named(w, row, "Choose folder", &format!("Import {model}"), move |w| {
-                import(w)
-            });
+            let i = action_named(
+                w,
+                row,
+                "Choose folder",
+                &format!("Import {model}"),
+                move |w| import(w),
+            );
             guard(w, i);
         },
     );

@@ -250,9 +250,9 @@ pub enum Command {
         policy: Value,
     },
     Aperture {
-        workspace:String,
-        arrival:[f64;3],
-        radius:f64,
+        workspace: String,
+        arrival: [f64; 3],
+        radius: f64,
     },
     Inspect {
         workspace: String,
@@ -1831,20 +1831,44 @@ impl Engine {
                 tx.commit().await?;
                 outcome.created = Some(uid);
             }
-            Command::Aperture{workspace,arrival,radius}=>{
-                if !(1.0..=5000.).contains(&radius) || !arrival.iter().all(|x|x.is_finite() && x.abs()<=1e8){
+            Command::Aperture {
+                workspace,
+                arrival,
+                radius,
+            } => {
+                if !(1.0..=5000.).contains(&radius)
+                    || !arrival.iter().all(|x| x.is_finite() && x.abs() <= 1e8)
+                {
                     return Err(invalid("Invalid portal extent"));
                 }
-                let scene=self.workspace_view(actor,&workspace,&request.client,false).await?;
-                let layout:Layout=serde_json::from_value(scene["layout"].clone())?;
-                let shapes:Vec<_>=layout.elements.iter().filter(|e|{
-                    if layout.areas.contains_key(&e.id) || layout.presentation.get(&e.id).is_some_and(|p|p.pinned.is_some()){return false}
-                    let g=&e.geometry;
-                    let dx=(g.position[0]-arrival[0]).abs()+g.size[0]*0.5;
-                    let dy=(g.position[1]-arrival[1]).abs()+g.size[1]*0.5;
-                    dx.hypot(dy)<=radius
-                }).take(64).map(|e|&e.geometry).collect();
-                outcome.data=Some(json!({"revision":scene["revision"],"shapes":shapes,"lease_ms":2500}));
+                let mut tx = self.store.pool.begin().await?;
+                self.require_login_on(&mut tx).await?;
+                let hosted = load(&mut tx, &workspace).await?;
+                self.workspace_admission_on(&mut tx, actor, &hosted).await?;
+                tx.commit().await?;
+                let layout = &hosted.layout;
+                let shapes: Vec<_> = layout
+                    .elements
+                    .iter()
+                    .filter(|e| {
+                        if layout.areas.contains_key(&e.id)
+                            || layout.presentation.get(&e.id).is_some_and(|p| p.pinned.is_some())
+                        {
+                            return false;
+                        }
+                        let g = &e.geometry;
+                        let dx = (g.position[0] - arrival[0]).abs() + g.size[0] * 0.5;
+                        let dy = (g.position[1] - arrival[1]).abs() + g.size[1] * 0.5;
+                        dx.hypot(dy) <= radius
+                    })
+                    .take(64)
+                    .map(|e| &e.geometry)
+                    .collect();
+                outcome.data = Some(json!({
+                    "revision": hosted.revision,
+                    "shapes": shapes,
+                    "lease_ms": 2500,
+                }));
             }
             Command::Inspect {
                 workspace,

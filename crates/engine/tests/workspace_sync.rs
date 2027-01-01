@@ -499,6 +499,34 @@ async fn admission_separate_views_revocation_and_review_are_explicit() {
 }
 
 #[tokio::test]
+async fn portal_preview_checks_host_access_and_returns_only_bounded_geometry() {
+    let (engine, workspace, outsider, person) = fixture().await;
+    for x in [0., 90.] {
+        let element = element(
+            ComponentState::Text { text: "Private text".into() },
+            [x, 0.],
+            [100.; 2],
+        );
+        propose(&engine, &workspace, Change::Add { element }, None).await;
+    }
+    let before = revision(&engine, &workspace).await;
+    let peek = |radius| Command::Aperture {
+        workspace: workspace.clone(),
+        arrival: [0.; 3],
+        radius,
+    };
+    let preview = act(&engine, peek(100.), Some(&person)).await.unwrap().data.unwrap();
+    assert_eq!(preview, json!({
+        "revision": before,
+        "lease_ms": 2500,
+        "shapes": [{"position":[0.0, 0.0], "size":[100.0, 100.0]}],
+    }));
+    assert!(act(&engine, peek(100.), Some(&outsider)).await.is_err());
+    assert!(act(&engine, peek(5001.), Some(&person)).await.is_err());
+    assert_eq!(revision(&engine, &workspace).await, before);
+}
+
+#[tokio::test]
 async fn independent_edits_merge_and_workspace_audiences_limit_topology_authority() {
     let (engine, workspace, _, person) = fixture().await;
     let first = element(

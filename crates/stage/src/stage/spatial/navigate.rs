@@ -59,7 +59,7 @@ pub(super) fn orbit_target(
     let steps = wheel + (on(BACK) - on(FORWARD)) * ORBIT_KEY_STEPS_PER_S * dt;
     let dist = offset.length();
     let offset = if dist > 1e-9 && steps != 0.0 {
-        let want = (dist * DOLLY_STEP.powf(steps as f64)).clamp(ORBIT_MIN, ORBIT_MAX);
+        let want = (dist * DOLLY_STEP.powf(steps as f64)).clamp(ORBIT_MIN, 6.4e9);
         offset * (want / dist)
     } else {
         offset

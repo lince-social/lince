@@ -406,6 +406,7 @@ pub enum ShellEvent {
         windows: Vec<lince_wire::WindowId>,
     },
     CanvasView { workspace: u8, zoom: f64, tiled: bool },
+    SurfaceView { workspace:u8, pose: Option<lince_wire::scale::SurfacePose>, centre:[f64;2], zoom:f64 },
     TravelChanged { workspace: u8, mode: lince_wire::screen::SpatialTravel, speed: f64 },
     VisitWorkspace { workspace: u8, target: Arc<lince_wire::cards::HostedArrival> },
     WorkspaceShown { output: u8, workspace: u8 },
@@ -2089,6 +2090,10 @@ impl World {
 
     pub fn set_workspace_edit_mode(&mut self, workspace: u8, on: bool) {
         self.shell.push(ShellRequest::SetEditMode { workspace, on });
+    }
+
+    pub fn workspace_surface(&mut self,workspace:u8,surface:Option<Arc<lince_wire::scale::WorkspaceSurface>>) {
+        self.shell.push(ShellRequest::WorkspaceSurface{workspace,surface});
     }
 
     pub fn control_size(&mut self, item: ItemId, size: [f32; 2]) {

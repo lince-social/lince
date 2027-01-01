@@ -42,6 +42,26 @@ pub struct ScaleView {
     pub instances: Arc<[ScaleInstance]>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SurfacePose {
+    pub position: [f64; 3],
+    pub rotation: [f32; 4],
+    pub fov: f32,
+    pub travel: crate::screen::SpatialTravel,
+    pub speed: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct WorkspaceSurface {
+    pub view: Arc<ScaleView>,
+    pub pose: SurfacePose,
+    pub seek: bool,
+    pub revision: u64,
+    pub pitch: f64,
+    pub samples: Arc<[f32]>,
+    pub sensitivity: f32,
+}
+
 #[derive(Debug)]
 pub struct ScaleDeadline {
     pub run: Option<Arc<ScaleRun>>,

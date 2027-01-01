@@ -287,6 +287,7 @@ pub enum UiEvent {
         zoom: f64,
         tiled: bool,
     },
+    SurfaceView { workspace:u8, pose: Option<crate::scale::SurfacePose>, centre:[f64;2], zoom:f64 },
     TravelChanged { workspace: u8, mode: crate::screen::SpatialTravel, speed: f64 },
     VisitWorkspace { workspace: u8, target: Arc<crate::cards::HostedArrival> },
     WorkspaceShown { output: u8, workspace: u8 },

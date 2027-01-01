@@ -39,6 +39,7 @@ mod motion;
 pub mod navigate;
 pub(crate) mod pick;
 pub(super) mod scale;
+mod surface;
 mod volume;
 pub use camera::CameraProbe;
 pub use effect::readback::{EffectPixels, SIDE_MAX as EFFECT_READBACK_SIDE, effect_readbacks};
@@ -1494,6 +1495,11 @@ impl<H: Host> Stage<H> {
                     spatial.scale.gpu =
                         WorldBuffers::from_memory(gpu, pipes, staging, empty, m).ok();
                 }
+                for view in &mut spatial.views {
+                    if spatial.scale.floors.contains_key(&view.world) {
+                        view.layer_shows = None;
+                    }
+                }
                 self.damage_new_scale_layers();
                 return true;
             }
@@ -1901,6 +1907,7 @@ impl<H: Host> Stage<H> {
                 [target.width() as f32, target.height() as f32],
             );
         }
+        self.report_surface(vi, k, workspace);
         self.ensure_world_gpu(k, target);
         let submitted = self.serial;
         self.splats_settle(k, submitted);
@@ -2347,7 +2354,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn on_splat_results(&mut self) -> bool {
-        if !self.spatial.scale.views.is_empty() && !self.gfx.world_pipelines_made() {
+        if (!self.spatial.scale.views.is_empty() || !self.spatial.scale.floors.is_empty())
+            && !self.gfx.world_pipelines_made()
+        {
             let _ = self.gfx.late_pipelines_ready();
         }
         let landed = self.on_memory_results();
@@ -2627,6 +2636,7 @@ pub(super) fn record_world(
     }
     let Spatial {
         worlds,
+        scale,
         views,
         motion,
         ..
@@ -2761,6 +2771,8 @@ pub(super) fn record_world(
             ((target.height() as f32 * s).round() as u32).max(1),
         ];
         let mut params = ViewParams::new(sv.camera, [0.0, 0.0, extent[0] as f32, extent[1] as f32]);
+        let surface = scale::ground(enc, scale, sv.world, sv.camera)?;
+        params.ground = surface.is_none();
         params.ground_scale = s;
         params.lights_per_object = lights;
         params.shadow_taps = taps;
@@ -2857,14 +2869,28 @@ pub(super) fn record_world(
         } else {
             crate::gpu::world::SKY
         };
-        enc.world_pass(
-            wb,
-            layer,
-            view_off,
-            cmds_off,
-            scene.cmds.len() as u32,
-            extent,
-        )?;
+        if let Some(pass) = surface {
+            enc.world_pass_with_overlay(
+                wb,
+                layer,
+                view_off,
+                cmds_off,
+                scene.cmds.len() as u32,
+                scene.cmds.len() as u32,
+                false,
+                extent,
+                pass,
+            )?;
+        } else {
+            enc.world_pass(
+                wb,
+                layer,
+                view_off,
+                cmds_off,
+                scene.cmds.len() as u32,
+                extent,
+            )?;
+        }
     }
     if !sv.redraw_over {
         return Ok(());

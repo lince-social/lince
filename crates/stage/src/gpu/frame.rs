@@ -2217,8 +2217,41 @@ impl<'a> FrameEncoder<'a> {
             dev.cmd_begin_rendering(self.cb, &info);
             dev.cmd_set_viewport(self.cb, 0, &vp);
             dev.cmd_set_scissor(self.cb, 0, &[area]);
+            if let OpaquePass::Surface {
+                set,
+                indices,
+                view,
+                commands,
+                count,
+            } = pass
+            {
+                dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.scale_opaque);
+                dev.cmd_bind_descriptor_sets(
+                    self.cb,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    world.layout,
+                    0,
+                    &[set],
+                    &[view],
+                );
+                dev.cmd_bind_index_buffer(self.cb, indices, 0, vk::IndexType::UINT32);
+                let mut done = 0;
+                while done < count {
+                    let n = (count - done)
+                        .min(self.pool.max_draw_count)
+                        .min(MULTI_DRAW_RUN);
+                    dev.cmd_draw_indexed_indirect(
+                        self.cb,
+                        self.pool.staging.buffer.handle,
+                        commands as u64 + done as u64 * stride as u64,
+                        n,
+                        stride,
+                    );
+                    done += n;
+                }
+            }
             let opaque = match pass {
-                OpaquePass::World => world.opaque,
+                OpaquePass::World | OpaquePass::Surface { .. } => world.opaque,
                 OpaquePass::Scale => world.scale_opaque,
                 OpaquePass::Atoms => world.atoms,
             };

@@ -337,6 +337,7 @@ pub enum ShellRequest {
         workspace: u8,
         on: bool,
     },
+    WorkspaceSurface { workspace:u8, surface:Option<Arc<crate::scale::WorkspaceSurface>> },
     ControlSize { item: ItemId, size: [f32; 2] },
     WorkspaceControl {
         item: ItemId,

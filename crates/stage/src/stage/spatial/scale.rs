@@ -16,10 +16,12 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-const CAP: [u64; 4] = [300000, 1048576, 16384, 2];
+pub(super) const CAP: [u64; 4] = [300000, 1048576, 16384, 2];
 
 #[derive(Default)]
 pub(crate) struct Layers {
+    pub(super) floors: HashMap<usize, Arc<lince_wire::scale::WorkspaceSurface>>,
+    pub(super) reported: HashMap<u32, lince_wire::scale::SurfacePose>,
     pub(super) bytes: u64,
     pub(super) allocations: u64,
     uploaded: Vec<(u64, usize)>,
@@ -509,7 +511,7 @@ impl<H: Host> Stage<H> {
             }
             self.spatial.retired.push((self.serial, Box::new(layer)));
         }
-        if self.spatial.scale.views.is_empty() {
+        if self.spatial.scale.views.is_empty() && self.spatial.scale.floors.is_empty() {
             let old = std::mem::take(&mut self.spatial.scale);
             if let Some(gpu) = old.gpu {
                 self.spatial.retired.push((self.serial, Box::new(gpu)));
@@ -884,6 +886,77 @@ impl Batch {
         }
         true
     }
+}
+
+pub(super) fn ground(
+    enc: &mut FrameEncoder<'_>,
+    layers: &mut Layers,
+    world: usize,
+    camera: Camera,
+) -> GpuResult<Option<OpaquePass>> {
+    let Some(frame) = layers.floors.get(&world) else {
+        return Ok(None);
+    };
+    let Some(wb) = layers.gpu.as_mut() else {
+        return Ok(None);
+    };
+    let view = &frame.view;
+    let b = &mut layers.batch;
+    if !b.prepare(view) || b.commands.is_empty() {
+        return Ok(None);
+    }
+    let lighting = layers
+        .lighting
+        .get_or_insert_with(|| Box::new(World::new()));
+    let mut params = ViewParams::new(camera, [0., 0., view.size[0] as f32, view.size[1] as f32]);
+    params.shadows_on = false;
+    params.ground = false;
+    let mut block = lighting.view_gpu(&params);
+    block.cell = view.cell;
+    block.off = view.off;
+    block.rel_to_clip = view.projection;
+    block.rel_to_clip[3][2] =
+        (f64::from(camera.near) / (100. * view.metres_per_unit)).max(1e-38) as f32;
+    let view_off = enc.staging().push_pod(&[block], 256)?;
+    let material = [
+        Material::lit([1.; 3], 0.8).gpu(),
+        Material {
+            lit: false,
+            ..Material::lit([1.; 3], 0.8)
+        }
+        .gpu(),
+    ];
+    for (dst, bytes) in [
+        (&wb.vertices, bytemuck::cast_slice::<_, u8>(&b.vertices)),
+        (&wb.indices, bytemuck::cast_slice(&b.indices)),
+        (&wb.objects, bytemuck::cast_slice(&b.objects)),
+        (&wb.materials, bytemuck::cast_slice(&material)),
+    ] {
+        if !bytes.is_empty() {
+            let src = enc.staging().push_pod(bytes, 16)?;
+            enc.copy_into(
+                dst,
+                &[CopyRegion {
+                    src,
+                    dst: 0,
+                    len: bytes.len() as u32,
+                }],
+            )?;
+        }
+    }
+    layers.recorded_atoms = None;
+    let commands = enc.staging().push_pod(&b.commands, 4)?;
+    if !wb.shadows_ready {
+        let rec = enc.world_recorder()?;
+        crate::gpu::world::shadow_maps_init(&rec, wb);
+    }
+    Ok(Some(OpaquePass::Surface {
+        set: wb.set,
+        indices: wb.indices.handle,
+        view: view_off,
+        commands,
+        count: b.opaque,
+    }))
 }
 
 pub(crate) fn record(

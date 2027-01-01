@@ -61,9 +61,9 @@ const FLY: u16 = FORWARD | BACK | LEFT | RIGHT | DOWN | UP;
 
 #[derive(Debug, Default)]
 pub(crate) struct Controller {
-    travel: Option<(SpatialTravel, f64)>,
+    pub(super) travel: Option<(SpatialTravel, f64)>,
     anchor: Option<DVec3>,
-    settle: bool,
+    pub(super) settle: bool,
     last_clear: Option<DVec3>,
     clear_at: Option<(DVec3, u64)>,
     blocked: bool,
@@ -425,8 +425,24 @@ impl<H: Host> Stage<H> {
         }
         let workspace = self.shell.views[vi as usize].workspace;
         let edit = self.workspace_mode(workspace) == Mode::Edit;
-        let Spatial { views, worlds, .. } = &mut self.spatial;
+        let Spatial {
+            views,
+            worlds,
+            scale,
+            ..
+        } = &mut self.spatial;
         let sv = &mut views[k];
+        let surface = scale
+            .floors
+            .get(&sv.world)
+            .filter(|s| !s.samples.is_empty());
+        if let Some(field) = surface {
+            input.look = input.look.map(|p| p * field.sensitivity.clamp(0.25, 3.));
+        }
+        let pixel = self.seat.pos;
+        let pointer = super::pick::ray(&sv.camera, self.shell.views[vi as usize].target, pixel)
+            .1
+            .as_dvec3();
         sv.ctl.calls += 1;
         if aspect.is_finite() && aspect > 0.0 && sv.camera.aspect != aspect {
             sv.camera.aspect = aspect;
@@ -487,17 +503,55 @@ impl<H: Host> Stage<H> {
         let linear = sv.ctl.linear;
         sv.ctl.linear = bounded_velocity(linear * decay, LINEAR_LIMIT);
         sv.ctl.angular = bounded_velocity(spin * decay, ANGULAR_LIMIT);
-        let (mode, speed) = sv.ctl.travel.unwrap_or((SpatialTravel::Fly, 1.));
+        let (mut mode, speed) = sv.ctl.travel.unwrap_or((SpatialTravel::Fly, 1.));
+        let mut transitioned = false;
+        if surface.is_some() && s.dolly != 0. && mode == SpatialTravel::Walk {
+            mode = SpatialTravel::Fly;
+            sv.ctl.travel = Some((mode, speed));
+            sv.ctl.vertical = 0.;
+            transitioned = true;
+        }
+        let scale_speed = surface.map_or(1., |field| {
+            (1. + (cam.pos.z - super::surface::height(field, cam.pos)).max(0.) * 0.0006).min(1e7)
+        });
         let speed = if fast && mode != SpatialTravel::Orbit {
             speed * 3.
         } else {
             speed
         };
         let mut motion = match mode {
-            SpatialTravel::Fly => s.fly * speed,
+            SpatialTravel::Fly => {
+                let mut direction = s.fly;
+                if input.held & (UP | DOWN) != 0 {
+                    let vertical = f64::from(u8::from(input.held & UP != 0))
+                        - f64::from(u8::from(input.held & DOWN != 0));
+                    let mut horizontal = input;
+                    horizontal.held &= !(UP | DOWN);
+                    direction = (step(&cam, &horizontal, dt, px_per_logical).fly
+                        + DVec3::Z * (vertical * FLY_UNITS_PER_S * f64::from(dt)))
+                    .normalize_or_zero()
+                        * (FLY_UNITS_PER_S * f64::from(dt));
+                }
+                direction * (speed * scale_speed)
+            }
             SpatialTravel::Walk => walk_motion(&cam, &input, dt, speed),
             SpatialTravel::Orbit => {
+                if input.wheel != 0.
+                    && let Some(field) = surface
+                    && let Some(hit) = super::surface::intersect(field, previous.pos, pointer)
+                {
+                    sv.ctl.anchor = Some(hit);
+                }
                 let anchor = *sv.ctl.anchor.get_or_insert_with(|| {
+                    if let Some(field) = surface
+                        && let Some(hit) = super::surface::intersect(
+                            field,
+                            previous.pos,
+                            previous.forward().as_dvec3(),
+                        )
+                    {
+                        return hit;
+                    }
                     let fwd = previous.forward();
                     let depth = colliders
                         .and_then(|c| c.ray(previous.pos, fwd, DOLLY_REACH))
@@ -517,15 +571,31 @@ impl<H: Host> Stage<H> {
             }
         } + linear * f64::from(dt);
         if s.dolly != 0.0 && mode == SpatialTravel::Fly {
-            let fwd = cam.forward();
-            let ahead = colliders
-                .and_then(|c| c.ray(cam.pos, fwd, DOLLY_REACH))
-                .unwrap_or(DOLLY_DEFAULT);
-            motion += fwd.as_dvec3() * dolly(ahead, s.dolly);
+            if let Some(field) = surface {
+                let height = (cam.pos.z - super::surface::height(field, cam.pos)).max(25.);
+                let hit = super::surface::intersect(field, cam.pos, pointer);
+                let ray = hit.map_or(pointer * height * 2., |p| p - cam.pos);
+                motion += ray * (1. - DOLLY_STEP.powf(s.dolly as f64));
+                if s.dolly > 0. && ray.z >= -height * 0.2 {
+                    motion.z = height * (DOLLY_STEP.powf(s.dolly as f64) - 1.);
+                }
+            } else {
+                let fwd = cam.forward();
+                let ahead = colliders
+                    .and_then(|c| c.ray(cam.pos, fwd, DOLLY_REACH))
+                    .unwrap_or(DOLLY_DEFAULT);
+                motion += fwd.as_dvec3() * dolly(ahead, s.dolly);
+            }
         }
         if mode == SpatialTravel::Walk && !edit {
-            let current = floor_eye(colliders, cam.pos);
-            let mut floor = floor_eye(colliders, cam.pos + motion);
+            let eye = |p| {
+                surface.map_or_else(
+                    || floor_eye(colliders, p),
+                    |f| super::surface::height(f, p) + 168.,
+                )
+            };
+            let current = eye(cam.pos);
+            let mut floor = eye(cam.pos + motion);
             if floor - current > motion.x.hypot(motion.y).max(0.35 * UNITS_PER_METRE) {
                 motion = DVec3::ZERO;
                 floor = current;
@@ -543,6 +613,19 @@ impl<H: Host> Stage<H> {
                 sv.ctl.vertical -= g * dt;
                 motion.z = height - cam.pos.z;
             }
+        }
+        if let Some(field) = surface
+            && mode != SpatialTravel::Walk
+            && !edit
+        {
+            let clearance = if mode == SpatialTravel::Fly {
+                168.
+            } else {
+                12.
+            };
+            motion.z = motion
+                .z
+                .max(super::surface::height(field, cam.pos + motion) + clearance - cam.pos.z);
         }
         if loading && !edit {
             cam.pos = previous.pos;
@@ -606,6 +689,13 @@ impl<H: Host> Stage<H> {
             self.send_ui(UiEvent::CommandRefused {
                 command: cmd,
                 reason: NO_CLEAR_POSITION.into(),
+            });
+        }
+        if transitioned {
+            self.send_ui(UiEvent::TravelChanged {
+                workspace,
+                mode,
+                speed,
             });
         }
         if !edit

@@ -2,7 +2,7 @@
 
 use lince_map::{
     Tile,
-    raster::{Frame, Palette, SurfaceLayers},
+    raster::{GroundCache, Palette, SurfaceLayers},
     samples,
 };
 use std::{collections::HashMap, time::Instant};
@@ -16,6 +16,7 @@ fn city_round_trips_keep_the_same_ground_detail_after_warmup() {
         nature: [115, 168, 90, 255],
         ink: [39, 40, 46, 255],
     };
+    let parsed = GroundCache::default();
     let mut times = Vec::new();
     let mut labels = 0;
     let mut triangles = 0;
@@ -42,15 +43,16 @@ fn city_round_trips_keep_the_same_ground_detail_after_warmup() {
                 for quadrant in [[0, 0], [1 << detail >> 1, 1 << detail >> 1]] {
                     let ground = cached.entry((x, y, detail, quadrant)).or_insert_with(|| {
                         let before = Instant::now();
-                        let g = Frame::ground(
-                            tile,
-                            detail,
-                            quadrant,
-                            bytes,
-                            palette,
-                            SurfaceLayers::default(),
-                        )
-                        .unwrap();
+                        let g = parsed
+                            .ground(
+                                tile,
+                                detail,
+                                quadrant,
+                                bytes,
+                                palette,
+                                SurfaceLayers::default(),
+                            )
+                            .unwrap();
                         times.push(before.elapsed().as_micros());
                         assert_eq!(g.pixels.len(), 256 * 256);
                         assert!(

@@ -92,6 +92,60 @@ pub struct HeightOutline {
     pub metres: f64,
     pub path: Vec<[f32; 2]>,
 }
+type TileCell = Arc<OnceLock<Result<Arc<MvtTile>, String>>>;
+
+#[derive(Default)]
+pub struct GroundCache {
+    recent: std::sync::Mutex<std::collections::VecDeque<(blake3::Hash, TileCell)>>,
+}
+
+impl GroundCache {
+    fn parse(&self, data: &[u8]) -> Result<Arc<MvtTile>, String> {
+        let key = blake3::hash(data);
+        let cell = {
+            let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+            let cell = recent
+                .iter()
+                .position(|(hash, _)| *hash == key)
+                .and_then(|i| recent.remove(i))
+                .map(|(_, cell)| cell)
+                .unwrap_or_default();
+            recent.push_front((key, cell.clone()));
+            recent.truncate(4);
+            cell
+        };
+        cell.get_or_init(|| {
+            let bytes = crate::source::normalize(data)?;
+            MvtTile::decode(bytes, false)
+                .map(Arc::new)
+                .map_err(|e| e.to_string())
+        })
+        .clone()
+    }
+
+    pub fn ground(
+        &self,
+        tile: Tile,
+        detail: u8,
+        quadrant: [u32; 2],
+        data: &[u8],
+        palette: Palette,
+        layers: SurfaceLayers,
+    ) -> Result<crate::vector::Ground, String> {
+        if !tile.valid() || detail > 4 || quadrant.iter().any(|i| *i >= 1 << detail) {
+            return Err("Invalid map patch".into());
+        }
+        Frame::from_ground(
+            tile,
+            detail,
+            quadrant,
+            self.parse(data)?.as_ref(),
+            palette,
+            layers,
+        )
+    }
+}
+
 pub struct Frame {
     vector: Option<crate::vector::Mesh>,
     outlines: Vec<HeightOutline>,
@@ -178,9 +232,17 @@ impl Frame {
         palette: Palette,
         layers: SurfaceLayers,
     ) -> Result<crate::vector::Ground, String> {
-        if !tile.valid() || detail > 4 || quadrant.iter().any(|i| *i >= 1 << detail) {
-            return Err("Invalid map patch".into());
-        }
+        GroundCache::default().ground(tile, detail, quadrant, data, palette, layers)
+    }
+
+    fn from_ground(
+        tile: Tile,
+        detail: u8,
+        quadrant: [u32; 2],
+        source: &MvtTile,
+        palette: Palette,
+        layers: SurfaceLayers,
+    ) -> Result<crate::vector::Ground, String> {
         let size = (1u32 << tile.z) as f64;
         let at = |i: u32, q: u32| {
             (f64::from(i) + (f64::from(q) + 0.5) / f64::from(1u32 << detail)) / size
@@ -205,7 +267,7 @@ impl Frame {
             frame.vector = Some(Default::default());
         }
         let stroke_scale = 2_f32.powi(i32::from(tile.z + detail) - 15).clamp(0.5, 8.);
-        frame.draw_tile(tile, crate::source::normalize(data)?, layers, stroke_scale)?;
+        frame.paint_features(tile, source, layers, stroke_scale)?;
         let pixels = frame
             .image
             .data()
@@ -287,6 +349,16 @@ impl Frame {
             .decoded_bytes
             .fetch_add(bytes.len() as u64, Ordering::Relaxed);
         let tile_data = MvtTile::decode(bytes, false).map_err(|e| e.to_string())?;
+        self.paint_features(tile, &tile_data, layers, stroke_scale)
+    }
+
+    fn paint_features(
+        &mut self,
+        tile: Tile,
+        tile_data: &MvtTile,
+        layers: SurfaceLayers,
+        stroke_scale: f32,
+    ) -> Result<(), String> {
         let world = 256. * 2_f64.powf(self.camera.zoom);
         let width = world / f64::from(1_u32 << tile.z);
         let size = [self.image.width(), self.image.height()];
@@ -317,6 +389,13 @@ impl Frame {
                     (x + f64::from(px) * width) as f32,
                     (y + f64::from(py) * width) as f32,
                 ]
+            };
+            let outside = |path: &tiny_skia::Path, margin: f32| {
+                let bounds = path.bounds();
+                bounds.right() + margin < 0.
+                    || bounds.bottom() + margin < 0.
+                    || bounds.left() > size[0] as f32 + margin
+                    || bounds.top() > size[1] as f32 + margin
             };
             let palette = self.palette;
             let building = std::array::from_fn(|i| {
@@ -433,6 +512,9 @@ impl Frame {
                                 } else {
                                     line
                                 };
+                                if outside(&path, stroke) {
+                                    continue;
+                                }
                                 if let Some(mesh) = &mut self.vector {
                                     mesh.path(&path, c, stroke);
                                 }
@@ -492,6 +574,9 @@ impl Frame {
                                 }
                             }
                             if let Some(path) = path.finish() {
+                                if outside(&path, 0.) {
+                                    continue;
+                                }
                                 if let Some(mesh) = &mut self.vector {
                                     mesh.path(&path, c, 0.);
                                 }

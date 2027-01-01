@@ -5,7 +5,7 @@ use lince_controls::theme::Token;
 use lince_map::{
     Coordinate, Tile,
     geometry::{MAX_LATITUDE, WORLD_METERS},
-    raster::{Frame, Label, SurfaceLayers},
+    raster::{GroundCache, Label, SurfaceLayers},
 };
 use lince_world::{scale::frame::Rel, terrain::Field};
 pub(super) use nucleus::canvas::declaration::space::BrushProfile;
@@ -39,6 +39,7 @@ pub(super) struct Sources(
     pub RefCell<Option<lince_map::Settings>>,
     Tiles,
     Arc<tokio::sync::Semaphore>,
+    Arc<GroundCache>,
 );
 
 pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle) {
@@ -49,6 +50,7 @@ pub(crate) fn connect(w: &mut World, maps: Maps, runtime: tokio::runtime::Handle
         RefCell::default(),
         Tiles::default(),
         Arc::new(tokio::sync::Semaphore::new(4)),
+        Arc::default(),
     )));
     let poster = w.poster();
     let task = runtime.spawn(async move {
@@ -361,8 +363,8 @@ impl Data {
                 .map(|s| size_of_val(&s.path[..]))
                 .sum::<usize>()
     }
-    fn decode(key: Key, tile: Tile, bytes: &[u8]) -> Result<Self, String> {
-        let mut data = Self::read(key, tile, bytes)?;
+    fn decode(key: Key, tile: Tile, bytes: &[u8], parsed: &GroundCache) -> Result<Self, String> {
+        let mut data = Self::read(key, tile, bytes, parsed)?;
         if !data.pixels.is_empty() {
             let mut parent = data.pixels.clone();
             data.smaller = std::array::from_fn(|_| {
@@ -373,7 +375,12 @@ impl Data {
         Ok(data)
     }
 
-    fn read(Key(kind, patch): Key, tile: Tile, bytes: &[u8]) -> Result<Self, String> {
+    fn read(
+        Key(kind, patch): Key,
+        tile: Tile,
+        bytes: &[u8],
+        parsed: &GroundCache,
+    ) -> Result<Self, String> {
         if let Kind::City(theme) = kind {
             let extra = (patch.z - tile.z).min(4);
             let parent = patch.parent(tile.z + extra);
@@ -393,7 +400,7 @@ impl Data {
                 labels,
                 outlines,
                 mesh,
-            } = Frame::ground(tile, extra, p, bytes, colors, theme.layers)?;
+            } = parsed.ground(tile, extra, p, bytes, colors, theme.layers)?;
             return Ok(Self {
                 smaller: Default::default(),
                 pixels,
@@ -466,7 +473,12 @@ fn backoff(error: &str, attempt: u8) -> u64 {
     (base << attempt.min(7)).min(600)
 }
 
-async fn load(maps: Maps, key: Key, online: bool) -> Result<Data, Arc<str>> {
+async fn load(
+    maps: Maps,
+    key: Key,
+    online: bool,
+    parsed: Arc<GroundCache>,
+) -> Result<Data, Arc<str>> {
     let Key(kind, p) = key;
     let store = maps.store().await?;
     let (name, z) = match kind {
@@ -477,7 +489,9 @@ async fn load(maps: Maps, key: Key, online: bool) -> Result<Data, Arc<str>> {
     let Patch { z, x, y } = p.parent(z.min(p.z).min(store.settings().max_zoom));
     let t = Tile { z, x, y };
     if let Some(bytes) = lince_map::samples::earth(name, t) {
-        return maps.render(move || Data::decode(key, t, bytes)).await;
+        return maps
+            .render(move || Data::decode(key, t, bytes, &parsed))
+            .await;
     }
     let bytes = match kind {
         Kind::City(_) => store.local_or_load(t, online).await?,
@@ -486,7 +500,8 @@ async fn load(maps: Maps, key: Key, online: bool) -> Result<Data, Arc<str>> {
     if bytes.is_empty() {
         return Err("No coverage".into());
     }
-    maps.render(move || Data::decode(key, t, &bytes)).await
+    maps.render(move || Data::decode(key, t, &bytes, &parsed))
+        .await
 }
 
 pub(super) struct Plan {
@@ -999,6 +1014,7 @@ impl Surface {
             let item = self.item;
             let request = src.3.request(key);
             let admission = src.4.clone();
+            let parsed = src.5.clone();
             if map.attempts.contains_key(&key) {
                 map.retries += 1;
             }
@@ -1009,7 +1025,7 @@ impl Surface {
                             .acquire_owned()
                             .await
                             .map_err(|_| Arc::<str>::from("Map service closed"))?;
-                        load(maps, key, online).await.map(Arc::new)
+                        load(maps, key, online, parsed).await.map(Arc::new)
                     })
                     .await
                     .clone();

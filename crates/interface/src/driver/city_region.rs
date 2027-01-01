@@ -266,7 +266,7 @@ mod tests {
                 .unwrap()
                 .into_iter()
                 .filter(|t| t.z as usize == z)
-                .map(|t| source_tile(*t).len())
+                .map(|t| source_tile(t).len())
                 .sum();
             assert_eq!(
                 level,

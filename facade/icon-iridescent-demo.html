@@ -986,6 +986,7 @@
         box-shadow: 0 0 0 5px color-mix(in srgb, var(--Accent) 27%, transparent);
       }
       #history {
+        scroll-padding-top: 54px;
         padding: 0 var(--space) 38px;
         background: var(--Surface);
       }
@@ -994,14 +995,13 @@
         outline-offset: -2px;
       }
       .historyHead {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--Surface);
         padding: 15px 0 4px;
         max-width: 1680px;
         margin: auto;
-      }
-      .historyHead h1 {
-        font-size: clamp(21px, 1.65vw, 25px);
-        font-weight: 550;
-        letter-spacing: -0.036em;
       }
       #backend {
         color: var(--quiet);
@@ -1377,9 +1377,6 @@
         }
         .historyHead {
           padding: 9px 0 0;
-        }
-        .historyHead h1 {
-          font-size: 20px;
         }
         .memory {
           font-size: 12px;
@@ -1999,6 +1996,134 @@
           width: 14px;
         }
       }
+
+      #views {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #views button {
+        gap: 6px;
+        font-size: 14px;
+        font-weight: 550;
+        color: var(--quiet);
+        min-height: 33px;
+        padding-inline: 11px;
+      }
+      #views button[aria-pressed="true"] {
+        background: var(--highlight);
+        color: var(--Ink);
+      }
+      #views svg {
+        width: 16px;
+        height: 16px;
+      }
+      #liveView svg,
+      #watchPhoto svg {
+        color: var(--Connections);
+      }
+      .isLive :is(.batchControls, #holdLine, #undo, #redo, #done, #batches, .memory svg, .reloadLabel) {
+        display: none;
+      }
+      .isLive #backend {
+        border: 0;
+        padding: 0;
+        margin: 0;
+      }
+      .isLive #history {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding-bottom: var(--space);
+      }
+      .isLive .historyHead {
+        width: 100%;
+        margin-block: 0;
+      }
+      #liveStage {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        gap: 12px;
+        width: 100%;
+        max-width: 1680px;
+        flex: 1;
+        min-height: 0;
+        margin: 12px auto 0;
+      }
+      #liveArt {
+        display: grid;
+        place-items: center;
+        container-type: size;
+      }
+      #liveCanvas {
+        width: min(100cqw, 100cqh);
+      }
+      #liveInfo {
+        min-width: 0;
+        color: var(--quiet);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+      #liveSeed {
+        color: var(--Ink);
+        font: 13px var(--mono);
+      }
+      #liveChange {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      #liveStage .row {
+        gap: 8px;
+      }
+      #liveStage .control {
+        padding-inline: 12px;
+        font-size: 13px;
+        gap: 6px;
+        min-height: 36px;
+      }
+      #liveStage .control svg {
+        width: 16px;
+        height: 16px;
+      }
+      #pauseLive {
+        min-width: 100px;
+      }
+      @media (max-width: 760px) {
+        #liveStage {
+          gap: 6px;
+          margin-top: 6px;
+        }
+        .isLive #history {
+          padding-bottom: 7px;
+        }
+        #liveInfo,
+        #liveSeed {
+          font-size: 12px;
+        }
+      }
+      @media (max-width: 510px) {
+        #views button {
+          font-size: 13px;
+          padding-inline: 7px;
+          gap: 5px;
+          min-height: 30px;
+        }
+        #saveLive span {
+          display: none;
+        }
+        #liveStage .control {
+          min-height: 32px;
+          padding-inline: 8px;
+        }
+        #pauseLive {
+          min-width: 92px;
+        }
+        #liveStage .row {
+          gap: 4px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -2019,6 +2144,17 @@
       <symbol id="pencil" viewBox="0 0 24 24">
         <path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1ZM14 6l4 4" />
       </symbol>
+      <symbol id="gridIcon" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </symbol>
+      <symbol id="liveIcon" viewBox="0 0 24 24">
+        <path d="M2 12h3l3-8 4 16 4-13 3 5h3" stroke-width="2" />
+      </symbol>
+      <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3" /></symbol>
+      <symbol id="playIcon" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8Z" fill="currentColor" /></symbol>
       <symbol id="loopIcon" viewBox="0 0 24 24">
         <path
           d="M12 12C9 8 7.7 6.8 5.6 6.8a5.2 5.2 0 0 0 0 10.4C10 17.2 14 6.8 18.4 6.8a5.2 5.2 0 0 1 0 10.4c-2.1 0-3.4-1.2-6.4-5.2Z"
@@ -2159,7 +2295,7 @@
           </div>
           <div class="generateRow">
             <button class="control primary" id="generate">
-              <svg><use href="#shuffle" /></svg>Generate
+              <svg><use href="#shuffle" /></svg><span>Generate</span>
             </button>
             <button class="control" id="roll" title="Randomize parameters" aria-label="Randomize parameters">
               <svg><use href="#dice" /></svg><span>Randomize</span>
@@ -2221,13 +2357,58 @@
       </aside>
       <div id="history" aria-label="Generation history" tabindex="0">
         <div class="historyHead line">
-          <h1>Generations</h1>
+          <h1 id="views">
+            <button id="listView" aria-pressed="true" aria-controls="batches">
+              <svg><use href="#gridIcon" /></svg>Generations
+            </button>
+            <button
+              id="liveView"
+              aria-pressed="false"
+              aria-controls="liveStage"
+              title="Watch one photo evolve"
+            >
+              <svg><use href="#liveIcon" /></svg>Live
+            </button>
+          </h1>
           <span class="memory" title="Clears on reload">
             <span id="backend">Starting</span>
             <svg><use href="#clock" /></svg><span class="reloadLabel">Clears on reload</span>
           </span>
         </div>
         <div id="batches"></div>
+        <section id="liveStage" aria-label="Live photo" hidden>
+          <div id="liveArt">
+            <canvas
+              id="liveCanvas"
+              role="img"
+              aria-label="Evolving iridescent photo"
+              width="1"
+              height="1"
+            ></canvas>
+          </div>
+          <div class="line">
+            <div id="liveInfo">
+              <span id="liveSeed" title="The wave seed moves to its next value over four minutes."></span>
+              <div
+                id="liveChange"
+                title="Every second each unlocked slider has a 1% chance of moving 1–10 points."
+              ></div>
+            </div>
+            <div class="row">
+              <button class="control primary" id="pauseLive">
+                <svg><use href="#pauseIcon" /></svg><span>Pause</span>
+              </button>
+              <button
+                class="control"
+                id="saveLive"
+                title="Save current frame as PNG"
+                aria-label="Save live photo as PNG"
+              >
+                <svg><use href="#saveIcon" /></svg><span>Save PNG</span>
+              </button>
+            </div>
+          </div>
+        </section>
         <span role="status" class="sr" id="update"></span>
       </div>
     </section>
@@ -2236,9 +2417,13 @@
         <button class="textButton" id="return">
           <svg><use href="#left" /></svg>Generations
         </button>
-        <button class="icon" id="closePhoto" aria-label="Close photo">
-          <svg><use href="#close" /></svg>
-        </button>
+        <div class="row">
+          <button class="textButton" id="watchPhoto" title="Start live mode with this photo">
+            <svg><use href="#liveIcon" /></svg>Live</button
+          ><button class="icon" id="closePhoto" aria-label="Close photo">
+            <svg><use href="#close" /></svg>
+          </button>
+        </div>
       </div>
       <div class="inspection">
         <div class="art">
@@ -3165,9 +3350,20 @@
         return next;
       }
 
-      function waveMix(seed, weights) {
-        const random = seeded(seed ^ 0xb2481a36);
-        const local = seeded(seed ^ 0x91c25a28);
+      function waveMix(seed, weights, drift = 0) {
+        function stream(salt) {
+          const whole = Math.floor(drift);
+          const t = drift - whole;
+          const current = seeded((seed + whole) ^ salt);
+          if (!t) return current;
+          const next = seeded((seed + whole + 1) ^ salt);
+          return () => {
+            const value = current();
+            return value + t * (next() - value);
+          };
+        }
+        const random = stream(0xb2481a36);
+        const local = stream(0x91c25a28);
         const waves = [];
         const strengths = {};
         for (const [key, band, bandGain] of waveBands) {
@@ -3197,10 +3393,10 @@
         return { strengths, waves };
       }
 
-      function prepareScene({ seed, colors, params }) {
+      function prepareScene({ seed, colors, params, drift = 0 }) {
         const { cos, sin, max, PI, pow, exp, tanh } = Math;
         const random = seeded(seed);
-        const { waves } = waveMix(seed, params);
+        const { waves } = waveMix(seed, params, drift);
         const field = Object.fromEntries(waves.map((wave) => [wave.key, wave]));
         const symmetry = field.symmetry.strength;
         const mirror = 1 - exp(-3.4 * max(0, symmetry) ** 2);
@@ -3214,14 +3410,14 @@
         const offset = random() * 0.59,
           tilt = 0.77 + random() * 0.63;
         const curl = random() > 0.5 ? 1 : -1;
-        const phase = random() * tau,
+        const phase = random() * tau + drift,
           frequency = 1.6 + random() * 4.4;
         const ridges = 10 + random() * 18,
           focal = random() * 0.46 - 0.23;
         const turn = random() * tau + 2.5 * tanh(1.5 * field.rotation.strength),
           ct = cos(turn),
           st = sin(turn);
-        const lightAngle = random() * tau + 3.1 * tanh(1.6 * field.azimuth.strength),
+        const lightAngle = random() * tau + drift * 0.6 + 3.1 * tanh(1.6 * field.azimuth.strength),
           lc = cos(lightAngle),
           ls = sin(lightAngle);
         const tintAngle = random() * tau;
@@ -3242,7 +3438,7 @@
             b,
             dx: cos(direction),
             dy: sin(direction),
-            phase: random() * tau,
+            phase: random() * tau + drift * (j + 1) * 0.7,
             draw: 0.52 + random() * 0.48,
             frequency: 1.7 + random() * 2.4,
             polar: (r - b) * 0.68 + (g - 0.5 * (r + b)) * 0.89,
@@ -5072,6 +5268,7 @@
         return save || (canvas.dataset.job === target && canvas.dataset.ready !== target);
       }
       function live(job) {
+        if (job.frame) return motion?.job === job;
         if (job.sweep) return job.sweep === pending?.sweep;
         for (const [canvas, { target, save }] of job.targets) {
           if (wanted(canvas, target, save)) return true;
@@ -5082,6 +5279,11 @@
         if (jobs.get(job.key) !== job) return releaseFrame(image);
         jobs.delete(job.key);
         if (job.sweep) return job.sweep.finish(job, image);
+        if (job.frame) {
+          job.frame(image);
+          releaseFrame(image);
+          return;
+        }
         cacheFor(image.size).put(job.key, image);
         for (const [canvas, { target, save, ready }] of job.targets) {
           if (wanted(canvas, target, save)) {
@@ -5119,7 +5321,11 @@
         const { key, data } = job;
         const size = data.size;
         const start = job.next;
-        const rows = size < 256 ? size : Math.max(1, Math.floor(24576 / size));
+        const rows = job.frame
+          ? Math.ceil(size / (2 * pool.length))
+          : size < 256
+            ? size
+            : Math.max(1, Math.floor(24576 / size));
         const end = Math.min(size, start + rows);
         job.next = end;
         slot.active = true;
@@ -5221,8 +5427,10 @@
           this.moved = !!this.key;
           const params = parametersOf(settings);
           const count = maxWeight - minWeight + 1;
-          const pixels = (72 * 1024 * 1024) / (4 * count * Math.max(batchWidth, step.visible.size));
-          this.size = Math.max(1, Math.min(gpu ? previewSize : 56, Math.floor(Math.sqrt(pixels))));
+          const photos = motion ? 1 : Math.max(batchWidth, step.visible.size);
+          const pixels = (72 * 1024 * 1024) / (4 * count * photos);
+          const desired = (gpu ? previewSize : 56) * (motion ? 2 : 1);
+          this.size = Math.max(1, Math.min(desired, Math.floor(Math.sqrt(pixels))));
           this.rows = Array.from({ length: count }, (_, i) => {
             const value = minWeight + i;
             return { value, params: { ...params, [id]: value }, waiting: [] };
@@ -5249,13 +5457,13 @@
           const existing = jobs.get(key);
           if (existing) existing.priority = Math.max(priority, existing.priority);
           else {
-            const { seed, colors } = this.photos.get(index);
+            const { seed, colors, drift } = this.photos.get(index);
             jobs.set(key, {
               key,
               priority,
               sweep: this,
               index,
-              data: { seed, colors, params: row.params, size },
+              data: { seed, colors, drift, params: row.params, size },
               next: 0,
               completed: 0,
             });
@@ -5272,7 +5480,12 @@
         }
         show(index, photo, canvas, moving) {
           if (!this.photos.has(index)) {
-            this.photos.set(index, { seed: photo.seed, colors: paletteOf(photo), canvas });
+            this.photos.set(index, {
+              seed: photo.seed,
+              drift: photo.drift,
+              colors: paletteOf(photo),
+              canvas,
+            });
             for (const row of this.rows) row.waiting.push(index);
           } else this.photos.get(index).canvas = canvas;
           const sharp = this.frames.has(this.keyFor(this.current, index, thumbnailSize));
@@ -5309,7 +5522,7 @@
         { save, ready, priority = foreground, small = 0, moving = false, cachedOnly = false } = {},
       ) {
         const colors = paletteOf(p);
-        const id = [p.seed, JSON.stringify(p.params), ...colors].join(":");
+        const id = [p.seed, p.drift ?? 0, JSON.stringify(p.params), ...colors].join(":");
         const target = id + ":" + size;
         if (cachedOnly && canvas.dataset.ready !== target && !cacheFor(size).entries.has(target)) return;
         if (!moving && canvas.dataset.job && canvas.dataset.job !== target) releaseCanvas(canvas);
@@ -5336,7 +5549,7 @@
             jobs.set(key, {
               key,
               priority: rank,
-              data: { seed: p.seed, params: { ...p.params }, colors, size: resolution },
+              data: { seed: p.seed, drift: p.drift, params: { ...p.params }, colors, size: resolution },
               targets: new Map(),
               next: 0,
               completed: 0,
@@ -5366,6 +5579,215 @@
       let looping = false;
       let loopTimer;
       let loopStep;
+
+      let motion = null;
+      let liveSerial = 0;
+
+      function pickChanges(state) {
+        state.changes.clear();
+        const labels = [];
+        for (const [id, name] of controls) {
+          if (locks.has(id) || unit() >= 0.01 || $(id + "Value") === document.activeElement) continue;
+          const from = settings[id];
+          let delta = (unit() < 0.5 ? -1 : 1) * (1 + Math.floor(unit() * 10));
+          if (from + delta < minWeight || from + delta > maxWeight) delta *= -1;
+          state.changes.set(id, { from, delta });
+          labels.push(name + " " + from + " → " + (from + delta));
+        }
+        state.label = labels.join(" · ");
+        showLiveStatus();
+      }
+      function moveWeights(state, fraction) {
+        const eased = fraction * fraction * (3 - 2 * fraction);
+        for (const [id, { from, delta }] of state.changes) {
+          const value = from + delta * eased;
+          state.params[id] = value;
+          if (settings[id] !== Math.round(value)) {
+            settings[id] = Math.round(value);
+            updateWeight(id);
+          }
+        }
+      }
+      function advancePhoto(state, dt) {
+        state.drift += dt / 240000;
+        state.progress += dt;
+        if (state.progress >= 1000) {
+          moveWeights(state, 1);
+          pickChanges(state);
+          state.progress -= 1000;
+        }
+        moveWeights(state, state.progress / 1000);
+      }
+      function showLiveStatus() {
+        const { paused, label } = motion;
+        $("pauseLive").querySelector("span").textContent = paused ? "Resume" : "Pause";
+        $("pauseLive")
+          .querySelector("use")
+          .setAttribute("href", paused ? "#playIcon" : "#pauseIcon");
+        $("liveChange").textContent = paused ? "Paused" : label || "Seed drift";
+      }
+      function showLiveSeed({ seed, drift }) {
+        const whole = Math.floor(drift);
+        const fraction = Math.floor((drift - whole) * 256)
+          .toString(16)
+          .padStart(2, "0")
+          .toUpperCase();
+        const label = "Seed " + code((seed + whole) >>> 0) + "." + fraction;
+        if ($("liveSeed").textContent !== label) $("liveSeed").textContent = label;
+      }
+      function stopFrame() {
+        if (!motion) return;
+        cancelAnimationFrame(motion.animation);
+        if (motion.job) jobs.delete(motion.job.key);
+        motion.job = null;
+        motion.last = null;
+      }
+      function refreshMotion() {
+        if (!motion) return;
+        stopFrame();
+        if (pending || document.hidden || $("studio").hidden || $("person").open) return;
+        motion.animation = requestAnimationFrame(drawLive);
+      }
+      function drawLive(now) {
+        const state = motion;
+        if (state.last !== null && !state.paused) {
+          const dt = now - state.last;
+          if (dt < 1000 / 24) {
+            state.animation = requestAnimationFrame(drawLive);
+            return;
+          }
+          advancePhoto(state, Math.min(1000, dt));
+        }
+        state.last = now;
+        const canvas = $("liveCanvas");
+        const maximum = state.paused ? 1024 : gpu ? 896 : 320;
+        const size = Math.min(maximum, Math.max(256, Math.ceil(canvas.clientWidth * devicePixelRatio)));
+        const { seed, drift, keys } = state;
+        const params = { ...state.params };
+        const key = "live-" + ++liveSerial;
+        state.job = {
+          key,
+          data: { seed, drift, colors: keys, params, size },
+          priority: foreground - 1,
+          next: 0,
+          completed: 0,
+          frame(image) {
+            state.job = null;
+            paint(canvas, image, key);
+            if (!state.displayed) $("saveLive").disabled = false;
+            state.displayed = { seed, drift, keys, params };
+            showLiveSeed(state.displayed);
+            if (!state.paused) state.animation = requestAnimationFrame(drawLive);
+          },
+        };
+        jobs.set(key, state.job);
+        processJobs();
+      }
+      function editMotion(mode) {
+        const state = motion;
+        if (mode === "fresh") {
+          state.seed = entropy();
+          state.drift = 0;
+        }
+        if (mode === "reset" || mode === "colors") {
+          state.keys = paletteFor(settings).map((k) => theme[k] || k);
+        }
+        state.changes.clear();
+        state.progress = 0;
+        state.params = parametersOf(settings);
+        state.label = "";
+        showLiveStatus();
+        updateControls();
+        refreshMotion();
+      }
+      function previewMotion(sweep) {
+        if (sweep) {
+          stopFrame();
+          pending = { sweep, before: { ...settings } };
+        }
+        const drag = pending.sweep;
+        drag.choose(settings[drag.id]);
+        if (dragTimer) return;
+        dragTimer = requestAnimationFrame(() => {
+          dragTimer = null;
+          clearTimeout(refineTimer);
+          drag.show(0, motion, $("liveCanvas"), true);
+          refineTimer = setTimeout(() => drag.show(0, motion, $("liveCanvas"), false), 130);
+        });
+      }
+      function setLiveMode(enabled) {
+        $("studio").classList.toggle("isLive", enabled);
+        $("liveStage").hidden = !enabled;
+        $("liveView").setAttribute("aria-pressed", String(enabled));
+        $("listView").setAttribute("aria-pressed", String(!enabled));
+        $("history").setAttribute("aria-label", enabled ? "Live photo" : "Generation history");
+        $("generate").querySelector("span").textContent = enabled ? "New seed" : "Generate";
+        $("parameterTitle").textContent = enabled
+          ? "Live parameters"
+          : selection.origin
+            ? "Editing " + pad(selection.origin.number)
+            : "Parameters";
+        $("defaults").hidden = !enabled && !!selection.origin;
+        updateControls();
+      }
+      function startLive(batch, index) {
+        if (motion) return;
+        toggleLoop(false);
+        cancelPreview();
+        hideInfo();
+        const photo = batch.photos[index];
+        motion = {
+          scroll: $("history").scrollTop,
+          seed: photo.seed,
+          keys: [...photo.keys],
+          drift: 0,
+          params: { ...photo.params },
+          changes: new Map(),
+          progress: 0,
+          paused: false,
+        };
+        settings = structuredClone(batch.settings);
+        setLiveMode(true);
+        $("generate").title = "Start with a new seed";
+        $("saveLive").disabled = true;
+        showLiveStatus();
+        showLiveSeed(motion);
+        refreshMotion();
+      }
+      function leaveLive() {
+        if (!motion) return;
+        cancelPreview();
+        stopFrame();
+        const scroll = motion.scroll;
+        motion = null;
+        releaseCanvas($("liveCanvas"));
+        loadSettings(selection.batch);
+        setLiveMode(false);
+        setCount($("batchSize").valueAsNumber);
+        $("history").scrollTop = scroll;
+        for (const batch of batches) {
+          const step = steps.get(batch);
+          if (step.next < batch.total) fillBatch(step);
+        }
+      }
+      function pauseLive() {
+        if (!motion) return;
+        motion.paused = !motion.paused;
+        showLiveStatus();
+        refreshMotion();
+      }
+      $("listView").onclick = leaveLive;
+      $("liveView").onclick = () => startLive(selection.batch, 0);
+      $("watchPhoto").onclick = () => {
+        $("photo").close();
+        startLive(inspecting, photoIndex);
+        $("liveView").focus();
+      };
+      $("pauseLive").onclick = pauseLive;
+      $("saveLive").onclick = () => download(motion.displayed, $("saveLive"));
+      document.addEventListener("visibilitychange", refreshMotion);
+      $("person").addEventListener("close", refreshMotion);
+      new ResizeObserver(refreshMotion).observe($("liveArt"));
 
       function setCount(value) {
         const number = Math.trunc(value);
@@ -5517,7 +5939,7 @@
         });
       }
       function fillBatch(step) {
-        if (pending?.step === step) return;
+        if (motion || pending?.step === step) return;
         const end = Math.min(step.batch.total, step.ready.size + batchWidth);
         while (step.next < end) addSample(step, step.next++);
         showProgress(step);
@@ -5722,7 +6144,10 @@
         };
         button.onclick = () => {
           if (locks.has(id)) locks.delete(id);
-          else locks.add(id);
+          else {
+            locks.add(id);
+            if (motion?.changes.delete(id)) motion.params[id] = settings[id];
+          }
           update();
         };
         update();
@@ -5790,6 +6215,7 @@
       function endSweep(event) {
         const sweep = pending?.sweep;
         if (!sweep || event.pointerId !== sweep.pointer || event.key !== sweep.key) return;
+        if (motion) return commit("weights");
         const { id } = sweep;
         if (settings[id] === selection.batch.settings[id]) {
           cancelPreview();
@@ -5803,8 +6229,12 @@
       }
       function abortSweep() {
         if (!pending?.sweep) return;
+        const before = pending.before;
         cancelPreview();
-        loadSettings(selection.batch);
+        if (motion) {
+          settings = before;
+          refreshMotion();
+        } else loadSettings(selection.batch);
         updateControls();
       }
       function resetSlider(event) {
@@ -5814,7 +6244,7 @@
         abortSweep();
         settings[id] = 0;
         updateWeight(id);
-        if (selection.batch.settings[id] !== 0) commit("weights");
+        if (motion || selection.batch.settings[id] !== 0) commit("weights");
       }
       function updateWeight(key) {
         const slider = $(key);
@@ -5902,7 +6332,10 @@
             output.step = 1;
             output.title = "Type a weight from " + minWeight + " to " + maxWeight;
             output.setAttribute("aria-label", name + " value");
-            output.onfocus = () => output.select();
+            output.onfocus = () => {
+              if (motion?.changes.delete(id)) motion.params[id] = settings[id];
+              output.select();
+            };
             output.onkeydown = (event) => {
               if (event.key === "Escape") output.value = settings[id];
               if (event.key === "Enter" || event.key === "Escape") output.blur();
@@ -5932,6 +6365,10 @@
             slider.onchange = () => {
               if (pending?.sweep || clickSlider === slider) return;
               settings[id] = slider.valueAsNumber;
+              if (motion) {
+                if (motion.params[id] !== settings[id]) commit("weights");
+                return;
+              }
               if (settings[id] !== selection.batch.settings[id]) commit("weights");
               else cancelPreview();
             };
@@ -5968,7 +6405,9 @@
       function updateControls() {
         $("source").value = settings.source;
         const fixed = settings.source === "fixed";
-        const swatches = fixed ? settings.colors : selection.batch?.photos[0].keys || settings.colors;
+        const swatches = fixed
+          ? settings.colors
+          : motion?.keys || selection.batch?.photos[0].keys || settings.colors;
         $("paintSet")
           .querySelectorAll("input")
           .forEach((input, i) => {
@@ -6039,6 +6478,16 @@
           selectBatch(batches[0], null);
         };
         document.addEventListener("keydown", (event) => {
+          if (motion) {
+            if (
+              event.key === "Escape" &&
+              !$("studio").hidden &&
+              !event.target.matches("input, select") &&
+              !document.querySelector("dialog[open]")
+            )
+              leaveLive();
+            return;
+          }
           if (event.key === "Escape" && looping && !document.querySelector("dialog[open]")) {
             toggleLoop(false);
             return;
@@ -6078,7 +6527,7 @@
           $("weightGroup").value = "";
           $("filterWeights").value = "";
           filterWeights();
-          generate();
+          generate(motion ? "reset" : "fresh");
         };
       }
       function summarize(s, row, origin) {
@@ -6221,6 +6670,10 @@
         return step;
       }
       function adjust(mode, sweep) {
+        if (motion) {
+          if (sweep || pending?.sweep) return previewMotion(sweep);
+          return editMotion(mode);
+        }
         toggleLoop(false);
         if (!pending) {
           const step = steps.get(selection.batch);
@@ -6286,6 +6739,7 @@
         const { step } = pending;
         pending.sweep?.dispose();
         pending = null;
+        if (!step) return;
         step.row.inert = false;
         step.row.classList.remove("preview");
         showProgress(step);
@@ -6319,6 +6773,7 @@
       function commit(mode, continuous = false) {
         if (!continuous) toggleLoop(false);
         cancelPreview();
+        if (motion) return editMotion(mode);
         const step = makeBatch(mode);
         if (continuous) loopStep = step;
         undoSteps.push(step);
@@ -6475,6 +6930,7 @@
       function viewPeople(open) {
         $("studio").hidden = open;
         $("peopleView").hidden = !open;
+        refreshMotion();
         $("switch").textContent = open ? "Generator" : "People";
         window.scrollTo(0, 0);
         if (open) repaint();
@@ -6594,6 +7050,7 @@
         $("editSeed").value = code(draft.seed);
         request($("draft"), draft, 320, { small: 160 });
         $("person").showModal();
+        refreshMotion();
         $("fullName").focus();
       }
       $("new").onclick = () => edit(true);

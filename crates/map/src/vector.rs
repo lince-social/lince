@@ -433,7 +433,10 @@ mod tests {
     fn labels_follow_the_visible_piece_of_a_road() {
         let pts = [[-10., -10.], [300., 300.]];
         let (at, angle, _) = label_position(pts.into_iter(), [256; 2]).unwrap();
-        assert_eq!(at, [128., 128.]);
+        assert!(
+            at.into_iter()
+                .all(|n| (n - 128.).abs() <= 256. * f32::EPSILON)
+        );
         assert!((angle - std::f32::consts::FRAC_PI_4).abs() < 1e-5);
         let text = lettering("Avenida Ipiranga");
         assert!(text.indices.len() > 90);

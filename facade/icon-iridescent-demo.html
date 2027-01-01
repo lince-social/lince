@@ -3072,16 +3072,13 @@
           thickness *= 0.37 + 0.63 * transmission(weights[K_STRATA]);
           relief += 0.84 * tanh(3 * weights[K_STRATA]) * cos(6.2831853 * level);
         }
-        if (weights[K_CANVAS] != 0 || weights[K_CRACKLE] != 0 || weights[K_FIBERS] != 0 || frost != 0) {
-          let warp = sin(201 * u + 0.8 * v + 1.3 * wind);
-          let weft = sin(184 * v + 1.2 * tide);
-          let weave = tanh(3 * weights[K_CANVAS]) * (0.6 * (warp + weft) + 0.69 * warp * weft);
+        if (weights[K_CRACKLE] != 0 || weights[K_FIBERS] != 0 || frost != 0) {
           let splitLine = noise(8.6 * gx + 0.75 * h, 8.6 * gy + tide) + 0.12 * thin;
           let fissure = tanh(3 * weights[K_CRACKLE]) * exp(-220 * splitLine * splitLine);
           let fiber = tanh(3 * weights[K_FIBERS]) * noise(12 * gx + phase, 106 * gy + 6 * tide);
           let haze = noise(83 * gx + h, 83 * gy + thin);
-          thickness += 0.011 * weave - 0.04 * fissure + 0.028 * fiber + 0.054 * max(0, frost) * haze;
-          relief += 0.63 * weave - 2.34 * fissure + 1.48 * fiber + 0.6 * frost * haze;
+          thickness += -0.04 * fissure + 0.028 * fiber + 0.054 * max(0, frost) * haze;
+          relief += -2.34 * fissure + 1.48 * fiber + 0.6 * frost * haze;
         }
         let pathLight = iridescence * (4.1 * facing + 2.4 * arcSinh(15 * thickness) + 0.74 * thin + 0.68 * h);
         let polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
@@ -3089,18 +3086,12 @@
         let settling = 6.4 * tanh(3 * weights[K_POOLING]) * tanh(4 * thickness + 0.5 * relief);
         var flecks = 0.0;
         var capillary = 0.0;
-        if (weights[K_GRANULES] != 0 || weights[K_STIPPLE] != 0 || weights[K_BLEED] != 0) {
+        if (weights[K_GRANULES] != 0 || weights[K_BLEED] != 0) {
           let grains = tanh(3 * drive(weights[K_GRANULES]));
-          let dotX = gx * 19 + 0.6 * wind;
-          let dotY = gy * 19 + 0.7 * tide;
-          let knotX = dotX - floor(dotX) - 0.5;
-          let knotY = dotY - floor(dotY) - 0.5;
-          let dotInk = noise(floor(dotX),floor(dotY)) * (1 - tanh(22 * (knotX * knotX + knotY * knotY - 0.097)));
           let wick = noise(3.2 * gx, 31 * gy + 3.7 * h + 1.7 * thin);
-          flecks = 4.5 * grains * noise(129 * gx, 130 * gy) + 3.8 * tanh(3 * drive(weights[K_STIPPLE])) * dotInk;
+          flecks = 4.5 * grains * noise(129 * gx, 130 * gy);
           capillary = 4.5 * grains * noise(167 * gy, 174 * gx) + 4.7 * tanh(3 * weights[K_BLEED]) * wick;
-          flecks += 1.9 * (1 - transmission(weights[K_STIPPLE])) * noise(5 * gx, 5 * gy);
-          mixing *= (0.36 + 0.64 * transmission(weights[K_GRANULES])) * (0.58 + 0.42 * transmission(weights[K_STIPPLE]));
+          mixing *= 0.36 + 0.64 * transmission(weights[K_GRANULES]);
         }
         if (marbling > 0) {
           let flow = gx * ca + gy * sa + 0.12 * biasX + 0.08 * wind;
@@ -3945,16 +3936,13 @@
             thickness *= 0.37 + 0.63 * field.strata.pass;
             relief += 0.84 * tanh(3 * field.strata.here) * cos(6.2831853 * level);
           }
-          if (field.canvas.here !== 0 || field.crackle.here !== 0 || field.fibers.here !== 0 || frost !== 0) {
-            const warp = sin(201 * u + 0.8 * v + 1.3 * wind);
-            const weft = sin(184 * v + 1.2 * tide);
-            const weave = tanh(3 * field.canvas.here) * (0.6 * (warp + weft) + 0.69 * warp * weft);
+          if (field.crackle.here !== 0 || field.fibers.here !== 0 || frost !== 0) {
             const splitLine = noise(8.6 * gx + 0.75 * h, 8.6 * gy + tide) + 0.12 * thin;
             const fissure = tanh(3 * field.crackle.here) * exp(-220 * splitLine * splitLine);
             const fiber = tanh(3 * field.fibers.here) * noise(12 * gx + phase, 106 * gy + 6 * tide);
             const haze = noise(83 * gx + h, 83 * gy + thin);
-            thickness += 0.011 * weave - 0.04 * fissure + 0.028 * fiber + 0.054 * max(0, frost) * haze;
-            relief += 0.63 * weave - 2.34 * fissure + 1.48 * fiber + 0.6 * frost * haze;
+            thickness += -0.04 * fissure + 0.028 * fiber + 0.054 * max(0, frost) * haze;
+            relief += -2.34 * fissure + 1.48 * fiber + 0.6 * frost * haze;
           }
           const pathLight =
             iridescence * (4.1 * facing + 2.4 * asinh(15 * thickness) + 0.74 * thin + 0.68 * h);
@@ -3963,19 +3951,12 @@
           const settling = 6.4 * tanh(3 * field.pooling.here) * tanh(4 * thickness + 0.5 * relief);
           let flecks = 0.0;
           let capillary = 0.0;
-          if (field.granules.here !== 0 || field.stipple.here !== 0 || field.bleed.here !== 0) {
+          if (field.granules.here !== 0 || field.bleed.here !== 0) {
             const grains = tanh(3 * field.granules.drive);
-            const dotX = gx * 19 + 0.6 * wind;
-            const dotY = gy * 19 + 0.7 * tide;
-            const knotX = dotX - floor(dotX) - 0.5;
-            const knotY = dotY - floor(dotY) - 0.5;
-            const dotInk =
-              noise(floor(dotX), floor(dotY)) * (1 - tanh(22 * (knotX * knotX + knotY * knotY - 0.097)));
             const wick = noise(3.2 * gx, 31 * gy + 3.7 * h + 1.7 * thin);
-            flecks = 4.5 * grains * noise(129 * gx, 130 * gy) + 3.8 * tanh(3 * field.stipple.drive) * dotInk;
+            flecks = 4.5 * grains * noise(129 * gx, 130 * gy);
             capillary = 4.5 * grains * noise(167 * gy, 174 * gx) + 4.7 * tanh(3 * field.bleed.here) * wick;
-            flecks += 1.9 * (1 - field.stipple.pass) * noise(5 * gx, 5 * gy);
-            mixing *= (0.36 + 0.64 * field.granules.pass) * (0.58 + 0.42 * field.stipple.pass);
+            mixing *= 0.36 + 0.64 * field.granules.pass;
           }
           if (marbling > 0) {
             const flow = gx * ca + gy * sa + 0.12 * biasX + 0.08 * wind;
@@ -4502,12 +4483,6 @@
           2.3,
         ],
         [
-          "stipple",
-          "Stipple",
-          "Breaks color into small rounded dabs. Negative values let the dabs run together.",
-          6,
-        ],
-        [
           "bleed",
           "Bleed",
           "Draws thin, branching trails of color out of a wet edge. Negative values pull pigment away from the trails.",
@@ -4587,12 +4562,6 @@
           "Cross waves",
           "Sends two sets of waves across each other to form a shifting lattice. Negative values invert the crests.",
           3,
-        ],
-        [
-          "canvas",
-          "Canvas",
-          "Embosses a woven grid into the surface. Negative values press the weave into the paint.",
-          9,
         ],
         [
           "crackle",
@@ -4824,7 +4793,6 @@
           "pigment4",
           "granules",
           "pooling",
-          "stipple",
           "bleed",
         ],
         Framing: [
@@ -4860,7 +4828,6 @@
           "cells",
           "facets",
           "fluting",
-          "canvas",
           "crackle",
           "bubbles",
           "scrape",

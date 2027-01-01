@@ -4899,7 +4899,7 @@
         ],
         hold: [
           "Keep seeds",
-          "Dragging previews the current photos. Keep seeds to preserve their seeds and palettes on release. Editing a batch does this automatically. Generate always picks new seeds.",
+          "Sliders always update the same photos. Keep seeds also preserves their seeds and colors when you click Randomize. Generate picks new seeds.",
         ],
         ...Object.fromEntries(controls.map(([key, name, , help]) => [key, [name, help]])),
       };
@@ -5423,8 +5423,6 @@
           this.id = id;
           this.pointer = event.pointerId;
           this.key = event.key;
-          this.startX = event.clientX;
-          this.moved = !!this.key;
           const params = parametersOf(settings);
           const count = maxWeight - minWeight + 1;
           const photos = motion ? 1 : Math.max(batchWidth, step.visible.size);
@@ -5504,7 +5502,14 @@
           this.frames.set(job.key, image);
           if (photo.canvas.dataset.job === job.key) paint(photo.canvas, image, job.key);
         }
-        dispose() {
+        dispose(step) {
+          if (step && this.current.value === step.params[this.id]) {
+            for (const [index, { canvas, colors }] of this.photos) {
+              if (canvas.dataset.ready !== this.keyFor(this.current, index, thumbnailSize)) continue;
+              const target = imageId(step.batch.photos[index], colors) + ":" + thumbnailSize;
+              canvas.dataset.ready = canvas.dataset.job = target;
+            }
+          }
           for (const [key, job] of jobs) if (job.sweep === this) jobs.delete(key);
           for (const frame of this.frames.values()) releaseFrame(frame);
           this.frames.clear();
@@ -5514,18 +5519,29 @@
         }
       }
 
+      function imageId(p, colors) {
+        return [p.seed, p.drift ?? 0, JSON.stringify(p.params), ...colors].join(":");
+      }
       const foreground = 1e8;
       function request(
         canvas,
         p,
         size,
-        { save, ready, priority = foreground, small = 0, moving = false, cachedOnly = false } = {},
+        {
+          save,
+          ready,
+          priority = foreground,
+          small = 0,
+          moving = false,
+          cachedOnly = false,
+          retain = false,
+        } = {},
       ) {
         const colors = paletteOf(p);
-        const id = [p.seed, p.drift ?? 0, JSON.stringify(p.params), ...colors].join(":");
+        const id = imageId(p, colors);
         const target = id + ":" + size;
         if (cachedOnly && canvas.dataset.ready !== target && !cacheFor(size).entries.has(target)) return;
-        if (!moving && canvas.dataset.job && canvas.dataset.job !== target) releaseCanvas(canvas);
+        if (!moving && !retain && canvas.dataset.job && canvas.dataset.job !== target) releaseCanvas(canvas);
         canvas.dataset.job = target;
         if (canvas.dataset.ready === target && canvas.width === size) {
           if (save) save();
@@ -5880,7 +5896,7 @@
         const photo = changing ? { ...p, params: pending.params, keys: pending.colors ?? p.keys } : p;
         const options = moving
           ? { priority: foreground + 10, small: previewSize, moving: true, cachedOnly }
-          : { priority: changing ? foreground + 5 : step.batch.number };
+          : { priority: changing ? foreground + 5 : step.batch.number, retain: true };
         request(sampleCanvas(button, p), photo, thumbnailSize, options);
       }
 
@@ -5922,7 +5938,7 @@
             if (inspecting === step.batch && $("photo").open) updatePhotoCounter();
             step.visible.add(button);
             visibility.observe(button);
-            if (pending?.step === step) requestSample(step, button, !pending.refined);
+            requestSample(step, button, pending?.step === step && !pending.refined);
             showProgress(step);
             if (step.ready.size === step.batch.total) {
               $("update").textContent =
@@ -6178,16 +6194,6 @@
         const offset = $("weightList").getBoundingClientRect().top - top;
         if (offset < 0) $("panel").scrollTop += offset - 22;
       }
-      let clickTimer;
-      let clickSlider;
-      function completeClick(target) {
-        if (!clickSlider) return;
-        clearTimeout(clickTimer);
-        const previous = clickSlider;
-        clickSlider = null;
-        if (target !== previous && settings[previous.id] !== selection.batch.settings[previous.id])
-          commit("weights");
-      }
       function startSweep(event) {
         if (pending?.sweep) return;
         if (event.type === "keydown") {
@@ -6215,17 +6221,7 @@
       function endSweep(event) {
         const sweep = pending?.sweep;
         if (!sweep || event.pointerId !== sweep.pointer || event.key !== sweep.key) return;
-        if (motion) return commit("weights");
-        const { id } = sweep;
-        if (settings[id] === selection.batch.settings[id]) {
-          cancelPreview();
-        } else if (sweep.moved || Math.abs(event.clientX - sweep.startX) > 2) {
-          commit("weights");
-        } else {
-          cancelPreview();
-          clickSlider = $(id);
-          clickTimer = setTimeout(completeClick, 260);
-        }
+        commitSlider(sweep.id);
       }
       function abortSweep() {
         if (!pending?.sweep) return;
@@ -6237,14 +6233,11 @@
         } else loadSettings(selection.batch);
         updateControls();
       }
-      function resetSlider(event) {
-        const slider = event.currentTarget;
-        const id = slider.id;
-        completeClick(slider);
+      function resetSlider(id, start) {
         abortSweep();
         settings[id] = 0;
         updateWeight(id);
-        if (motion || selection.batch.settings[id] !== 0) commit("weights");
+        commitSlider(id, start);
       }
       function updateWeight(key) {
         const slider = $(key);
@@ -6256,25 +6249,13 @@
         $(key + "Value").value = value;
       }
       function setupWeights() {
-        document.addEventListener("pointerdown", (event) => completeClick(event.target), true);
         document.addEventListener(
           "keydown",
           (event) => {
-            completeClick();
             if (event.key === "Escape") abortSweep();
           },
           true,
         );
-        window.addEventListener("pointermove", (event) => {
-          const sweep = pending?.sweep;
-          if (
-            sweep &&
-            !sweep.key &&
-            sweep.pointer === event.pointerId &&
-            Math.abs(event.clientX - sweep.startX) > 2
-          )
-            sweep.moved = true;
-        });
         window.addEventListener("pointerup", endSweep, true);
         window.addEventListener("keyup", endSweep, true);
         window.addEventListener(
@@ -6348,7 +6329,7 @@
               output.value = next;
               if (settings[id] === next) return;
               settings[id] = next;
-              generate("weights");
+              commitSlider(id);
             };
             slider.title = "Double-click to reset to zero";
             slider.onpointerdown = startSweep;
@@ -6356,21 +6337,21 @@
             slider.onblur = () => {
               if (pending?.sweep?.key && pending.sweep.id === id) endSweep({ key: pending.sweep.key });
             };
-            slider.ondblclick = resetSlider;
+            let clickStart;
+            slider.onmousedown = (event) => {
+              if (event.detail === 1) clickStart = undoSteps.length;
+            };
+            slider.ondblclick = () => resetSlider(id, clickStart);
             slider.oninput = () => {
               settings[id] = slider.valueAsNumber;
               updateWeight(id);
               adjust("weights");
             };
             slider.onchange = () => {
-              if (pending?.sweep || clickSlider === slider) return;
+              if (pending?.sweep) return;
               settings[id] = slider.valueAsNumber;
-              if (motion) {
-                if (motion.params[id] !== settings[id]) commit("weights");
-                return;
-              }
-              if (settings[id] !== selection.batch.settings[id]) commit("weights");
-              else cancelPreview();
+              if (motion && motion.params[id] === settings[id]) return;
+              commitSlider(id);
             };
             title.append(output, sliderLock(id, name));
             line.append(title, slider);
@@ -6530,8 +6511,7 @@
           generate(motion ? "reset" : "fresh");
         };
       }
-      function summarize(s, row, origin) {
-        const before = selection.batch?.settings;
+      function summarize(s, row, origin, before = selection.batch?.settings) {
         const changes = controls.filter(([key]) => before && before[key] !== s[key]);
         let summary = origin ? "From batch " + pad(origin.number) : sourceNames[s.source];
         if (changes.length === 1) {
@@ -6547,6 +6527,7 @@
           pair.className = "setting";
           propertyLabel(pair, key, name);
           const value = document.createElement("output");
+          value.dataset.weight = key;
           value.value = s[key];
           pair.appendChild(value);
           box.appendChild(pair);
@@ -6579,8 +6560,7 @@
         $("done").hidden = !origin;
         $("hold").checked = !!origin || keepSeeds;
         $("hold").disabled = !!origin;
-        $("undo").disabled = !undoSteps.length || batch === origin;
-        $("redo").disabled = redoSteps.at(-1)?.before.batch !== batch;
+        updateHistoryButtons();
         updateControls();
         $("batch-" + batch.number).scrollIntoView({ block: "nearest" });
       }
@@ -6614,7 +6594,7 @@
               <button class="textButton restore" aria-label="Use settings" title="Restore these parameters and generate fresh photos">
                 <svg><use href="#reset"/></svg>Use settings
               </button>
-              <button class="textButton editBatch" aria-pressed="false" title="Edit a copy with the same seeds and colors">
+              <button class="textButton editBatch" aria-pressed="false" title="Adjust this batch’s sliders in place">
                 <svg><use href="#pencil"/></svg>Edit
               </button>
             </div>
@@ -6636,7 +6616,7 @@
           }
           setCount(batch.total);
           selectBatch(batch, batch);
-          toast("Editing a copy of batch " + pad(batch.number));
+          toast("Editing batch " + pad(batch.number));
         };
         row.querySelector(".restore").onclick = () => {
           toggleLoop(false);
@@ -6737,7 +6717,7 @@
         dragTimer = null;
         if (!pending) return;
         const { step } = pending;
-        pending.sweep?.dispose();
+        pending.sweep?.dispose(step);
         pending = null;
         if (!step) return;
         step.row.inert = false;
@@ -6745,6 +6725,51 @@
         showProgress(step);
         for (const button of step.visible) requestSample(step, button);
         if (step.next < step.batch.total) fillBatch(step);
+      }
+      function updateHistoryButtons() {
+        const last = undoSteps.at(-1);
+        const { batch, origin } = selection;
+        $("undo").disabled = !last || (batch === origin && !(last.weight && last.before.batch === batch));
+        $("redo").disabled = redoSteps.at(-1)?.before.batch !== batch;
+      }
+      function applySliderChange(change, forward) {
+        const { batch } = change.before;
+        const step = steps.get(batch);
+        const { weight, from, to, summary } = change;
+        const value = forward ? to : from;
+        const previous = { ...batch.settings, [weight]: from };
+        batch.settings[weight] = value;
+        step.params[weight] = value;
+        if (forward) summarize(batch.settings, step.row, step.origin, previous);
+        else step.row.querySelector(".summary").textContent = summary;
+        const output = step.row.querySelector('output[data-weight="' + weight + '"]');
+        if (output) output.value = value;
+        if (pending?.step === step) cancelPreview();
+        else for (const button of step.visible) requestSample(step, button);
+      }
+      function commitSlider(id, clickStart) {
+        if (motion) return commit("weights");
+        toggleLoop(false);
+        const { batch } = selection;
+        const to = settings[id];
+        const firstClick = undoSteps[clickStart];
+        const merging = firstClick?.weight === id && firstClick.before === selection;
+        if (!merging && batch.settings[id] === to) return cancelPreview();
+        const change = merging
+          ? { ...firstClick, to }
+          : {
+              before: selection,
+              weight: id,
+              from: batch.settings[id],
+              to,
+              summary: steps.get(batch).row.querySelector(".summary").textContent,
+            };
+        if (merging) undoSteps.length = clickStart;
+        if (change.from !== to) undoSteps.push(change);
+        redoSteps.length = 0;
+        applySliderChange(change, change.from !== to);
+        updateWeight(id);
+        updateHistoryButtons();
       }
       function navigateHistory(redo) {
         toggleLoop(false);
@@ -6754,14 +6779,15 @@
           return;
         }
         if ($(redo ? "redo" : "undo").disabled) return;
-        if (redo) {
-          const step = redoSteps.pop();
-          undoSteps.push(step);
+        const step = (redo ? redoSteps : undoSteps).pop();
+        (redo ? undoSteps : redoSteps).push(step);
+        if (step.weight) {
+          applySliderChange(step, redo);
+          selectBatch(step.before.batch, step.before.origin);
+        } else if (redo) {
           setCount(step.batch.total);
           attach(step);
         } else {
-          const step = undoSteps.pop();
-          redoSteps.push(step);
           detach(step);
           batches.shift();
           setCount(step.before.batch.total);

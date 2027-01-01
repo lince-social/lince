@@ -61,6 +61,52 @@ fn history(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 }
 
 pub(super) fn customize(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let preview = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.))
+            .gaps(12., 6.)
+            .pad_xy(6., 8.),
+        Visual::NONE,
+    );
+    w.semantics(
+        preview,
+        Semantics {
+            role: Role::Group,
+            name: Some("Status bar preview".into()),
+            ..Default::default()
+        },
+    );
+    let panel = p.clone();
+    w.effect(move |w| {
+        let prefs = w.get(panel.defaults);
+        let live = panel.before.get() == Page::Conversation;
+        let mut values = Vec::new();
+        for (field, key, name) in FIELDS {
+            if prefs[key] == false {
+                continue;
+            }
+            let value = if live {
+                label(&panel, w, field, quota::now(), &mut 0)
+            } else {
+                String::new()
+            };
+            values.push(if value.is_empty() {
+                look::tr_text(name).into()
+            } else {
+                concise(&value, 18)
+            });
+        }
+        if prefs["show_context"] != false {
+            values.push("%".to_owned())
+        }
+        w.untrack(|w| {
+            for value in &values {
+                look::label(w, preview, look::SMALL, SECONDARY, value);
+            }
+        })
+    });
     for (key, label) in FIELDS
         .iter()
         .map(|&(_, key, label)| (key, label))
@@ -566,7 +612,7 @@ fn open(
                             details::folders(&p, w, col, s, &pick)
                         }
                         Field::Directory => {
-                            caption(w, col, "Select a Fiote in To to choose a working folder.")
+                            caption(w, col, "Choose a Fiote in Participants first.")
                         }
                         Field::Model | Field::Effort => {
                             choices(&p, w, col, s, field, &thread, &close)

@@ -2110,6 +2110,7 @@ async fn mentioning_another_fiote_keeps_every_participants_instructions_and_sess
     let (host, script, _root, agent, thread) = fixture(false).await;
     let other = host
         .handle(Request::Create {
+            initial_role: None,
             instructions: String::new(),
             head: "Reviewer".into(),
         })

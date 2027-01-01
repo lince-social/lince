@@ -332,18 +332,18 @@ pub(super) fn mount(
                 "Estimated context"
             };
             format!(
-                "{label} · {} of {budget}{} · {percent} · {} remaining · draft ≈{} · inspect",
+                "{label} · {} of {budget}{} · {percent}\n{} remaining · draft ≈{}",
                 amount(used),
                 amount(limit),
                 amount(limit.saturating_sub(used)),
                 amount(draft)
             )
         } else {
-            format!("Context unavailable · draft ≈{} · inspect", amount(draft))
+            format!("Context unavailable · draft ≈{}", amount(draft))
         };
         w.untrack(|w| {
             w.set_text(number, value.into());
-            w.rows.handlers.entry(row).or_default().tooltip = Some(tooltip.clone().into());
+            look::tip(w, row, &tooltip, true);
             w.semantics(
                 row,
                 Semantics {

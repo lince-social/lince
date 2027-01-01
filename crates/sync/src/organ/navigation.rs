@@ -96,6 +96,7 @@ pub struct Nav {
     pub(super) defaults: Signal<Value>,
     pub search: Signal<String>,
     pub actor_search: Signal<String>,
+    pub local_management: Signal<bool>,
     pub(super) local: Signal<String>,
     pub(super) nearby: Signal<Option<bool>>,
     path: Signal<Vec<Route>>,
@@ -114,6 +115,7 @@ impl Nav {
             defaults,
             search: w.signal(String::new()),
             actor_search: w.signal(String::new()),
+            local_management: w.signal(false),
             local: w.signal(String::new()),
             nearby: w.signal(None),
             path: w.signal(vec![Route::Home]),
@@ -126,6 +128,7 @@ impl Nav {
         w.set(self.actor_search, String::new());
         w.set(self.nearby, None);
         w.set(self.local, String::new());
+        w.set(self.local_management, false);
     }
     pub fn home(self, w: &mut W) {
         self.open(w, Route::Home)
@@ -141,6 +144,9 @@ impl Nav {
         self.open(w, Route::User(id.into()))
     }
     pub fn add_label(self, w: &mut W) -> Option<&'static str> {
+        if !w.get(self.local_management) {
+            return None;
+        }
         match w.get(self.path).last()? {
             Route::Home => Some("Add Organ"),
             Route::Organ(uid, Detail::Summary) if *uid == w.get(self.local) && !uid.is_empty() => {
@@ -148,6 +154,14 @@ impl Nav {
             }
             _ => None,
         }
+    }
+    pub fn overview_open(self, w: &mut W) -> bool {
+        matches!(w.get(self.path).last(), Some(Route::Home))
+    }
+    pub fn creating_user(self, w: &mut W) -> bool {
+        let path = w.get(self.path);
+        w.get(self.local_management)
+            && matches!(path.as_slice(),[..,Route::Organ(uid,Detail::Summary),Route::NewUser] if !uid.is_empty() && *uid==w.get(self.local))
     }
     pub fn actors_open(self, w: &mut W) -> bool {
         matches!(
@@ -294,6 +308,14 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
     let catalog = w.signal(Rc::new(Vec::new()));
     if actors.profile.is_some() {
         panel.watch(w, Page::Access, move |w, data| {
+            let local = data.as_array().is_some_and(|all| {
+                all.iter().any(|r| {
+                    r["kind"] == "permission_catalog"
+                        && r["local"] == true
+                        && r["user_create"] == true
+                })
+            });
+            w.set(nav.local_management, local);
             w.set(
                 catalog,
                 Rc::new(data.as_array().cloned().unwrap_or_default()),
@@ -480,7 +502,7 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                                 } else {
                                     note(w, body, "Account details unavailable");
                                 }
-                            } else if !local.is_empty() {
+                            } else if !local.is_empty() && nav.creating_user(w) {
                                 crate::access::user(&panel, w, body, None, &all, Some(nav));
                             }
                         })

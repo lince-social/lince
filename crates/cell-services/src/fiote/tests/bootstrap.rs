@@ -200,6 +200,7 @@ async fn a_custom_database_with_missing_or_foreign_seed_files_keeps_its_intake()
     assert_eq!(host.fiote_choices().await.unwrap().len(), 1);
     let created = host
         .handle(Request::Create {
+            initial_role: None,
             instructions: String::new(),
             head: "New assistant".into(),
         })
@@ -208,6 +209,33 @@ async fn a_custom_database_with_missing_or_foreign_seed_files_keeps_its_intake()
     assert_eq!(created.fiotes.len(), 2);
     assert_eq!(created.behavior.prompt_parent, None);
     assert_eq!(host.directory().await.unwrap(), record);
+}
+
+#[tokio::test]
+async fn a_fiote_can_start_with_a_direct_role_and_rejects_an_outdated_selection() {
+    let root = tempfile::tempdir().unwrap();
+    let host = empty_database(root.path()).await;
+    host.directory().await.unwrap();
+    let pool = &host.engine.store.pool;
+    let role = store::auth::ensure_role(pool, "Reviewer").await.unwrap();
+    let revision = store::roles::catalog(pool, false)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|r| r.id == role)
+        .unwrap()
+        .revision;
+    let request = |revision| Request::Create {
+        head: "Review agent".into(),
+        instructions: String::new(),
+        initial_role: Some((role, revision)),
+    };
+    assert!(host.handle(request(revision + 1)).await.is_err());
+    let created = host.handle(request(revision)).await.unwrap();
+    let (direct, _) = store::person_roles::grants(pool, &created.record)
+        .await
+        .unwrap();
+    assert_eq!(direct, vec!["Reviewer"]);
 }
 
 #[tokio::test]

@@ -6,10 +6,10 @@ use std::collections::HashMap;
 
 const TINTS: [u32; 6] = [
     look::mixed(Token::SandBackground, Token::Accent, 5),
-    look::mixed(Token::SandBackground, Token::Warning, 5),
+    look::mixed(Token::SandBackground, Token::Warning, 4),
     look::mixed(Token::SandBackground, Token::Error, 5),
-    look::mixed(Token::SandBackground, Token::Connections, 5),
-    look::mixed(Token::SandBackground, Token::ClockEvent, 5),
+    look::mixed(Token::SandBackground, Token::Connections, 4),
+    look::mixed(Token::SandBackground, Token::ClockEvent, 4),
     look::mixed(Token::SandBackground, Token::ClockOverlap, 5),
 ];
 const SMALL_TINTS: [u32; 6] = [
@@ -737,7 +737,13 @@ mod tests {
                 assert_eq!(alpha, 255, "{scheme:?} {colour:#x} is opaque");
                 [r, g, b]
             };
-            assert!(contrast(rgb(QUIET_EDGE), rgb(CONTROL)) < 2.);
+            assert!(
+                contrast(rgb(QUIET_EDGE), rgb(CONTROL)) < 2.,
+                "{scheme:?} {:?} vs {:?}: {}",
+                rgb(QUIET_EDGE),
+                rgb(CONTROL),
+                contrast(rgb(QUIET_EDGE), rgb(CONTROL))
+            );
             assert!(
                 contrast(rgb(look::SAND_FILL), rgb(QUIET_EDGE))
                     > contrast(rgb(look::SAND_FILL), rgb(CONTROL))

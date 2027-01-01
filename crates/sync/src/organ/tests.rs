@@ -108,6 +108,61 @@ fn finish(d: &mut StageDouble, calls: &Calls, value: Value) {
 }
 
 #[test]
+fn nearby_grows_upwards_and_saved_organs_keep_their_own_scroll() {
+    let (mut d, calls) = loaded();
+    d.resize(1, [880., 720.]);
+    d.pump();
+    let disclosure = |d: &StageDouble, name: &str| {
+        let n = d
+            .find(Role::Button, name)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        let [_, top, _, height] = d.node_rect(n).unwrap();
+        top + height
+    };
+    let boundary = disclosure(&d, "› Nearby · 0");
+    assert!(boundary > 630. && boundary <= 720., "{boundary}");
+    let update = |d: &mut StageDouble, count: usize| {
+        let devices = (0..count)
+            .map(|i| json!({"node_id":format!("node-{i}"),"name":format!("Peer {i}")}))
+            .collect::<Vec<_>>();
+        snapshot(
+            d,
+            &calls,
+            json!({"organs":[{"uid":"a","head":"Mine","slug":"local-organ"}],"nearby":devices}),
+        );
+    };
+    update(&mut d, 1);
+    let first = d.find(Role::Button, "Peer 0").unwrap();
+    let top = d.node_rect(first).unwrap()[1];
+    assert!((disclosure(&d, "⌄ Nearby · 1") - boundary).abs() <= 1.);
+    update(&mut d, 25);
+    let first = d.find(Role::Button, "Peer 0").unwrap();
+    let scroll = d.c.w.rows.parent[first as usize];
+    let [_, expanded, _, height] = d.node_rect(scroll).unwrap();
+    assert!(
+        expanded < top && (height - (3. * 112. + 2. * look::PANEL_GAP)).abs() <= 1.,
+        "{expanded} {top} {height}"
+    );
+    assert!((disclosure(&d, "⌄ Nearby · 25") - boundary).abs() <= 1.);
+    let last = d.find(Role::Button, "Peer 24").unwrap();
+    d.w().scroll_into_view(last, 2.);
+    d.pump();
+    assert!((disclosure(&d, "⌄ Nearby · 25") - boundary).abs() <= 1.);
+    let query = d
+        .find(Role::TextInput, "Find by name, address or UID")
+        .unwrap();
+    d.w().set_field_text(query, "Peer 24");
+    d.pump();
+    assert!((disclosure(&d, "⌄ Nearby · 1") - boundary).abs() <= 1.);
+    click(&mut d, "⌄ Nearby · 1");
+    d.w().set_field_text(query, "");
+    d.pump();
+    update(&mut d, 2);
+    assert!((disclosure(&d, "› Nearby · 2") - boundary).abs() <= 1.);
+    assert!(d.find(Role::Button, "Peer 0").is_none());
+}
+
+#[test]
 fn overview_opens_only_the_requested_record_and_never_retargets_a_draft() {
     let (mut d, calls) = loaded();
     assert!(d.find(Role::Label, "Organ overview").is_some());

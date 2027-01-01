@@ -81,35 +81,34 @@ pub(super) fn split(
         if w.get(open) {
             w.untrack(|w| {
                 sidebar(&panel, w, side, draft);
-                let access = lince_sync::Panel::new(w, item, lince_sync::Page::Access);
-                access.watch(w, lince_sync::Page::Access, move |w, data| {
-                    let actors = array(data)
-                        .iter()
-                        .filter(|r| r["kind"] == "user" && r["active"] != false)
-                        .filter_map(|r| {
-                            let id = text(r, "id");
-                            let name =
-                                [text(r, "name"), text(r, "person_head"), text(r, "username")]
-                                    .into_iter()
-                                    .find(|s| !s.is_empty())?;
-                            (!id.is_empty()).then(|| Person {
-                                id: id.into(),
-                                name: name.into(),
-                                organ: text(r, "organ").into(),
-                                kind: if r["fiote"] == true {
-                                    "fiote"
-                                } else {
-                                    "person"
-                                }
-                                .into(),
-                                ..Default::default()
-                            })
-                        })
-                        .collect();
-                    w.set(directory, Rc::new(actors));
-                });
             });
         }
+    });
+    let access = lince_sync::Panel::new(w, item, lince_sync::Page::Access);
+    access.watch(w, lince_sync::Page::Access, move |w, data| {
+        let actors = array(data)
+            .iter()
+            .filter(|r| r["kind"] == "user" && r["active"] != false)
+            .filter_map(|r| {
+                let id = text(r, "id");
+                let name = [text(r, "name"), text(r, "person_head"), text(r, "username")]
+                    .into_iter()
+                    .find(|s| !s.is_empty())?;
+                (!id.is_empty()).then(|| Person {
+                    id: id.into(),
+                    name: name.into(),
+                    organ: text(r, "organ").into(),
+                    kind: if r["fiote"] == true {
+                        "fiote"
+                    } else {
+                        "person"
+                    }
+                    .into(),
+                    ..Default::default()
+                })
+            })
+            .collect();
+        w.set(directory, Rc::new(actors));
     });
     w.on_cleanup(move |w| {
         if w.rt.signal_alive(open.id) {
@@ -151,7 +150,7 @@ fn roster(
     let me = w.get(p.me);
     let mut people = vec![Person {
         id: AUTO.into(),
-        name: "Automatic".into(),
+        name: look::tr_text("Automatic").into(),
         kind: AUTO.into(),
         ..Default::default()
     }];
@@ -216,10 +215,15 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
     );
     w.part_key(button, "geist-authority");
     p.people_button.set(button);
-    look::make_button(w, button, Some("Participants".into()), move |w| {
-        let next = !w.peek(open).unwrap_or(false);
-        w.set(open, next);
-    });
+    look::make_button(
+        w,
+        button,
+        Some(look::tr_text("Participants").into()),
+        move |w| {
+            let next = !w.peek(open).unwrap_or(false);
+            w.set(open, next);
+        },
+    );
     let hover = w.signal(false);
     w.on_hover(button, move |w, _, over| w.set(hover, over));
     w.effect(move |w| {
@@ -279,7 +283,7 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
                 button,
                 Semantics {
                     role: Role::Button,
-                    name: Some("Participants".into()),
+                    name: Some(look::tr_text("Participants").into()),
                     value: Some(said.into()),
                     expanded: Some(expanded),
                     ..Default::default()
@@ -326,6 +330,9 @@ fn update(p: &Rc<Panel>, w: &mut World, draft: Option<Signal<()>>, id: &str, mod
             let Some(data) = data.as_ref() else { return };
             selected(p, &data.visible, false)
         };
+        if mode.is_some() {
+            chosen.retain(|(key, _)| if id == AUTO { key == AUTO } else { key != AUTO });
+        }
         if let Some(always) = mode {
             if let Some(current) = chosen.iter_mut().find(|(key, _)| key == id) {
                 current.1 = always
@@ -374,7 +381,16 @@ fn sidebar(p: &Rc<Panel>, w: &mut World, side: NodeIdx, draft: Option<Signal<()>
             names,
             array(&v["organs"])
                 .iter()
-                .map(|o| (text(o, "uid").to_owned(), text(o, "head").to_owned()))
+                .map(|o| {
+                    (
+                        text(o, "uid").to_owned(),
+                        if o["slug"] == "local-organ" {
+                            "Lince".to_owned()
+                        } else {
+                            text(o, "head").to_owned()
+                        },
+                    )
+                })
                 .collect(),
         )
     });
@@ -382,12 +398,14 @@ fn sidebar(p: &Rc<Panel>, w: &mut World, side: NodeIdx, draft: Option<Signal<()>
     let people = w.memo(move |w| roster(&panel, w, draft));
     let panel = p.clone();
     let again = Rc::new(RefCell::new(None::<String>));
+    let search = w.memo(move |w| {
+        w.field_value(query)
+            .map_or_else(String::new, |(s, _)| s.trim().to_lowercase())
+    });
     w.effect(move |w| {
         let (mut all, chosen) = w.read(people);
         let organs = w.get(names);
-        let term = w
-            .field_value(query)
-            .map_or_else(String::new, |(s, _)| s.trim().to_lowercase());
+        let term = w.read(search);
         w.untrack(|w| {
             let org = |person: &Person| {
                 organs.get(&person.organ).cloned().unwrap_or_else(|| {
@@ -407,12 +425,23 @@ fn sidebar(p: &Rc<Panel>, w: &mut World, side: NodeIdx, draft: Option<Signal<()>
                     2
                 }
             };
-            all.sort_by_cached_key(|a| (rank(a), org(a), !a.fiote(), a.name.to_lowercase()));
+            all.sort_by_cached_key(|a| {
+                (
+                    rank(a),
+                    org(a),
+                    a.organ.clone(),
+                    !a.fiote(),
+                    a.name.to_lowercase(),
+                )
+            });
             let mut group = String::new();
             let mut actions = Vec::new();
             let mut restore = None;
             for a in &all {
-                let organ = org(a);
+                let mut organ = org(a);
+                if !a.organ.is_empty() && organs.values().filter(|v| **v == organ).count() > 1 {
+                    organ = format!("{organ} · {}", a.organ);
+                }
                 if !term.is_empty() && !format!("{} {organ}", a.name).to_lowercase().contains(&term)
                 {
                     continue;
@@ -583,4 +612,115 @@ pub(super) fn entry(
         );
     });
     toggle
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::bus::Request;
+
+    #[test]
+    fn draft_participants_support_search_multiple_organs_and_reply_modes_without_starting_a_thread()
+    {
+        let host = Rc::new(std::cell::OnceCell::new());
+        let mounted = host.clone();
+        let mut stage = test_stage(
+            [880., 660.],
+            Rc::new(move |w, item, root| {
+                let p = Panel::new(w, item, "", "", "draft");
+                let changed = w.signal(());
+                let page = split(&p, w, root, Some(changed));
+                trigger(&p, w, page, Some(changed));
+                p.fresh.borrow_mut().automatic = true;
+                p.fresh.borrow_mut().text = "keep writing".into();
+                p.data.replace(Some(Arc::new(Status {
+                    visible: json!({"fiotes":[{"record":"design","title":"Design"}]}),
+                    tokens: BTreeMap::new(),
+                })));
+                w.set(
+                    p.directory,
+                    Rc::new(vec![Person {
+                        id: "ana".into(),
+                        name: "Ana".into(),
+                        organ: "other".into(),
+                        kind: "person".into(),
+                        ..Default::default()
+                    }]),
+                );
+                assert!(mounted.set(p).is_ok());
+            }),
+        );
+        let p = host.get().unwrap();
+        stage.click(Role::Button, "Participants").unwrap();
+        stage.click(Role::Button, "Design").unwrap();
+        stage.click(Role::Button, "Always · Design").unwrap();
+        let query = stage.find(Role::TextInput, "Search Actors").unwrap();
+        stage.w().set_field_text(query, "ana");
+        stage.pump();
+        assert!(stage.find(Role::Button, "Design").is_none());
+        assert!(stage.find(Role::Button, "Open profile for Ana").is_some());
+        stage.click(Role::Button, "Ana").unwrap();
+        assert_eq!(
+            selected(p, &Value::Null, true),
+            vec![("design".to_owned(), false), ("ana".to_owned(), true)]
+        );
+        stage.click(Role::Button, "Close participants").unwrap();
+        stage.click(Role::Button, "Participants").unwrap();
+        stage.click(Role::Button, "Design").unwrap();
+        assert_eq!(
+            selected(p, &Value::Null, true),
+            vec![("ana".to_owned(), true)]
+        );
+        assert!(p.fresh.borrow().mentioned.is_empty());
+        stage.press(keysym::ESCAPE);
+        assert_eq!(stage.w().focus.map(|v| v.1), Some(p.people_button.get()));
+        assert_eq!(p.fresh.borrow().text, "keep writing");
+        assert!(!stage.w().store.out.iter().any(|r|matches!(r,Request::Run{spec,..} if spec.contains("NewThread")||spec.contains("Recipients"))));
+    }
+
+    #[test]
+    fn changing_people_in_a_live_thread_targets_only_the_current_thread() {
+        for (name, expected) in [
+            ("Design", json!([])),
+            (
+                "Always · Design",
+                json!([{"id":"design","mode":"mentioned"}]),
+            ),
+            ("Automatic", json!([{"id":"automatic","mode":"always"}])),
+            (
+                "Editor",
+                json!([{"id":"design","mode":"always"},{"id":"editor","mode":"always"}]),
+            ),
+        ] {
+            let mut stage = test_stage(
+                [880., 660.],
+                Rc::new(|w, item, root| {
+                    let p = Panel::new(w, item, "design", "thread-1", "");
+                    p.data_thread.replace("thread-1".into());
+                    p.data.replace(Some(Arc::new(Status{visible:json!({"recipients":[{"id":"design","mode":"always"}],"fiotes":[{"record":"design","title":"Design"},{"record":"editor","title":"Editor"}]}),tokens:BTreeMap::new()})));
+                    let page = split(&p, w, root, None);
+                    trigger(&p, w, page, None);
+                }),
+            );
+            stage.click(Role::Button, "Participants").unwrap();
+            stage.click(Role::Button, name).unwrap();
+            let sent = stage
+                .w()
+                .store
+                .out
+                .iter()
+                .filter_map(|req| {
+                    let Request::Run { spec, .. } = req else {
+                        return None;
+                    };
+                    let data: Value = serde_json::from_str(spec.strip_prefix(PREFIX)?).ok()?;
+                    data.get("Recipients").cloned()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(
+                sent,
+                vec![json!({"thread":"thread-1","recipients":expected})]
+            );
+        }
+    }
 }

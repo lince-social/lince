@@ -60,6 +60,8 @@ pub enum Request {
         head: String,
         #[serde(default)]
         instructions:String,
+        #[serde(default,skip_serializing_if = "Option::is_none")]
+        initial_role: Option<(i64,i64)>,
     },
     InspectThread {
         thread: String,

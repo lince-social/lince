@@ -14,6 +14,7 @@ pub(super) fn always(id: &str) -> Recipient {
 pub(super) async fn add_fiote(host: &Host, base: &str, head: &str) -> String {
     let record = host
         .handle(Request::Create {
+            initial_role: None,
             head: head.into(),
             instructions: String::new(),
         })

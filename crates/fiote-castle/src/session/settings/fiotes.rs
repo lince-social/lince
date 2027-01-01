@@ -143,6 +143,61 @@ pub(super) fn tree(all: &[Value]) -> Vec<(Value, usize)> {
     out
 }
 
+fn initial_role(
+    p: &Panel,
+    w: &mut World,
+    form: NodeIdx,
+) -> lince_content::reactive::Signal<Option<(i64, i64)>> {
+    let roles = w.signal(Vec::<(i64, i64, String)>::new());
+    let choice = w.signal(None);
+    let access = lince_sync::Panel::new(w, p.item, lince_sync::Page::Access);
+    access.watch(w, lince_sync::Page::Access, move |w, snapshot| {
+        let list = array(snapshot)
+            .iter()
+            .filter(|r| r["kind"] == "role" && r["local"] == true)
+            .filter_map(|r| {
+                Some((
+                    text(r, "id").parse().ok()?,
+                    r["revision"].as_i64()?,
+                    text(r, "name").to_owned(),
+                ))
+            })
+            .collect();
+        w.set(roles, list);
+    });
+    let line = super::parts::line(w, form, "Initial Role");
+    only_when(w, line, move |w| !w.get(roles).is_empty());
+    super::parts::combo(
+        w,
+        line,
+        "Initial Role",
+        "Organ default",
+        move |w| {
+            std::iter::once("Organ default".into())
+                .chain(w.get(roles).into_iter().map(|(_, _, name)| name.into()))
+                .collect()
+        },
+        move |w| match w.get(choice) {
+            None => Some(0),
+            Some(key) => w
+                .get(roles)
+                .iter()
+                .position(|(id, rev, _)| (*id, *rev) == key)
+                .map(|i| i + 1),
+        },
+        move |w, i| {
+            let roles = w.peek(roles).unwrap_or_default();
+            w.set(
+                choice,
+                i.checked_sub(1)
+                    .and_then(|j| roles.get(j))
+                    .map(|(id, rev, _)| (*id, *rev)),
+            );
+        },
+    );
+    choice
+}
+
 fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
     let body = scroll(w, host);
     let top = head(w, body);
@@ -180,6 +235,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                 let offers=crate::session::model_offers(&catalog["accounts"]);
                 w.set(model,i.checked_sub(1).and_then(|j|offers.get(j)).map(|o|(o.account.clone(),o.model.clone())));
             });
+            let initial=initial_role(&panel,w,form);
             let creating=w.signal(false);
             w.set_focus(Some(name));
             let row = buttons(w, form);
@@ -200,7 +256,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                     &p,
                     w,
                     "Create",
-                    json!({"head":head,"instructions":instructions}),
+                    json!({"head":head,"instructions":instructions,"initial_role":w.peek(initial).flatten()}),
                     move |w, reply| {
                         if !w.rt.signal_alive(creating.id){return;}
                         w.set(creating,false);

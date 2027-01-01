@@ -102,7 +102,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                     if automatic {
                         "Lince picks who answers."
                     } else {
-                        "No Fiote answers in this thread. Choose one in To."
+                        "Choose a Fiote in Participants."
                     },
                 );
             } else {

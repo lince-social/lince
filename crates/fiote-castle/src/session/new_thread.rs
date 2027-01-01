@@ -1185,13 +1185,6 @@ fn add_panel(
                 },
             );
             p.message_tools(w, col);
-            look::paragraph(
-                w,
-                col,
-                look::SMALL,
-                SECONDARY,
-                "Steps and questions go in once the thread starts.",
-            );
         });
     });
 }
@@ -1371,6 +1364,19 @@ mod tests {
                     root,
                     Some(changed),
                     &Person {
+                        id: "missing".into(),
+                        name: "Unavailable Actor".into(),
+                        kind: "unavailable".into(),
+                        ..Default::default()
+                    },
+                    Some(true),
+                );
+                participants::entry(
+                    &p,
+                    w,
+                    root,
+                    Some(changed),
+                    &Person {
                         id: "current".into(),
                         name: "Current Fiote".into(),
                         kind: "fiote".into(),
@@ -1414,6 +1420,8 @@ mod tests {
         assert_eq!(stage.w().peek(p.status).as_deref(), Some(CHOOSE_RECIPIENT));
         assert_eq!(stage.w().field_text(p.message.get()), Some("Unsent note"));
         stage.click(Role::Button, "Current Fiote").unwrap();
+        assert!(p.fresh.borrow().to.iter().any(|v| v == "missing"));
+        stage.click(Role::Button, "Unavailable Actor").unwrap();
         stage.pump();
         assert!(sent(stage.w()).is_empty());
         stage.w().focus_field(p.message.get());
@@ -1580,7 +1588,20 @@ mod tests {
         stage.click(Role::Button, "Participants").unwrap();
         let last = stage.find(Role::Button, "Review").unwrap();
         let [x, y, width, height] = stage.node_rect(last).unwrap();
-        stage.click_at([x + width / 2., y + height - 1.]);
+        let hit = stage.hit([x + width / 2., y + height - 1.]).unwrap().1.0;
+        assert_eq!(stage.c.w.rows.semantics[&last].checked, Some(false));
+        assert_eq!(
+            hit,
+            last,
+            "{x} {y} {width} {height}, hit {:?}, checked {:?}",
+            stage.c.w.rows.semantics.get(&hit).map(|s| s.name.clone()),
+            stage.c.w.rows.semantics[&last].checked
+        );
+        assert!(
+            stage.click_at([x + width / 2., y + height - 1.]),
+            "bounds {x} {y} {width} {height}"
+        );
+        stage.pump();
         assert!(stage.w().rows.semantics.values().any(|s| {
             s.name
                 .as_deref()
@@ -1621,7 +1642,20 @@ mod tests {
         assert_eq!(stage.w().focus.map(|f| f.1), Some(last));
         let [x, y, width, height] = stage.node_rect(last).unwrap();
         assert!(height > 0. && y + height <= 421.);
-        stage.click_at([x + width / 2., y + height - 1.]);
+        let hit = stage.hit([x + width / 2., y + height - 1.]).unwrap().1.0;
+        assert_eq!(stage.c.w.rows.semantics[&last].checked, Some(false));
+        assert_eq!(
+            hit,
+            last,
+            "{x} {y} {width} {height}, hit {:?}, checked {:?}",
+            stage.c.w.rows.semantics.get(&hit).map(|s| s.name.clone()),
+            stage.c.w.rows.semantics[&last].checked
+        );
+        assert!(
+            stage.click_at([x + width / 2., y + height - 1.]),
+            "bounds {x} {y} {width} {height}"
+        );
+        stage.pump();
         assert!(stage.w().rows.semantics.values().any(|s| {
             s.name
                 .as_deref()

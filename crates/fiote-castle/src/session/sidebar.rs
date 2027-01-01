@@ -1652,7 +1652,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         let (name, filter, add) = match w.get(panel.page) {
             Page::Settings(Section::General) => {
                 let add = state.add_label(w);
-                if add == Some("Add Organ") {
+                if state.overview_open(w) {
                     ("Search Organs", state.search, add)
                 } else if state.actors_open(w) {
                     ("Search Actors", state.actor_search, add)

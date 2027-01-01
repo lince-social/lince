@@ -1349,7 +1349,18 @@ impl Host {
                 self.close_tools_for(&record, thread.as_deref()).await;
                 record
             }
-            Request::Create { head, instructions } => {
+            Request::Create { head, instructions, initial_role } => {
+                let role = if let Some((id, revision)) = initial_role {
+                    let mut db = self.engine.store.pool.acquire().await.map_err(|e| e.to_string())?;
+                    let row = store::roles::get_on(&mut db, id)
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .filter(|r| r.revision == revision)
+                        .ok_or("Role changed. Choose the initial Role again.")?;
+                    Some(row.name)
+                } else {
+                    None
+                };
                 let duplicate:bool=store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM record r JOIN record_extension e ON e.record_uid=r.uid WHERE r.deleted_at IS NULL AND e.namespace='lince.fiote' AND trim(r.head)=? COLLATE NOCASE)").bind(head.trim()).fetch_one(&self.engine.store.pool).await.map_err(|e|e.to_string())?;
                 if duplicate {
                     return Err("A Fiote already has this name.".into());
@@ -1381,7 +1392,21 @@ impl Host {
                             .await
                             .map_err(|e| e.to_string())?;
                     }
-                    self.prepare(&record).await
+                    self.prepare(&record).await?;
+                    if let Some(role) = role {
+                        self.engine
+                            .act(
+                                Action::AssignRoles {
+                                    person: record.clone(),
+                                    roles: vec![role],
+                                    expected_revision: 0,
+                                },
+                                None,
+                            )
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    }
+                    Ok::<(), String>(())
                 }
                 .await;
                 if let Err(e) = setup {

@@ -2648,7 +2648,7 @@ fn xeno_keeps_a_draft_through_context_and_organ_navigation() {
         ),
         (
             SyncPage::Access,
-            json!([{"kind":"user","id":"a","name":"Ana","organ":"mine"},{"kind":"user","id":"remote","name":"Rosa","organ":"away","fiote":true},{"kind":"role","id":"1","name":"Owner"}]),
+            json!([{"kind":"permission_catalog","local":true,"user_create":true},{"kind":"user","id":"a","name":"Ana","organ":"mine"},{"kind":"user","id":"remote","name":"Rosa","organ":"away","fiote":true},{"kind":"role","id":"1","name":"Owner"}]),
         ),
     ] {
         let id = calls
@@ -2700,6 +2700,14 @@ fn xeno_keeps_a_draft_through_context_and_organ_navigation() {
     stage.click(Role::Button, "Lince").unwrap();
     assert!(stage.find(Role::Button, "Open profile for Ana").is_some());
     stage.click(Role::Button, "Add Actor").unwrap();
+    let popup = *lince_controls::popup::open_popups().last().unwrap();
+    stage.place(
+        popup,
+        [920., 40.],
+        [200., 130.],
+        lince_content::vocab::Lod::Live,
+    );
+    stage.pump();
     stage.click(Role::Button, "New user").unwrap();
     let description = stage.find(Role::TextInput, "Description").unwrap();
     stage.w().set_field_text(description, "Keep this profile");

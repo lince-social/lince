@@ -134,6 +134,7 @@ fn build(
     });
     let list = look::wrap_row(w, root);
     let page = w.signal(0usize);
+    let pending = w.signal(None::<String>);
     w.effect(move |w| {
         w.get(nav.search);
         w.set(page, 0);
@@ -151,11 +152,21 @@ fn build(
                     && r["role_create"] == true
             });
         let selected = w.get(nav.selected);
+        let created = w.get(pending);
+        let loaded = w.get(ready);
         let query = w.get(nav.search).trim().to_lowercase();
         let at = w.get(page);
         w.untrack(|w| {
             w.set(nav.create, create);
-            if !w.get(ready) {
+            if !loaded {
+                return;
+            }
+            if let Some(id) = created
+                && let Some(i) = roles.iter().position(|r| id_of(r) == id)
+            {
+                w.set(pending, None);
+                nav.choose(w, id);
+                w.set(page, i / 8);
                 return;
             }
             let available = selected.as_ref().is_some_and(|id| {
@@ -268,7 +279,10 @@ fn build(
                             Request::Access(Command(json!({"action":"create-role","name":name}))),
                             move |w, result| {
                                 if let Some(id) = result["created"].as_str() {
-                                    nav.choose(w, id.into());
+                                    w.set(pending, Some(id.into()));
+                                    let next =
+                                        w.peek(generation).unwrap_or_default().wrapping_add(1);
+                                    w.set(generation, next);
                                 }
                             },
                         );
@@ -293,6 +307,12 @@ pub(super) fn organ_role(p: &Rc<Panel>, w: &mut W, parent: Node, uid: &str, all:
         })
         .collect();
     if roles.is_empty() {
+        return;
+    }
+    if !all
+        .iter()
+        .any(|r| r["kind"] == "permission_catalog" && r["local"] == true)
+    {
         return;
     }
     let grant = all
@@ -506,7 +526,7 @@ pub(super) fn user(
     } else {
         None
     };
-    line(w, parent, "Assigned Roles — select to add or remove");
+    line(w, parent, look::tr_text("Assigned Roles"));
     let assigned = w.signal(names(
         row,
         if row["direct_roles"].is_array() {
@@ -552,6 +572,9 @@ pub(super) fn user(
             if let Some(at) = roles.iter().position(|r| r == role) {
                 roles.remove(at);
             } else {
+                if create {
+                    roles.clear();
+                }
                 roles.push(role.clone());
             }
             w.set(assigned, roles);
@@ -571,8 +594,14 @@ pub(super) fn user(
                 look::tr(look::Tr::SaveUser)
             },
             move |w| {
+                if create && !nav.is_some_and(|nav| nav.creating_user(w)) {
+                    return w.set(
+                        panel.status,
+                        "Only the local Organ can create users.".into(),
+                    );
+                }
                 let (username, name, pw) = (value(w, username), value(w, name), value(w, password));
-                w.set_field_text(password, "");
+
                 let mut v = if create {
                     let roles = w.peek(assigned).unwrap_or_default();
                     if roles.len() != 1 {
@@ -582,6 +611,7 @@ pub(super) fn user(
                 } else {
                     json!({"action":"update-user","user":user,"username":username,"name":name,"password":pw})
                 };
+                w.set_field_text(password, "");
                 v["profile"] = json!({"description":value(w,description),"revision":revision,"picture":w.peek(picture).flatten(),"clear":w.peek(clear)});
                 if let Some(nav) = nav {
                     panel.call(w, Request::Access(Command(v)), move |w, value| {
@@ -653,11 +683,7 @@ pub(super) fn user(
     );
     look::status(w, parent, "Effective authority", move |w| w.get(result));
     if row["has_credentials"] != true && row["fiote"] != true {
-        line(
-            w,
-            parent,
-            "This Actor has no local credentials. Manage Roles and standing here.",
-        );
+        line(w, parent, "No local login");
     }
     for grant in rows(row, "effective_permissions") {
         look::paragraph(
@@ -789,6 +815,13 @@ fn permission_list(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, all: &[V
     let role = string(row, "name").to_owned();
     let edit = row["assign"] == true;
     let head = look::row(w, parent, look::COLUMN_GAP);
+    lince_controls::icon::glyph(
+        w,
+        head,
+        lince_controls::icon::Icon::Search,
+        15.,
+        look::MUTED,
+    );
     let query = look::input(
         w,
         head,

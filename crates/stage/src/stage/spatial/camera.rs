@@ -85,6 +85,15 @@ pub(crate) struct Controller {
 }
 
 impl Controller {
+    pub(super) fn accept_pose(&mut self) {
+        self.settle = false;
+        self.vertical = 0.;
+        self.level_roll = false;
+        self.last_clear = None;
+        self.clear_at = None;
+        self.blocked = false;
+    }
+
     pub(super) fn coasting(&self) -> bool {
         self.vertical != 0.
             || self.drive != DVec3::ZERO

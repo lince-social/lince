@@ -926,6 +926,17 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         .h(Fill(1.)),
         Visual::NONE,
     );
+    let tools = w.owner_node(
+        area,
+        NodeKind::Box,
+        Layout {
+            dir: Dir::Free,
+            ..Layout::default()
+        }
+        .w(Fill(1.))
+        .h(Fill(1.)),
+        Visual::NONE,
+    );
     let c = h.clone();
     w.effect(move |w| {
         w.get(c.generation);
@@ -933,11 +944,9 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         if c.placing.get().is_some()
             || c.brush.get().is_some()
             || (!c.editing.get()
-                && (c.flat.get()
-                    || c.data.borrow().diorama(c.camera.borrow().node)
-                    || c.rig.borrow().is_some()))
+                && (c.data.borrow().diorama(c.camera.borrow().node) || c.rig.borrow().is_some()))
         {
-            tool_input(w, area, &c);
+            tool_input(w, tools, &c);
         }
     });
     let c = h.clone();

@@ -207,6 +207,7 @@ fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
     let (_ext, adder) = crate::adding::Ext::new(None, 0, pid, None).unwrap();
     let components = lince_workspace::Workspace::install(d.w(), Default::default());
     let _ops = super::super::install(d.w(), &components, feed, adder);
+    super::super::mark_spatial(d.w(), 0, true);
     let surfaces = d.w().ext::<Surfaces>().unwrap();
     assert!(surfaces.mounted.borrow().is_empty());
     d.send(lince_wire::UiEvent::ItemBlock {

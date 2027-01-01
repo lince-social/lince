@@ -1071,8 +1071,14 @@ impl Surface {
                         }
                     }
                     drop(m);
-                    if matches!(key.0, Kind::Elevation) {
+                    if matches!(key.0, Kind::Elevation) && !h.moving.get() && !h.flat.get() {
+                        let prior = h.camera.borrow().clone();
                         h.constrain();
+                        if (navigation::eye(&prior) - navigation::eye(&h.camera.borrow())).length()
+                            > 0.0001
+                        {
+                            h.seek.set(true);
+                        }
                     }
                     h.refresh(w);
                 });

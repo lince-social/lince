@@ -250,6 +250,9 @@ impl<H: Host> Stage<H> {
                     };
                     self.set_spatial_camera(v, camera);
                     self.spatial_travel(v, p.travel, p.speed);
+                    if let Some(sv) = self.spatial.view_mut(v) {
+                        sv.ctl.accept_pose();
+                    }
                     self.spatial.scale.reported.insert(v, p);
                 }
             }
@@ -282,7 +285,11 @@ impl<H: Host> Stage<H> {
         };
         let previous = self.spatial.scale.reported.insert(view, pose);
         if previous != Some(pose)
-            && (pose.position != base.pose.position
+            && (pose
+                .position
+                .iter()
+                .zip(base.pose.position)
+                .any(|(a, b)| (a - b).abs() > 1e-5)
                 || pose
                     .rotation
                     .iter()

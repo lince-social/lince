@@ -20,8 +20,6 @@ pub const REVEAL_MS: u32 = 200;
 pub const SIZE: [f32; 2] = [strip_width(), ROW_H];
 pub type Bell = Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>;
 
-pub struct NavigationControls(pub Rc<dyn Fn(&mut World, NodeIdx, u8) -> bool>);
-
 pub struct VoiceIndicator(pub Rc<dyn Fn(&mut World, NodeIdx)>);
 
 pub const EDIT_OFF: &str = "Edit mode";
@@ -290,11 +288,7 @@ fn strip(
         let spatial = m.is_spatial(w, workspace);
         w.untrack(|w| {
             w.control_size(item, [base + if spatial { 396. } else { 0. }, ROW_H]);
-            if !w
-                .ext::<NavigationControls>()
-                .is_some_and(|n| (n.0)(w, strip, workspace))
-                && spatial
-            {
+            if spatial {
                 spatial_controls(w, strip, item, workspace);
             }
         });

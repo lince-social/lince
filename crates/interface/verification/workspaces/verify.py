@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 CASES = HERE.parents[1] / "cases"
 EXERCISES = {
-    "Scale": ("Spatial position", "01 / 31*Observable Universe*", ["Next"], "02 / 31*Cosmic web*"),
+    "Earth": ("Spatial position", "32 / 32*Stonehenge*", ["Next"], "01 / 32*Observable Universe*"),
     "Geist": ("Geist status", "Start with Try rule*", ["Try rule"], "Controller comparison*"),
     "Ailuros": (None, "Pass target", ["Pass target"], "Clear target"),
     "Village": ("Passage", "*600 mm*", ["Widen door"], "*1100 mm*"),
@@ -19,9 +19,9 @@ EXERCISES = {
     "Studio": ("Connections", "*Revision 0*", ["Bind lamp", "Save Castle"], "*Revision 1*"),
     "Desk": ("Task query", "Open repairs 0*", ["Set repair"], "Open repairs 1*"),
     "Commons": ("Order forecast", "120 / 120*day 10*", ["Delay 8 days"], "40 / 120*day 18*"),
-    "Showoff": ("Repair tour", "Stop 1*Scale*", ["Next stop"], "Stop 2*Village*"),
+    "Showoff": ("Repair tour", "Stop 1*Earth*", ["Next stop"], "Stop 2*Village*"),
 }
-GROUPS = {"Scale": "", "Geist": "Geist studio", "Ailuros": "Ailuros workbench"}
+GROUPS = {"Earth": "", "Geist": "Geist studio", "Ailuros": "Ailuros workbench"}
 
 
 def independent_copies(name):
@@ -36,6 +36,8 @@ def independent_copies(name):
     def read(value):
         if label is None:
             return f'wait for button "{value}"{scope}'
+        if name=="Earth":
+            return f'click button "Earth settings"\nwait for label "{label}" value "{value}"'
         return f'wait for label "{label}"{scope if practice else ""} value "{value}"'
 
     leave = ["settle 0.5", "edit off"]

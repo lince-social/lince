@@ -425,7 +425,7 @@ impl Plan {
     }
 }
 
-fn metres(lat: f64, lon: f64, a: f64, b: f64) -> [f64; 2] {
+pub(super) fn metres(lat: f64, lon: f64, a: f64, b: f64) -> [f64; 2] {
     [
         ((lon - b + 180.).rem_euclid(360.) - 180.) * (WORLD_METERS / 360.) * a.to_radians().cos(),
         (a - lat) * (WORLD_METERS / 360.),

@@ -22,26 +22,26 @@ expect button "All sands" collapsed
 expect button "All workspaces" showing 1
 expect button "All workspaces" expanded
 click button "All workspaces"
-expect button "Preview Scale" count 0
-expect button "Add Scale to my workspaces" count 0
+expect button "Preview Earth" count 0
+expect button "Add Earth to my workspaces" count 0
 click button "All workspaces"
-expect button "Preview Scale" count 1
-expect button "Add Scale to my workspaces" count 1
+expect button "Preview Earth" count 1
+expect button "Add Earth to my workspaces" count 1
 expect button "All sands" collapsed
 click button "All sands"
-wait for button "Preview Scale"
-expect button "Preview Scale" showing 1
-expect button "Add Scale to my workspaces" showing 1
+wait for button "Preview Earth"
+expect button "Preview Earth" showing 1
+expect button "Add Earth to my workspaces" showing 1
 wheel group "Edit panel" at 200 440 -20
-expect button "Preview Scale" showing 0
-expect button "Preview Scale" count 1
+expect button "Preview Earth" showing 0
+expect button "Preview Earth" count 1
 expect field "Filter Sand store" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "Milky Way"
-wait for label "Scale"
-expect button "Preview Scale" showing 1
-expect button "Add Scale to my workspaces" showing 1
+wait for label "Earth"
+expect button "Preview Earth" showing 1
+expect button "Add Earth to my workspaces" showing 1
 click field "Filter Sand store"
 key Ctrl+A
 type "pendulum"
@@ -107,14 +107,16 @@ wait for group "Edit panel"
 click button "Sand store"
 click field "Filter Sand store"
 key Ctrl+A
-type "Scale.sandbox"
-wait for button "Preview Scale"
-expect button "Add Scale to my workspaces" showing 1
-click button "Preview Scale"
+type "Earth.sandbox"
+wait for button "Preview Earth"
+expect button "Add Earth to my workspaces" showing 1
+click button "Preview Earth"
 wait gone group "Edit panel"
-wait for label "Spatial position" value "01 / 31*Observable Universe*"
+click button "Earth settings"
+wait for label "Spatial position" value "32 / 32*Stonehenge*"
 click button "Next"
-wait for label "Spatial position" value "02 / 31*Cosmic web*"
+click button "Earth settings"
+wait for label "Spatial position" value "01 / 32*Observable Universe*"
 edit on
 click button "Workspaces"
 click button "Discard temporary workspace"

@@ -1813,12 +1813,17 @@ impl Ext {
                 }
                 Job::Order(order) => self.spaces.set_order(stage, &order),
                 Job::Create {
-                    load,
+                    mut load,
                     ops,
                     poster,
                     done,
                 } => {
                     let placed = (self.spaces.count() < crate::spaces::MAX_PLACED).then(|| {
+                        if load.cameras.dim==lince_scene::Dim::Spatial && load.spatial.is_none() {
+                            let mut scene=Scene::new();
+                            for op in &ops {let _=scene.apply(op);}
+                            load.spatial=crate::world3d::load(&scene,load.pid,&self.assets);
+                        }
                         if let Some(sink) = self.sink.as_mut() {
                             let group = self.next_group;
                             self.next_group += 1;
@@ -1826,6 +1831,7 @@ impl Ext {
                         }
                         let p = crate::spaces::place(stage, &load);
                         self.spaces.placed(load.pid, p.stage, load.cameras);
+                        self.spaces.set_world(load.pid,p.world,&load);
                         self.paint(stage, Some(load.pid));
                         p
                     });
@@ -2100,13 +2106,31 @@ impl Ext {
             }
         }
         let workspace = self.spaces.pid_of(canvas).unwrap_or(Pid::NIL);
+        let on_ground=stage.has_workspace_surface(canvas);
+        let ground=if on_ground && items.iter().any(|item|item.placement.pin.is_none()){
+            let Some(point)=stage.surface_hit(view,None) else {
+                poster.post(move|w| {
+                    w.notices.push("Aim at the workspace floor to place this Sand.".into());
+                    done(w,None,&[]);
+                });
+                return;
+            };
+            centre=[point[0],point[1]];
+            point[2]
+        }else{0.};
         if self.spaces.has_world(canvas)
             && let Some(ws) = stage.shell().workspaces.get(canvas as usize)
         {
             for item in &mut items {
                 if item.placement.pin.is_none() {
                     let mut pos = item.placement.pos.to_units();
-                    pos[2] += ws.view3d.working_plane;
+                    pos[2] += ground+ws.view3d.working_plane;
+                    if on_ground && item.placement.orientation.is_none() && let Some(cam)=stage.workspace_spatial_camera(canvas) {
+                        let f=cam.forward();
+                        let q=lince_world::camera::yaw_pitch_orient(f.x.atan2(-f.y),0.);
+                        item.placement.orientation=Some(q.to_array());
+                        pos[2]+=f64::from(item.placement.natural[1])*0.5;
+                    }
                     item.placement.pos = WorldPos::from_units(pos);
                 }
             }

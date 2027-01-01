@@ -466,6 +466,9 @@ impl<H: Host> Stage<H> {
                 pose.scale = ratio;
                 pl.refresh_bounds(row);
             }
+            if self.wanted_size(row) != size || changed {
+                self.send_ui(lince_wire::UiEvent::SurfaceView{ workspace: self.shell.views[id as usize].workspace, pose:None, centre,zoom:f64::from(ratio.recip()) });
+            }
             if self.wanted_size(row) != size {
                 self.resize_row(row, size, centre);
             } else if changed {

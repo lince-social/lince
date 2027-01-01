@@ -10,7 +10,7 @@ In **Sand store**, search for **Showoff.sandbox** and choose the **copy with a p
 
 Use **Next stop** after each action.
 
-1. **Scale → Find front door** saves the entrance near Redenção. View the map and return.
+1. **Earth → Find front door** saves the entrance near Redenção. View the map and return.
 2. **Village → Open entrance** makes room for the visitor. The first visit stays dark.
 3. **Commons → Confirm transfer** traces L057 to its Curitiba board and brings in an unused TW80 spare. Replay the receipt and verify the quantity stays at one.
 4. **Matter → Test bracket** compares two cantilever orientations under 10 N and pins the smaller deflection.

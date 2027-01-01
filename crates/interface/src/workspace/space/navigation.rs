@@ -160,15 +160,7 @@ impl Flight {
     }
 }
 
-pub fn turn(v: &mut View, yaw: f64, pitch: f64, look: bool) {
-    let old = eye(v);
-    let q = Q::from_axis_angle(V::Y, yaw) * rotation(v) * Q::from_axis_angle(V::X, pitch);
-    set_rotation(v, q);
-    if look {
-        v.offset = (old - q.rotate(V::Z) * v.distance).to_array();
-    }
-}
-
+#[cfg(test)]
 pub fn translate(s: &Space, v: &mut View, dir: V, walk: bool) {
     let mut delta = rotation(v).rotate(dir);
     if !walk {

@@ -49,6 +49,14 @@ pub(super) fn operations(
     ops: &mut Vec<SceneOp>,
 ) -> Result<(), String> {
     after.validate()?;
+    if before.space.is_none()
+        && let Some(s) = &after.space
+    {
+        ops.push(SceneOp::SetWorkspace {
+            pid,
+            value: WorkspaceValue::Cameras(crate::workspace::space::cameras(s)),
+        });
+    }
     if before.space != after.space {
         let raw = after
             .space
@@ -119,7 +127,7 @@ mod tests {
             })))
             .unwrap();
         let def = Definition::parse(include_str!(
-            "../../workspaces/Scale.sandbox/Workspace.lingua"
+            "../../workspaces/Earth.sandbox/Workspace.lingua"
         ))
         .unwrap();
         let mut ops = vec![];

@@ -315,7 +315,7 @@ async fn geist_workspace_review_creates_a_local_studio_guide_and_notebook() {
 async fn bundled_workspace_review_creates_a_private_scene_and_a_note() {
     let engine = engine::Engine::open_memory().await.unwrap();
     let (state, worker, _) = host(&engine);
-    let &(_, raw) = PRESETS.iter().find(|(name, _)| *name == "Scale").unwrap();
+    let &(_, raw) = PRESETS.iter().find(|(name, _)| *name == "Earth").unwrap();
     let Step::Review(plan) = review(&engine, super::Origin::Bundled(raw), 1, None)
         .await
         .unwrap()
@@ -353,7 +353,7 @@ async fn bundled_workspace_review_creates_a_private_scene_and_a_note() {
         .snapshot
         .workspaces
         .iter()
-        .find(|ws| ws.name == "Scale")
+        .find(|ws| ws.name == "Earth")
         .unwrap();
     let space = created.environment.space.as_ref().unwrap();
     assert!(space.nodes.iter().all(|n| nucleus::valid_uid(&n.uid, "r")));

@@ -4,7 +4,7 @@ use lince_components::lynx::Frame;
 
 const STOPS: [(&str, &str, &str); 9] = [
     (
-        "Scale",
+        "Earth",
         "Find front door",
         "Bookmark the entrance by Redenção in Porto Alegre. Use the map to return.",
     ),

@@ -1,16 +1,16 @@
-# Scale
+# Earth
 
-A fresh interactive desktop starts on foot at the Stonehenge coordinates in Scale. Existing desktops keep their workspaces. To add Scale there, open **Alt + E → Sand store**, search for **Scale.sandbox**, and choose **Add Scale to my workspaces**. The eye opens a temporary preview. Leave edit mode to navigate.
+A fresh interactive desktop starts on foot at the Stonehenge coordinates in Earth. Existing desktops keep their workspaces. To add Earth there, open **Alt + E → Sand store**, search for **Earth.sandbox**, and choose **Add Earth to my workspaces**. The eye opens a temporary preview. Leave edit mode to navigate.
 
 ## First walk
 
-1. Click the ground to focus. Drag to look, use **W A S D** to move, hold **Shift** to speed up and press **Space** to jump. The walking camera stays 1.68 m above the terrain. The position label shows the current coordinates. The Stonehenge stop is a geographic location. The map data does not include a 3D reconstruction of the monument.
-2. Walk through the doorway, click its label or face the opening and press **F**. In Square, select **Return to Scale**. The return control sits at the arrival point. The initial link uses workspace IDs. A separately imported copy resolves the name Square on first entry and can create it if missing.
-3. Reveal the bottom-left workspace controls. Choose **Fly**, then use **Q** and **E** for height. **Slower** and **Faster** change movement speed. Select **Orbit** or turn the wheel to zoom. Use **Layers** to adjust look sensitivity.
-4. Open **Layers → Porto Alegre** for the area near 30.047° S, 51.17429° W. **City** shows mapped streets with optional names, places, footprints and heights. Only footprints with positive height tags can have walls. **Terrain** shows imagery. Toggle **Relief** independently for an ellipsoid or elevation. **Fog** starts off. **Auto** follows the horizon and **500 m** through **100 km** set distance budgets.
+1. Reveal **Earth settings** in the top-right corner to see coordinates, clearance and source credits. The starting point is at the Stonehenge coordinates. The bundled data does not contain a surveyed monument model.
+2. Walk through the doorway or click its label. In Square, select **Return to Earth**. The return control sits at the arrival point. The initial link uses workspace IDs. A separately imported copy resolves the name Square on first entry and can create it if missing.
+3. Reveal the bottom-left controls to switch between **Walk**, **Fly** and **Orbit** in 3D. Double-tap Space to switch between walking and flying. Space jumps on foot and climbs in flight. Q descends. Double-tap and hold forward to sprint, or hold Shift.
+4. Open **Earth settings → Layers** for **Adaptive**, **Terrain** or **City**, elevation, map features, fog and view distance. Go to **Porto Alegre**, **Stonehenge**, **Alps** or a latitude and longitude.
 5. Choose **Street** to raise the display limit to z18. City detail above z14 comes from drawing smaller areas of the same vector tiles. Imagery and heights have a z12 ceiling. **Enable visible downloads** permits requests for this visit, subject to Map settings. Providers can infer the region being viewed. **Use local data only** stops new network requests. Offline coverage is limited to the [samples](../../../map/data/earth/README.md) and local data.
 6. In **Layers**, choose **Streets** or **Photo** and click the ground to change a patch. **Raise** and **Dig** change height. **Undo last stroke** removes the last brush action. **Floor · Topology editor** opens the existing floor tools. Their origin is the workspace’s `floor_origin`, in latitude and longitude. One hundred floor units correspond to one metre.
-7. In **Scale → Edit**, select **Room** and click the ground. Move into the hinged door or click the door or ball up close. Walls stay fixed. **Reset motion** resets the active simulation. **Add box**, **Add ball** and **Add counter** also use ground placement when the local grid is off.
+7. In **Earth → Edit**, select **Room** and click the ground. Move into the hinged door or click the door or ball up close. Walls stay fixed. **Reset motion** resets the active simulation. **Add box**, **Add ball** and **Add counter** also use ground placement when the local grid is off.
 
 ## Make a portal
 
@@ -28,7 +28,7 @@ In a Transfer with transport promises, choose a promise and enable **In dashboar
 
 ![Tour from the cosmic web to a ball](Preview.png)
 
-The older [Universe](previews/universe.png) and [millimetre](previews/reopened.png) captures show the authored tour. Open **Scale → Destinations** to browse it, use **[** and **]** to step, or **Home** for the Universe. **Stop** interrupts a transition. The studio and table are illustrative. Click an object and press **Enter** to focus. Use **Scale → Edit → Save destination** to bookmark the view. The [round trip](../../cases/scale-workspace.case) and [reopen](../../cases/scale-workspace-reopen.case) replays cover saving and reopening.
+The older [Universe](previews/universe.png) and [millimetre](previews/reopened.png) captures show the authored tour. Open **Earth → Destinations** to browse it, use **[** and **]** to step, or **Home** for the Universe. **Stop** interrupts a transition. The studio and table are illustrative. Click an object and press **Enter** to focus. Use **Earth → Edit → Save destination** to bookmark the view. The [round trip](../../cases/scale-workspace.case) and [reopen](../../cases/scale-workspace-reopen.case) replays cover saving and reopening.
 
 ## Authoring
 

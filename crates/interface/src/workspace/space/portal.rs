@@ -94,7 +94,7 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
                 "Return through portal",
                 Rc::new(move |w, _, root| {
                     let door = exit.clone();
-                    lince_controls::look::button(w, root, "↩  Return to Scale", move |w| {
+                    lince_controls::look::button(w, root, "↩  Return to Earth", move |w| {
                         if let Some(h) = host(w, source) {
                             crate::workspace::show(w, source);
                             h.arrive(w, &door);
@@ -169,7 +169,7 @@ impl Surface {
         let frame = self.site(e, Ellipsoid(V::from_array(n.size) * 0.5));
         let mut v = self.camera.borrow_mut();
         self.stop();
-        self.jump.set(None);
+        self.seek.set(true);
         v.node = i;
         v.travel = Travel::Walk;
         v.distance = 1.;

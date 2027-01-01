@@ -438,6 +438,20 @@ impl Spaces {
         } else {
             if let Some(cam) = stage.workspace_spatial_camera(ws) {
                 s.cameras.spatial = lince_world::records::camera_record(&cam);
+                if stage.has_workspace_surface(ws) {
+                    let mut centre=[cam.pos.x,cam.pos.y];
+                    let mut zoom=1.;
+                    if let Some(view)=stage.shell().views.iter().position(|v|v.workspace==ws)
+                        && let Some(hit)=stage.surface_hit(view as u32,None) {
+                        centre=[hit[0],hit[1]];
+                        let height=stage.shell().views[view].target.height() as f32;
+                        let depth=(cam.pos-lince_world::math::DVec3::from_array(hit)).length();
+                        zoom=(cam.focal_px(height) as f64/depth.max(0.01)).clamp(0.00001,1000.);
+                    }
+                    s.cameras.flat.centre=WorldPos::from_units([centre[0],centre[1],0.]);
+                    s.cameras.flat.zoom=zoom;
+                    stage.set_workspace_camera(ws,centre,zoom);
+                }
             }
             stage.set_workspace_spatial(ws, None);
         }

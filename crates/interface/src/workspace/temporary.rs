@@ -261,7 +261,7 @@ mod tests {
             dir.path().join("test.lingua"),
         );
         let definition = nucleus::canvas::declaration::Definition::parse(include_str!(
-            "../../workspaces/Scale.sandbox/Workspace.lingua"
+            "../../workspaces/Earth.sandbox/Workspace.lingua"
         ))
         .unwrap();
         for group in 1..=2 {

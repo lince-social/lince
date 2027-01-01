@@ -1,0 +1,230 @@
+use super::*;
+use lince_wire::{
+    scale::{ScaleView, SurfacePose, WorkspaceSurface},
+    screen::SpatialTravel,
+};
+use lince_world::{math::Quat, scale::frame::DQuat as Q};
+use navigation::{eye, rotation};
+use std::sync::Arc;
+
+fn axes(p: V) -> V {
+    V::new(p.x, p.z, p.y)
+}
+
+fn units(s: &Space, v: &View) -> f64 {
+    if ground::Ground::at(s, v).is_some() {
+        100.
+    } else {
+        1000. / v.distance.max(1e-25)
+    }
+}
+
+fn coordinates(s: &Space, p: [f64; 3]) -> [f64; 3] {
+    let [a, b] = s.globe.floor_origin;
+    let deg = 360. / (100. * lince_map::geometry::WORLD_METERS);
+    [
+        (a - p[1] * deg).clamp(-89.9999999, 89.9999999),
+        (b + p[0] * deg / a.to_radians().cos().max(0.001) + 180.).rem_euclid(360.) - 180.,
+        p[2] / 100.,
+    ]
+}
+
+pub(super) fn pose(s: &Space, v: &View, speed: f64) -> SurfacePose {
+    let (position, q) = if let Some(g) = ground::Ground::at(s, v) {
+        let [lat, lon, z] = g.at;
+        let [a, b] = s.globe.floor_origin;
+        let [x, y] = earth::metres(lat, lon, a, b);
+        let site = g.frame.rot * g.body.site(g.at).rot;
+        (
+            [x * 100., y * 100., z * 100.],
+            site.conjugate() * rotation(v),
+        )
+    } else {
+        ((axes(eye(v)) * units(s, v)).to_array(), rotation(v))
+    };
+    let rotation = Quat::from_basis(
+        axes(q.rotate(V::X)).as_vec3(),
+        -axes(q.rotate(V::Y)).as_vec3(),
+        axes(q.rotate(V::Z)).as_vec3(),
+    )
+    .normalize()
+    .to_array();
+    SurfacePose {
+        position,
+        rotation,
+        fov: v.fov.to_radians() as f32,
+        travel: match v.travel {
+            Travel::Walk => SpatialTravel::Walk,
+            Travel::Fly => SpatialTravel::Fly,
+            Travel::Orbit => SpatialTravel::Orbit,
+        },
+        speed,
+    }
+}
+
+pub(crate) fn cameras(s: &Space) -> lince_scene::Cameras {
+    let v = s.camera.as_ref().unwrap_or(&s.destinations[0].view);
+    let p = pose(s, v, 1.);
+    let mut cameras = lince_scene::Cameras {
+        dim: lince_scene::Dim::Spatial,
+        ..Default::default()
+    };
+    cameras.spatial.pos = lince_scene::WorldPos::from_units(p.position);
+    cameras.spatial.orient = p.rotation;
+    cameras.spatial.fov_y = p.fov;
+    cameras.flat.centre = lince_scene::WorldPos::from_units([p.position[0], p.position[1], 0.]);
+    cameras
+}
+
+fn apply(s: &Space, v: &mut View, p: SurfacePose) {
+    let [r, d, b] = Quat::from_array(p.rotation)
+        .normalize()
+        .to_basis()
+        .map(|v| axes(v.as_dvec3()));
+    let q = Q::from_basis(r, -d, b);
+    let (loc, q) = if let Some(g) = ground::Ground::at(s, v) {
+        let site = g.frame.compose(&g.body.site(coordinates(s, p.position)));
+        (site.trans, site.rot * q)
+    } else {
+        (axes(V::from_array(p.position)) / units(s, v), q)
+    };
+    v.travel = match p.travel {
+        SpatialTravel::Walk => Travel::Walk,
+        SpatialTravel::Fly => Travel::Fly,
+        SpatialTravel::Orbit => Travel::Orbit,
+    };
+    v.fov = f64::from(p.fov).to_degrees();
+    if v.travel == Travel::Orbit && ground::Ground::at(s, v).is_some() {
+        v.distance = (p.position[2].abs() / 100.).max(0.2);
+    }
+    navigation::set_rotation(v, q);
+    v.offset = (loc - q.rotate(V::Z) * v.distance).to_array();
+}
+
+pub(super) fn restored(s: &mut Space, cam: lince_scene::SpatialCamera) {
+    let Some(mut v) = s.camera.clone() else {
+        return;
+    };
+    if ground::Ground::at(s, &v).is_none() || cam == lince_scene::SpatialCamera::default() {
+        return;
+    }
+    let mut p = pose(s, &v, 1.);
+    if (V::from_array(p.position) - V::from_array(cam.pos.to_units())).length() < 1e-4
+        && p.rotation == cam.orient
+    {
+        return;
+    }
+    p.position = cam.pos.to_units();
+    p.rotation = cam.orient;
+    p.fov = cam.fov_y;
+    p.travel = SpatialTravel::Fly;
+    apply(s, &mut v, p);
+    s.camera = Some(v);
+}
+
+impl Surface {
+    pub(super) fn update_view(
+        self: &Rc<Self>,
+        w: &mut World,
+        p: Option<SurfacePose>,
+        centre: [f64; 2],
+        zoom: f64,
+    ) {
+        let before = self.camera.borrow().clone();
+        let mut next = before.clone();
+        if let Some(p) = p {
+            if self.flat.get() {
+                return;
+            }
+            self.speed.set(p.speed);
+            apply(&self.data.borrow(), &mut next, p);
+        } else {
+            if !self.flat.get() {
+                return;
+            }
+            let size = w.item_size(self.item);
+            let mut p = pose(&self.data.borrow(), &next, 1.);
+            let [a, b, _] = coordinates(&self.data.borrow(), [centre[0], centre[1], 0.]);
+            p.position = [
+                centre[0],
+                centre[1],
+                self.height(a, b) * 100.
+                    + f64::from(size[1])
+                        / (2. * zoom.max(1e-9) * (next.fov.to_radians() * 0.5).tan()),
+            ];
+            p.travel = SpatialTravel::Orbit;
+            p.rotation = [0., 0., 0., 1.];
+            apply(&self.data.borrow(), &mut next, p);
+        }
+        self.interrupt();
+        if !self.editing.get() && self.blocked(w, &before, &next) {
+            self.seek.set(true);
+        } else {
+            *self.camera.borrow_mut() = next;
+            if !self.editing.get() && !self.flat.get() {
+                self.crossing(w, &before)
+            }
+        }
+        self.refresh(w);
+    }
+
+    pub(super) fn submit(&self, w: &mut World, view: Arc<ScaleView>) {
+        let s = self.data.borrow();
+        let v = self.camera.borrow();
+        let p = pose(&s, &v, self.speed.get());
+        let mut samples = Vec::new();
+        let pitch = (p.position[2].abs() / 256.).clamp(50., 500000.);
+        if ground::Ground::at(&s, &v).is_some()
+            && !self.moving.get()
+            && !(s.diorama(v.node) && v.distance < 2000.)
+        {
+            samples.reserve(1089);
+            let map = self.earth.borrow();
+            let terrain = self.terrain.borrow();
+            for y in -16..=16 {
+                for x in -16..=16 {
+                    let [a, b, _] = coordinates(
+                        &s,
+                        [
+                            p.position[0] + x as f64 * pitch,
+                            p.position[1] + y as f64 * pitch,
+                            0.,
+                        ],
+                    );
+                    samples.push((100. * map.height(&s, &terrain, a, b)) as f32);
+                }
+            }
+        }
+        let revision = self.revision.get().wrapping_add(1);
+        self.revision.set(revision);
+        w.workspace_surface(
+            self.stage,
+            Some(Arc::new(WorkspaceSurface {
+                view,
+                pose: p,
+                seek: self.seek.replace(false),
+                revision,
+                pitch,
+                samples: samples.into(),
+                sensitivity: self.sensitivity.get() as f32,
+            })),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stage_and_geographic_camera_round_trip() {
+        let s = super::super::tests::sample();
+        let mut v = s.camera.clone().unwrap();
+        let old = eye(&v);
+        let q = rotation(&v);
+        let p = pose(&s, &v, 1.);
+        assert!((p.position[2] - 168.).abs() < 0.2);
+        apply(&s, &mut v, p);
+        assert!((old - eye(&v)).length() < 1e-5);
+        assert!((q.rotate(V::Z) - rotation(&v).rotate(V::Z)).length() < 1e-5);
+    }
+}

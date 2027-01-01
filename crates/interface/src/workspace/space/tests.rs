@@ -4,7 +4,7 @@ use nucleus::canvas::declaration::Definition;
 
 pub(super) fn sample() -> Space {
     let def = Definition::parse(include_str!(
-        "../../../workspaces/Scale.sandbox/Workspace.lingua"
+        "../../../workspaces/Earth.sandbox/Workspace.lingua"
     ))
     .unwrap();
     *def.layout.environment.space.unwrap()
@@ -206,17 +206,21 @@ fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
     d.w().build_item(surface.item);
     d.pump();
     d.attach();
+    d.click(Role::Button, "Earth settings").unwrap();
     d.click(Role::Button, "Next").unwrap();
     assert!(surface.moving.get());
+    d.click(Role::Button, "Earth settings").unwrap();
     d.click(Role::Button, "Stop").unwrap();
     assert!(!surface.moving.get());
     let frozen = surface.camera.borrow().clone();
+    d.click(Role::Button, "Earth settings").unwrap();
     d.click(Role::Button, "Edit").unwrap();
     d.click(Role::Button, "Save destination").unwrap();
     let saved = Space::decode(&surface.raw.borrow()).unwrap();
     assert_eq!(saved.destinations.len(), count + 1);
     assert_eq!(saved.destinations.last().unwrap().view, frozen);
     let sh = d.w().ext::<Shared>().unwrap();
+    d.click(Role::Button, "Earth settings").unwrap();
     d.click(Role::Button, "Edit").unwrap();
     let mut scene = saved.clone();
     scene.camera = Some(scene.destinations[18].view.clone());
@@ -227,8 +231,10 @@ fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
     assert_eq!(surface.data.borrow().records[0].quantity, 0);
     scene.camera = Some(scene.destinations[19].view.clone());
     restore_test(&mut d, &sh, scene.clone());
+    d.click(Role::Button, "Earth settings").unwrap();
     d.click(Role::Button, "Grids").unwrap();
     d.click(Role::Button, "○   Local metric").unwrap();
+    d.click(Role::Button, "Earth settings").unwrap();
     d.click(Role::Button, "Edit").unwrap();
     d.click(Role::Button, "Add box").unwrap();
     let (item, node, bind_gen, _, _) = d.hit([640., 360.]).unwrap();
@@ -332,7 +338,7 @@ fn fresh_desktop_starts_facing_a_named_square_with_a_stable_link() {
     }
     let spaces = scene.workspaces_in_order();
     assert_eq!(spaces.len(), 2);
-    assert_eq!(&*spaces[0].name, "Scale");
+    assert_eq!(&*spaces[0].name, "Earth");
     assert_eq!(&*spaces[1].name, "Square");
     let data = Space::decode(&source(&scene, spaces[0].pid).unwrap()).unwrap();
     assert!(data.diorama(data.destinations[21].view.node));

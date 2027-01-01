@@ -266,7 +266,7 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
                     h.goto(w, c.latitude, c.longitude, 1700., Travel::Orbit);
                     h.adder.show(h.pid, None, None);
                 } else {
-                    w.set(status, "Open a Scale workspace first".into())
+                    w.set(status, "Open an Earth workspace first".into())
                 }
             });
         }
@@ -304,7 +304,7 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Jo
                 last.set(None);
             }
             if on && earth(w).is_none() {
-                look::label(w, root, 13., ink, "Open a Scale workspace first");
+                look::label(w, root, 13., ink, "Open an Earth workspace first");
             }
             if track
                 && let Some((fix, _)) = overlay.live

@@ -8,11 +8,11 @@ data "scale-shelf-workspace"
 
 relaunch
 edit off
+click button "Earth settings"
 wait for label "Spatial position" value "* / 33*Orbit*2.600 mm*"
 settle 0.5
 snapshot "reopened"
-hover button "Show controls"
-click button "Scale"
+click button "Earth settings"
 click button "Destinations"
 click button "›"
 wait for button "33   Ball return"

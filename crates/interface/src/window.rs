@@ -650,7 +650,7 @@ fn run_window(
     if scene.workspaces.is_empty() && opts.drive.is_none() && !scripted && !recorded && !headless {
         first_ops=crate::workspace::space::initial().map_err(io::Error::other)?;
         for op in &first_ops{
-            scene.apply(op).map_err(|e|io::Error::other(format!("creating the initial Scale workspace: {e}")))?;
+            scene.apply(op).map_err(|e|io::Error::other(format!("creating the initial Earth workspace: {e}")))?;
         }
     }
     if scene.workspaces.is_empty() {
@@ -972,6 +972,11 @@ fn run_window(
         ),
         false => None,
     };
+    let start=start.or_else(|| {
+        if !restore_outputs || !saved_outputs.is_empty(){return None}
+        let first=scene.workspaces_in_order().into_iter().find(|w| crate::trash::trashed_at(&scene,w.pid).is_none())?;
+        (first.pid!=workspace && scene.settings.contains_key(&(first.pid,nucleus::canvas::declaration::space::KEY.into()))).then_some(first.pid)
+    });
     let (started_tx, started_rx) = mpsc::channel();
     #[cfg(feature = "measure")]
     let presses = PressTraces::default();

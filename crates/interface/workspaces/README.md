@@ -10,7 +10,7 @@ Open **Sand store**, search for **Showoff.sandbox**, choose the **copy with a pl
 
 | Workspace | First experiment | Try changing one more thing |
 | --- | --- | --- |
-| [Scale](Scale.sandbox/README.md) | Fly from the observable Universe to the millimetre inlay. | Save the view, visit the Sun and find your way back. |
+| [Earth](Earth.sandbox/README.md) | Fly from the observable Universe to the millimetre inlay. | Save the view, visit the Sun and find your way back. |
 | [Geist](Geist.sandbox/README.md) | Train a pendulum controller from a demonstration. | Compare the learner, the rule and a free swing at the same angle. |
 | [Ailuros](Ailuros.sandbox/README.md) | Find the open return in a sensor-controlled lamp. | Remove the power or pass the faulty board to a second builder. |
 | [Village](Village.sandbox/README.md) | Widen a 600 mm entrance for a 760 mm visitor. | Move the opening and approach from the old position. |

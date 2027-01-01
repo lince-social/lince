@@ -47,7 +47,8 @@ fn button(
     f: impl Fn(&Rc<Surface>, &mut World) + 'static,
 ) {
     let h = h.clone();
-    let n = look::button(w, parent, label, move |w| f(&h, w));
+    let c = h.clone();
+    let n = look::button(w, parent, label, move |w| f(&c, w));
     w.set_visual(
         n,
         Visual {
@@ -56,6 +57,7 @@ fn button(
             ..Visual::NONE
         },
     );
+    observe(w, n, &h, false);
     let style = w.styles.intern_text(look::text(13., INK));
     w.set_text_style(n, style);
 }
@@ -76,139 +78,45 @@ fn metres(m: f64) -> String {
     }
 }
 
-fn movement(ks: u32) -> u8 {
-    match char::from_u32(ks).map(|c| c.to_ascii_lowercase()) {
-        Some('w') => 1,
-        Some('s') => 2,
-        Some('a') => 4,
-        Some('d') => 8,
-        Some('e') => 16,
-        Some('q') => 32,
-        _ => 0,
-    }
-}
-fn key(h: &Rc<Surface>, w: &mut World, ks: u32, boost: f64) -> bool {
-    let flag = movement(ks);
-    if flag != 0 {
-        h.boost.set(boost);
-        if h.held.replace(h.held.get() | flag) == 0 {
-            h.last_move.set(lince_wire::now_ns());
-            w.request_frame(h.item);
-        }
-        return true;
-    }
-    let (x, y) = match ks {
-        keysym::LEFT => (0.08, 0.),
-        keysym::RIGHT => (-0.08, 0.),
-        keysym::UP => (0., 0.08),
-        keysym::DOWN => (0., -0.08),
-        keysym::HOME => {
-            h.go(w, 0);
-            return true;
-        }
-        keysym::RETURN => {
-            h.focus(w);
-            return true;
-        }
-        keysym::SPACE if h.camera.borrow().travel == Travel::Walk => {
-            h.leap(w);
-            return true;
-        }
-        keysym::ESCAPE | keysym::SPACE => {
-            stop(h, w);
-            return true;
-        }
-        _ => {
-            match char::from_u32(ks).map(|c| c.to_ascii_lowercase()) {
-                Some('f') => {
-                    if let Some(i) = h.hit_door(-V::Z) {
-                        h.enter(w, i);
-                    }
-                }
-                Some('+') | Some('=') => h.zoom(w, 0.7),
-                Some('-') => h.zoom(w, 1. / 0.7),
-                Some('[') => back(h, w),
-                Some(']') => next(h, w),
-                _ => return false,
-            }
-            return true;
-        }
-    };
-    h.look(w, x, y);
-    true
-}
-
-fn events(w: &mut World, picture: NodeIdx, h: &Rc<Surface>) {
-    let s = h.clone();
-    let a = w.rows.handlers.entry(picture).or_default();
-    a.wheel = Some(Rc::new(move |w, _, [x, y]| {
-        let delta = if y.abs() >= x.abs() { y } else { x };
-        if delta != 0. {
-            s.zoom(w, (delta.signum() as f64 * 0.27).exp());
-        }
-    }));
-    let s = h.clone();
+fn tool_input(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
+    let slot = w.node(
+        root,
+        NodeKind::Box,
+        Layout::default().w(Fill(1.)).h(Fill(1.)),
+        Visual::NONE,
+    );
+    w.semantics(
+        slot,
+        Semantics {
+            role: Role::Image,
+            name: Some("Spatial workspace".into()),
+            ..Default::default()
+        },
+    );
+    let c = h.clone();
+    let a = w.rows.handlers.entry(slot).or_default();
     a.value = Some((
         ValueSpec {
             axes: [true; 2],
             steps: [0; 2],
             thumb: None,
         },
-        Rc::new(move |w, n, p, phase| match phase {
-            ValuePhase::Begin => {
-                w.set_focus(Some(n));
-                s.interrupt();
-                s.drag.set(Some((p, false)));
-            }
-            ValuePhase::Move | ValuePhase::End => {
-                let Some((prev, mut moved)) = s.drag.get() else {
-                    return;
-                };
-                let (dx, dy) = (p[0] - prev[0], p[1] - prev[1]);
-                if moved || dx.abs() + dy.abs() > 0.003 {
-                    moved = true;
-                    s.look(w, -dx as f64 * 4.2, -dy as f64 * 3.);
-                    s.drag.set(Some((p, true)));
-                }
-                if phase == ValuePhase::End {
-                    s.drag.set(None);
-                    if !moved {
-                        s.select(w, p);
-                    }
-                }
+        Rc::new(move |w, _, p, phase| {
+            if phase == ValuePhase::End {
+                c.select(w, p);
+                c.refresh(w);
             }
         }),
     ));
-    let s = h.clone();
-    h.picture.set(Some(picture));
     a.focusable = true;
-    let release = h.clone();
-    a.key_release = Some(Rc::new(move |w, _, ks| {
-        let bit = movement(ks);
-        if bit != 0 && release.held.get() & bit != 0 {
-            release.steer(w, lince_wire::now_ns());
-            release.held.set(release.held.get() & !bit);
+    let c = h.clone();
+    a.key_mods = Some(Rc::new(move |w, _, key, _, _| {
+        if key == keysym::ESCAPE {
+            stop(&c, w);
+            true
+        } else {
+            false
         }
-        if matches!(ks, 0xffe1 | 0xffe2) {
-            release.boost.set(1.)
-        }
-    }));
-    a.key_mods = Some(Rc::new(move |w, _, ks, mods, repeat| {
-        use lince_wire::Mods;
-        if mods.has(Mods::CTRL | Mods::ALT | Mods::SUPER) {
-            return false;
-        }
-        if w.peek(s.visiting).flatten().is_some() {
-            return false;
-        }
-        if matches!(ks, 0xffe1 | 0xffe2) {
-            s.boost.set(3.);
-            return true;
-        }
-        if repeat && (movement(ks) != 0 || ks == keysym::SPACE) {
-            return true;
-        }
-        key(&s, w, ks, if mods.has(Mods::SHIFT) { 3. } else { 1. })
     }));
     w.hit_dirty.insert(h.item);
 }
@@ -245,10 +153,146 @@ fn toggle(w: &mut World, h: &Surface, page: Menu) {
     );
 }
 
+fn observe(w: &mut World, node: NodeIdx, h: &Rc<Surface>, corner: bool) {
+    let handler = w.rows.handlers.entry(node).or_default();
+    let old = handler.hover.take();
+    let h = h.clone();
+    handler.hover = Some(Rc::new(move |w, n, over| {
+        if let Some(old) = &old {
+            old(w, n, over)
+        }
+        let serial = h.hover.get().wrapping_add(1);
+        h.hover.set(serial);
+        if over {
+            if corner && w.peek(h.menu) == Some(Menu::None) {
+                w.set(h.menu, Menu::Navigate)
+            }
+        } else {
+            let c = h.clone();
+            w.after(360_000_000, move |w| {
+                if c.hover.get() == serial
+                    && w.focus.is_none_or(|(id, _)| id != c.item)
+                    && w.peek(c.menu) == Some(Menu::Navigate)
+                {
+                    w.set(c.menu, Menu::None);
+                }
+            });
+        }
+    }));
+}
+
+fn corner(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
+    let n = w.node(
+        root,
+        NodeKind::Box,
+        free(0., 0.).fixed(30., 30.),
+        Visual::NONE,
+    );
+    let c = h.clone();
+    look::make_button(w, n, Some("Earth settings".into()), move |w| {
+        w.set(c.menu, Menu::Navigate)
+    });
+    observe(w, n, h, true);
+    let c = h.clone();
+    w.effect(move |w| {
+        let width = w.item_size(c.item)[0];
+        w.set_layout(n, free((width - 30.).max(0.), 0.).fixed(30., 30.));
+        let focused = w.focus_tracked() == Some(n);
+        if focused && w.peek(c.menu) == Some(Menu::None) {
+            w.set(c.menu, Menu::Navigate)
+        }
+        let open = w.get(c.menu) != Menu::None;
+        let count = if open || focused { 18 } else { 0 };
+        w.set_strokes(
+            n,
+            (0..count)
+                .map(|y| lince_content::world::Stroke {
+                    a: [30., y as f32 + 0.5],
+                    b: [12. + y as f32, y as f32 + 0.5],
+                    width: 1.,
+                    colour: MINT,
+                })
+                .collect(),
+        );
+    });
+}
+
+fn readings(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
+    let c = h.clone();
+    look::value_label(
+        w,
+        panel,
+        Layout::default(),
+        13.,
+        MINT,
+        "Spatial position",
+        move |w| {
+            w.get(c.generation);
+            let data = c.data.borrow();
+            let v = c.camera.borrow();
+            let i = c.index.get().min(data.destinations.len() - 1);
+            let name = &data.destinations[i].name;
+            let mode = if c.moving.get() {
+                "Moving".to_string()
+            } else {
+                format!("{:?}", v.travel)
+            };
+            if let Some(g) = ground::Ground::at(&data, &v)
+                && !data.diorama(v.node)
+            {
+                let [lat, lon, alt] = g.at;
+                let location = if (lat - 51.1789).hypot((lon + 1.8262) * 0.63) < 0.006 {
+                    "Stonehenge".to_string()
+                } else if (lat + 30.04740).hypot((lon + 51.17429) * 0.866) < 0.17 {
+                    "Porto Alegre".into()
+                } else {
+                    "Earth".into()
+                };
+                let clearance = alt - c.height(lat, lon);
+                let distance = if v.travel == Travel::Orbit {
+                    format!(" · orbit {}", metres(v.distance))
+                } else {
+                    String::new()
+                };
+                return format!("{:02} / {}   {location}   ·   {mode}\n{lat:.5}°   {lon:.5}°\nHeight {} · clear {}{distance}",i+1,data.destinations.len(),metres(alt),metres(clearance)).into();
+            }
+            format!(
+                "{:02} / {}   {}   ·   {}   {}",
+                i + 1,
+                data.destinations.len(),
+                name,
+                mode,
+                metres(v.distance)
+            )
+            .into()
+        },
+    );
+    let c = h.clone();
+    look::value_label(
+        w,
+        panel,
+        Layout::default(),
+        12.,
+        SUB,
+        "Map coverage",
+        move |w| {
+            w.get(c.generation);
+            c.earth.borrow().coverage.clone().into()
+        },
+    );
+    look::label(
+        w,
+        panel,
+        11.,
+        SUB,
+        "© OpenStreetMap contributors · ODbL\nVersaTiles · Mapterhorn · Copernicus / NASA\nopenstreetmap.org/copyright",
+    );
+}
+
 fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
     let h = host;
     let [width, height] = w.item_size(h.item);
-    let mut layout = free(18., 86.)
+    let mut layout = free((width - 378.).max(4.), 28.)
         .w(Fixed((width - 36.).clamp(210., 358.)))
         .h(Fit)
         .gap(6.)
@@ -267,13 +311,17 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
             ..Visual::NONE
         },
     );
-    if w.peek(h.grouped) == Some(true) {
+    observe(w, panel, h, false);
+    {
         let row = look::row(w, panel, 6.);
         button(w, row, "All tools", h, |h, w| w.set(h.menu, Menu::Navigate));
         button(w, row, "Close", h, |h, w| w.set(h.menu, Menu::None));
     }
     match kind {
-        Menu::Navigate => commands(w, panel, h, true),
+        Menu::Navigate => {
+            commands(w, panel, h, true);
+            readings(w, panel, h);
+        }
         Menu::Destinations(page) => {
             let s = h.data.borrow();
             let row = look::row(w, panel, 5.);
@@ -362,7 +410,7 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                 panel,
                 14.,
                 INK,
-                "Walk through a door or press F to enter. Scroll or use + and − to zoom. Drag to orbit. Click a shape to measure it, then use Focus.\n\nW A S D move. Q and E change height. Arrows turn. Walk follows local gravity. In walking mode, drag to look around.\n\n[ and ] browse destinations. Space stops mid-flight. Home returns to the first view.\n\nEdit the selected object or save the current camera as a destination. Shift boosts movement. Space jumps on foot. Use the workspace toolbar for speed, Walk, Fly and Orbit.",
+                "Walk through a door or select its entrance. Scroll or use + and − to zoom. Drag to orbit. Click a shape to measure it, then use Focus.\n\nW A S D move. Q and E change height. Arrows turn. Walk follows local gravity. In walking mode, drag to look around.\n\nDouble Space switches between Fly and Walk. Hold Space to climb in Fly. Double-tap forward for a burst of speed.\n\nEdit the selected object or save the current camera as a destination. Shift boosts movement. Space jumps on foot. Use the workspace toolbar for speed, Walk, Fly and Orbit.",
             );
         }
         Menu::Edit => editor(w, panel, h),
@@ -569,26 +617,6 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
         );
     }
     let map = h.earth.borrow();
-    if map.range > 0. {
-        let credit = block(w, parent, free(14., (height - 90.).max(0.)).pad(5.));
-        let coverage = map.coverage.clone();
-        look::value_label(
-            w,
-            credit,
-            Layout::default(),
-            11.,
-            MINT,
-            "Map coverage",
-            move |_| coverage.clone().into(),
-        );
-        look::label(
-            w,
-            credit,
-            11.,
-            SUB,
-            "© OpenStreetMap contributors · VersaTiles · Mapterhorn · Copernicus / NASA",
-        );
-    }
     let focal = 0.5 * height as f64 / (v.fov.to_radians() * 0.5).tan();
     if s.markers && !s.grids[1] {
         let mut occupied: Vec<(f32, f32, f32)> = vec![];
@@ -718,22 +746,34 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         .w(Fill(1.))
         .h(Fill(1.))
         .clip(),
-        Visual {
-            fill: rgba(7, 14, 32, 255),
-            ..Visual::NONE
-        },
+        Visual::NONE,
     );
     let picture = w.scale_layer(area, [1280, 720]);
-    w.set_layout(picture, Layout::default().w(Fill(1.)).h(Fill(1.)));
-    w.semantics(
-        picture,
-        Semantics {
-            role: Role::Image,
-            name: Some("Spatial workspace".into()),
-            ..Default::default()
-        },
-    );
-    events(w, picture, h);
+    let c = h.clone();
+    let model = w.ext::<Shared>().map(|sh| sh.components.model());
+    w.effect(move |w| {
+        let flat = model.as_ref().is_some_and(|m| !m.is_spatial(w, c.stage));
+        if c.flat.replace(flat) != flat && !flat {
+            c.seek.set(false);
+        }
+        w.fill(
+            c.item,
+            Some(if flat {
+                CoverRect::Workspace
+            } else {
+                CoverRect::Output
+            }),
+        );
+        w.set_layout(
+            picture,
+            if flat {
+                Layout::default().w(Fill(1.)).h(Fill(1.))
+            } else {
+                Layout::default().fixed(0., 0.)
+            },
+        );
+        c.refresh(w);
+    });
     let stamp = lince_wire::now_ns();
     let surface = Rc::downgrade(h);
     w.on_shell(Rc::new(move |w, event| {
@@ -741,8 +781,19 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             && let Some(h) = surface.upgrade()
             && item == h.item
         {
-            h.steer(w, lince_wire::now_ns());
             h.physics(w);
+        }
+        if let Some(c) = surface.upgrade() {
+            match *event {
+                ShellEvent::SurfaceView {
+                    workspace,
+                    pose,
+                    centre,
+                    zoom,
+                } if workspace == c.stage => c.update_view(w, pose, centre, zoom),
+                ShellEvent::Mode { workspace, edit } if workspace == c.stage => c.editing.set(edit),
+                _ => {}
+            }
         }
         if let ShellEvent::Presented {
             item, stamp: id, ..
@@ -783,7 +834,11 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         c.stream(w, plan.as_ref());
         c.inspect(w, plan.as_ref());
         let view = render::scene(&c, size, first || c.moving.get(), plan.as_ref());
-        w.update_scale_view(picture, view);
+        if c.flat.get() {
+            w.update_scale_view(picture, view);
+        } else {
+            c.submit(w, view);
+        }
         w.set_always(drawn, true);
         if first {
             w.watch_presentation(c.item, stamp);
@@ -812,81 +867,24 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             w.untrack(|w| mounted(w, area, &c, x, y));
         }
     });
-    if h.has_toolbar
-        && let Some(sh) = w.ext::<Shared>()
-    {
-        let model = sh.components.model();
-        let (stage, grouped) = (h.stage, h.grouped);
-        w.effect(move |w| {
-            let split = model.toolbar_split(w, stage);
-            w.set(grouped, !split);
-        });
-    }
-    let bar = block(
-        w,
-        area,
-        free(18., 16.).w(Fit).h(Fit).gap(5.).pad_xy(12., 9.),
-    );
-    let c = h.clone();
-    look::value_label(
-        w,
-        bar,
-        Layout::default(),
-        15.,
-        MINT,
-        "Spatial position",
-        move |w| {
-            w.get(c.generation);
-            let data = c.data.borrow();
-            let v = c.camera.borrow();
-            let i = c.index.get();
-            let mut name = data.destinations[i].name.clone();
-            if let Some(g) = ground::Ground::at(&data, &v)
-                && g.at[2] < 180000.
-            {
-                let [lat, lon, _] = g.at;
-                if v.node != data.destinations[i].view.node {
-                    name = "Earth".into();
-                }
-                name.push_str(&format!("   {lat:.5}°, {lon:.5}°"));
-            }
-            let mode = if c.moving.get() {
-                "Moving".into()
-            } else {
-                format!("{:?}", v.travel)
-            };
-            let detail = v
-                .selected
-                .map(|idx| {
-                    let n = &data.nodes[idx];
-                    format!(
-                        "  ·  {}  {}",
-                        n.name,
-                        metres(V::from_array(n.size).max_element())
-                    )
-                })
-                .unwrap_or_default();
-            Arc::from(format!(
-                "{:02} / {}    {}    ·    {}    {}{}",
-                i + 1,
-                data.destinations.len(),
-                name,
-                mode,
-                metres(v.distance),
-                detail
-            ))
-        },
-    );
     let c = h.clone();
     w.effect(move |w| {
-        if !w.get(c.grouped) && w.get(c.visiting).is_none() {
-            commands(w, bar, &c, false);
+        w.get(c.generation);
+        w.get(c.menu);
+        if c.placing.get().is_some()
+            || c.brush.get().is_some()
+            || (!c.editing.get()
+                && (c.flat.get()
+                    || c.data.borrow().diorama(c.camera.borrow().node)
+                    || c.rig.borrow().is_some()))
+        {
+            tool_input(w, area, &c);
         }
     });
+    corner(w, area, h);
     let c = h.clone();
     w.effect(move |w| {
         let page = w.get(c.menu);
-        w.get(c.grouped);
         if page != Menu::None && w.get(c.visiting).is_none() {
             w.item_size(c.item);
             w.untrack(|w| menu(w, area, &c, page));
@@ -922,69 +920,6 @@ fn commands(w: &mut World, bar: NodeIdx, h: &Rc<Surface>, compact: bool) {
     button(w, row, "Layers", h, |h, w| toggle(w, h, Menu::Layers));
     button(w, row, "Portals", h, |h, w| toggle(w, h, Menu::Portals(0)));
     button(w, row, "Help", h, |h, w| toggle(w, h, Menu::Help));
-}
-
-pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) -> bool {
-    let Some(all) = w.ext::<Surfaces>() else {
-        return false;
-    };
-    let Some(h) = all
-        .mounted
-        .borrow()
-        .iter()
-        .find(|s| s.stage == workspace)
-        .cloned()
-    else {
-        return false;
-    };
-    w.set(h.grouped, true);
-    button(w, row, "Scale", &h, |h, w| toggle(w, h, Menu::Navigate));
-    for m in [Travel::Walk, Travel::Fly, Travel::Orbit] {
-        let c = h.clone();
-        let n = look::button(w, row, &format!("{m:?}"), move |w| c.mode(w, m));
-        let c = h.clone();
-        w.effect(move |w| {
-            w.get(c.generation);
-            let active = c.camera.borrow().travel == m;
-            w.set_visual(
-                n,
-                Visual {
-                    fill: if active {
-                        rgba(91, 72, 177, 255)
-                    } else {
-                        rgba(36, 58, 82, 255)
-                    },
-                    radius: 7.,
-                    ..Visual::NONE
-                },
-            );
-        });
-    }
-    button(w, row, "Layers", &h, |h, w| toggle(w, h, Menu::Layers));
-    button(w, row, "Portals", &h, |h, w| toggle(w, h, Menu::Portals(0)));
-    for (name, k) in [("Slower", 0.5), ("Faster", 2.)] {
-        let c = h.clone();
-        look::button(w, row, name, move |w| {
-            c.speed.set((c.speed.get() * k).clamp(0.25, 4.));
-            c.refresh(w);
-            if let Some(n) = c.picture.get() {
-                w.set_focus(Some(n));
-            }
-        });
-    }
-    look::value_label(
-        w,
-        row,
-        Layout::default(),
-        13.,
-        INK,
-        "Movement speed",
-        move |w| {
-            w.get(h.generation);
-            Arc::from(format!("{}×", h.speed.get()))
-        },
-    );
-    true
 }
 
 fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {

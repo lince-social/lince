@@ -1,6 +1,8 @@
 mod controls;
 mod earth;
+mod frame;
 mod ground;
+pub(crate) use frame::cameras;
 mod journey;
 pub(crate) use earth::connect;
 mod navigation;
@@ -30,14 +32,14 @@ pub(crate) const CAMERA: &str = "workspace.space-camera";
 
 pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
     let definition = nucleus::canvas::declaration::Definition::parse(include_str!(
-        "../../workspaces/Scale.sandbox/Workspace.lingua"
+        "../../workspaces/Earth.sandbox/Workspace.lingua"
     ))
     .map_err(|e| e.to_string())?;
     let mut scale = definition
         .layout
         .environment
         .space
-        .ok_or("Scale has no environment")?;
+        .ok_or("Earth has no environment")?;
     let square = Pid::generate();
     for node in &mut scale.nodes {
         node.uid = nucleus::new_uid("r");
@@ -50,11 +52,13 @@ pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
             e.target = square.ulid();
         }
     }
+    let mut workspace = lince_scene::Workspace::new(Pid::generate(), "Earth", 0);
+    workspace.cameras = cameras(&scale);
     let raw = serde_json::to_string(&scale).map_err(|e| e.to_string())?;
     Space::decode(&raw)?;
     Ok(vec![
         SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace {
-            workspace: lince_scene::Workspace::new(Pid::generate(), "Scale", 0),
+            workspace,
             settings: vec![(KEY.into(), Value::Text(raw.into()))],
         })),
         SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace {
@@ -77,6 +81,16 @@ pub(crate) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
             && let Ok(raw) = serde_json::to_string(&s)
         {
             return Some(raw.into());
+        }
+    }
+    if let Some(ws) = scene.workspaces.get(&pid)
+        && let Ok(mut s) = Space::decode(raw)
+    {
+        frame::restored(&mut s, ws.cameras.spatial);
+        if s.validate().is_ok()
+            && let Ok(text) = serde_json::to_string(&s)
+        {
+            return Some(text.into());
         }
     }
     Some(raw.clone())
@@ -111,15 +125,12 @@ struct Surface {
     moving: Cell<bool>,
     speed: Cell<f64>,
     sensitivity: Cell<f64>,
-    jump: Cell<Option<u64>>,
-    picture: Cell<Option<lince_content::rows::NodeIdx>>,
+    flat: Cell<bool>,
+    editing: Cell<bool>,
+    seek: Cell<bool>,
+    revision: Cell<u64>,
+    hover: Cell<u64>,
     menu: Signal<Menu>,
-    grouped: Signal<bool>,
-    has_toolbar: bool,
-    held: Cell<u8>,
-    boost: Cell<f64>,
-    last_move: Cell<u64>,
-    drag: Cell<Option<([f32; 2], bool)>>,
     placing: Cell<Option<Form>>,
     sample: Cell<Option<(usize, usize, usize)>>,
     message: Signal<String>,
@@ -142,9 +153,6 @@ pub(super) fn install(w: &mut World, sh: &Shared) {
     w.set_ext(Rc::new(Surfaces::default()));
     journey::install(w);
     controls::hosted_areas(w);
-    w.set_ext(Rc::new(lince_workspace::toolbar::NavigationControls(
-        Rc::new(controls::toolbar),
-    )));
     sync(w, sh);
 }
 
@@ -184,6 +192,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
         });
         if !keep {
             surface.stop();
+            w.workspace_surface(surface.stage, None);
             w.remove(&[surface.item]);
         }
         keep
@@ -221,6 +230,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                         .position(|d| d.view.node == view.node)
                         .unwrap_or(0),
                 );
+                old.seek.set(true);
                 *old.camera.borrow_mut() = view;
                 old.rig.borrow_mut().take();
                 *old.data.borrow_mut() = s;
@@ -284,15 +294,12 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 moving: Cell::new(false),
                 speed: Cell::new(1.),
                 sensitivity: Cell::new(1.),
-                jump: Cell::new(None),
-                picture: Cell::new(None),
+                flat: Cell::new(false),
+                editing: Cell::new(false),
+                seek: Cell::new(true),
+                revision: Cell::new(0),
+                hover: Cell::new(0),
                 menu: w.signal(Menu::None),
-                grouped: w.signal(false),
-                has_toolbar: ws.toolbar.is_some() || ws.items.toolbar.is_some(),
-                held: Cell::new(0),
-                boost: Cell::new(1.),
-                last_move: Cell::new(0),
-                drag: Cell::new(None),
                 placing: Cell::new(None),
                 sample: Cell::new(None),
                 message: w.signal(String::new()),
@@ -309,7 +316,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                     layer: 0,
                 },
             );
-            w.fill(item, Some(CoverRect::Workspace));
+            w.fill(item, Some(CoverRect::Output));
             host
         });
         mounted.push(surface);
@@ -360,6 +367,9 @@ impl Surface {
     }
 
     fn remember(&self) {
+        if ground::Ground::at(&self.data.borrow(), &self.camera.borrow()).is_some() {
+            return;
+        }
         if let Ok(json) = serde_json::to_string(&*self.camera.borrow()) {
             self.adder.record(vec![SceneOp::Setting {
                 pid: self.pid,
@@ -370,7 +380,6 @@ impl Surface {
     }
 
     fn stop(&self) -> u64 {
-        self.held.set(0);
         self.interrupt()
     }
 
@@ -384,6 +393,7 @@ impl Surface {
     fn change(self: &Rc<Self>, w: &mut World, f: impl FnOnce(&mut View)) {
         let serial = self.interrupt();
         f(&mut self.camera.borrow_mut());
+        self.seek.set(true);
         self.constrain();
 
         self.moving.set(true);
@@ -448,7 +458,7 @@ impl Surface {
         self.placing.set(None);
         w.set(self.menu, Menu::None);
         w.set(self.message, String::new());
-        self.jump.set(None);
+        self.seek.set(true);
         let flight = Flight::new(&self.data.borrow(), &self.camera.borrow(), view);
         self.moving.set(true);
         self.tick(w, flight, lince_wire::now_ns(), id);
@@ -459,6 +469,7 @@ impl Surface {
             return;
         }
         let t = lince_wire::now_ns().saturating_sub(start) as f64 / 1e9 / flight.seconds;
+        self.seek.set(true);
         *self.camera.borrow_mut() = flight.sample(t);
         if t >= 1. {
             self.constrain();
@@ -562,49 +573,5 @@ impl Surface {
         };
         let goal = navigation::focus(&view, &self.data.borrow(), i);
         self.fly(w, goal);
-    }
-
-    fn steer(self: &Rc<Self>, w: &mut World, time: u64) {
-        let keys = self.held.get();
-        if keys == 0 {
-            return;
-        }
-        if w.focus != self.picture.get().map(|n| (self.item, n))
-            || w.item_demand(self.item).0 == lince_wire::Lod::Hidden
-            || w.peek(self.visiting).flatten().is_some()
-        {
-            self.held.set(0);
-            return;
-        }
-        let elapsed = time
-            .saturating_sub(self.last_move.replace(time))
-            .min(80_000_000);
-        let axis = |pos: u8, neg: u8| {
-            f64::from(u8::from(keys & pos != 0)) - f64::from(u8::from(keys & neg != 0))
-        };
-        let mut direction = V::new(axis(8, 4), axis(16, 32), axis(2, 1));
-        if self.camera.borrow().travel == Travel::Walk {
-            direction.y = 0.;
-        }
-        if elapsed > 0 && direction != V::ZERO {
-            self.step(
-                w,
-                direction.normalize_or_zero() * (elapsed as f64 / 40_000_000. * self.boost.get()),
-            );
-        }
-        if self.held.get() != 0 {
-            w.request_frame(self.item)
-        }
-    }
-
-    fn step(self: &Rc<Self>, w: &mut World, d: V) {
-        let before = self.camera.borrow().clone();
-        self.change(w, |v| self.advance(v, d));
-        let blocked = self.blocked(w, &before, &self.camera.borrow());
-        if blocked {
-            *self.camera.borrow_mut() = before;
-            return;
-        }
-        self.crossing(w, &before);
     }
 }

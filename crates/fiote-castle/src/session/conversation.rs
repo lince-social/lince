@@ -19,19 +19,19 @@ pub(super) fn shell(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
-    let refocus = p.refocus.get();
-    if matches!(refocus, Refocus::Menu | Refocus::OpenMenu(_)) {
-        p.refocus.set(Refocus::Nothing);
-    }
-    let body = participants::split(p, w, body, None);
-    let col = shell(w, body);
+pub(super) fn thread_header(
+    p: &Rc<Panel>,
+    w: &mut World,
+    col: NodeIdx,
+    narrow: Memo<bool>,
+    draft: Option<Signal<()>>,
+) -> (NodeIdx, NodeIdx) {
     let header = w.node(
         col,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .align(Align::Start, Align::Start),
+            .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
     let compact = p.compact.get();
@@ -42,8 +42,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             w.untrack(|w| sidebar::drawer_button(&panel, w, drawer, "Threads"));
         }
     });
-    if !p.thread.borrow().is_empty() {
-        participants::trigger(p, w, header, None);
+    if draft.is_some() || !p.thread.borrow().is_empty() {
+        participants::trigger(p, w, header, draft);
     }
     let heading = w.node(
         header,
@@ -55,6 +55,18 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             .clip(),
         Visual::NONE,
     );
+    (header, heading)
+}
+
+pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
+    let refocus = p.refocus.get();
+    if matches!(refocus, Refocus::Menu | Refocus::OpenMenu(_)) {
+        p.refocus.set(Refocus::Nothing);
+    }
+    let body = participants::split(p, w, body, None);
+    let col = shell(w, body);
+    let (header, heading) = thread_header(p, w, col, narrow, None);
+    let compact = p.compact.get();
     let view = w.node(
         col,
         NodeKind::Box,
@@ -63,7 +75,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             .h(Sizing::Fill(1.)),
         Visual::NONE,
     );
-    no_account(p, w, view);
+    p.ask_accounts(w);
     let thread = p.thread.borrow().clone();
     if thread.is_empty() {
         title(w, heading, "No thread open");
@@ -157,39 +169,12 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             }
         });
     }
-    let meta = w.node(
-        heading,
+    let slot = w.node(
+        handle.controls,
         NodeKind::Box,
-        LayoutStyle::row().w(Sizing::Fill(1.)).gap(8.),
+        LayoutStyle::row().max_w(155.).clip(),
         Visual::NONE,
     );
-    let slot = w.node(meta, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
-    let panel = p.clone();
-    let access = w.memo(move |w| {
-        w.get(panel.redraw);
-        let status = panel.data.borrow();
-        project_access(&status.as_ref()?.visible)
-    });
-    let panel = p.clone();
-    w.effect(move |w| {
-        let Some((label, tip)) = w.read(access) else {
-            return;
-        };
-        let panel = panel.clone();
-        w.untrack(|w| {
-            let b = w.label(
-                meta,
-                LayoutStyle::default()
-                    .pad_xy(0., 4.)
-                    .min_w(look::MIN_TARGET)
-                    .min_h(look::MIN_TARGET),
-                look::text(look::SMALL, SECONDARY),
-                label,
-            );
-            pressable(w, b, label, move |w| panel.open_page(w, Page::Details));
-            w.rows.handlers.entry(b).or_default().tooltip = Some(tip.into());
-        });
-    });
     let (rows, id) = (p.rows, thread.clone());
     let from = w.memo(move |w| {
         w.get(rows)
@@ -288,7 +273,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     }
 }
 
-fn project_access(s: &Value) -> Option<(&'static str, String)> {
+pub(super) fn project_access(s: &Value) -> Option<(&'static str, String)> {
     let record = text(s, "record");
     if record.is_empty() || !s["agent"].is_null() {
         return None;
@@ -358,6 +343,7 @@ fn access_label_respects_chat_only_and_thread_overrides() {
     assert!(project_access(&s).is_none());
 }
 
+#[cfg(test)]
 fn provider_recipient(s: &Value) -> Option<String> {
     let (people, chosen) = addressable(s);
     let mut failed = people
@@ -378,68 +364,6 @@ fn provider_recipient(s: &Value) -> Option<String> {
         .iter()
         .any(|p| p.fiote() && p.id == *id)
         .then(|| id.clone())
-}
-
-fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
-    p.ask_accounts(w);
-    let slot = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.)),
-        Visual::NONE,
-    );
-    let (panel, accounts) = (p.clone(), p.accounts);
-    w.effect(move |w| {
-        let none = w.get(accounts).as_array().is_some_and(Vec::is_empty);
-        if !none {
-            return;
-        }
-        let p = panel.clone();
-        w.untrack(|w| {
-            let moment = w.node(
-                slot,
-                NodeKind::Box,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.))
-                    .max_w(720.)
-                    .pad_xy(0., 16.)
-                    .gap(8.),
-                Visual::NONE,
-            );
-            if !crate::character::portrait(w, moment) {
-                faces::face(w, moment, "fiote", "Fiote", "", 0, true, 48.);
-            }
-            look::paragraph(
-                w,
-                moment,
-                look::BODY,
-                look::INK,
-                "Connect a provider to talk with Fiote",
-            );
-            let buttons = w.node(moment, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
-            let q = p.clone();
-            let connect = main_button(w, buttons, "Connect a provider", move |w| {
-                let recipient = q
-                    .data
-                    .borrow()
-                    .as_ref()
-                    .and_then(|s| provider_recipient(&s.visible));
-                if let Some(id) = recipient {
-                    settings::connect_for(&q, w, &id);
-                } else {
-                    settings::connect(&q, w);
-                }
-            });
-            w.part_key(connect, "geist-authority");
-            look::paragraph(
-                w,
-                moment,
-                look::SMALL,
-                SECONDARY,
-                "You can write to people without one",
-            );
-        });
-    });
 }
 
 fn place(p: &Rc<Panel>, w: &mut World, compact: bool) {

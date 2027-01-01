@@ -1,4 +1,4 @@
-use crate::look::{self, INK};
+use crate::look::{self, MUTED};
 use crate::theme::{self, Token};
 use lince_content::image::ImageKey;
 use lince_content::reactive::RtExt;
@@ -65,10 +65,16 @@ pub enum Icon {
     Eye,
     CopyPlus,
     Settings,
+    Paperclip,
+    ArrowUp,
+    ChevronUp,
+    Eraser,
+    Layers,
+    Grip,
 }
 
 const COUNT: usize = crate::icon_art::COUNT;
-const _: () = assert!(Icon::Settings as usize + 1 == COUNT);
+const _: () = assert!(Icon::Grip as usize + 1 == COUNT);
 
 pub const RASTER: u32 = 128;
 pub const BASE_SIZE: f32 = 24.0;
@@ -106,20 +112,16 @@ fn rasterise(svg: &str) -> Arc<[u8]> {
     }
 }
 
-struct Keys(RefCell<[Option<ImageKey>; COUNT * 2]>);
+struct Keys(RefCell<[Option<ImageKey>; COUNT]>);
 
 impl Default for Keys {
     fn default() -> Self {
-        Keys(RefCell::new([None; COUNT * 2]))
+        Keys(RefCell::new([None; COUNT]))
     }
 }
 
 pub fn key(w: &mut World, icon: Icon) -> ImageKey {
-    glyph_key(w, icon, false)
-}
-
-fn glyph_key(w: &mut World, icon: Icon, light: bool) -> ImageKey {
-    let index = icon as usize + usize::from(light) * COUNT;
+    let index = icon as usize;
     let keys = match w.ext::<Keys>() {
         Some(k) => k,
         None => {
@@ -131,20 +133,7 @@ fn glyph_key(w: &mut World, icon: Icon, light: bool) -> ImageKey {
     if let Some(k) = keys.0.borrow()[index] {
         return k;
     }
-    let bytes = if light {
-        static LIGHT: [OnceLock<Arc<[u8]>>; COUNT] = [const { OnceLock::new() }; COUNT];
-        LIGHT[icon as usize]
-            .get_or_init(|| {
-                let svg = crate::icon_art::source(icon as usize)
-                    .replace(r#"stroke-width="2""#, r#"stroke-width="1.5""#)
-                    .replace(r#"stroke-width="2.4""#, r#"stroke-width="1.5""#);
-                rasterise(&svg)
-            })
-            .clone()
-    } else {
-        png(icon)
-    };
-    let k = w.image_from_bytes(bytes);
+    let k = w.image_from_bytes(png(icon));
     keys.0.borrow_mut()[index] = Some(k);
     k
 }
@@ -158,7 +147,7 @@ pub fn light_trigger(w: &mut World, parent: NodeIdx, icon: Icon, ink: u32) -> No
             .align(Align::Centre, Align::Centre),
         icon_button_visual(),
     );
-    let k = glyph_key(w, icon, true);
+    let k = key(w, icon);
     w.glyph_image(b, LayoutStyle::default().fixed(17., 17.), k, ink);
     b
 }
@@ -170,7 +159,7 @@ pub fn light_button(
     name: &str,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    let b = light_trigger(w, parent, icon, INK);
+    let b = light_trigger(w, parent, icon, MUTED);
     look::make_button(w, b, Some(name.into()), f);
     look::tip(w, b, name, false);
     b
@@ -216,7 +205,7 @@ pub fn disclosure(
 }
 
 pub fn icon(w: &mut World, parent: NodeIdx, icon: Icon) -> NodeIdx {
-    glyph(w, parent, icon, theme::size(Token::IconSize), INK)
+    glyph(w, parent, icon, theme::size(Token::IconSize), MUTED)
 }
 
 pub use crate::look::control_visual as icon_button_visual;
@@ -237,7 +226,7 @@ pub fn icon_button(
             .align(Align::Centre, Align::Centre),
         icon_button_visual(),
     );
-    glyph(w, b, icon, theme::size(Token::IconSize), INK);
+    glyph(w, b, icon, theme::size(Token::IconSize), MUTED);
     look::make_button(w, b, Some(label.into()), f);
     look::tip(w, b, label, false);
     b
@@ -258,7 +247,7 @@ pub fn icon_button_sized(
         LayoutStyle::row().align(Align::Centre, Align::Centre),
         icon_button_visual(),
     );
-    let g = glyph(w, b, icon, size, INK);
+    let g = glyph(w, b, icon, size, MUTED);
     let item = w.rows.item[b as usize];
     w.effect(move |w| {
         w.track_theme();

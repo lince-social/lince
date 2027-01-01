@@ -144,7 +144,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         single::icon(
             w,
             actions,
-            lince_controls::icon::Icon::Plus,
+            lince_controls::icon::Icon::Paperclip,
             single::ADD,
             open_tools,
         )
@@ -175,14 +175,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     });
-    if st.single {
-        w.node(
-            actions,
-            NodeKind::Box,
-            LayoutStyle::default().w(Sizing::Fill(1.)),
-            Visual::NONE,
-        );
-    }
     let high = if st.single {
         single::field_height(w, row)
     } else {
@@ -224,14 +216,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             w.track_theme();
             w.set_layout(field, layout.min_h(single::field_height(w, field)));
         });
-        single::placeholder(
-            w,
-            row,
-            field,
-            "Message…",
-            single::field_text(),
-            single::FIELD_PAD,
-        );
     }
     w.semantics(
         field,
@@ -989,13 +973,8 @@ pub(super) mod single {
     use lince_content::world::World;
     use lince_controls::icon::{self, Icon};
     use lince_controls::look;
-    use lince_controls::theme::Token;
-    use std::sync::Arc;
-
     pub const ADD: &str = "Add to message";
     pub const FIELD_PAD: [f32; 4] = [10.0, 6.0, 10.0, 6.0];
-    const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
-
     pub fn field_height(w: &World, at: NodeIdx) -> f32 {
         let theme = w.theme_of(w.rows.item[at as usize]);
         let (font, pad) = (theme.font(), theme.padding());
@@ -1010,42 +989,6 @@ pub(super) mod single {
             line_height: look::LINE_HEIGHT,
             ..crate::kit::text(crate::kit::LEAD, crate::kit::INK)
         }
-    }
-
-    pub fn placeholder(
-        w: &mut World,
-        holder: NodeIdx,
-        field: NodeIdx,
-        said: &str,
-        style: TextStyle,
-        pad: [f32; 4],
-    ) {
-        let said: Arc<str> = said.into();
-        let hint = w.bound_label(
-            holder,
-            LayoutStyle {
-                padding: pad,
-                ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip()
-            },
-            TextStyle {
-                colour: PLACEHOLDER,
-                ..style
-            },
-            move |w| {
-                if w.field_value(field).is_none_or(|(t, _)| t.is_empty()) {
-                    said.clone()
-                } else {
-                    Arc::from("")
-                }
-            },
-        );
-        w.set_visual(
-            hint,
-            Visual {
-                border: look::EDGE,
-                ..Visual::NONE
-            },
-        );
     }
 
     pub fn icon(
@@ -1063,7 +1006,7 @@ pub(super) mod single {
                 .align(Align::Centre, Align::Centre),
             Visual::NONE,
         );
-        icon::glyph(w, b, icon, 18.0, look::INK);
+        icon::glyph(w, b, icon, 17.0, look::MUTED);
         look::make_button(w, b, Some(name.into()), f);
         look::tip(w, b, name, false);
         look::field_action(w, b);

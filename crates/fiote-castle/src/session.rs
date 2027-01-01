@@ -556,7 +556,7 @@ fn icon_plain(
             .align(Align::Centre, Align::Centre),
         Visual::NONE,
     );
-    lince_controls::icon::glyph(w, b, icon, 18., look::INK);
+    lince_controls::icon::glyph(w, b, icon, 17., look::MUTED);
     pressable(w, b, name, f);
     b
 }
@@ -646,10 +646,10 @@ fn more_button(
         w.node(
             b,
             NodeKind::Box,
-            LayoutStyle::default().fixed(4., 4.),
+            LayoutStyle::default().fixed(2., 2.),
             Visual {
-                fill: look::INK,
-                radius: 2.,
+                fill: look::MUTED,
+                radius: 1.,
                 ..Visual::NONE
             },
         );

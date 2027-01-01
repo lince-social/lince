@@ -651,8 +651,8 @@ fn fiote_shows_the_attached_file_after_its_tools_close() {
     let field = d.find(Role::TextInput, "Message").unwrap();
     let [x, y, width, height] = d.node_rect(field).unwrap();
     let [left, top, w, h] = d.node_rect(add).unwrap();
-    assert!(left >= x-1. && left + w <= before[0] && before[0]+before[2] <= x+width+1.);
-    assert!(top >= y + height && before[1] >= y + height && before[1] < top+h && before[1]+before[3]>top);
+    assert!(left >= x + width - 1. && left + w <= before[0]);
+    assert!(top < y + height && top + h > y && before[1] < top + h && before[1] + before[3] > top);
     d.w().set_file_picker(Rc::new(|_, _| Some(77)));
     d.click(Role::Button, "Add to message").unwrap();
     d.click(Role::Button, "Attach files").unwrap();

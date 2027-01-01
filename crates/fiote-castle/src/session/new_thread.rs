@@ -166,31 +166,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     dashboards(p, w, Some(changed));
     let body = participants::split(p, w, body, Some(changed));
     let page = conversation::shell(w, body);
-    let top = w.node(
-        page,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    let compact = p.compact.get();
-    let drawer = sidebar::drawer_slot(w, top);
-    let panel = p.clone();
-    w.effect(move |w| {
-        if w.read(narrow) && !compact {
-            w.untrack(|w| sidebar::drawer_button(&panel, w, drawer, "Threads"));
-        }
-    });
-    participants::trigger(p, w, top, Some(changed));
-    let heading = w.node(
-        top,
-        NodeKind::Box,
-        look::column_layout()
-            .pad_xy(look::COLUMN_GAP, 0.)
-            .gap(look::FOCUS_PAD),
-        Visual::NONE,
-    );
+    let (top, heading) = conversation::thread_header(p, w, page, narrow, Some(changed));
     let initial = p.fresh.borrow().title.clone();
     let title_holder = holder(w, heading);
     let title_field = look::input(
@@ -290,6 +266,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             ..Default::default()
         },
     );
+    if let Some(lynx) = w.ext::<lince_component_hosts::RestingLynx>() {
+        (lynx.0)(w, timeline);
+    }
     let controls = w.node(
         page,
         NodeKind::Scroll,
@@ -879,12 +858,6 @@ fn message(
     });
     let (holder, row) = look::message_box(w, parent);
     plus(w, row, adding);
-    w.node(
-        row,
-        NodeKind::Box,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
-        Visual::NONE,
-    );
     let style = look::text(look::INPUT, look::INK);
     let pad = FIELD_PAD;
     let layout = LayoutStyle {
@@ -893,7 +866,6 @@ fn message(
     };
     let field = look::scrolling_input(w, holder, layout, Visual::NONE, style, 160.);
     follow_height(w, field, layout);
-    placeholder(w, holder, field, "Message…", style, pad);
     w.semantics(
         field,
         Semantics {
@@ -1028,7 +1000,7 @@ fn message(
 }
 
 fn plus(w: &mut World, row: NodeIdx, adding: Signal<bool>) {
-    let plus = icon_plain(w, row, Icon::Plus, ADD, move |w| {
+    let plus = icon_plain(w, row, Icon::Paperclip, ADD, move |w| {
         let open = w.peek(adding).unwrap_or(false);
         w.set(adding, !open);
     });

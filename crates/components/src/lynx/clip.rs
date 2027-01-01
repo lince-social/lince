@@ -1,6 +1,18 @@
 use super::{Frame, Lynx, Model, Skeleton, Style, gait};
 
 impl Frame {
+    pub fn resting(lying: bool) -> Self {
+        let mut frame = Lynx::default().view();
+        frame.scene.show_objects = false;
+        frame.scene.sample = gait::Sample {
+            frame: if lying { 261. } else { 375. },
+            ..Default::default()
+        };
+        frame.scene.gaze = if lying { 0.16 } else { 0.47 };
+        frame.yaw = if lying { -0.85 } else { -0.38 };
+        frame
+    }
+
     pub fn jump_phase(phase: f32, side: bool, ghost: bool) -> Self {
         let mut frame = Lynx::default().view();
         let m = Model::get();

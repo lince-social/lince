@@ -227,6 +227,7 @@ pub struct VisibilityControls(pub Rc<ForRecord>);
 pub struct FioteControls(pub Rc<ForRecord>);
 pub struct FioteLoginTerminal(pub Rc<dyn Fn(&mut World, NodeIdx, &str, &str)>);
 pub struct FioteAppearance(pub Rc<ForPage>);
+pub struct RestingLynx(pub Rc<ForPage>);
 
 pub struct MapSettings(pub Rc<ForPage>);
 pub type ForRemoteProtein = dyn Fn(&mut World, NodeIdx, &serde_json::Value);

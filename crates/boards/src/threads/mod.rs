@@ -1357,12 +1357,33 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     });
     let estimate = |_: u32| 64.0;
     let area = if st.single {
-        w.node(
+        let layer = w.node(
             col,
+            NodeKind::Box,
+            LayoutStyle {
+                dir: lince_content::style::Dir::Free,
+                ..LayoutStyle::default()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .clip()
+            },
+            Visual::NONE,
+        );
+        let line = w.node(
+            layer,
             NodeKind::Box,
             LayoutStyle::row().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),
             Visual::NONE,
-        )
+        );
+        if let Some(lynx) = w.ext::<lince_component_hosts::RestingLynx>() {
+            let empty = w.memo(move |w| w.read(rows).is_empty());
+            w.effect(move |w| {
+                if w.read(empty) {
+                    w.untrack(|w| (lynx.0)(w, layer));
+                }
+            });
+        }
+        line
     } else {
         col
     };

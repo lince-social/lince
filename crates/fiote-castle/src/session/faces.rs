@@ -311,7 +311,7 @@ fn draw(
 pub(super) const STACK_LIMIT: usize = 3;
 
 pub(super) fn stack(
-    p: &Rc<Panel>,
+    links: Option<&Rc<Panel>>,
     w: &mut World,
     parent: NodeIdx,
     people: &[Person],
@@ -361,8 +361,12 @@ pub(super) fn stack(
             Visual::NONE,
         );
         let face = of(w, square, person, size);
-        p.actor_link(w, face, &person.id, &person.name, person.fiote());
-        mark(p, w, square, &person.activity, person.fiote(), size);
+        if let Some(p) = links {
+            p.actor_link(w, face, &person.id, &person.name, person.fiote());
+            mark(p, w, square, &person.activity, person.fiote(), size);
+        } else {
+            w.rows.handlers.entry(face).or_default().tooltip = None;
+        }
     }
     if more > 0 {
         let plus = w.label(

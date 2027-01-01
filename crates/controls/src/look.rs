@@ -201,18 +201,22 @@ pub fn message_box(w: &mut World, parent: NodeIdx) -> (NodeIdx, NodeIdx) {
     let container = field_frame(
         w,
         parent,
-        LayoutStyle::column().w(Sizing::Fill(1.)).pad(6.).gap(4.),
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .pad_xy(5., 4.)
+            .gap(4.)
+            .align(Align::Start, Align::End),
     );
-    let input = w.node(
+    let input = w.node(container, NodeKind::Box, column_layout(), Visual::NONE);
+    let actions = w.node(
         container,
         NodeKind::Box,
-        LayoutStyle {
-            dir: Dir::Free,
-            ..LayoutStyle::default().w(Sizing::Fill(1.))
-        },
+        LayoutStyle::row()
+            .pad_xy(0., 2.)
+            .gap(2.)
+            .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    let actions = row(w, container, 4.);
     (input, actions)
 }
 
@@ -235,14 +239,12 @@ pub fn send_arrow(w: &mut World, b: NodeIdx, ready: impl Fn(&mut World) -> bool 
     w.effect(move |w| {
         let on = w.read(ready);
         w.untrack(|w| {
-            w.label(
+            crate::icon::glyph(
+                w,
                 b,
-                LayoutStyle::default(),
-                TextStyle {
-                    line_height: 1.,
-                    ..text(SECTION, if on { INK } else { MUTED })
-                },
-                "↑",
+                crate::icon::Icon::ArrowUp,
+                18.,
+                if on { MUTED } else { CONTROL_EDGE },
             );
             if let Some(sem) = w.rows.semantics.get_mut(&b) {
                 sem.disabled = !on;

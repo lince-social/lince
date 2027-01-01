@@ -98,6 +98,7 @@ pub(super) fn split(
                     id: id.into(),
                     name: name.into(),
                     organ: text(r, "organ").into(),
+                    picture: r["picture"].as_str().map(str::to_owned),
                     kind: if r["fiote"] == true {
                         "fiote"
                     } else {
@@ -156,10 +157,11 @@ fn roster(
     }];
     for f in array(&status["fiotes"]) {
         let id = text(f, "record");
-        if !id.is_empty() {
+        if !id.is_empty() && id != me && !people.iter().any(|a| a.id == id) {
             people.push(Person {
                 id: id.into(),
                 name: text(f, "title").into(),
+                picture: f["picture"].as_str().map(str::to_owned),
                 kind: "fiote".into(),
                 ..Default::default()
             })
@@ -167,7 +169,10 @@ fn roster(
     }
     for actor in w.get(p.directory).iter().filter(|a| a.id != me) {
         if let Some(existing) = people.iter_mut().find(|r| r.id == actor.id) {
-            existing.organ = actor.organ.clone()
+            existing.organ = actor.organ.clone();
+            if actor.picture.is_some() {
+                existing.picture.clone_from(&actor.picture);
+            }
         } else {
             people.push(actor.clone())
         }
@@ -180,6 +185,9 @@ fn roster(
             {
                 if let Some(existing) = people.iter_mut().find(|a| a.id == person.id) {
                     person.organ = existing.organ.clone();
+                    if person.picture.is_none() {
+                        person.picture.clone_from(&existing.picture);
+                    }
                     *existing = person;
                 } else {
                     people.push(person)
@@ -187,7 +195,9 @@ fn roster(
             }
         }
     }
-    let chosen = selected(p, status, draft.is_some());
+    let mut chosen = selected(p, status, draft.is_some());
+    let mut seen = BTreeSet::new();
+    chosen.retain(|(id, _)| !id.is_empty() && *id != me && seen.insert(id.clone()));
     for (id, _) in &chosen {
         if !people.iter().any(|person| &person.id == id) {
             people.push(Person {
@@ -199,6 +209,21 @@ fn roster(
         }
     }
     (people, chosen)
+}
+
+pub(super) fn fiotes(p: &Panel, w: &mut World, draft: Option<Signal<()>>) -> Vec<Person> {
+    let (people, chosen) = roster(p, w, draft);
+    let data = p.data.borrow();
+    let automatic = data
+        .as_ref()
+        .map_or("", |s| text(&s.visible["intake"], "record"));
+    chosen
+        .iter()
+        .filter_map(|(id, _)| {
+            let key = if id == AUTO { automatic } else { id.as_str() };
+            people.iter().find(|a| a.fiote() && a.id == key).cloned()
+        })
+        .collect()
 }
 
 pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Option<Signal<()>>) {
@@ -224,34 +249,36 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
             w.set(open, next);
         },
     );
-    let hover = w.signal(false);
-    w.on_hover(button, move |w, _, over| w.set(hover, over));
-    w.effect(move |w| {
-        let fill = look::choice_fill(w.get(open), w.get(hover));
-        w.set_visual(
-            button,
-            Visual {
-                fill,
-                radius: look::RADIUS,
-                ..Visual::NONE
-            },
-        );
-    });
+    look::flat_button(w, button, 0);
     let panel = p.clone();
     let summary = w.memo(move |w| {
         let (people, chosen) = roster(&panel, w, draft);
-        let mut names = chosen
+        let automatic = panel
+            .data
+            .borrow()
+            .as_ref()
+            .map(|s| text(&s.visible["intake"], "record").to_owned())
+            .unwrap_or_default();
+        let mut portraits = chosen
             .iter()
-            .filter_map(|(id, _)| people.iter().find(|a| &a.id == id).map(|a| a.name.clone()))
+            .filter_map(|(id, _)| {
+                let actor = if id == AUTO { &automatic } else { id };
+                people.iter().find(|a| &a.id == actor).cloned()
+            })
             .collect::<Vec<_>>();
+        let mut names = portraits.iter().map(|a| a.name.clone()).collect::<Vec<_>>();
+        if portraits.is_empty() && chosen.iter().any(|(id, _)| id == AUTO) {
+            names.push(look::tr_text("Automatic").to_owned());
+        }
         let mut extra = false;
         if draft.is_none() {
             for a in w.get(panel.mentioned) {
-                if people
+                if let Some(person) = people
                     .iter()
-                    .any(|person| person.name.eq_ignore_ascii_case(&a))
-                    && !names.contains(&a)
+                    .find(|person| person.name.eq_ignore_ascii_case(&a))
+                    && !portraits.iter().any(|p| p.id == person.id)
                 {
+                    portraits.push(person.clone());
                     names.push(a);
                     extra = true;
                 }
@@ -271,27 +298,24 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
             }
         }
         let said = if names.is_empty() {
-            "No Fiote will answer".to_owned()
+            look::tr_text("Add participants").to_owned()
         } else if extra {
             format!("{} this time", names.join(", "))
         } else {
             names.join(", ")
         };
-        (said, names.len())
+        (said, portraits)
     });
     w.effect(move |w| {
-        let (said, count) = w.read(summary);
+        let (said, portraits) = w.read(summary);
         let expanded = w.get(open);
         w.untrack(|w| {
-            icon::glyph(w, button, Icon::Person, 17., look::INK);
-            if count > 0 {
-                w.label(
-                    button,
-                    LayoutStyle::default(),
-                    look::text(look::SMALL, SECONDARY),
-                    &count.to_string(),
-                );
+            if portraits.is_empty() {
+                icon::glyph(w, button, Icon::Plus, 17., look::MUTED);
+            } else {
+                faces::stack(None, w, button, &portraits, 25., 18., SIDE);
             }
+            look::tip(w, button, &said, false);
             w.semantics(
                 button,
                 Semantics {
@@ -448,6 +472,7 @@ fn sidebar(p: &Rc<Panel>, w: &mut World, side: NodeIdx, draft: Option<Signal<()>
                 )
             });
             let mut group = String::new();
+            let mut adding = false;
             let mut actions = Vec::new();
             let mut restore = None;
             for a in &all {
@@ -458,6 +483,16 @@ fn sidebar(p: &Rc<Panel>, w: &mut World, side: NodeIdx, draft: Option<Signal<()>
                 if !term.is_empty() && !format!("{} {organ}", a.name).to_lowercase().contains(&term)
                 {
                     continue;
+                }
+                if rank(a) == 2 && !adding {
+                    adding = true;
+                    w.label(
+                        list,
+                        LayoutStyle::default().pad_xy(3., 5.),
+                        look::text(look::SMALL, SECONDARY),
+                        look::tr_text("Add participants"),
+                    );
+                    group.clear();
                 }
                 let new_group = match rank(a) {
                     0 => String::new(),
@@ -537,12 +572,47 @@ pub(super) fn entry(
         Visual::NONE,
     );
     if a.id == AUTO {
-        icon::glyph(w, row, Icon::Group, 18., SECONDARY);
-    } else {
-        let face = faces::of(w, row, a, 24.);
-        if a.kind != "unavailable" {
-            p.actor_link(w, face, &a.id, &a.name, a.fiote());
-        }
+        let on = mode.is_some();
+        w.label(
+            row,
+            LayoutStyle::default().w(Sizing::Fill(1.)),
+            look::text(look::BODY, SECONDARY),
+            &a.name,
+        );
+        look::label(
+            w,
+            row,
+            look::SMALL,
+            look::MUTED,
+            look::tr_text(if on { "On" } else { "Off" }),
+        );
+        let panel = p.clone();
+        look::make_button(w, row, Some(a.name.clone().into()), move |w| {
+            update(&panel, w, draft, AUTO, (!on).then_some(true))
+        });
+        w.semantics(
+            row,
+            Semantics {
+                role: Role::Button,
+                name: Some(a.name.clone().into()),
+                checked: Some(on),
+                ..Default::default()
+            },
+        );
+        look::flat_button(w, row, if on { CONTROL } else { 0 });
+        look::tip(
+            w,
+            row,
+            look::tr_text(
+                "Lince chooses which Fiote replies. Set this in Configuration → Threads.",
+            ),
+            false,
+        );
+        return row;
+    }
+    let face = faces::of(w, row, a, 26.);
+    if a.kind != "unavailable" {
+        p.actor_link(w, face, &a.id, &a.name, a.fiote());
     }
     let info = look::column(w, row, 2.);
     let label = w.label(
@@ -553,24 +623,28 @@ pub(super) fn entry(
     );
     p.actor_name(w, label, a);
     if let Some(always) = mode
-        && a.id != AUTO
-        && a.kind != "unavailable"
+        && a.fiote()
     {
         let (panel, id) = (p.clone(), a.id.clone());
         let name = if always { "Always" } else { "When mentioned" };
-        let control = w.label(
+        let control = w.node(
             info,
-            LayoutStyle::default().pad_xy(5., 3.),
-            look::text(look::STATUS, look::MUTED),
-            look::tr_text(name),
+            NodeKind::Box,
+            LayoutStyle::row()
+                .min_h(20.)
+                .gap(5.)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
         );
+        look::label(w, control, look::STATUS, look::MUTED, look::tr_text(name));
+        icon::glyph(w, control, Icon::ChevronDown, 12., look::MUTED);
         look::make_button(
             w,
             control,
             Some(format!("{name} · {}", a.name).into()),
             move |w| update(&panel, w, draft, &id, Some(!always)),
         );
-        look::menu_option(w, control, true);
+        look::field_action(w, control);
     }
     let (panel, id) = (p.clone(), a.id.clone());
     let toggle = w.node(
@@ -589,8 +663,8 @@ pub(super) fn entry(
         } else {
             Icon::Plus
         },
-        16.,
-        look::INK,
+        17.,
+        look::MUTED,
     );
     look::make_button(w, toggle, Some(a.name.clone().into()), move |w| {
         update(&panel, w, draft, &id, mode.is_none().then_some(true))
@@ -618,7 +692,13 @@ pub(super) fn entry(
         w.set_visual(
             row,
             Visual {
-                fill: look::choice_fill(mode.is_some(), over),
+                fill: if over {
+                    HOVER
+                } else if mode.is_some() {
+                    CONTROL
+                } else {
+                    0
+                },
                 radius: look::RADIUS,
                 ..Visual::NONE
             },

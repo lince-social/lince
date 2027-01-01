@@ -251,26 +251,30 @@ fn reordered(levels: &[&'static str], from: usize, to: usize) -> Option<Vec<&'st
 fn level_button(
     w: &mut World,
     row: NodeIdx,
-    mark: &str,
+    mark: Icon,
     label: String,
     defaults: Signal<Value>,
     next: Option<Vec<&'static str>>,
 ) {
     let enabled = next.is_some();
-    let n = w.label(
+    let n = w.node(
         row,
+        NodeKind::Box,
         LayoutStyle::row()
             .fixed(26., 28.)
             .align(Align::Centre, Align::Centre),
-        look::text(
-            look::LEAD,
-            if enabled {
-                look::INK
-            } else {
-                look::CONTROL_EDGE
-            },
-        ),
+        Visual::NONE,
+    );
+    lince_controls::icon::glyph(
+        w,
+        n,
         mark,
+        16.,
+        if enabled {
+            look::MUTED
+        } else {
+            look::CONTROL_EDGE
+        },
     );
     if let Some(next) = next {
         look::make_button(w, n, Some(label.clone().into()), move |w| {
@@ -281,7 +285,7 @@ fn level_button(
             n,
             Visual::NONE,
             Visual {
-                fill: look::PRESSED,
+                fill: look::SELECTED,
                 radius: look::RADIUS,
                 ..Visual::NONE
             },
@@ -323,37 +327,28 @@ fn level_rows(w: &mut World, body: NodeIdx, defaults: Signal<Value>, levels: &[&
                 row,
                 Visual {
                     fill: if here || over {
-                        look::OPTION_HOVER
+                        look::SELECTED
                     } else {
-                        look::OPTION
+                        look::HOVER
                     },
                     border: look::LINE,
-                    border_colour: if here {
-                        look::FOCUS
-                    } else {
-                        look::OPTION_HOVER
-                    },
+                    border_colour: if here { look::FOCUS } else { look::DIVIDER },
                     radius: look::RADIUS,
                     ..Visual::NONE
                 },
             );
         });
-        w.label(
-            row,
-            LayoutStyle::default(),
-            look::text(look::LEAD, SECONDARY),
-            "⠿",
-        );
+        lince_controls::icon::glyph(w, row, Icon::Grip, 14., look::MUTED);
         w.label(
             row,
             LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-            look::text(look::BODY, look::INK),
+            look::text(look::BODY, SECONDARY),
             name,
         );
         level_button(
             w,
             row,
-            "↑",
+            Icon::ChevronUp,
             format!("Move {name} up"),
             defaults,
             reordered(levels, i, i.saturating_sub(1)),
@@ -361,7 +356,7 @@ fn level_rows(w: &mut World, body: NodeIdx, defaults: Signal<Value>, levels: &[&
         level_button(
             w,
             row,
-            "↓",
+            Icon::ChevronDown,
             format!("Move {name} down"),
             defaults,
             reordered(levels, i, i + 1),
@@ -371,7 +366,7 @@ fn level_rows(w: &mut World, body: NodeIdx, defaults: Signal<Value>, levels: &[&
         level_button(
             w,
             row,
-            "×",
+            Icon::Close,
             format!("Remove {name}"),
             defaults,
             Some(removed),
@@ -416,6 +411,21 @@ fn level_rows(w: &mut World, body: NodeIdx, defaults: Signal<Value>, levels: &[&
     }
 }
 
+fn search_action(w: &mut World, button: NodeIdx) {
+    look::flat_button(w, button, look::CONTROL_FILL);
+    w.effect(move |w| {
+        w.track_theme();
+        let side = settings::parts::value_height(w, button)
+            + 4. * w.theme_of(w.rows.item[button as usize]).padding();
+        w.set_layout(
+            button,
+            LayoutStyle::row()
+                .fixed(side, side)
+                .align(Align::Centre, Align::Centre),
+        );
+    });
+}
+
 fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
     let defaults = p.defaults;
     let anchor = Rc::new(Cell::new(parent));
@@ -423,7 +433,7 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
     let b = icon_plain(
         w,
         parent,
-        Icon::Group,
+        Icon::Layers,
         look::tr_text("Group threads"),
         move |w| {
             popover(
@@ -439,38 +449,114 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
                             .w(Sizing::Fill(1.))
                             .pad_xy(12., 10.)
                             .gap(6.),
-                        popover_look(),
+                        Visual {
+                            fill: look::CONTROL_FILL,
+                            border_colour: look::DIVIDER,
+                            ..popover_look()
+                        },
                     );
-                    caption(w, body, look::tr_text("Group by"));
+                    let head = look::row(w, body, 6.);
+                    w.label(
+                        head,
+                        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                        look::text(look::BODY, SECONDARY),
+                        look::tr_text("Group by"),
+                    );
+                    let clear = icon_plain(
+                        w,
+                        head,
+                        Icon::Eraser,
+                        look::tr_text("Clear grouping"),
+                        move |w| settings::threads::set(w, defaults, "groups", json!([])),
+                    );
+                    let rows = look::column(w, body, 6.);
                     w.effect(move |w| {
                         let levels = groups(&w.get(defaults));
                         w.untrack(|w| {
-                            level_rows(w, body, defaults, &levels);
+                            if let Some(sem) = w.rows.semantics.get_mut(&clear) {
+                                sem.disabled = levels.is_empty();
+                                w.sem_dirty.insert(clear);
+                            }
+                            level_rows(w, rows, defaults, &levels);
+                            if !levels.is_empty() && levels.len() < DIMENSIONS.len() {
+                                w.node(
+                                    rows,
+                                    NodeKind::Box,
+                                    LayoutStyle::default()
+                                        .w(Sizing::Fill(1.))
+                                        .h(Sizing::Fixed(1.)),
+                                    Visual {
+                                        fill: look::DIVIDER,
+                                        ..Visual::NONE
+                                    },
+                                );
+                            }
                             for name in DIMENSIONS {
                                 if levels.contains(&name) {
                                     continue;
                                 }
-                                if name == "Organ" && levels.contains(&"Actor") {
-                                    caption(w, body, look::tr_text("Organ must precede Actor"));
-                                    continue;
-                                }
+                                let disabled = name == "Organ" && levels.contains(&"Actor");
                                 let mut next = levels.clone();
                                 next.push(name);
-                                let add = plain(
-                                    w,
-                                    body,
-                                    &format!("+ {}", look::tr_text(name)),
-                                    move |w| {
+                                let name = look::tr_text(name);
+                                let base = Visual {
+                                    fill: look::HOVER,
+                                    border: look::LINE,
+                                    border_colour: look::DIVIDER,
+                                    radius: look::RADIUS,
+                                    ..Visual::NONE
+                                };
+                                let add = w.node(
+                                    rows,
+                                    NodeKind::Box,
+                                    LayoutStyle::row()
+                                        .w(Sizing::Fill(1.))
+                                        .pad_xy(10., 7.)
+                                        .align(Align::Start, Align::Centre),
+                                    base,
+                                );
+                                let colour = if disabled {
+                                    look::CONTROL_EDGE
+                                } else {
+                                    SECONDARY
+                                };
+                                w.label(
+                                    add,
+                                    LayoutStyle::default().w(Sizing::Fill(1.)),
+                                    look::text(look::BODY, colour),
+                                    name,
+                                );
+                                lince_controls::icon::glyph(w, add, Icon::Plus, 16., colour);
+                                if disabled {
+                                    look::tip(
+                                        w,
+                                        add,
+                                        look::tr_text("Organ must precede Actor"),
+                                        false,
+                                    );
+                                } else {
+                                    look::make_button(w, add, None, move |w| {
                                         settings::threads::set(w, defaults, "groups", json!(next))
+                                    });
+                                    look::hover_visual(
+                                        w,
+                                        add,
+                                        base,
+                                        Visual {
+                                            fill: look::SELECTED,
+                                            ..base
+                                        },
+                                    );
+                                }
+                                w.semantics(
+                                    add,
+                                    Semantics {
+                                        role: Role::Button,
+                                        name: Some(format!("+ {name}").into()),
+                                        disabled,
+                                        ..Default::default()
                                     },
                                 );
-                                w.set_layout(add, look::button_layout().w(Sizing::Fill(1.)));
-                                look::menu_option(w, add, true);
-                            }
-                            if !levels.is_empty() {
-                                plain(w, body, look::tr_text("Clear grouping"), move |w| {
-                                    settings::threads::set(w, defaults, "groups", json!([]))
-                                });
                             }
                         })
                     });
@@ -481,7 +567,7 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
         },
     );
     anchor.set(b);
-    look::field_action(w, b);
+    search_action(w, b);
     w.rows.handlers.entry(b).or_default().tooltip = Some(look::tr_text("Group threads").into());
 }
 
@@ -555,14 +641,6 @@ fn search_input(w: &mut World, line: NodeIdx, name: &str, initial: &str) -> Node
     let search = look::input(w, slot, layout, look::tr_text(name), initial, 2048);
     follow_height(w, search, layout);
     w.set_visual(search, Visual::NONE);
-    placeholder(
-        w,
-        slot,
-        search,
-        look::tr_text(name),
-        look::input_text(),
-        FIELD_PAD,
-    );
     search
 }
 
@@ -588,11 +666,10 @@ fn clear_search(w: &mut World, parent: NodeIdx, field: NodeIdx) {
 }
 
 pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
-    let top = look::field_row(w, side);
-    lince_controls::icon::glyph(w, top, Icon::Search, 14., SECONDARY);
+    let top = look::row(w, side, 6.);
     let query = p.query;
     let initial = w.peek(query).unwrap_or_default().search;
-    let search = search_input(w, top, "Search", &initial);
+    let search = search(w, top, "Search", &initial);
     w.rows.handlers.entry(search).or_default().tooltip = Some("Search threads · Ctrl+F".into());
     p.search.set(search);
     if p.refocus.get() == Refocus::Search {
@@ -600,12 +677,11 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         w.set_focus(Some(search));
     }
     let panel = p.clone();
-    clear_search(w, top, search);
     grouping(p, w, top);
     let new = icon_plain(w, top, Icon::Plus, look::tr_text("New thread"), move |w| {
         panel.open_new(w)
     });
-    look::field_action(w, new);
+    search_action(w, new);
     w.rows.handlers.entry(new).or_default().tooltip =
         Some(format!("{} · Ctrl+N", look::tr_text("New thread")).into());
     w.effect(move |w| {
@@ -1180,7 +1256,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     } else {
         &others
     };
-    let faces = faces::stack(p, w, line, shown, 24., 14., SIDE);
+    let faces = faces::stack(Some(p), w, line, shown, 24., 14., SIDE);
     let words = w.node(
         line,
         NodeKind::Box,
@@ -1685,11 +1761,9 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
             _ => return,
         };
         w.untrack(|w| {
-            let line = look::field_row(w, tools);
-            lince_controls::icon::glyph(w, line, Icon::Search, 14., SECONDARY);
+            let line = look::row(w, tools, 6.);
             let initial = w.peek(filter).unwrap_or_default();
-            let search = search_input(w, line, name, &initial);
-            clear_search(w, line, search);
+            let search = search(w, line, name, &initial);
             w.effect(move |w| {
                 if let Some((query, _)) = w.field_value(search) {
                     w.set(filter, query.to_string());
@@ -1711,7 +1785,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
                     }
                     w.set(panel.drawer, false);
                 });
-                look::field_action(w, b);
+                search_action(w, b);
                 anchor.set(b);
                 if label == "Add Actor" {
                     lince_controls::popup::picker_trigger(w, b);

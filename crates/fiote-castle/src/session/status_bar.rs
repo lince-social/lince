@@ -388,9 +388,7 @@ pub(super) fn draft(
                 values.push((label, concise(&value, 20)))
             }
         }
-        let configurable = array(&status["fiotes"])
-            .iter()
-            .any(|actor| f.to.iter().any(|id| id == text(actor, "record")));
+        let configurable = !participants::fiotes(&panel, w, Some(changed)).is_empty();
         (values, f.automatic, configurable)
     });
     w.effect(move |w| {
@@ -502,6 +500,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
                 ..Visual::NONE
             },
         );
+        let panel = p.clone();
         w.effect(move |w| {
             let current = w.read(value);
             if field == Field::Plan && !current.is_empty() {
@@ -514,8 +513,19 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) -> NodeIdx {
             } else {
                 name
             };
-            w.rows.handlers.entry(button).or_default().tooltip =
-                Some(format!("{hint} · {current}").into());
+            let access = if field == Field::Directory {
+                let data = panel.data.borrow();
+                data.as_ref()
+                    .and_then(|s| conversation::project_access(&s.visible))
+                    .map(|(_, tip)| tip)
+            } else {
+                None
+            };
+            w.rows.handlers.entry(button).or_default().tooltip = Some(
+                access
+                    .unwrap_or_else(|| format!("{hint} · {current}"))
+                    .into(),
+            );
             w.semantics(
                 button,
                 Semantics {

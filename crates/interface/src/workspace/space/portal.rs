@@ -1,6 +1,6 @@
 mod opening;
 mod window;
-pub(super) use opening::{mounted, views};
+pub(super) use opening::{mounted, single_door, views};
 
 use super::*;
 use lince_sync::{Page, Panel, Request, workspace::Command};
@@ -347,7 +347,7 @@ impl Surface {
             .map(|ws| ws.pid);
         if let Some(dest) = dest {
             if e.target == "square" {
-                self.edit(w, |s| s.globe.entrances[i].target = dest.ulid());
+                self.write(w, false, |s| s.globe.entrances[i].target = dest.ulid());
             }
             if host(w, dest).is_some() && (e.arrival[0].abs() > 90. || e.arrival[1].abs() > 180.) {
                 w.set(
@@ -416,7 +416,7 @@ impl Surface {
                     if let Some(pid) = stage.and_then(|t| crate::workspace::pid_of_stage(w, t))
                         && h.data.borrow().globe.entrances.get(i) == Some(&e)
                     {
-                        h.edit(w, |s| s.globe.entrances[i].target = pid.ulid());
+                        h.write(w, false, |s| s.globe.entrances[i].target = pid.ulid());
                         if h.doors.queued.replace(false)
                             && h.data.borrow().globe.entrances[i].target == pid.ulid()
                         {

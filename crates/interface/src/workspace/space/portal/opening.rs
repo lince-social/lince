@@ -59,6 +59,9 @@ fn plaque(
                 format!("{value:.0}")
             } else {
                 format!("{value:.4}")
+                    .trim_end_matches('0')
+                    .trim_end_matches('.')
+                    .to_owned()
             };
             look::label(w, line, 11., look::MUTED, &format!("{axis} {number}"));
         }
@@ -116,6 +119,22 @@ fn aperture(f: &Frame, e: &Entrance, v: &View, [width, height]: [f32; 2]) -> Opt
         && right - left > 18.
         && bottom - top > 22.)
         .then_some([left + 3., top + 3., right - left - 6., bottom - top - 6.])
+}
+
+pub(in crate::workspace::space) fn single_door(h: &Surface, screen: [f32; 2]) -> Option<usize> {
+    let s = h.data.borrow();
+    let view = h.camera.borrow();
+    let frames = h.doors.frames.borrow();
+    let mut matches = frames.iter().filter_map(|f| {
+        let e = s.globe.entrances.get(f.index)?;
+        let centre = f.site.apply(V::Y * (0.5 * e.height));
+        if centre.length() > e.reveal.max(12.) {
+            return None;
+        }
+        aperture(f, e, &view, screen).map(|_| f.index)
+    });
+    let only = matches.next()?;
+    matches.next().is_none().then_some(only)
 }
 
 fn free(x: f32, y: f32) -> Layout {
@@ -290,6 +309,9 @@ pub(in crate::workspace::space) fn mounted(
             let span = (e.radius as f32 * 2.).min(820.);
             let dy = span / (1. + aspect * aspect).sqrt();
             let dx = dy * aspect;
+            w.untrack(|w| {
+                w.within(w.rt.root(), |w| crate::spaces::declare_pending(w, stage));
+            });
             w.portal_part(
                 inset,
                 index as u32,

@@ -473,6 +473,10 @@ impl Surface {
 
     fn edit(&self, w: &mut World, change: impl FnOnce(&mut Space)) {
         self.stop();
+        self.write(w, true, change)
+    }
+
+    fn write(&self, w: &mut World, announce: bool, change: impl FnOnce(&mut Space)) {
         let mut next = self.data.borrow().clone();
         self.authored.get().apply(&mut next.globe);
         change(&mut next);
@@ -519,7 +523,9 @@ impl Surface {
         }
         self.remember();
         self.refresh(w);
-        w.set(self.message, "Saved in this workspace".into());
+        if announce {
+            w.set(self.message, "Saved in this workspace".into());
+        }
         if let (Some(sh), Some(surfaces)) = (w.ext::<Shared>(), w.ext::<Surfaces>()) {
             portal::returns(w, &surfaces, &sh);
         }
@@ -657,6 +663,9 @@ impl Surface {
             return;
         }
         if target.is_none() {
+            if let Some(i) = portal::single_door(self, [width, height]) {
+                self.enter(w, i);
+            }
             return;
         }
         if let Some([lat, lon, alt]) = self.contact(ray) {

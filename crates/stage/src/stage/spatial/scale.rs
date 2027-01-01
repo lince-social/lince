@@ -858,13 +858,13 @@ impl Batch {
                 if !instance.texels.is_empty() {
                     let len = instance.texels.len();
                     let code: u32 = match len {
-                        524288 => 4 << 29,
+                        37636 | 9604 | 2500 | 676 => (4 << 29) | ((len.isqrt() as u32) << 21),
                         1024 => 3 << 29,
                         4096 => 2 << 29,
                         16384 => 1 << 29,
                         65536 => 0,
-                        1365 | 5461 | 21845 | 87381 | 349525 => {
-                            (5 << 29) | ((len.ilog2() / 2) << 24)
+                        513 | 2049 | 8193 | 32769 | 131073 => {
+                            (5 << 29) | (((len * 2).ilog2() / 2) << 24)
                         }
                         598 | 1622 | 5718 | 22102 | 87638 => {
                             (7 << 29) | ((((len - 256) * 4).ilog2() / 2) << 24)
@@ -1309,7 +1309,7 @@ mod tests {
             assert_ne!(batch.objects[0].lights, batch.objects[39].lights);
         }
         let mut instances = view.instances.to_vec();
-        for (i, len) in [65536, 16384, 4096, 1024, 524288].into_iter().enumerate() {
+        for (i, len) in [65536, 16384, 4096, 1024, 37636].into_iter().enumerate() {
             instances[i].texels = vec![0xffee1122; len].into();
         }
         view.instances = instances.into();
@@ -1318,7 +1318,7 @@ mod tests {
             assert_eq!(batch.objects[i].lights >> 29, i as u32);
         }
         let mut instances = view.instances.to_vec();
-        instances[0].texels = vec![0; 349525].into();
+        instances[0].texels = vec![0; 131073].into();
         instances[1].texels = vec![0; 48 * 128].into();
         instances[1].tint = 0xfeffffff;
         instances[2].texels = vec![0; 87638].into();

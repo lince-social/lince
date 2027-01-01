@@ -92,8 +92,10 @@ fn all_stops_render_within_stage_limits() {
                         .all(|i| (*i as usize) < mesh.vertices.len())
                 );
             }
-            if d.name == "Stonehenge" {
-                assert!(draw.instances.iter().any(|i| i.texels.len() == 1024 * 512));
+            if d.name == "Earth" {
+                let minimum = if size[1] > 1000 { 194 * 194 } else { 98 * 98 };
+                assert!(draw.instances.iter().any(|i| i.texels.len() >= minimum));
+                assert!(draw.instances.len() < 129);
             }
         }
     }

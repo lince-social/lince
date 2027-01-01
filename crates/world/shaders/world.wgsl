@@ -352,16 +352,34 @@ fn map_indexed(base: u32, offset: u32) -> vec3<f32> {
     return unpack4x8unorm(vertices[base + code]).rgb;
 }
 
+fn photo_sample(base: u32, n:u32, i:u32) -> vec3<f32> {
+    let light = vertices[base+(i>>2u)];
+    let y = f32((light>>((i&3u)*8u)) & 255u);
+    let pair = (i/n>>1u)*(n>>1u) + ((i%n)>>1u);
+    let word = vertices[base+n*n/4u+(pair>>1u)] >> ((pair&1u)*16u);
+    let co = f32(word & 255u)-128.0;
+    let cg = f32((word>>8u) & 255u)-128.0;
+    return clamp(vec3<f32>(y+co-cg,y+cg,y-co-cg)/255.0,vec3<f32>(0.0),vec3<f32>(1.0));
+}
+
 fn map_mip(start: u32, side: u32, level: u32, uv: vec2<f32>, indexed: bool) -> vec3<f32> {
     let n = max(1u, side >> level);
     let offset = (side*side - n*n)*4u/3u;
-    if !indexed { return map_bilinear(start+offset, vec2<u32>(n), uv).rgb; }
+    if !indexed && n==1u { return unpack4x8unorm(vertices[start+side*side/2u]).rgb; }
     let p = clamp(uv * f32(n) - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(f32(n-1u)));
     let a = vec2<u32>(p);
     let b = min(a + vec2<u32>(1u), vec2<u32>(n-1u));
     let r = offset + a.y * n;
     let s = offset + b.y * n;
     let f = fract(p);
+    if !indexed {
+        let base = start+(side*side-n*n)/2u;
+        let u = a.y*n;
+        let v = b.y*n;
+        let top = mix(photo_sample(base,n,u+a.x),photo_sample(base,n,u+b.x),f.x);
+        let bottom = mix(photo_sample(base,n,v+a.x),photo_sample(base,n,v+b.x),f.x);
+        return mix(top,bottom,f.y);
+    }
     let lo = mix(map_indexed(start,r+a.x),map_indexed(start,r+b.x),f.x);
     let hi = mix(map_indexed(start,s+a.x),map_indexed(start,s+b.x),f.x);
     return mix(lo,hi,f.y);
@@ -400,8 +418,11 @@ fn map_colour(in: WorldOut, start: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f3
             }
         }
         rgb = srgb_to_linear(total/f32(count));
+    } else if mode == 4u {
+        let size = vec2<u32>((start >> 21u) & 255u);
+        rgb = srgb_to_linear(map_bilinear(start & 0x1fffffu,size,in.uv).rgb);
     } else {
-        let size = select(vec2<u32>(256u >> mode),vec2<u32>(1024u,512u),mode==4u);
+        let size = vec2<u32>(256u >> mode);
         rgb = srgb_to_linear(map_bilinear(start & 0x1fffffffu,size,in.uv).rgb);
     }
     let regional = mix(in.colour.rgb, rgb, in.colour.a);

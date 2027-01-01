@@ -86,26 +86,8 @@ fn regional_imagery_fades_into_the_globe_at_the_limb_and_missing_coverage() {
     assert!((152..=154).contains(&r));
 }
 
-fn planet() -> &'static Arc<[u32]> {
-    static PHOTO: std::sync::OnceLock<Arc<[u32]>> = std::sync::OnceLock::new();
-    PHOTO.get_or_init(|| {
-        let image =
-            image::load_from_memory(include_bytes!("../../../../map/data/earth/blue-marble.jpg"))
-                .expect("bundled Blue Marble mosaic")
-                .into_rgb8();
-        image::imageops::resize(&image, 1024, 512, image::imageops::FilterType::Triangle)
-            .pixels()
-            .map(|p| u32::from_le_bytes([p[0], p[1], p[2], 255]))
-            .collect()
-    })
-}
-
-pub(super) fn marble(lat: f64, lon: f64) -> u32 {
-    let x = ((lon / 360. + 0.5).rem_euclid(1.) * 1024.) as usize;
-    let y = ((0.5 - lat / 180.).clamp(0., 1.) * 512.) as usize;
-    let [r, g, b, _] = planet()[y.min(511) * 1024 + x.min(1023)].to_le_bytes();
-    u32::from_be_bytes([0, r, g, b])
-}
+mod mosaic;
+pub(super) use mosaic::marble;
 
 fn backdrop_depth(clearance: f64) -> f64 {
     1. + 32_000. / clearance.max(50_000.)
@@ -762,18 +744,13 @@ fn render(
             Some(p) => overview(p.body, p.frame, unit, backdrop_depth(p.clearance)),
             None => overview(body, frame, unit, 1.),
         };
-        if !mesh.indices.is_empty()
-            && instances[0].mesh.vertices.len() + mesh.vertices.len() + planet().len().div_ceil(7)
-                < 300000
-            && instances[0].mesh.indices.len() + mesh.indices.len() < MAX_INDICES
-        {
-            instances.push(ScaleInstance {
-                texels: planet().clone(),
-                mesh: Arc::new(mesh),
-                index: u32::MAX - 1,
-                ..instances[0].clone()
-            });
-        }
+        mosaic::append(
+            &mut instances,
+            mesh,
+            [inv_x, inv_y],
+            size[1],
+            plan.is_some(),
+        );
     }
     Arc::new(ScaleView {
         atoms: None,
@@ -953,7 +930,7 @@ fn earth_mesh(
         plan.frame
             .apply(plan.body.site([p.latitude, p.longitude, y]).trans)
     };
-    let orbital = instances.iter().any(|m| m.texels.len() == 1024 * 512);
+    let orbital = instances.iter().any(|m| mosaic::is_page(m.index));
     let coverage = |c: lince_map::Coordinate| {
         let (fine, _) = super::earth::Patch::containing(c, 18);
         plan.patches
@@ -1283,7 +1260,7 @@ fn earth_mesh(
         .into_iter()
         .flat_map(|(p, t)| t.labels.iter().map(move |l| (p, l)))
         .collect::<Vec<_>>();
-    candidates.sort_by_key(|(_, l)| (l.symbol, l.road.is_road()));
+    candidates.sort_by_key(|(_, l)| l.rank);
     'label: for (parent, l) in candidates {
         if labels.len() >= 42 || vertices >= 299800 {
             break;
@@ -1306,12 +1283,12 @@ fn earth_mesh(
         let cosine = (-up.dot(p.normalize_or_zero())).max(0.);
         let metre =
             40_075_017. * c.latitude.to_radians().cos() / f64::from(1u32 << parent.z) / 256.;
-        let target = if l.symbol {
-            14.
-        } else if l.road.is_road() {
-            16.
-        } else {
-            19.
+        let target = match l.rank {
+            0 => 19.,
+            1 => 17.,
+            2 => 16.,
+            3 => 15.,
+            _ => 14.,
         };
         let pixels = (metre * focal / -p.z * target).clamp(0., target);
         if cosine * pixels < 9.0 || pixels < 12.0 {
@@ -1319,11 +1296,7 @@ fn earth_mesh(
         }
         let size = pixels * -p.z / focal;
         let em = size / metre;
-        let colour = if l.symbol {
-            map.symbol_ink()
-        } else {
-            map.theme[1]
-        } | 0xff000000;
+        let colour = map.caption_ink(l.rank);
         let halo = map.theme[0] | 0xff000000;
         let text = {
             let mut cache = map.glyphs.borrow_mut();

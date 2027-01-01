@@ -4,7 +4,7 @@ use lince_content::{
     style::{
         Dir, LayoutStyle as Layout,
         Sizing::{Fill, Fit, Fixed},
-        Visual, rgba,
+        Visual,
     },
     text::keys::keysym,
     world::{BodyHit, ShellEvent},
@@ -237,7 +237,7 @@ fn readings(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         panel,
         Layout::default(),
         13.,
-        MINT,
+        INK,
         "Spatial position",
         move |w| {
             w.get(c.generation);
@@ -334,10 +334,10 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
         NodeKind::Scroll,
         layout,
         Visual {
-            fill: rgba(12, 24, 44, 248),
+            fill: look::PANEL,
             radius: 12.,
             border: 1.,
-            border_colour: rgba(106, 148, 186, 118),
+            border_colour: look::BORDER,
             ..Visual::NONE
         },
     );
@@ -1036,6 +1036,14 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         if !text.is_empty() {
             let note = block(w, area, free(18., (height - 142.).max(0.)).pad(10.));
             look::label(w, note, 14., INK, &text);
+            if text == "Saved in this workspace" {
+                let message = c.message;
+                w.after(1_800_000_000, move |w| {
+                    if w.peek(message).as_deref() == Some("Saved in this workspace") {
+                        w.set(message, String::new());
+                    }
+                });
+            }
         }
     });
     visitor(w, area, h);

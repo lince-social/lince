@@ -16,6 +16,24 @@ pub struct Palette {
     pub nature: [u8; 4],
     pub ink: [u8; 4],
 }
+fn kind(feature: &galileo_mvt::MvtFeature) -> &str {
+    let fields = &feature.properties;
+    match fields.get("kind").or_else(|| fields.get("class")) {
+        Some(galileo_mvt::MvtValue::String(s)) => s.as_str(),
+        _ => "",
+    }
+}
+
+fn street_rank(kind: &str) -> u8 {
+    match kind {
+        "motorway" | "trunk" | "primary" => 1,
+        "secondary" | "tertiary" | "motorway_link" | "primary_link" => 2,
+        "service" | "living_street" | "pedestrian" | "busway" => 4,
+        "path" | "footway" | "steps" | "cycleway" | "track" => 5,
+        _ => 3,
+    }
+}
+
 fn color([r, g, b, a]: [u8; 4]) -> Color {
     Color::from_rgba8(r, g, b, a)
 }
@@ -78,6 +96,7 @@ pub struct Label {
     pub angle: f32,
     pub road: crate::vector::Baseline,
     pub symbol: bool,
+    pub rank: u8,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SurfaceLayers {
@@ -93,7 +112,76 @@ pub struct HeightOutline {
     pub metres: f64,
     pub path: Vec<[f32; 2]>,
 }
-type TileCell = Arc<OnceLock<Result<Arc<MvtTile>, String>>>;
+struct GroundSource {
+    data: MvtTile,
+    footprints: OnceLock<Footprints>,
+}
+
+struct Footprints {
+    cells: Vec<Vec<u32>>,
+    large: Vec<u32>,
+}
+
+impl Footprints {
+    fn index(data: &MvtTile) -> Self {
+        let mut out = Self {
+            cells: vec![Vec::new(); 256],
+            large: Vec::new(),
+        };
+        let Some(layer) = data.layers.iter().find(|l| l.name == "buildings") else {
+            return out;
+        };
+        for (i, f) in layer.features.iter().enumerate() {
+            let MvtGeometry::Polygon(polygons) = &f.geometry else {
+                out.large.push(i as u32);
+                continue;
+            };
+            let [mut l, mut t, mut r, mut b] = [15usize, 15, 0, 0];
+            for polygon in polygons.polygons() {
+                for contour in polygon.iter_contours() {
+                    for p in Contour::iter_points(contour) {
+                        let [x, y] = p
+                            .coords()
+                            .map(|v| (v * 16.).floor().clamp(0., 15.) as usize);
+                        l = l.min(x);
+                        r = r.max(x);
+                        t = t.min(y);
+                        b = b.max(y);
+                    }
+                }
+            }
+            if l > r || t > b {
+                continue;
+            }
+            if (r + 1 - l) * (b + 1 - t) > 8 {
+                out.large.push(i as u32);
+            } else {
+                for y in t..=b {
+                    for x in l..=r {
+                        out.cells[16 * y + x].push(i as u32);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn query(&self, detail: u8, q: [u32; 2]) -> Vec<u32> {
+        let span = 16usize >> detail;
+        let [x, y] = q.map(|v| v as usize * span);
+        let mut visible = self.large.clone();
+        for v in y..y + span {
+            for u in x..x + span {
+                visible.extend_from_slice(&self.cells[16 * v + u]);
+            }
+        }
+        visible.sort_unstable();
+        visible.dedup();
+        visible
+    }
+}
+
+type TileCell = Arc<OnceLock<Result<Arc<GroundSource>, String>>>;
 
 #[derive(Default)]
 pub struct GroundCache {
@@ -101,7 +189,7 @@ pub struct GroundCache {
 }
 
 impl GroundCache {
-    fn parse(&self, data: &[u8]) -> Result<Arc<MvtTile>, String> {
+    fn parse(&self, data: &[u8]) -> Result<Arc<GroundSource>, String> {
         let key = blake3::hash(data);
         let cell = {
             let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
@@ -118,7 +206,12 @@ impl GroundCache {
         cell.get_or_init(|| {
             let bytes = crate::source::normalize(data)?;
             MvtTile::decode(bytes, false)
-                .map(Arc::new)
+                .map(|data| {
+                    Arc::new(GroundSource {
+                        data,
+                        footprints: OnceLock::new(),
+                    })
+                })
                 .map_err(|e| e.to_string())
         })
         .clone()
@@ -258,7 +351,7 @@ impl Frame {
         tile: Tile,
         detail: u8,
         quadrant: [u32; 2],
-        source: &MvtTile,
+        source: &GroundSource,
         palette: Palette,
         layers: SurfaceLayers,
         density: u32,
@@ -287,7 +380,20 @@ impl Frame {
             frame.vector = Some(Default::default());
         }
         let stroke_scale = 2_f32.powi(i32::from(tile.z + detail) - 15).clamp(0.5, 8.);
-        frame.paint_features(tile, source, layers, stroke_scale, density)?;
+        let visible = (detail > 0 && !layers.hide_buildings).then(|| {
+            source
+                .footprints
+                .get_or_init(|| Footprints::index(&source.data))
+                .query(detail, quadrant)
+        });
+        frame.paint_features(
+            tile,
+            &source.data,
+            layers,
+            stroke_scale,
+            density,
+            visible.as_deref(),
+        )?;
         let pixels: Arc<[u32]> = frame
             .image
             .data()
@@ -375,7 +481,7 @@ impl Frame {
             .decoded_bytes
             .fetch_add(bytes.len() as u64, Ordering::Relaxed);
         let tile_data = MvtTile::decode(bytes, false).map_err(|e| e.to_string())?;
-        self.paint_features(tile, &tile_data, layers, stroke_scale, 1)
+        self.paint_features(tile, &tile_data, layers, stroke_scale, 1, None)
     }
 
     fn paint_features(
@@ -385,6 +491,7 @@ impl Frame {
         layers: SurfaceLayers,
         stroke_scale: f32,
         density: u32,
+        buildings: Option<&[u32]>,
     ) -> Result<(), String> {
         let transform = Transform::from_scale(density as f32, density as f32);
         let world = 256. * 2_f64.powf(self.camera.zoom);
@@ -434,13 +541,11 @@ impl Frame {
                     (from[i] as f32 + (to[i] as f32 - from[i] as f32) * weight).round() as u8
                 })
             };
-            let street = |class: &str| match class {
-                "motorway" | "trunk" | "primary" => (1.5, mix(palette.roads, palette.ink, 0.26)),
-                "secondary" | "tertiary" => (1.18, mix(palette.roads, palette.ink, 0.10)),
-                "path" | "footway" | "track" | "cycleway" | "steps" => {
-                    (0.34, mix(palette.roads, palette.land, 0.43))
-                }
-                "service" | "living_street" => (0.62, mix(palette.roads, palette.land, 0.24)),
+            let street = |rank| match rank {
+                1 => (1.68, mix(palette.roads, palette.ink, 0.29)),
+                2 => (1.25, mix(palette.roads, palette.ink, 0.13)),
+                4 => (0.63, mix(palette.roads, palette.land, 0.23)),
+                5 => (0.38, mix(palette.roads, palette.land, 0.33)),
                 _ => (1., palette.roads),
             };
             for (name, c, line) in [
@@ -469,17 +574,68 @@ impl Frame {
                 let Some(layer) = tile_data.layers.iter().find(|l| l.name == name) else {
                     continue;
                 };
-                for f in &layer.features {
-                    let (weight, c) = if matches!(name, "streets" | "bridges") {
-                        street(
-                            &f.properties
-                                .get("class")
-                                .map(ToString::to_string)
-                                .unwrap_or_default(),
-                        )
+                let mut order = Vec::new();
+                if matches!(name, "streets" | "bridges" | "street_labels") {
+                    order.extend(0..layer.features.len());
+                    order.sort_by_cached_key(|&i| {
+                        let r = street_rank(kind(&layer.features[i]));
+                        if name == "street_labels" { r } else { 6 - r }
+                    });
+                }
+                let selection = buildings.filter(|_| name == "buildings");
+                for i in 0..selection.map_or(layer.features.len(), |v| v.len()) {
+                    let index = selection
+                        .map_or_else(|| order.get(i).copied().unwrap_or(i), |v| v[i] as usize);
+                    let f = &layer.features[index];
+                    let tag = if matches!(
+                        name,
+                        "land" | "sites" | "streets" | "bridges" | "street_labels"
+                    ) {
+                        kind(f)
                     } else {
-                        (1., c)
+                        ""
                     };
+                    let rank = street_rank(tag);
+                    let (weight, mut c) = match name {
+                        "streets" | "bridges" => street(rank),
+                        "land" => (
+                            1.,
+                            match tag {
+                                "forest" | "wood" | "scrub" => {
+                                    mix(palette.nature, palette.land, 0.18)
+                                }
+                                "grass" | "meadow" | "garden" | "park" | "recreation_ground" => {
+                                    palette.nature
+                                }
+                                "farmland" | "orchard" | "vineyard" | "allotments" => {
+                                    mix(palette.land, palette.nature, 0.55)
+                                }
+                                "commercial" | "retail" | "industrial" => {
+                                    mix(palette.land, palette.roads, 0.17)
+                                }
+                                _ => mix(palette.land, palette.roads, 0.06),
+                            },
+                        ),
+                        "sites" => (
+                            1.,
+                            match tag {
+                                "sports_centre" | "pitch" | "cemetery" => {
+                                    mix(palette.nature, palette.land, 0.24)
+                                }
+                                "parking" => mix(palette.land, palette.roads, 0.22),
+                                _ => mix(palette.land, palette.roads, 0.11),
+                            },
+                        ),
+                        _ => (1., c),
+                    };
+                    if matches!(name, "streets" | "bridges")
+                        && matches!(
+                            f.properties.get("tunnel"),
+                            Some(galileo_mvt::MvtValue::Bool(true))
+                        )
+                    {
+                        c = mix(c, palette.land, 0.45);
+                    }
                     let fill = paint(c);
                     let mut path = PathBuilder::new();
                     match &f.geometry {
@@ -506,12 +662,15 @@ impl Frame {
                                         angle: 0.,
                                         road: Default::default(),
                                         symbol: name == "pois",
+                                        rank: if name == "pois" { 6 } else { 0 },
                                     });
                                 }
                             }
                         }
                         MvtGeometry::LineString(lines)
-                            if name == "street_labels" && self.labels.len() < 128 =>
+                            if name == "street_labels"
+                                && self.labels.len() < 128
+                                && (rank < 4 || self.camera.zoom >= 16.) =>
                         {
                             if let Some(value) = f.properties.get("name") {
                                 for line in lines.contours() {
@@ -536,6 +695,7 @@ impl Frame {
                                             angle,
                                             road,
                                             symbol: false,
+                                            rank,
                                         });
                                         break;
                                     }
@@ -566,7 +726,11 @@ impl Frame {
                                             m / metres_per_px as f32
                                         })
                                 } else {
-                                    line
+                                    if name == "water_lines" {
+                                        line * stroke_scale.max(0.7)
+                                    } else {
+                                        line
+                                    }
                                 };
                                 if outside(&path, stroke) {
                                     continue;
@@ -657,6 +821,53 @@ impl Frame {
         Ok(())
     }
 }
+#[test]
+fn a_street_patch_uses_the_same_building_shapes_as_the_whole_tile() {
+    let tile = Tile {
+        z: 14,
+        x: 5863,
+        y: 9626,
+    };
+    let cache = GroundCache::default();
+    let source = cache
+        .parse(crate::samples::earth("osm", tile).unwrap())
+        .unwrap();
+    let palette = Palette {
+        water: [22, 65, 117, 255],
+        land: [16, 20, 21, 255],
+        roads: [90, 100, 120, 255],
+        nature: [31, 60, 45, 255],
+        ink: [242, 242, 255, 255],
+    };
+    let layers = SurfaceLayers {
+        tagged_heights: true,
+        ..Default::default()
+    };
+    let q = [8, 9];
+    let indexed = Frame::from_ground(tile, 4, q, &source, palette, layers, 1).unwrap();
+    let n = source
+        .data
+        .layers
+        .iter()
+        .find(|layer| layer.name == "buildings")
+        .unwrap()
+        .features
+        .len();
+    let nearby = source.footprints.get().unwrap().query(4, q);
+    assert!(!nearby.is_empty() && nearby.len() < n / 10);
+    let all = GroundSource {
+        data: source.data.clone(),
+        footprints: OnceLock::from(Footprints {
+            cells: vec![Vec::new(); 256],
+            large: (0..n as u32).collect(),
+        }),
+    };
+    let flat = Frame::from_ground(tile, 4, q, &all, palette, layers, 1).unwrap();
+    assert!(indexed.pixels == flat.pixels);
+    assert_eq!(indexed.outlines.len(), flat.outlines.len());
+    assert_eq!(indexed.mesh.indices, flat.mesh.indices);
+}
+
 impl Drop for Frame {
     fn drop(&mut self) {
         self.stats.alive.store(false, Ordering::Relaxed);

@@ -480,6 +480,7 @@ mod tests {
                 road,
                 angle,
                 symbol: false,
+                rank: 3,
             };
             assert!((at[0] - 100.).abs() < 0.001 && (at[1] - 70.).abs() < 0.001);
             assert!(label.road.fits(75.));

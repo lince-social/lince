@@ -364,6 +364,42 @@ fn shrink(source: &[u32]) -> Arc<[u32]> {
     result.into()
 }
 
+fn brightness(pixel: u32) -> u8 {
+    let [r, g, b, _] = pixel.to_le_bytes().map(u16::from);
+    ((r + 2 * g + b + 2) >> 2) as u8
+}
+
+fn chroma(pixel: u32) -> u16 {
+    let [r, g, b, _] = pixel.to_le_bytes().map(i32::from);
+    let co = (r - b + 257) >> 1;
+    let cg = (2 * g - r - b + 514) >> 2;
+    u16::from_le_bytes([co.min(255) as u8, cg.min(255) as u8])
+}
+
+fn photo_pages(levels: &[Arc<[u32]>]) -> Vec<Arc<[u32]>> {
+    let mut packed = Vec::with_capacity(levels[0].len() / 2 + 1);
+    let mut starts = Vec::new();
+    for pair in levels.windows(2) {
+        if pair[0].len() >= 1024 {
+            starts.push(packed.len());
+        }
+        packed.extend(
+            pair[0]
+                .chunks_exact(4)
+                .map(|pixels| u32::from_le_bytes(std::array::from_fn(|i| brightness(pixels[i])))),
+        );
+        packed.extend(pair[1].chunks(2).map(|pixels| {
+            u32::from(chroma(pixels[0]))
+                | (pixels.get(1).map_or(0, |&p| u32::from(chroma(p))) << 16)
+        }));
+    }
+    packed.push(levels.last().unwrap()[0]);
+    starts
+        .into_iter()
+        .map(|i| Arc::from(&packed[i..]))
+        .collect()
+}
+
 fn indexed_pages(levels: &[Arc<[u32]>]) -> Vec<Arc<[u32]>> {
     let bucket =
         |p: u32| (((p & 0xf8) << 7) | ((p & 0xf800) >> 6) | ((p & 0xf80000) >> 19)) as usize;
@@ -466,20 +502,11 @@ impl Data {
                 }
                 pixels = shrink(&pixels);
             }
-            if matches!(key.0, Kind::City(_)) {
-                data.pages = indexed_pages(&levels);
-                return Ok(data);
-            }
-            for (i, base) in levels.iter().enumerate() {
-                if base.len() < 1024 {
-                    break;
-                }
-                let mut page = Vec::with_capacity(base.len() * 4 / 3);
-                for level in &levels[i..] {
-                    page.extend_from_slice(level);
-                }
-                data.pages.push(page.into());
-            }
+            data.pages = if matches!(key.0, Kind::City(_)) {
+                indexed_pages(&levels)
+            } else {
+                photo_pages(&levels)
+            };
         }
         Ok(data)
     }
@@ -934,8 +961,20 @@ impl Map {
         super::render::marble(c.latitude, c.longitude)
     }
 
-    pub fn symbol_ink(&self) -> u32 {
-        self.style.base[2]
+    pub fn caption_ink(&self, rank: u8) -> u32 {
+        let [ground, ink, accent] = self.style.base.map(u32::to_le_bytes);
+        let (tint, weight) = match rank {
+            0 => (ground, 3),
+            1 | 2 => (ground, 7),
+            6 => (accent, 46),
+            _ => (ground, 14),
+        };
+        let mut colour = [255u8; 4];
+        for i in 0..3 {
+            colour[i] =
+                ((u32::from(ink[i]) * (100 - weight) + u32::from(tint[i]) * weight) / 100) as u8;
+        }
+        u32::from_le_bytes(colour)
     }
 
     pub fn building_ink(&self) -> u32 {
@@ -1068,7 +1107,7 @@ impl Map {
                     }
                 }
                 want(Kind::Photo, 12);
-                if (!city || both) && p.z > 12 && i < 16 {
+                if (!city || both) && p.z > 12 {
                     let limit =
                         p.z.min(MAX_PHOTO_ZOOM)
                             .min(self.source_max.map_or(MAX_PHOTO_ZOOM, photo_limit));
@@ -1433,9 +1472,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(data.pages.len(), 5);
-        assert_eq!(data.pages[0].len(), 349525);
-        assert_eq!(&data.pages[0][512 * 512..], data.pages[1].as_ref());
-        assert_eq!(&data.pages[1][..256 * 256], data.pixels.as_ref());
+        assert_eq!(
+            data.pages.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [131073, 32769, 8193, 2049, 513]
+        );
+        assert_eq!(&data.pages[0][512 * 512 * 3 / 8..], data.pages[1].as_ref());
+        for (i, &p) in data.pixels.iter().enumerate() {
+            assert_eq!(data.pages[1][i / 4].to_le_bytes()[i % 4], brightness(p));
+            let encoded = data.pages[0][512 * 512 / 4 + i / 2] >> ((i % 2) * 16);
+            assert_eq!(encoded as u16, chroma(p));
+            let [co, cg] = chroma(p).to_le_bytes().map(|v| i32::from(v) - 128);
+            let y = i32::from(brightness(p));
+            for (v, c) in [y + co - cg, y + cg, y - co - cg]
+                .into_iter()
+                .zip(p.to_le_bytes())
+            {
+                assert!((v - i32::from(c)).abs() <= 2);
+            }
+        }
     }
 
     #[test]

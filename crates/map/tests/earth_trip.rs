@@ -8,6 +8,50 @@ use lince_map::{
 use std::{collections::HashMap, time::Instant};
 
 #[test]
+fn porto_alegre_uses_local_road_classes_and_names_at_both_densities() {
+    let tile = Tile {
+        z: 14,
+        x: 5863,
+        y: 9626,
+    };
+    let parsed = GroundCache::default();
+    let palette = Palette {
+        water: [38, 76, 104, 255],
+        land: [18, 18, 22, 255],
+        ink: [250, 250, 255, 255],
+        nature: [39, 66, 57, 255],
+        roads: [97, 110, 129, 255],
+    };
+    let mut labels = None;
+    for density in [1, 2] {
+        let g = parsed
+            .scaled_ground(
+                tile,
+                0,
+                [0, 0],
+                samples::earth("osm", tile).unwrap(),
+                palette,
+                SurfaceLayers::default(),
+                density,
+            )
+            .unwrap();
+        assert_eq!(g.pixels.len(), (256 * density as usize).pow(2));
+        let streets: Vec<_> = g
+            .labels
+            .iter()
+            .filter(|l| l.road.is_road())
+            .map(|l| (l.name.clone(), l.at, l.rank))
+            .collect();
+        assert!(streets.iter().any(|l| l.2 <= 2));
+        assert!(streets.iter().all(|l| l.2 < 4));
+        if let Some(previous) = labels {
+            assert_eq!(streets, previous);
+        }
+        labels = Some(streets);
+    }
+}
+
+#[test]
 fn city_round_trips_keep_the_same_ground_detail_after_warmup() {
     let palette = Palette {
         water: [20, 74, 137, 255],

@@ -135,7 +135,10 @@ pub(super) fn mount(
                             root,
                             panel.item,
                             who.clone(),
-                            Workspace::itineraries(row),
+                            Workspace::itineraries(row)
+                                .into_iter()
+                                .map(|(stops, tracking)| lince_component_hosts::Journey { stops, tracking })
+                                .collect(),
                         );
                     }
                     let records = Workspace::records(row);

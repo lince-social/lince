@@ -22,7 +22,7 @@ In a regular 3D workspace, use a Position Area's **Destination** field. Enter `w
 
 ## Show a delivery
 
-In a Transfer with transport promises, choose a promise and enable **In dashboard**, **On Earth** or both. **Locate on Earth** takes you to the first available stop. **Follow** follows a current precise live fix. **Route via configured provider** shares the ordered coordinates with the configured router. The command requires one unambiguous precise point per stop. The projection belongs to the open panel.
+In a Transfer with transport promises, choose a promise and enable **In dashboard**, **On Earth** or both. **Locate on Earth** takes you to the first available stop. **Follow** requests a current precise fix for the selected promise’s record, falling back to its party or the transfer when a record ID is missing. Turn it off to end that subscription. Stop addresses stay separate. **Route via configured provider** shares the ordered coordinates with the configured router. The command requires one unambiguous precise point per stop. The projection belongs to the open panel.
 
 ## Tour and saved views
 

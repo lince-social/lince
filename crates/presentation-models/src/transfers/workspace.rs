@@ -96,7 +96,7 @@ impl Workspace {
             .collect()
     }
 
-    pub fn itineraries(row: &Value) -> Vec<Vec<String>> {
+    pub fn itineraries(row: &Value) -> Vec<(Vec<String>, Option<String>)> {
         array(row, "promises")
             .iter()
             .filter_map(|promise| {
@@ -109,7 +109,7 @@ impl Workspace {
                     Value::Array(a) if a.len() <= 64 => a.as_slice(),
                     _ => return None,
                 };
-                std::iter::once(&t["origin"])
+                let stops = std::iter::once(&t["origin"])
                     .chain(via)
                     .chain(std::iter::once(&t["destination"]))
                     .map(|v| {
@@ -117,7 +117,13 @@ impl Workspace {
                             .filter(|r| nucleus::valid_uid(r, "r"))
                             .map(str::to_owned)
                     })
-                    .collect()
+                    .collect::<Option<Vec<_>>>()?;
+                let tracking = [&promise["record"], &promise["party"], &row["uid"]]
+                    .into_iter()
+                    .filter_map(Value::as_str)
+                    .find(|r| nucleus::valid_uid(r, "r"))
+                    .map(str::to_owned);
+                Some((stops, tracking))
             })
             .collect()
     }
@@ -205,15 +211,19 @@ mod tests {
     fn itinerary_preserves_visits_and_never_shortcuts_hidden_stops() {
         let a = nucleus::new_uid("r");
         let b = nucleus::new_uid("r");
+        let carrier = nucleus::new_uid("r");
         let row = json!({"promises":[
-            {"transport":{"origin":a,"via":[b],"destination":a}},
+            {"record":carrier,"transport":{"origin":a,"via":[b],"destination":a}},
             {"disclosed":{"location":false},"transport":{"origin":a,"destination":b}},
             {"transport":{"origin":a,"via":[null],"destination":b}},
             {"transport":{"origin":b,"destination":a}}
         ]});
         assert_eq!(
             Workspace::itineraries(&row),
-            vec![vec![a.clone(), b.clone(), a.clone()], vec![b, a]]
+            vec![
+                (vec![a.clone(), b.clone(), a.clone()], Some(carrier)),
+                (vec![b, a], None)
+            ]
         );
     }
 

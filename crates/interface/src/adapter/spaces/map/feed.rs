@@ -221,7 +221,9 @@ pub(super) async fn watch(engine: Arc<engine::Engine>, scope: Scope, ctx: RunCtx
     tokio::time::sleep(Duration::from_millis(150)).await;
     loop {
         let mut page = names(&engine, &scope).await?;
-        post(&ctx, &page);
+        if scope.saved || !scope.live {
+            post(&ctx, &page);
+        }
         let mut records = Vec::new();
         let mut seen = HashSet::new();
         for uid in scope

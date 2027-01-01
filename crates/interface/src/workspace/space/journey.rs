@@ -1,4 +1,5 @@
 use super::*;
+use lince_component_hosts::Journey;
 use lince_content::{
     image::ImageFit,
     rows::{NodeIdx, NodeKind},
@@ -55,7 +56,7 @@ fn project(w: &mut World, item: ItemId, overlay: Option<Overlay>) {
     }
 }
 
-fn mount(w: &mut World, root: NodeIdx, item: ItemId, person: String, legs: Vec<Vec<String>>) {
+fn mount(w: &mut World, root: NodeIdx, item: ItemId, person: String, legs: Vec<Journey>) {
     if legs.is_empty() {
         look::label(
             w,
@@ -75,57 +76,18 @@ fn mount(w: &mut World, root: NodeIdx, item: ItemId, person: String, legs: Vec<V
         }
     }
     w.effect(move |w| {
-        let records = legs[w.get(selected)].clone();
-        w.untrack(|w| watch(w, root, item, person.clone(), records));
+        let journey = legs[w.get(selected)].clone();
+        w.untrack(|w| watch(w, root, item, person.clone(), journey));
     });
 }
 
-fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, records: Vec<String>) {
-    let dashboard = w.signal(false);
-    let globe = w.signal(false);
-    let follow = w.signal(false);
-    let row = look::row(w, root, 5.);
-    for (label, sig) in [
-        ("In dashboard", dashboard),
-        ("On Earth", globe),
-        ("Follow", follow),
-    ] {
-        look::button(w, row, label, move |w| {
-            let on = !w.peek(sig).unwrap_or(false);
-            w.set(sig, on);
-            if sig.id == follow.id && on {
-                w.set(globe, true)
-            }
-            if sig.id == globe.id && !on {
-                w.set(follow, false)
-            }
-        });
-    }
-    let request = Task::Feed(Scope {
-        person,
-        records: records.clone(),
-        live: true,
-        saved: true,
-        query: None,
-        after: None,
-        authority: None,
-        invitation: None,
-        bounds: Bounds {
-            west: -180.,
-            south: -90.,
-            east: 180.,
-            north: 90.,
-        },
-    });
-    let Ok(json) = serde_json::to_string(&request) else {
-        return;
+fn feed(w: &mut World, item: ItemId, scope: Scope) -> Signal<Arc<Page>> {
+    let page = w.signal(Arc::new(Page::default()));
+    let Ok(json) = serde_json::to_string(&Task::Feed(scope)) else {
+        return page;
     };
     let id = w.run(Some(item), None, &format!("{VIEW}{json}"));
-    let page = w.signal(Arc::new(Page::default()));
-    w.on_cleanup(move |w| {
-        w.forget_run(id);
-        project(w, item, None);
-    });
+    w.on_cleanup(move |w| w.forget_run(id));
     w.effect(move |w| {
         let state = w.run_state(id);
         let p = state
@@ -139,6 +101,64 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, records: Ve
             .unwrap_or_default();
         w.set(page, p);
     });
+    page
+}
+
+fn precise_fix(page: &Page, record: &str, now: Instant) -> Option<(Coordinate, Instant)> {
+    let mut candidates = page
+        .markers
+        .iter()
+        .filter(|m| m.live && m.record == record && m.until.is_some_and(|t| t > now));
+    let m = candidates.next()?;
+    (m.radius.is_none() && candidates.next().is_none()).then_some((m.point, m.until?))
+}
+
+fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, journey: Journey) {
+    let Journey {
+        stops: records,
+        tracking,
+    } = journey;
+    let dashboard = w.signal(false);
+    let globe = w.signal(false);
+    let follow = w.signal(false);
+    let row = look::row(w, root, 5.);
+    for (label, sig) in [
+        ("In dashboard", dashboard),
+        ("On Earth", globe),
+        ("Follow", follow),
+    ] {
+        if sig.id == follow.id && tracking.is_none() {
+            continue;
+        }
+        look::button(w, row, label, move |w| {
+            let on = !w.peek(sig).unwrap_or(false);
+            w.set(sig, on);
+            if sig.id == follow.id && on {
+                w.set(globe, true)
+            }
+            if sig.id == globe.id && !on {
+                w.set(follow, false)
+            }
+        });
+    }
+    let mut scope = Scope {
+        person,
+        records: records.clone(),
+        live: false,
+        saved: true,
+        query: None,
+        after: None,
+        authority: None,
+        invitation: None,
+        bounds: Bounds {
+            west: -180.,
+            south: -90.,
+            east: 180.,
+            north: 90.,
+        },
+    };
+    w.on_cleanup(move |w| project(w, item, None));
+    let page = feed(w, item, scope.clone());
     let saved = w.memo(move |w| {
         let p = w.get(page);
         records
@@ -151,22 +171,31 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, records: Ve
             .collect::<Vec<_>>()
     });
     let live = w.signal(None::<(Coordinate, Instant)>);
-    w.effect(move |w| {
-        let p = w.get(page);
-        let fix = p.markers.iter().find_map(|m| {
-            let until = m.until?;
-            (m.live && m.radius.is_none() && until > Instant::now()).then_some((m.point, until))
-        });
-        w.set(live, fix);
-        if let Some((_, until)) = fix {
-            let delay = until.saturating_duration_since(Instant::now()).as_nanos() as u64;
-            w.after(delay, move |w| {
-                if w.peek(live) == Some(fix) {
-                    w.set(live, None);
+    if let Some(record) = tracking {
+        scope.live = true;
+        scope.saved = false;
+        scope.records = vec![record.clone()];
+        w.effect(move |w| {
+            w.set(live, None);
+            if !w.get(follow) {
+                return;
+            }
+            let page = feed(w, item, scope.clone());
+            let record = record.clone();
+            w.effect(move |w| {
+                let fix = precise_fix(&w.get(page), &record, Instant::now());
+                w.set(live, fix);
+                if let Some((_, until)) = fix {
+                    let delay = until.saturating_duration_since(Instant::now()).as_nanos() as u64;
+                    w.after(delay, move |w| {
+                        if w.peek(live) == Some(fix) {
+                            w.set(live, None);
+                        }
+                    });
                 }
             });
-        }
-    });
+        });
+    }
     w.effect(move |w| {
         let stops = w.read(saved);
         let complete = stops.iter().copied().collect::<Option<Vec<_>>>();
@@ -259,6 +288,21 @@ fn watch(w: &mut World, root: NodeIdx, item: ItemId, person: String, records: Ve
                 if on { "on" } else { "off" }
             );
             look::label(w, root, 13., ink, &state);
+            if track {
+                look::label(
+                    w,
+                    root,
+                    13.,
+                    ink,
+                    if overlay.live.is_some() {
+                        "Following live location"
+                    } else {
+                        "Following · waiting for a precise live location"
+                    },
+                );
+            } else {
+                last.set(None);
+            }
             if on && earth(w).is_none() {
                 look::label(w, root, 13., ink, "Open a Scale workspace first");
             }
@@ -397,6 +441,38 @@ fn dashboard_map(w: &mut World, root: NodeIdx, item: ItemId, o: &Overlay) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_unique_precise_unexpired_fix_from_the_chosen_record_can_move_the_camera() {
+        use lince_spaces::map::feed::Marker;
+        let now = Instant::now();
+        let until = now + std::time::Duration::from_secs(5);
+        let point = Coordinate {
+            latitude: -30.,
+            longitude: -51.,
+        };
+        let marker = Marker {
+            record: "vehicle".into(),
+            point,
+            radius: None,
+            live: true,
+            until: Some(until),
+        };
+        let mut page = Page::default();
+        page.markers.push(Marker {
+            record: "destination".into(),
+            ..marker.clone()
+        });
+        assert_eq!(precise_fix(&page, "vehicle", now), None);
+        page.markers.push(marker.clone());
+        assert_eq!(precise_fix(&page, "vehicle", now), Some((point, until)));
+        assert_eq!(precise_fix(&page, "vehicle", until), None);
+        page.markers.push(marker);
+        assert_eq!(precise_fix(&page, "vehicle", now), None);
+        page.markers.pop();
+        page.markers[1].radius = Some(500);
+        assert_eq!(precise_fix(&page, "vehicle", now), None);
+    }
+
     #[test]
     fn dashboard_frames_both_sides_of_the_dateline() {
         let points = [179.98, -179.98].map(|longitude| Coordinate {

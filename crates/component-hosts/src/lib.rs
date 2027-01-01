@@ -358,7 +358,12 @@ pub struct MapTarget {
     pub authority: Option<String>,
     pub invitation: Option<String>,
 }
-pub struct JourneyMap(pub Rc<dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId, String, Vec<Vec<String>>)>);
+#[derive(Clone)]
+pub struct Journey {
+    pub stops: Vec<String>,
+    pub tracking: Option<String>,
+}
+pub struct JourneyMap(pub Rc<dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId, String, Vec<Journey>)>);
 pub struct OpenMap(pub Rc<dyn Fn(&mut World, MapTarget)>);
 
 pub type ForMediaPreview = dyn Fn(&mut World, lince_content::vocab::ItemId, NodeIdx, &str);

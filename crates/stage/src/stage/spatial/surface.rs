@@ -215,6 +215,7 @@ impl<H: Host> Stage<H> {
             return;
         };
         let views = self.canvases_of(workspace);
+        let mut settle = true;
         if let Some(frame) = surface {
             let p = frame.pose;
             if frame.view.instances.len() > scale::CAP[2] as usize
@@ -238,6 +239,7 @@ impl<H: Host> Stage<H> {
             if !views.iter().any(|&v| self.is_spatial(v)) {
                 return;
             }
+            settle = !seek && !first;
             self.gfx.want_world_pipelines();
             let layers = &mut self.spatial.scale;
             if layers.gpu.is_none()
@@ -278,7 +280,7 @@ impl<H: Host> Stage<H> {
             if let Some(sv) = self.spatial.view_mut(vi) {
                 sv.layer_shows = None;
                 sv.over_shows = None;
-                sv.ctl.settle = true;
+                sv.ctl.settle = settle;
             }
             self.damage_output(self.shell.views[vi as usize].output as usize);
         }

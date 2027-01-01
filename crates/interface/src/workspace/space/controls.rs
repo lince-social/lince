@@ -666,10 +666,14 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
         let focal = height as f64 * 0.5 / (v.fov.to_radians() * 0.5).tan();
         let x = width * 0.5 - (p.x * focal / p.z) as f32;
         let y = height * 0.5 + (p.y * focal / p.z) as f32;
-        if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) {
+        let foot = f.site.trans;
+        let bottom = height * 0.5 + (foot.y * focal / foot.z.min(-0.05)) as f32;
+        if !(0.0..=width).contains(&x) || y.min(bottom) > height || y.max(bottom) < 0. {
             continue;
         }
-        let tag = block(w, parent, free(x - 65., y.max(12.)).pad(5.));
+        let left = (x - 65.).clamp(0., (width - 150.).max(0.));
+        let top = y.clamp(12., (height - 68.).max(12.));
+        let tag = block(w, parent, free(left, top).pad(5.));
         let i = f.index;
         let [x, y, z] = e.arrival;
         if f.shapes.is_some() || e.organ.is_empty() {
@@ -1658,7 +1662,7 @@ fn visitor(w: &mut World, area: NodeIdx, h: &Rc<Surface>) {
             free(0., 0.).w(Fill(1.)).h(Fill(1.)).gap(6.).pad(22.).clip(),
         );
         let row = look::row(w, panel, 8.);
-        button(w, row, "Return to Scale", &h, |h, w| {
+        button(w, row, "Return to Earth", &h, |h, w| {
             w.set(h.visiting, None)
         });
         look::label(w, row, 15., MINT, &format!("{}  ·  {}", e.name, e.organ));

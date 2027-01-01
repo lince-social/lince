@@ -144,12 +144,23 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
     }
 }
 
-fn through(e: &Entrance, from: V, to: V) -> bool {
+fn crossing_time(e: &Entrance, from: V, to: V) -> Option<f64> {
     if !((from.z > 0. && to.z <= 0.) || (e.two_sided && from.z < 0. && to.z >= 0.)) {
-        return false;
+        return None;
     }
-    let hit = from.lerp(to, from.z / (from.z - to.z));
-    hit.x.abs() <= 0.5 * e.width && (0.0..=e.height).contains(&hit.y)
+    let t = from.z / (from.z - to.z);
+    let hit = from.lerp(to, t);
+    (hit.x.abs() <= 0.5 * e.width && (0.0..=e.height).contains(&hit.y)).then_some(t)
+}
+
+fn through(e: &Entrance, from: V, to: V) -> bool {
+    crossing_time(e, from, to).is_some()
+}
+
+fn first_contact(contacts: impl Iterator<Item = (usize, f64)>) -> Option<usize> {
+    contacts
+        .min_by(|(a, x), (b, y)| x.total_cmp(y).then_with(|| a.cmp(b)))
+        .map(|pair| pair.0)
 }
 
 fn inside(e: &Entrance, [x, y, w, h]: [f64; 4]) -> bool {
@@ -195,7 +206,7 @@ impl Surface {
         let data = self.data.borrow();
         let n = data.nodes.iter().find(|n| !n.land.is_empty())?;
         let body = Ellipsoid(V::from_array(n.size) * 0.5);
-        let [lat, lon, _] = body.geographic(self.site(e, body).apply(V::new(0., 1.68, 4.)));
+        let [lat, lon, _] = body.geographic(self.site(e, body).apply(V::new(0., 1.68, 6.)));
         let [a, b] = data.globe.floor_origin;
         let [x, y] = earth::metres(lat, lon, a, b);
         Some([x * 100., y * 100., self.height(lat, lon) * 100. + 168.])
@@ -278,10 +289,14 @@ impl Surface {
                 self.doors.rearm.set(inside);
                 return;
             }
-            s.globe.entrances.iter().position(|e| {
+            let start = navigation::eye(before);
+            first_contact(s.globe.entrances.iter().enumerate().filter_map(|(i, e)| {
+                if e.manual_only {
+                    return None;
+                }
                 let inv = g.frame.compose(&self.site(e, g.body)).inverse();
-                !e.manual_only && through(e, inv.apply(navigation::eye(before)), inv.apply(now))
-            })
+                crossing_time(e, inv.apply(start), inv.apply(now)).map(|t| (i, t))
+            }))
         };
         if let Some(i) = crossed {
             self.seek.set(true);
@@ -294,18 +309,12 @@ impl Surface {
 
     pub(super) fn hit_door(&self, ray: V) -> Option<usize> {
         let s = self.data.borrow();
-        self.doors
-            .frames
-            .borrow()
-            .iter()
-            .filter_map(|f| {
-                let e = s.globe.entrances.get(f.index)?;
-                let inv = f.site.inverse();
-                through(e, inv.trans, inv.apply(ray * e.reveal.max(8.)))
-                    .then_some((f.index, inv.trans.length()))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
+        first_contact(self.doors.frames.borrow().iter().filter_map(|f| {
+            let e = s.globe.entrances.get(f.index)?;
+            let inv = f.site.inverse();
+            let range = e.reveal.max(8.);
+            crossing_time(e, inv.trans, inv.apply(ray * range)).map(|t| (f.index, t * range))
+        }))
     }
 
     pub(super) fn enter(self: &Rc<Self>, w: &mut World, i: usize) {
@@ -563,6 +572,10 @@ mod tests {
             radius: 10.,
             heading: 0.,
         };
+        let contacts = [25., 5., 5.].into_iter().enumerate().filter_map(|(i, d)| {
+            crossing_time(&door, V::new(0., 1.68, d), V::new(0., 1.68, d - 30.)).map(|t| (i, t))
+        });
+        assert_eq!(first_contact(contacts), Some(1));
         assert!(through(&door, V::new(0., 1.68, 5.), V::new(0., 1.68, -25.)));
         assert!(!through(&door, V::new(2., 1., 1.), V::new(2., 1., -1.)));
         assert!(!through(&door, V::new(0., 4., 1.), V::new(0., 4., -1.)));

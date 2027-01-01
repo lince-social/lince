@@ -253,7 +253,7 @@ impl Surface {
                 view,
                 pose: p,
                 alignment: self.alignment.get(),
-                seek: self.seek.replace(false),
+                seek: self.seek.replace(false) || self.moving.get(),
                 revision,
                 pitch,
                 samples: samples.into(),

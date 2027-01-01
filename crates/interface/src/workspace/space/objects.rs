@@ -26,7 +26,7 @@ fn shape(name: &str, at: [f64; 3], size: [f64; 3], mode: Mode) -> BodyDef {
             friction: 0.65,
             restitution: 0.28,
         },
-        mass: Mass::solid_box(size, 100., "Scale local fixture".into()),
+        mass: Mass::solid_box(size, 100., "Earth local fixture".into()),
     }
 }
 

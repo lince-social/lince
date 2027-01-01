@@ -2426,7 +2426,7 @@ impl Host {
                 context_path: Some(context_path),
                 source_message,
                 usage_path: Some(usage_path),
-                live: Some(host.streams.writer(&thread, &reply)),
+                live: Some(host.streams.writer(&thread, &reply, &run.1)),
                 meter: Some(host.meter(&slot)),
                 writer: &native,
                 message: &reply,

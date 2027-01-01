@@ -273,15 +273,8 @@ fn label(p: &Panel, w: &mut World, field: Field, now: u64, estimate: &mut u64) -
         Field::Activity => state(s, &p.thread.borrow()).into(),
         Field::Speed => {
             let live = w.get(p.replies);
-            let mut replying = array(&s["participants"])
-                .iter()
-                .filter(|a| a["replying"] == true || a["activity"] == "working");
-            let speaker = replying.next();
-            let scoped = speaker.map_or(s["recipients"].is_null(), |a| {
-                text(a, "id") == active(s) && replying.next().is_none()
-            });
-            if scoped && live.len() == 1 {
-                *estimate = live[0].2.unwrap_or_default();
+            if let Some((_, _, rate, _)) = live.iter().find(|(_, _, _, fiote)| fiote == active(s)) {
+                *estimate = rate.unwrap_or_default();
                 if *estimate > 0 {
                     return format!("≈{estimate} t/s");
                 }
@@ -1156,7 +1149,10 @@ mod tests {
         assert!(stage.find(Role::Button, "Tokens per second").is_some());
         stage.w().set(
             panel.replies,
-            Rc::new(vec![("msg".into(), "draft".into(), Some(13))]),
+            Rc::new(vec![
+                ("other".into(), "another".into(), Some(42), "review".into()),
+                ("msg".into(), "draft".into(), Some(13), "design".into()),
+            ]),
         );
         stage.pump();
         let speed = stage.find(Role::Button, "Tokens per second").unwrap();

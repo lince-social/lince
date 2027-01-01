@@ -8,6 +8,7 @@ type Channel = watch::Sender<HashMap<String, Draft>>;
 pub(super) struct Streams(SyncMutex<HashMap<String, Weak<Channel>>>);
 
 struct Draft {
+    fiote: String,
     message: String,
     body: String,
     offset: usize,
@@ -27,13 +28,20 @@ impl Replies {
         let _ = self.changes.changed().await;
     }
 
-    pub fn snapshot(&self) -> Vec<(String, Arc<str>, Option<u64>)> {
+    pub fn snapshot(&self) -> Vec<(String, Arc<str>, Option<u64>, String)> {
         self.channel
             .borrow()
             .values()
             .filter_map(|draft| {
                 let body = draft.body.get(draft.offset..)?;
-                (!body.is_empty()).then(|| (draft.message.clone(), Arc::from(body), draft.rate))
+                (!body.is_empty()).then(|| {
+                    (
+                        draft.message.clone(),
+                        Arc::from(body),
+                        draft.rate,
+                        draft.fiote.clone(),
+                    )
+                })
             })
             .collect()
     }
@@ -61,15 +69,17 @@ impl Streams {
         channel
     }
 
-    pub(super) fn writer(&self, thread: &str, root: &str) -> Writer {
+    pub(super) fn writer(&self, thread: &str, root: &str, fiote: &str) -> Writer {
         Writer {
             channel: self.channel(thread),
             root: root.into(),
+            fiote: fiote.into(),
         }
     }
 }
 
 pub(super) struct Writer {
+    fiote: String,
     channel: Arc<Channel>,
     root: String,
 }
@@ -88,6 +98,7 @@ impl Writer {
             } else {
                 drafts.entry(self.root.clone()).or_insert_with(|| Draft {
                     message: self.root.clone(),
+                    fiote: self.fiote.clone(),
                     body: String::new(),
                     offset: 0,
                     first: Instant::now(),
@@ -144,7 +155,7 @@ mod tests {
     #[tokio::test]
     async fn streams_are_per_thread_follow_acp_segments_and_drop_with_the_turn() {
         let streams = Streams::default();
-        let writer = streams.writer("first", "one");
+        let writer = streams.writer("first", "one", "a");
         let channel = streams.channel("first");
         let feed = Replies {
             changes: channel.subscribe(),
@@ -158,10 +169,11 @@ mod tests {
         writer.segment("two", "café\n\n".len());
         assert_eq!(
             feed.snapshot(),
-            vec![("two".into(), Arc::from("next!"), None)]
+            vec![("two".into(), Arc::from("next!"), None, "a".into())]
         );
-        let other = streams.writer("first", "three");
+        let other = streams.writer("first", "three", "b");
         other.preview("", "parallel", "parallel");
+        assert!(feed.snapshot().iter().any(|r| r.0 == "three" && r.3 == "b"));
         drop(writer);
         assert_eq!(&*feed.snapshot()[0].1, "parallel");
         drop(other);

@@ -808,7 +808,7 @@ impl Host {
             let _forecast = forecast;
             let output = Output {
                 changes: host.changes.clone(),
-                live: host.streams.writer(&thread, &reply),
+                live: host.streams.writer(&thread, &reply, &key.1),
                 timeline: timeline::Timeline {
                     root: reply.clone(),
                     engine: engine.clone(),

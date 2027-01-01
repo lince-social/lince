@@ -83,7 +83,7 @@ pub struct Branches {
 }
 
 pub const STREAM: &str = "fiote.stream ";
-type Replies = Vec<(String, Arc<str>, Option<u64>)>;
+type Replies = Vec<(String, Arc<str>, Option<u64>, String)>;
 pub type ReadReplies = Arc<dyn Fn() -> Replies + Send + Sync>;
 pub const WATCH: &str = "fiote.watch ";
 pub struct MissingTarget {
@@ -2208,8 +2208,8 @@ impl Panel {
     pub fn preview(&self, w: &mut World, uid: &str) -> Option<Arc<str>> {
         w.get(self.replies)
             .iter()
-            .find(|(id, _, _)| id == uid)
-            .map(|(_, text, _)| text.clone())
+            .find(|(id, ..)| id == uid)
+            .map(|(_, text, ..)| text.clone())
     }
 
     fn watch_text(self: &Rc<Self>, w: &mut World, shown: lince_content::reactive::Memo<bool>) {

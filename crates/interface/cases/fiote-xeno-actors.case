@@ -76,3 +76,46 @@ wait for field "Instructions" in "Xeno" value "Look for duplicate memberships."
 click button "← New thread" in "Xeno"
 wait for field "Message" in "Xeno" value "Keep the draft"
 expect list "Threads" in "Xeno" value "1 thread"
+click button "Participants" in "Xeno"
+wait for button "Automatic" in "Xeno" checked
+wait for button "Ana" in "Xeno" unchecked
+click button "Ana" in "Xeno"
+wait for button "Ana" in "Xeno" checked
+expect button "Automatic" in "Xeno" unchecked
+expect button "Fiote settings" in "Xeno" absent
+click button "Lince Fiote" in "Xeno"
+wait for button "Always · Lince Fiote" in "Xeno"
+click button "Development Fiote" in "Xeno"
+wait for button "Always · Development Fiote" in "Xeno"
+click button "Reviewer" in "Xeno"
+wait for button "Always · Reviewer" in "Xeno"
+key Escape
+wait for button "Participants" in "Xeno" value "Ana, Lince Fiote, Development Fiote, Reviewer"
+expect label "1 more" in "Xeno" shown
+wait rest
+snapshot "mixed"
+click button "Participants" in "Xeno"
+click button "Development Fiote" in "Xeno"
+wait for button "Development Fiote" in "Xeno" unchecked
+expect label "1 more" in "Xeno" absent
+click button "Lince Fiote" in "Xeno"
+wait for button "Lince Fiote" in "Xeno" unchecked
+click button "Reviewer" in "Xeno"
+wait for button "Reviewer" in "Xeno" unchecked
+key Escape
+wait for button "Participants" in "Xeno" value "Ana"
+expect button "Fiote settings" in "Xeno" absent
+expect button "Thread model" in "Xeno" absent
+expect button "Inspect context" in "Xeno" absent
+expect field "Message" in "Xeno" value "Keep the draft"
+expect list "Threads" in "Xeno" value "1 thread"
+click button "Send" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Keep the draft"
+wait for button "Participants" in "Xeno" value "Ana"
+wait for label "Keep the draft" in "Xeno" count 1
+expect list "Threads" in "Xeno" value "2 threads"
+expect button "Fiote settings" in "Xeno" absent
+expect button "Inspect context" in "Xeno" absent
+expect button "Dismiss provider setup" in "Xeno" absent
+wait rest
+snapshot "people"

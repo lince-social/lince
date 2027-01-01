@@ -33,14 +33,17 @@ expect button "Participants" in "Xeno" value "Automatic"
 click field "Message" in "Xeno"
 type "Check this reply"
 key Enter
-wait for button "Ask Lince Fiote again" in "Xeno"
-expect label "Lince Fiote couldn't answer. No model was set*" in "Xeno" shown
+wait for button "Connect a provider for Lince Fiote" in "Xeno"
+expect button "Connect a provider for Development Fiote" in "Xeno" absent
+expect button "Ask Lince Fiote again" in "Xeno" absent
+expect field "Message" in "Xeno" value "Check this reply"
+expect label "Check this reply" in "Xeno" absent
 expect label "Interrupted" in "Xeno" absent
 wait rest
 tree
 snapshot "needed"
 # Retry the original message, in the existing thread, without retyping it.
-click button "Connect a provider" in "Xeno"
+click button "Connect a provider for Lince Fiote" in "Xeno"
 wait for button "More ways" in "Xeno"
 click button "More ways" in "Xeno"
 wait for field "Endpoint" in "Xeno"
@@ -49,13 +52,15 @@ type "{provider}"
 click button "Connect endpoint" in "Xeno"
 wait gone button "Connect endpoint" in "Xeno"
 wait for field "Thread title" in "Xeno" value "Thread 1"
-click button "Ask Lince Fiote again" in "Xeno"
+wait for field "Message" in "Xeno" value "Check this reply"
+expect label "Check this reply" in "Xeno" absent
+click button "Send message" in "Xeno"
 wait for label "Scripted Brisk answers*Check this reply*" in "Xeno"
 wait gone button "Stop" in "Xeno"
 expect label "Scripted Brisk answers*Check this reply*" in "Xeno" count 1
 expect button "Ask Lince Fiote again" in "Xeno" absent
 expect label "Interrupted" in "Xeno" absent
-expect button "Connect a provider" in "Xeno" absent
+expect button "Connect a provider for Lince Fiote" in "Xeno" absent
 expect label "Check this reply" in "Xeno" count 1
 expect list "Threads" in "Xeno" value "1 thread"
 wait rest

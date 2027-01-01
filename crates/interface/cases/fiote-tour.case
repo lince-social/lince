@@ -34,8 +34,8 @@ wait for button "Organ redesign*" in "Matches"
 wait for list "Matches" value "Organ redesign"
 wait rest
 key Enter
-wait for button "Fiote" in "Record Castle"
-click button "Fiote" in "Record Castle"
+wait for button "Xeno" in "Record Castle"
+click button "Xeno" in "Record Castle"
 wait for field "Message" in "Xeno" focused
 settle 2
 expect group "Xeno" width 880 within 1
@@ -554,7 +554,10 @@ expect button "Thread activity" in "Xeno" shown
 expect button "Tokens per second" in "Xeno" shown
 expect button "Customize status bar" in "Xeno" absent
 expect button "Go to your message 1" in "Xeno" value "Who should review the contact page?"
-expect button "*" in "Xeno" showing 26
+expect button "Fiote settings" in "Xeno" shown
+expect field "Message" in "Xeno" left-of button "Add to message" in "Xeno"
+expect button "Add to message" in "Xeno" left-of button "Send message" in "Xeno"
+expect button "*" in "Xeno" showing 37
 expect field "*" in "Xeno" showing 3
 expect combo "*" in "Xeno" absent
 expect check "*" in "Xeno" absent

@@ -21,11 +21,11 @@ wait for button "Organ redesign*" in "Matches"
 wait for list "Matches" value "Organ redesign"
 wait rest
 key Enter
-wait for button "Fiote" in "Record Castle"
+wait for button "Xeno" in "Record Castle"
 
 # 1. New thread from a Record: one click, its Fiote button. The Castle opens at New thread with
 #    the Record in In and the caret in the message; the Record stays an ordinary Record.
-click button "Fiote" in "Record Castle"
+click button "Xeno" in "Record Castle"
 wait for field "Message" in "Xeno" focused
 # The new Castle comes into place on the canvas.
 settle 2
@@ -42,11 +42,15 @@ click button "Automatic" in "Xeno"
 wait for button "Automatic" in "Xeno" unchecked
 key Escape
 wait gone button "Automatic" in "Xeno"
-expect button "Participants" in "Xeno" value "No Fiote will answer"
+expect button "Participants" in "Xeno" value "Add participants"
+expect button "Fiote settings" in "Xeno" absent
+expect button "Inspect context" in "Xeno" absent
 click field "Message" in "Xeno"
 type "Where does adding a contact get confusing?"
 key Enter
 wait for button "Thread menu" in "Xeno"
+expect button "Fiote settings" in "Xeno" absent
+expect button "Inspect context" in "Xeno" absent
 wait for field "Thread title" in "Xeno" value "Where does adding a contact get confusing?"
 wait for button "Where does adding a contact get confusing?*" in "Xeno"
 expect field "Message" in "Xeno" focused
@@ -61,7 +65,9 @@ expect button "Delete message" in "Xeno" absent
 click button "New thread" in "Xeno"
 wait for field "Thread title" in "Xeno"
 expect field "Message" in "Xeno" focused
-expect button "Thread menu" in "Xeno" absent
+expect button "Thread menu" in "Xeno" shown
+expect field "Thread title" in "Xeno" value ""
+expect list "Threads" in "Xeno" value "2 threads"
 
 # 4. Back to the thread: its row, one click, with its source under the title. Pin it from its
 #    menu, for the reopening case.

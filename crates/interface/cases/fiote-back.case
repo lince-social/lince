@@ -18,8 +18,8 @@ wait for button "Organ redesign*" in "Matches"
 wait for list "Matches" value "Organ redesign"
 wait rest
 key Enter
-wait for button "Fiote" in "Record Castle"
-click button "Fiote" in "Record Castle"
+wait for button "Xeno" in "Record Castle"
+click button "Xeno" in "Record Castle"
 wait for field "Message" in "Xeno" focused
 # The new Castle comes into place on the canvas.
 settle 2
@@ -42,11 +42,15 @@ click button "Automatic" in "Xeno"
 wait for button "Automatic" in "Xeno" unchecked
 key Escape
 wait gone button "Automatic" in "Xeno"
-expect button "Participants" in "Xeno" value "No Fiote will answer"
+expect button "Participants" in "Xeno" value "Add participants"
+expect button "Fiote settings" in "Xeno" absent
+expect button "Inspect context" in "Xeno" absent
 click field "Message" in "Xeno"
 key End
 key Enter
 wait for button "Thread menu" in "Xeno"
+expect button "Fiote settings" in "Xeno" absent
+expect button "Inspect context" in "Xeno" absent
 wait for field "Thread title" in "Xeno" value "Where does adding a contact get confusing?"
 
 # 3. A reply not sent yet survives Settings: "←" names the thread and returns to it.

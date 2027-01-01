@@ -713,11 +713,59 @@
         background: inherit;
         z-index: 3;
       }
+      .batchControls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin: 12px 0 0;
+        font-size: 13px;
+        color: var(--quiet);
+      }
+      .quantity {
+        display: flex;
+        align-items: center;
+        border: 1px solid var(--TableGrid);
+        border-radius: var(--radius);
+      }
+      .quantity button {
+        height: 29px;
+        width: 26px;
+      }
+      .quantity svg {
+        width: 14px;
+        height: 14px;
+      }
+      #batchSize {
+        width: 46px;
+        height: 26px;
+        color: var(--Ink);
+        text-align: center;
+        font: 13px var(--mono);
+        appearance: textfield;
+      }
+      #batchSize::-webkit-inner-spin-button,
+      #batchSize::-webkit-outer-spin-button {
+        appearance: none;
+      }
+      #loop {
+        min-width: 74px;
+        padding: 6px 8px;
+        height: 31px;
+        border: 1px solid var(--TableGrid);
+        color: var(--Ink);
+        gap: 6px;
+      }
+      #loop[aria-pressed="true"] {
+        color: var(--Connections);
+        border-color: color-mix(in srgb, var(--Connections) 55%, var(--TableGrid));
+        background: color-mix(in srgb, var(--Connections) 11%, transparent);
+      }
       .generateRow {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
-        margin: 16px 0 8px;
+        margin: 9px 0 8px;
       }
       .generateRow .control {
         padding: 0 6px;
@@ -969,6 +1017,8 @@
         margin: auto;
       }
       .batch {
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto 240px;
         padding: 16px 0 clamp(20px, 2.3vh, 36px);
       }
       .batch + .batch {
@@ -1035,6 +1085,41 @@
         color: var(--Ink);
         font-weight: 500;
         display: block;
+      }
+      .progress {
+        font: 12px var(--mono);
+        white-space: nowrap;
+        color: var(--quiet);
+      }
+      .batch[aria-busy="true"] .progress,
+      .batch.preview .progress {
+        color: var(--Connections);
+      }
+      .batch.preview summary {
+        color: var(--Ink);
+      }
+      .batch .stopBatch {
+        width: 22px;
+        height: 22px;
+        margin-left: -4px;
+      }
+      .stopBatch svg {
+        width: 14px;
+        height: 14px;
+      }
+      .render:empty::before {
+        content: "";
+        width: 100%;
+        aspect-ratio: 1;
+      }
+      .render:empty::after {
+        content: "";
+        height: 4px;
+      }
+      .render:disabled,
+      .render:empty,
+      .render:has(canvas:not([data-ready])) {
+        visibility: hidden;
       }
       .samples {
         display: grid;
@@ -1234,10 +1319,11 @@
         }
         .controlHead {
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
-          padding: 11px 0;
+          gap: 8px 12px;
+          padding: 9px 0;
           box-shadow: 0 1px 0 var(--line);
         }
         #panel .controlHead h2 {
@@ -1245,6 +1331,19 @@
         }
         .controlHead .line {
           gap: 8px;
+        }
+        .batchControls {
+          margin: 0;
+          flex: 0 0 100%;
+          order: 3;
+          justify-content: flex-start;
+          gap: 12px;
+        }
+        #loop {
+          margin-left: auto;
+        }
+        .progress {
+          font-size: 11px;
         }
         .generateRow {
           display: flex;
@@ -1303,6 +1402,9 @@
         }
         .spectrum {
           gap: 2px;
+        }
+        .render:empty::after {
+          height: 3px;
         }
         .spectrum i {
           width: 8px;
@@ -1407,6 +1509,10 @@
         }
       }
       @media (max-width: 420px) {
+        .batchActions .restore {
+          font-size: 0;
+          gap: 0;
+        }
         #panel .controlHead h2 {
           font-size: 13px;
           white-space: nowrap;
@@ -1852,6 +1958,14 @@
       <symbol id="pencil" viewBox="0 0 24 24">
         <path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1ZM14 6l4 4" />
       </symbol>
+      <symbol id="loopIcon" viewBox="0 0 24 24">
+        <path
+          d="M12 12C9 8 7.7 6.8 5.6 6.8a5.2 5.2 0 0 0 0 10.4C10 17.2 14 6.8 18.4 6.8a5.2 5.2 0 0 1 0 10.4c-2.1 0-3.4-1.2-6.4-5.2Z"
+        />
+      </symbol>
+      <symbol id="stopIcon" viewBox="0 0 24 24">
+        <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
+      </symbol>
       <symbol id="shuffle" viewBox="0 0 24 24">
         <path d="M3 6h2c6 0 8 12 14 12h2M3 18h2q3 0 5-3m4-6q2-3 5-3h2M18 3l3 3-3 3m0 6 3 3-3 3" />
       </symbol>
@@ -1959,9 +2073,32 @@
               </button>
             </div>
           </div>
+          <div class="batchControls">
+            <label for="batchSize">Photos</label>
+            <div class="quantity">
+              <button id="decrease" aria-label="One fewer photo">
+                <svg><path d="M2.5 7h9" /></svg>
+              </button>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value="5"
+                id="batchSize"
+                inputmode="numeric"
+                aria-label="Photos per batch"
+              />
+              <button id="increase" aria-label="One more photo">
+                <svg><use href="#add" /></svg>
+              </button>
+            </div>
+            <button id="loop" aria-pressed="false" title="Generate batches continuously until stopped">
+              <svg><use href="#loopIcon" /></svg><span>Loop</span>
+            </button>
+          </div>
           <div class="generateRow">
             <button class="control primary" id="generate">
-              <svg><use href="#shuffle" /></svg>Generate 5
+              <svg><use href="#shuffle" /></svg>Generate
             </button>
             <button class="control" id="roll" title="Randomize parameters" aria-label="Randomize parameters">
               <svg><use href="#dice" /></svg><span>Randomize</span>
@@ -2049,7 +2186,7 @@
             <button
               class="textButton"
               id="applyPhoto"
-              title="Generate five photos with these weights and colors"
+              title="Generate a new batch with these weights and colors"
             >
               <svg><use href="#reset" /></svg>Use settings
             </button>
@@ -3346,7 +3483,7 @@
         ],
         hold: [
           "Keep seeds",
-          "Compare slider changes on the same five seeds and palettes. Editing a batch keeps its seeds and palettes automatically. Generate 5 always rolls five new seeds.",
+          "Dragging previews the current photos. Keep seeds to preserve their seeds and palettes on release. Editing a batch does this automatically. Generate always picks new seeds.",
         ],
         ...Object.fromEntries(controls.map(([key, name, , help]) => [key, [name, help]])),
       };
@@ -3405,8 +3542,8 @@
           vibrant(h, 0.65 + unit() * 0.35, [0.47, 0.58, 0.68, 0.5][i] + 0.13 * unit()),
         );
       }
-      function fresh(name, s = settings, freezeColors = false) {
-        const params = Object.fromEntries(controls.map(([id]) => [id, s[id]]));
+      const parametersOf = (s) => Object.fromEntries(controls.map(([id]) => [id, s[id]]));
+      function fresh(name, s = settings, freezeColors = false, params = parametersOf(s)) {
         let seed;
         do {
           seed = entropy();
@@ -3416,7 +3553,7 @@
           name,
           seed,
           params,
-          keys: freezeColors ? palette.map((k) => theme[k] || k) : palette,
+          keys: freezeColors ? palette.map((k) => (themes[s.theme] ?? theme)[k] || k) : palette,
         };
       }
       for (const name of [
@@ -3717,15 +3854,17 @@
       function finish(job, image) {
         jobs.delete(job.key);
         cacheFor(image.size).put(job.key, image);
-        for (const [canvas, { target, save }] of job.targets) {
+        for (const [canvas, { target, save, ready }] of job.targets) {
           if (wanted(canvas, target, save)) {
             paint(canvas, image, job.key);
             if (save) save();
+            if (job.key === target) ready?.();
           }
         }
       }
 
       async function runGPU(group) {
+        for (const job of group) job.submitted = true;
         busy++;
         const active = gpu;
         try {
@@ -3802,9 +3941,10 @@
         queued = true;
         queueMicrotask(() => {
           queued = false;
-          if (gpu && busy) return;
+          if (gpu && busy >= batchWidth) return;
           const pending = [];
           for (const [key, job] of jobs) {
+            if (gpu && job.submitted) continue;
             if (!live(job)) jobs.delete(key);
             else if (job.next < job.data.size) pending.push(job);
           }
@@ -3812,10 +3952,17 @@
           pending.sort((a, b) => b.priority - a.priority);
           if (gpu) {
             const first = pending[0];
-            const group = pending.filter(
-              (job) => job.data.size === first.data.size && job.priority === first.priority,
-            );
-            runGPU(group.slice(0, batchWidth));
+            if (first.stream) {
+              for (const job of pending) {
+                if (!job.stream || busy >= batchWidth) break;
+                runGPU([job]);
+              }
+            } else {
+              const group = pending.filter(
+                (job) => !job.stream && job.data.size === first.data.size && job.priority === first.priority,
+              );
+              runGPU(group.slice(0, batchWidth));
+            }
           } else {
             for (const slot of pool) {
               if (slot.active) continue;
@@ -3830,14 +3977,21 @@
       }
 
       const foreground = 1e8;
-      function request(canvas, p, size, { save, priority = foreground, small = 0, moving = false } = {}) {
+      function request(
+        canvas,
+        p,
+        size,
+        { save, ready, priority = foreground, small = 0, moving = false, cachedOnly = false } = {},
+      ) {
         const colors = paletteOf(p);
         const id = [p.seed, JSON.stringify(p.params), ...colors].join(":");
         const target = id + ":" + size;
+        if (cachedOnly && canvas.dataset.ready !== target && !cacheFor(size).entries.has(target)) return;
         if (!moving && canvas.dataset.job && canvas.dataset.job !== target) releaseCanvas(canvas);
         canvas.dataset.job = target;
         if (canvas.dataset.ready === target && canvas.width === size) {
           if (save) save();
+          ready?.();
           return;
         }
         function cached(key, resolution) {
@@ -3848,6 +4002,7 @@
         }
         if (cached(target, size)) {
           if (save) save();
+          ready?.();
           return;
         }
         function enqueue(resolution, rank, callback) {
@@ -3862,7 +4017,8 @@
               completed: 0,
             });
           const job = jobs.get(key);
-          job.targets.set(canvas, { target, save: callback });
+          if (ready) job.stream = true;
+          job.targets.set(canvas, { target, save: callback, ready });
           job.priority = Math.max(job.priority, rank);
         }
         if (small && !cached(id + ":" + small, small)) enqueue(small, priority + 1, undefined);
@@ -3881,26 +4037,165 @@
         pending = null,
         dragTimer,
         refineTimer;
-      const rowInfo = new WeakMap();
-      function paintBatch(row, batch, moving = false) {
-        const options = moving
-          ? { priority: foreground + 10, small: previewSize, moving }
-          : { priority: batch.number };
-        row.querySelectorAll("canvas").forEach((c, i) => {
-          request(c, batch.photos[i], thumbnailSize, options);
-        });
+      const steps = new WeakMap();
+      let looping = false;
+      let loopTimer;
+      let loopStep;
+
+      function setCount(value) {
+        const number = Math.trunc(value);
+        const count = Number.isSafeInteger(number) && number > 0 ? number : 1;
+        $("batchSize").value = count;
+        $("decrease").disabled = count === 1;
+        $("generate").title = "Generate " + count + (count === 1 ? " photo" : " photos");
+        return count;
       }
+
+      function endBatch(step) {
+        step.batch.total = step.next;
+        showProgress(step);
+        if (inspecting === step.batch && $("photo").open) updatePhotoCounter();
+      }
+      function toggleLoop(active) {
+        if (looping === active) return;
+        looping = active;
+        clearTimeout(loopTimer);
+        const button = $("loop");
+        button.setAttribute("aria-pressed", String(active));
+        button.querySelector("use").setAttribute("href", active ? "#stopIcon" : "#loopIcon");
+        button.querySelector("span").textContent = active ? "Stop" : "Loop";
+        button.title = active ? "Stop continuous generation" : "Generate batches continuously until stopped";
+        if (active) {
+          $("history").scrollTop = 0;
+          runLoop();
+        } else if (loopStep) {
+          endBatch(loopStep);
+          loopStep = null;
+        }
+      }
+      function runLoop() {
+        if (!looping) return;
+        if (
+          document.hidden ||
+          $("studio").hidden ||
+          $("history").scrollTop > 8 ||
+          document.querySelector("dialog[open]")
+        ) {
+          loopTimer = setTimeout(runLoop, 500);
+          return;
+        }
+        commit("fresh", true);
+      }
+
+      function photoAt(step, index) {
+        const { batch, source, mode } = step;
+        if (batch.photos[index]) return batch.photos[index];
+        const s = batch.settings;
+        const base = source && index < source.batch.total ? photoAt(source, index) : null;
+        let photo;
+        if (base) {
+          const colors =
+            mode === "colors" ? paletteFor(s).map((key) => themes[s.theme][key] || key) : base.keys;
+          photo = { name: "", seed: base.seed, keys: [...colors], params: step.params };
+        } else {
+          photo = fresh("", s, true, step.params);
+        }
+        batch.photos[index] = photo;
+        return photo;
+      }
+
+      function showProgress(step) {
+        const { batch, row, ready } = step;
+        const complete = ready.size === batch.total;
+        row.setAttribute("aria-busy", String(!complete));
+        step.stop.hidden = step.next >= batch.total || pending?.step === step;
+        step.progress.textContent =
+          pending?.step === step
+            ? "Preview"
+            : complete
+              ? batch.total + (batch.total === 1 ? " photo" : " photos")
+              : ready.size + " / " + batch.total;
+      }
+
+      function sampleCanvas(button, photo) {
+        if (!button.firstChild) {
+          button.innerHTML =
+            '<canvas width="1" height="1"></canvas><span class="spectrum"><i></i><i></i><i></i><i></i></span>';
+          button.querySelectorAll("i").forEach((dot, j) => (dot.style.background = photo.keys[j]));
+        }
+        return button.firstChild;
+      }
+      function requestSample(step, button, moving = false, cachedOnly = false) {
+        const index = Number(button.dataset.index);
+        const p = step.batch.photos[index];
+        const changing = pending?.step === step;
+        const photo = changing ? { ...p, params: pending.params, keys: pending.colors ?? p.keys } : p;
+        const options = moving
+          ? { priority: foreground + 10, small: previewSize, moving: true, cachedOnly }
+          : { priority: changing ? foreground + 5 : step.batch.number };
+        request(sampleCanvas(button, p), photo, thumbnailSize, options);
+      }
+
       const visibility = new IntersectionObserver(
         (entries) => {
-          for (const e of entries) {
-            const batch = rowInfo.get(e.target);
-            if (!batch || batch === pending?.batch || !e.target.isConnected) continue;
-            if (e.isIntersecting) paintBatch(e.target, batch);
-            else e.target.querySelectorAll("canvas").forEach(releaseCanvas);
+          for (const { target: button, isIntersecting } of entries) {
+            if (!button.isConnected || button.disabled) continue;
+            const step = sampleOwners.get(button);
+            if (isIntersecting) {
+              step.visible.add(button);
+              requestSample(step, button, pending?.step === step && !pending.refined);
+            } else {
+              step.visible.delete(button);
+              if (button.firstChild) releaseCanvas(button.firstChild);
+              button.replaceChildren();
+            }
           }
         },
         { root: $("history"), rootMargin: "240px 0px" },
       );
+      const sampleOwners = new WeakMap();
+
+      function addSample(step, index) {
+        const p = photoAt(step, index);
+        const button = document.createElement("button");
+        button.className = "render";
+        button.disabled = true;
+        button.dataset.index = index;
+        button.setAttribute("aria-label", "Batch " + step.batch.number + ", photo " + (index + 1));
+        button.title = "Inspect photo · Seed " + code(p.seed);
+        button.onclick = () => inspect(step.batch, index);
+        sampleOwners.set(button, step);
+        step.samples.appendChild(button);
+        request(sampleCanvas(button, p), p, thumbnailSize, {
+          priority: step.batch.number,
+          ready() {
+            button.disabled = false;
+            step.ready.add(index);
+            if (inspecting === step.batch && $("photo").open) updatePhotoCounter();
+            step.visible.add(button);
+            visibility.observe(button);
+            if (pending?.step === step) requestSample(step, button, !pending.refined);
+            showProgress(step);
+            if (step.ready.size === step.batch.total) {
+              $("update").textContent =
+                "Batch " + step.batch.number + " complete. " + step.progress.textContent + ".";
+              if (looping && step === loopStep) loopTimer = setTimeout(runLoop, 1100);
+            } else if (step.next < step.batch.total && !step.queued) {
+              step.queued = true;
+              queueMicrotask(() => {
+                step.queued = false;
+                if (step.row.isConnected) fillBatch(step);
+              });
+            }
+          },
+        });
+      }
+      function fillBatch(step) {
+        if (pending?.step === step) return;
+        const end = Math.min(step.batch.total, step.ready.size + batchWidth);
+        while (step.next < end) addSample(step, step.next++);
+        showProgress(step);
+      }
       const sourceNames = { random: "Random colors", tokens: "Lince tokens", fixed: "Fixed set" };
       const pad = (n) => String(n).padStart(2, "0");
 
@@ -4210,6 +4505,20 @@
         }
       }
       function configure() {
+        const count = $("batchSize");
+        setCount(count.valueAsNumber);
+        count.onchange = () => setCount(count.valueAsNumber);
+        count.onfocus = () => count.select();
+        count.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            count.blur();
+            generate();
+          }
+        };
+        $("decrease").onclick = () => setCount(count.valueAsNumber - 1);
+        $("increase").onclick = () => setCount(count.valueAsNumber + 1);
+        $("loop").onclick = () => toggleLoop(!looping);
         for (let i = 0; i < 4; i++) {
           const input = document.createElement("input");
           input.type = "color";
@@ -4254,6 +4563,10 @@
           selectBatch(batches[0], null);
         };
         document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape" && looping && !document.querySelector("dialog[open]")) {
+            toggleLoop(false);
+            return;
+          }
           if (
             $("studio").hidden ||
             document.querySelector("dialog[open]") ||
@@ -4292,16 +4605,18 @@
           summary += " · " + name + " " + before[key] + " → " + s[key];
         }
         row.querySelector(".summary").textContent = summary;
-        const box = row.querySelector(".params");
-        if (!box.children.length)
-          for (const [key, name] of controls) {
-            const pair = document.createElement("div");
-            pair.className = "setting";
-            propertyLabel(pair, key, name);
-            pair.appendChild(document.createElement("output"));
-            box.appendChild(pair);
-          }
-        controls.forEach(([key], i) => (box.children[i].querySelector("output").value = s[key]));
+      }
+      function showParameters(s, box) {
+        if (box.children.length) return;
+        for (const [key, name] of controls) {
+          const pair = document.createElement("div");
+          pair.className = "setting";
+          propertyLabel(pair, key, name);
+          const value = document.createElement("output");
+          value.value = s[key];
+          pair.appendChild(value);
+          box.appendChild(pair);
+        }
       }
       function loadSettings(batch) {
         settings = structuredClone(batch.settings);
@@ -4311,6 +4626,7 @@
         }
       }
       function selectBatch(batch, origin) {
+        if (selection.origin && !origin && batch !== selection.batch) setCount(batch.total);
         selection = { batch, origin };
         loadSettings(batch);
         const original = $("batches").querySelector(".original");
@@ -4336,14 +4652,14 @@
       }
       function makeBatch(mode) {
         const origin = mode === "fresh" ? null : selection.origin;
-        const reuse = origin || (mode === "weights" && $("hold").checked && selection.batch);
-        const photos = reuse
-          ? structuredClone(selection.batch.photos)
-          : Array.from({ length: 5 }, () => fresh("", settings, true));
-        if (origin && mode === "colors" && settings.source !== "fixed") {
-          for (const photo of photos) photo.keys = paletteFor(settings).map((key) => theme[key] || key);
-        }
-        const batch = { number: batches.length + 1, photos };
+        const reuse = origin || (mode === "weights" && $("hold").checked);
+        const source = reuse && selection.batch ? steps.get(selection.batch) : null;
+        const batch = {
+          number: batches.length + 1,
+          settings: structuredClone({ ...settings, theme: $("theme").value }),
+          photos: [],
+          total: setCount($("batchSize").valueAsNumber),
+        };
         const row = document.createElement("section");
         row.className = "batch";
         row.id = "batch-" + batch.number;
@@ -4354,13 +4670,17 @@
               <details>
                 <summary title="View parameters">Batch ${pad(batch.number)}<svg><use href="#down"/></svg></summary>
               </details>
+              <span class="progress"></span>
+              <button class="icon stopBatch" hidden title="Finish the photos in progress and stop this batch" aria-label="Stop this batch">
+                <svg><use href="#close"/></svg>
+              </button>
               <span class="summary"></span>
             </div>
             <div class="row batchActions">
-              <button class="textButton restore" title="Restore these parameters and generate five new photos">
+              <button class="textButton restore" aria-label="Use settings" title="Restore these parameters and generate fresh photos">
                 <svg><use href="#reset"/></svg>Use settings
               </button>
-              <button class="textButton editBatch" aria-pressed="false" title="Edit a copy with the same five seeds and colors">
+              <button class="textButton editBatch" aria-pressed="false" title="Edit a copy with the same seeds and colors">
                 <svg><use href="#pencil"/></svg>Edit
               </button>
             </div>
@@ -4369,94 +4689,122 @@
           <div class="samples"></div>`;
         const details = row.querySelector("details");
         details.ontoggle = () => {
-          row.querySelector(".params").hidden = !details.open;
+          const box = row.querySelector(".params");
+          if (details.open) showParameters(batch.settings, box);
+          box.hidden = !details.open;
         };
         row.querySelector(".editBatch").onclick = () => {
+          toggleLoop(false);
           cancelPreview();
           if (selection.origin === batch) {
             selectBatch(batches[0], null);
             return;
           }
+          setCount(batch.total);
           selectBatch(batch, batch);
           toast("Editing a copy of batch " + pad(batch.number));
         };
         row.querySelector(".restore").onclick = () => {
+          toggleLoop(false);
+          setCount(batch.total);
           loadSettings(batch);
           generate();
           toast("Used settings from batch " + pad(batch.number));
         };
-        for (let i = 0; i < 5; i++) {
-          const button = document.createElement("button");
-          button.className = "render";
-          button.innerHTML =
-            '<canvas width="1" height="1"></canvas><span class="spectrum"><i></i><i></i><i></i><i></i></span>';
-          button.onclick = () => inspect(batch, i);
-          row.querySelector(".samples").appendChild(button);
-        }
-        rowInfo.set(row, batch);
-        return { batch, row, origin, before: selection };
-      }
-      function showBatch({ batch, row, origin }, previewing) {
-        batch.settings = structuredClone({ ...settings, theme: $("theme").value });
+        const step = {
+          batch,
+          row,
+          origin,
+          source,
+          mode,
+          before: selection,
+          params: parametersOf(batch.settings),
+          samples: row.querySelector(".samples"),
+          progress: row.querySelector(".progress"),
+          stop: row.querySelector(".stopBatch"),
+          ready: new Set(),
+          visible: new Set(),
+          next: 0,
+        };
+        step.stop.onclick = () => {
+          if (step === loopStep) toggleLoop(false);
+          else endBatch(step);
+        };
+        steps.set(batch, step);
+        photoAt(step, 0);
         summarize(batch.settings, row, origin);
-        row.querySelectorAll(".render").forEach((button, i) => {
-          const p = batch.photos[i];
-          for (const [id] of controls) p.params[id] = settings[id];
-          if (settings.source === "fixed") p.keys = [...settings.colors];
-          button.setAttribute("aria-label", "Batch " + batch.number + ", photo " + (i + 1));
-          button.title = "Inspect photo · Seed " + code(p.seed);
-          button.querySelectorAll("i").forEach((dot, j) => (dot.style.background = p.keys[j]));
-        });
-        row.inert = previewing;
-        if (previewing) {
-          if (!row.isConnected) {
-            $("batches").prepend(row);
-            $("history").scrollTop = 0;
-          }
-          paintBatch(row, batch, true);
-        }
+        return step;
       }
       function adjust(mode) {
-        pending ??= makeBatch(mode);
+        toggleLoop(false);
+        if (!pending) {
+          const step = steps.get(selection.batch);
+          pending = { step };
+          step.row.inert = true;
+          step.row.classList.add("preview");
+          step.row.scrollIntoView({ block: "nearest" });
+          showProgress(step);
+        }
+        pending.params = parametersOf(settings);
+        pending.colors = mode === "colors" ? [...settings.colors] : null;
+        pending.refined = false;
         clearTimeout(refineTimer);
         if (!dragTimer) dragTimer = requestAnimationFrame(previewDrag);
       }
       function previewDrag() {
         dragTimer = null;
         if (!pending) return;
+        const { step } = pending;
         for (const job of jobs.values()) {
-          if (job.data.size === previewSize && (gpu ? busy : job.next) && live(job)) {
+          if (job.data.size === previewSize && (gpu ? job.submitted : job.next) && live(job)) {
+            for (const button of step.visible) requestSample(step, button, true, true);
             dragTimer = requestAnimationFrame(previewDrag);
             return;
           }
         }
-        showBatch(pending, true);
+        for (const button of step.visible) requestSample(step, button, true);
         refineTimer = setTimeout(() => {
-          if (pending) paintBatch(pending.row, pending.batch);
+          if (pending?.step !== step) return;
+          pending.refined = true;
+          for (const button of step.visible) requestSample(step, button);
         }, 130);
       }
-      function attach({ batch, row, origin }) {
-        if (!row.isConnected) $("batches").prepend(row);
+
+      function attach(step) {
+        const { batch, row, origin } = step;
+        $("batches").prepend(row);
         $("history").scrollTop = 0;
         batches.unshift(batch);
         selectBatch(batch, origin);
-        if (!$("studio").hidden) paintBatch(row, batch);
-        visibility.observe(row);
-        $("update").textContent = "Batch " + batch.number + " generated. Five photos.";
+        showProgress(step);
+        fillBatch(step);
       }
-      function detach(row) {
-        visibility.unobserve(row);
-        row.querySelectorAll("canvas").forEach(releaseCanvas);
-        row.remove();
+      function detach(step) {
+        for (const button of step.samples.children) {
+          visibility.unobserve(button);
+          if (button.firstChild) releaseCanvas(button.firstChild);
+        }
+        step.samples.replaceChildren();
+        step.visible.clear();
+        step.ready.clear();
+        step.next = 0;
+        step.row.remove();
       }
       function cancelPreview() {
         cancelAnimationFrame(dragTimer);
         clearTimeout(refineTimer);
         dragTimer = null;
-        if (pending) detach(pending.row);
+        if (!pending) return;
+        const { step } = pending;
         pending = null;
+        step.row.inert = false;
+        step.row.classList.remove("preview");
+        showProgress(step);
+        for (const button of step.visible) requestSample(step, button);
+        if (step.next < step.batch.total) fillBatch(step);
       }
       function navigateHistory(redo) {
+        toggleLoop(false);
         if (pending) {
           cancelPreview();
           selectBatch(selection.batch, selection.origin);
@@ -4466,30 +4814,29 @@
         if (redo) {
           const step = redoSteps.pop();
           undoSteps.push(step);
+          setCount(step.batch.total);
           attach(step);
         } else {
           const step = undoSteps.pop();
           redoSteps.push(step);
-          detach(step.row);
+          detach(step);
           batches.shift();
+          setCount(step.before.batch.total);
           selectBatch(step.before.batch, step.before.origin);
         }
         $("update").textContent =
           (redo ? "Redone" : "Undone") + ". Showing batch " + pad(selection.batch.number);
       }
-      function commit(mode) {
-        cancelAnimationFrame(dragTimer);
-        clearTimeout(refineTimer);
-        dragTimer = null;
-        const step = pending || makeBatch(mode);
-        pending = null;
-        showBatch(step, false);
+      function commit(mode, continuous = false) {
+        if (!continuous) toggleLoop(false);
+        cancelPreview();
+        const step = makeBatch(mode);
+        if (continuous) loopStep = step;
         undoSteps.push(step);
         redoSteps.length = 0;
         attach(step);
       }
       function generate(mode = "fresh") {
-        cancelPreview();
         commit(mode);
       }
 
@@ -4577,12 +4924,22 @@
         );
       };
 
+      function updatePhotoCounter() {
+        $("before").disabled = $("after").disabled = steps.get(inspecting).ready.size < 2;
+        $("photoTitle").textContent = "Photo " + pad(photoIndex + 1) + " of " + inspecting.total;
+      }
       function inspect(batch, i) {
+        const available = steps.get(batch).ready;
+        if (!available.size) return;
+        const delta = i < photoIndex ? -1 : 1;
+        const count = batch.photos.length;
+        let index = (i + count) % count;
+        while (!available.has(index)) index = (index + delta + count) % count;
         inspecting = batch;
-        photoIndex = (i + 5) % 5;
+        photoIndex = index;
+        updatePhotoCounter();
         const p = batch.photos[photoIndex];
         $("origin").textContent = "Batch " + pad(batch.number);
-        $("photoTitle").textContent = "Photo " + pad(photoIndex + 1) + " of 5";
         $("description").textContent = "Seed " + code(p.seed);
         displayMix(p);
         $("swatches").innerHTML = p.keys

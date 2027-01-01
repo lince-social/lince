@@ -1,13 +1,3 @@
-# Quiet at rest (Fiote.md, F4): an idle Castle at its initial 880 × 660 without workspace access
-# exposes only what the plan lists, and nothing moves. A new Cell's Castle seeds its Fiotes and
-# the Development Fiote's one thread ("Thread 1") on its first look.
-# 1–4: with no thread open the page is New thread, the empty state ("New thread itself, ready to
-#   type"), so its title, In and To stand where a conversation has its title, its source and To.
-# 5–6: the idle thread the plan names: Search, New thread, the visible rows, Settings, title,
-#   source, …, To, the message field, + and Send.
-# 7: off the view the Castle asks for nothing; back, it reads once.
-# Each part counts every button, field and combo the Castle shows: one more fails the case. At
-# rest (`idle`) the program draws no frame and no run asks the Cell or reports progress.
 case fiote_quiet
 tags fiote design
 output 1600x900
@@ -24,23 +14,16 @@ wait for list "Threads" in "Xeno" value "1 thread"
 settle 2
 tree
 
-# 2. The sidebar: Search, New thread, the visible row and Settings. The page: its title, In,
-#    "Lince picks who answers" in place of model lines, To with Automatic, the message with the
-#    caret, + and Send. To's picker holds Automatic first and each Fiote.
 expect field "Search" in "Xeno" shown
 expect button "New thread" in "Xeno" shown
 expect button "Settings" in "Xeno" shown
-expect label "New thread" in "Xeno" shown
+expect field "Thread title" in "Xeno" value ""
 expect combo "In" in "Xeno" absent
 expect button "Participants" in "Xeno" value "Automatic"
 expect any "Lince picks who answers" in "Xeno" absent
 expect field "Message" in "Xeno" focused
 expect button "Send" in "Xeno" shown
 
-# 3. Nothing else. Buttons: New thread, Thread 1, Settings, To, + (Add to message) and Send, and
-#    Connect a provider: Lince Fiote, the one Automatic picks, cannot answer while the case's
-#    Cell has no account, which New thread says before sending. Fields: Search and the message.
-#    Combos: In. Automatic shows no model line.
 wait for label "Lince Fiote can't answer" in "Xeno"
 expect button "Connect a provider for Lince Fiote" in "Xeno" shown
 expect button "Add to message" in "Xeno" collapsed
@@ -49,15 +32,14 @@ expect button "Hide Working threads" in "Xeno" value "0"
 expect button "Hide Ready threads" in "Xeno" value "1"
 expect button "Hide Checked threads" in "Xeno" value "0"
 expect button "Check Thread 1" in "Xeno" unchecked
-expect button "*" in "Xeno" showing 12
-expect field "*" in "Xeno" showing 2
-expect combo "*" in "Xeno" showing 1
+expect button "*" in "Xeno" showing 15
+expect field "*" in "Xeno" showing 3
+expect combo "*" in "Xeno" absent
 expect check "*" in "Xeno" absent
 expect slider "*" in "Xeno" absent
 expect tabs "*" in "Xeno" absent
 expect any "* · its model · *" in "Xeno" absent
 expect any "Model for *" in "Xeno" absent
-# To's picker: Automatic on, each Fiote off; Escape gives the keyboard back to To.
 click button "Participants" in "Xeno"
 wait for button "Automatic" in "Xeno" checked
 expect button "Lince Fiote" in "Xeno" unchecked
@@ -118,7 +100,7 @@ expect button "Reasoning effort" in "Xeno" shown
 expect button "Thread activity" in "Xeno" shown
 expect button "Tokens per second" in "Xeno" shown
 expect button "Customize status bar" in "Xeno" absent
-expect button "*" in "Xeno" showing 21
+expect button "*" in "Xeno" showing 22
 expect field "*" in "Xeno" showing 3
 expect combo "*" in "Xeno" absent
 expect check "*" in "Xeno" absent

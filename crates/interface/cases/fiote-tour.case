@@ -40,7 +40,7 @@ wait for field "Message" in "Xeno" focused
 settle 2
 expect group "Xeno" width 880 within 1
 expect group "Xeno" height 660 within 1
-expect label "New thread" in "Xeno" shown
+expect field "Thread title" in "Xeno" value ""
 expect combo "In" in "Xeno" value "Organ redesign"
 expect button "Participants" in "Xeno" value "Automatic"
 expect any "Lince picks who answers" in "Xeno" absent
@@ -59,6 +59,7 @@ key Escape
 wait gone button "Automatic" in "Xeno"
 expect button "Participants" in "Xeno" focused
 expect button "Participants" in "Xeno" value "Development Fiote"
+click button "Reply options" in "Xeno"
 expect any "Development Fiote can't answer" in "Xeno" shown
 expect button "Connect*" in "Xeno" shown
 click button "Participants" in "Xeno"
@@ -256,6 +257,7 @@ expect button "Automatic" in "Xeno" unchecked
 key Escape
 wait gone button "Automatic" in "Xeno"
 expect button "Participants" in "Xeno" value "Design"
+click button "Reply options" in "Xeno"
 expect combo "Model for Design" in "Xeno" value "Scripted Careful*"
 expect any "Design can't answer" in "Xeno" absent
 click field "Message" in "Xeno"
@@ -452,6 +454,7 @@ expect button "Design" in "Xeno" checked
 key Escape
 wait gone button "Automatic" in "Xeno"
 expect button "Participants" in "Xeno" value "Design, Research"
+click button "Reply options" in "Xeno"
 expect combo "Model for Design" in "Xeno" value "Scripted Careful*"
 expect combo "Model for Research" in "Xeno" value "Scripted Brisk*"
 click field "Message" in "Xeno"
@@ -498,7 +501,7 @@ key Shift+Tab
 expect button "Participants" in "Xeno" focused
 key Enter
 wait for button "Always · Design"
-expect button "When mentioned · Research" shown
+expect button "Research" in "Xeno" unchecked
 key Escape
 wait gone button "Always · Design"
 expect button "Participants" in "Xeno" focused
@@ -512,9 +515,11 @@ key Tab
 expect button "Thread menu" in "Xeno" focused
 click field "Message" in "Xeno"
 key Shift+Tab
-expect button "Add to message" in "Xeno" focused
+expect button "Inspect context" in "Xeno" focused
 key Tab
 expect field "Message" in "Xeno" focused
+key Tab
+expect button "Add to message" in "Xeno" focused
 key Tab
 expect button "Send message" in "Xeno" focused
 

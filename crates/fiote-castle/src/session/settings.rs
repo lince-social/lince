@@ -213,7 +213,16 @@ fn actor_row(p: &Rc<Panel>, w: &mut World, root: NodeIdx, id: &str, name: &str, 
     }
     look::paragraph(w, row, look::BODY, look::INK, name);
     p.actor_link(w, row, id, name, fiote);
-    look::hover_visual(w,row,Visual::NONE,Visual{fill:look::HOVER,radius:look::RADIUS,..Visual::NONE});
+    look::hover_visual(
+        w,
+        row,
+        Visual::NONE,
+        Visual {
+            fill: look::HOVER,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
+    );
 }
 
 pub(super) fn actor_menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
@@ -222,9 +231,10 @@ pub(super) fn actor_menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
         return;
     }
     let p = p.clone();
-    super::popover(
+    super::popover_at(
         w,
         anchor,
+        super::PopoverAnchor::Borderless(anchor),
         look::tr_text("Add Actor"),
         [182., 96.],
         move |w, root, close| {
@@ -471,6 +481,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
         match section {
             Section::General => general(p, w, page),
             Section::Roles => {
+                w.set_layout(
+                    page,
+                    look::column_layout().h(Sizing::Fill(1.)).pad(10.).gap(4.),
+                );
                 let panel = p.clone();
                 lince_sync::access::roles(
                     w,

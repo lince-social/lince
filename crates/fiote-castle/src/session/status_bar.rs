@@ -388,10 +388,13 @@ pub(super) fn draft(
                 values.push((label, concise(&value, 20)))
             }
         }
-        (values, f.automatic, f.to.len())
+        let configurable = array(&status["fiotes"])
+            .iter()
+            .any(|actor| f.to.iter().any(|id| id == text(actor, "record")));
+        (values, f.automatic, configurable)
     });
     w.effect(move |w| {
-        let (values, automatic, count) = w.read(values);
+        let (values, automatic, configurable) = w.read(values);
         w.untrack(|w| {
             for (name, value) in &values {
                 let text = look::label(w, area, look::STATUS, SECONDARY, value);
@@ -399,7 +402,7 @@ pub(super) fn draft(
             }
             if automatic {
                 look::label(w, area, look::SMALL, SECONDARY, look::tr_text("Automatic"));
-            } else if count > 0 {
+            } else if configurable {
                 let button = icon_plain(
                     w,
                     area,

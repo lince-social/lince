@@ -50,6 +50,7 @@ click button "Lince Fiote" in "Xeno"
 wait for button "Lince Fiote" in "Xeno" checked
 key Escape
 wait gone button "Automatic" in "Xeno"
+click button "Reply options" in "Xeno"
 wait for check "Chat only for Lince Fiote" in "Xeno" unchecked
 wait for combo "Model for Lince Fiote" in "Xeno" value "workshop:local*"
 expect combo "Model for Lince Fiote" in "Xeno" height 34 within 0.5

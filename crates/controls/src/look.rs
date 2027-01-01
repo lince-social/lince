@@ -159,25 +159,49 @@ pub fn bind_button_selection(
     });
 }
 
+fn field_frame(w: &mut World, parent: NodeIdx, layout: LayoutStyle) -> NodeIdx {
+    let frame = w.node(parent, NodeKind::Box, layout, field_visual());
+    w.effect(move |w| {
+        let active = w.focus_tracked().is_some_and(|mut n| {
+            if !w.fields.contains_key(&n) {
+                return false;
+            }
+            while n != lince_content::rows::NIL {
+                if n == frame {
+                    return true;
+                }
+                n = w.rows.parent[n as usize];
+            }
+            false
+        });
+        w.set_visual(
+            frame,
+            Visual {
+                border_colour: if active { FOCUS } else { CONTROL_EDGE },
+                ..field_visual()
+            },
+        );
+    });
+    frame
+}
+
 pub fn field_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(
+    field_frame(
+        w,
         parent,
-        NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
             .pad_xy(4., 2.)
             .gap(2.)
             .align(Align::Start, Align::Centre),
-        field_visual(),
     )
 }
 
 pub fn message_box(w: &mut World, parent: NodeIdx) -> (NodeIdx, NodeIdx) {
-    let container = w.node(
+    let container = field_frame(
+        w,
         parent,
-        NodeKind::Box,
         LayoutStyle::column().w(Sizing::Fill(1.)).pad(6.).gap(4.),
-        field_visual(),
     );
     let input = w.node(
         container,
@@ -793,10 +817,10 @@ pub(crate) fn paint_choice(
     over: bool,
     active: bool,
 ) {
-    let fill = match (chosen,over) {
-        (true,_)=>PRESSED,
-        (false,true)=>OPTION_HOVER,
-        _=>OPTION,
+    let fill = match (chosen, over) {
+        (true, _) => PRESSED,
+        (false, true) => OPTION_HOVER,
+        _ => OPTION,
     };
     let theme = w.theme_of(w.rows.item[row as usize]);
     let ink = theme.readable_text_on(INK, if fill == 0 { SURFACE } else { fill });
@@ -806,7 +830,13 @@ pub(crate) fn paint_choice(
             fill,
             radius: RADIUS,
             border: LINE,
-            border_colour: if active { ink } else if chosen||over {PRESSED}else{OPTION_HOVER},
+            border_colour: if active {
+                ink
+            } else if chosen || over {
+                PRESSED
+            } else {
+                OPTION_HOVER
+            },
             shadow: None,
         },
     );

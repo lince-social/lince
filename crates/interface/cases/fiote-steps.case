@@ -29,7 +29,7 @@ click button "Fiote" in "Record Castle"
 wait for field "Message" in "Xeno" focused
 # The new Castle comes into place on the canvas.
 settle 2
-expect label "New thread" in "Xeno" shown
+expect field "Thread title" in "Xeno" value ""
 expect combo "In" in "Xeno" value "Organ redesign"
 expect button "Participants" in "Xeno" value "Automatic"
 expect field "Title" in "Record Castle" value "Organ redesign"

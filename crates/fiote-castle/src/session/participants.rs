@@ -257,6 +257,19 @@ pub(super) fn trigger(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, draft: Opti
                 }
             }
         }
+        if draft.is_none()
+            && let Some(data) = panel.data.borrow().as_ref()
+        {
+            for ((id, _), name) in chosen.iter().zip(names.iter_mut()) {
+                if array(&data.visible["thread_choices"])
+                    .iter()
+                    .any(|c| text(c, "fiote") == id && c["chat_only"] == true)
+                {
+                    name.push_str(" · ");
+                    name.push_str(look::tr(look::Tr::FioteChatOnly));
+                }
+            }
+        }
         let said = if names.is_empty() {
             "No Fiote will answer".to_owned()
         } else if extra {

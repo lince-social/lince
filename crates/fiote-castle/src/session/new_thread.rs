@@ -232,7 +232,16 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             look::tr_text("New thread"),
             [245., 200.],
             move |w, root, close| {
-                let menu=w.node(root,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().gap(4.).pad(6.),popover_look());
+                let menu = w.node(
+                    root,
+                    NodeKind::Scroll,
+                    look::column_layout()
+                        .h(Sizing::Fill(1.))
+                        .scroll_y()
+                        .gap(4.)
+                        .pad(6.),
+                    popover_look(),
+                );
                 let done = close.clone();
                 option_button(w, menu, "Rename", move |w| {
                     done(w);

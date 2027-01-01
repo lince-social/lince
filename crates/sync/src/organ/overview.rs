@@ -306,8 +306,10 @@ pub(super) fn details(
                     }
                     if contact {
                         pages::contact_settings(p, w, body, row);
-                        let id=uid.clone();
-                        button(w,body,"Forget Organ…",move |w|nav.open(w,Route::Remove(id.clone())));
+                        let id = uid.clone();
+                        button(w, body, "Forget Organ…", move |w| {
+                            nav.open(w, Route::Remove(id.clone()))
+                        });
                     } else if !local {
                         address::editor(p, w, body, row, snap, &drafts);
                     }
@@ -425,10 +427,20 @@ fn card(
     }
     look::make_button(w, tile, Some(name.into()), open);
     w.set_navigates(tile, true);
-    let over=look::hover_group(w,tile);
-    w.effect(move |w|{
-        let fill=if w.get(over){look::HOVER}else{look::CONTROL_FILL};
-        w.set_visual(tile,Visual{fill,..look::control_visual()});
+    let over = look::hover_group(w, tile);
+    w.effect(move |w| {
+        let fill = if w.get(over) {
+            look::HOVER
+        } else {
+            look::CONTROL_FILL
+        };
+        w.set_visual(
+            tile,
+            Visual {
+                fill,
+                ..look::control_visual()
+            },
+        );
     });
     (tile, top)
 }
@@ -645,12 +657,14 @@ pub(super) fn remove(
         return;
     };
     let name = string(row, "head");
-    let message=if row["contact"].is_object(){
-        format!("Forget {name}? This removes its local Organ Record, pairing, settings and queued deliveries. The other Organ keeps its data.")
-    }else{
+    let message = if row["contact"].is_object() {
+        format!(
+            "Forget {name}? This removes its local Organ Record, pairing, settings and queued deliveries. The other Organ keeps its data."
+        )
+    } else {
         format!("Delete the saved address for {name}? This only removes the local Record.")
     };
-    note(w,body,&message);
+    note(w, body, &message);
     let request = if row["contact"].is_object() {
         json!({"action":"forget-organ-contact","target":uid,"expected_contact":{"head":row["head"],"node_id":row["contact"]["node_id"],"trust":row["contact"]["trust"]}})
     } else {

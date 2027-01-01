@@ -1239,7 +1239,11 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     let at = when(&r.last_activity);
     let second = activity_line(r, &at);
     let byline = one_line(w, detail, look::SMALL, SECONDARY, &second);
-    if let Some((at, person)) = shown.iter().enumerate().find(|(_, actor)| actor.name == second) {
+    if let Some((at, person)) = shown
+        .iter()
+        .enumerate()
+        .find(|(_, actor)| actor.name == second)
+    {
         if at < faces::STACK_LIMIT {
             p.actor_name(w, byline, person);
         } else {
@@ -1254,10 +1258,13 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     );
     let (source, id) = (r.source.clone().unwrap_or_default(), r.thread.clone());
     let panel = p.clone();
-    let open=Rc::new(move|w:&mut World|panel.open_thread(w,&source,&id));
-    let select=open.clone();
-    w.on_click(card,lince_content::rows::Action::Fn(Rc::new(move|w,_|select(w))));
-    look::make_button(w, line, Some(title.into()), move |w|open(w));
+    let open = Rc::new(move |w: &mut World| panel.open_thread(w, &source, &id));
+    let select = open.clone();
+    w.on_click(
+        card,
+        lince_content::rows::Action::Fn(Rc::new(move |w, _| select(w))),
+    );
+    look::make_button(w, line, Some(title.into()), move |w| open(w));
     let (panel, source, id) = (
         p.clone(),
         r.source.clone().unwrap_or_default(),
@@ -2142,26 +2149,38 @@ mod tests {
 
     #[test]
     fn hovering_any_part_of_a_thread_including_the_check_highlights_the_whole_card() {
-        let mut stage=sidebar();
-        let line=stage.find(Role::Button,"Plan").unwrap();
-        let check=stage.find(Role::Button,"Check Plan").unwrap();
-        let card=stage.c.w.rows.parent[check as usize];
-        let [left,top,width,height]=stage.node_rect(card).unwrap();
-        let [cx,cy,cw,ch]=stage.node_rect(check).unwrap();
-        assert!(cx+cw<=left+width-4.);
-        for node in [card,line,check] {
+        let mut stage = sidebar();
+        let line = stage.find(Role::Button, "Plan").unwrap();
+        let check = stage.find(Role::Button, "Check Plan").unwrap();
+        let card = stage.c.w.rows.parent[check as usize];
+        let [left, top, width, height] = stage.node_rect(card).unwrap();
+        let [cx, cy, cw, ch] = stage.node_rect(check).unwrap();
+        assert!(cx + cw <= left + width - 4.);
+        for node in [card, line, check] {
             assert!(stage.c.w.rows.handlers[&node].tooltip.is_none());
         }
-        let fill=|w:&World|w.styles.v(w.rows.vstyle[card as usize]).fill;
-        for point in [[left+2.,top+height/2.],[left+52.,top+15.],[cx-5.,cy+ch/2.],[cx+cw/2.,cy+ch/2.]] {
+        let fill = |w: &World| w.styles.v(w.rows.vstyle[card as usize]).fill;
+        for point in [
+            [left + 2., top + height / 2.],
+            [left + 52., top + 15.],
+            [cx - 5., cy + ch / 2.],
+            [cx + cw / 2., cy + ch / 2.],
+        ] {
             stage.hover(Some(point));
-            assert_eq!(fill(stage.w()),stage.w().theme_of(1).colour(look::HOVER),"{point:?}");
+            assert_eq!(
+                fill(stage.w()),
+                stage.w().theme_of(1).colour(look::HOVER),
+                "{point:?}"
+            );
         }
         stage.hover(None);
-        assert_eq!(fill(stage.w()),0);
-        stage.click(Role::Button,"Plan").unwrap();
-        stage.hover(Some([cx+cw/2.,cy+ch/2.]));
-        assert_eq!(fill(stage.w()),stage.w().theme_of(1).colour(look::SELECTED));
+        assert_eq!(fill(stage.w()), 0);
+        stage.click(Role::Button, "Plan").unwrap();
+        stage.hover(Some([cx + cw / 2., cy + ch / 2.]));
+        assert_eq!(
+            fill(stage.w()),
+            stage.w().theme_of(1).colour(look::SELECTED)
+        );
     }
 
     #[test]

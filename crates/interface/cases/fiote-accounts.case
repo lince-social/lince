@@ -75,6 +75,7 @@ click button "Design" in "Xeno"
 key Escape
 wait gone button "Automatic" in "Xeno"
 expect combo "In" in "Xeno" absent
+click button "Reply options" in "Xeno"
 wait for combo "Model for Design" in "Xeno" value "Scripted Careful*/v1/blue*"
 click combo "Model for Design" in "Xeno"
 wait for field "Search Model for Design" in "Model for Design choices" focused

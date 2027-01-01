@@ -687,7 +687,7 @@ fn menu_height(w: &World, item: ItemId, lines: usize) -> f32 {
 }
 
 fn menu_line(w: &mut World, col: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    option_button(w,col,s,f)
+    option_button(w, col, s, f)
 }
 
 fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, under: PopoverAnchor) {

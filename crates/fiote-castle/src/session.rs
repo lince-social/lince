@@ -741,10 +741,15 @@ fn named(name: &str, fields: Value) -> Value {
         json!({(name):fields})
     }
 }
-fn option_button(w:&mut World,parent:NodeIdx,label:&str,select:impl Fn(&mut World)+'static)->NodeIdx{
-    let option=plain(w,parent,label,select);
-    w.set_layout(option,look::button_layout().w(Sizing::Fill(1.)));
-    look::menu_option(w,option,true);
+fn option_button(
+    w: &mut World,
+    parent: NodeIdx,
+    label: &str,
+    select: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let option = plain(w, parent, label, select);
+    w.set_layout(option, look::button_layout().w(Sizing::Fill(1.)));
+    look::menu_option(w, option, true);
     option
 }
 
@@ -1127,6 +1132,7 @@ fn bare(mods: lince_content::vocab::Mods) -> bool {
 #[derive(Clone, Copy)]
 enum PopoverAnchor {
     Control(NodeIdx),
+    Borderless(NodeIdx),
     Point([f32; 2]),
 }
 
@@ -1178,6 +1184,11 @@ fn popover_at(
         let ground = Visual {
             fill: theme.colour(look::POPOVER),
             border_colour: theme.colour(POPOVER_EDGE),
+            border: if matches!(at, PopoverAnchor::Borderless(_)) {
+                0.
+            } else {
+                look::LINE
+            },
             ..popover_look()
         };
         w.set_visual(col, ground);
@@ -1248,7 +1259,9 @@ fn popover_at(
         layer: layer::MENU,
     };
     let popup = match at {
-        PopoverAnchor::Control(node) => popup::open(w, node, def, builder, Some(on_close)),
+        PopoverAnchor::Control(node) | PopoverAnchor::Borderless(node) => {
+            popup::open(w, node, def, builder, Some(on_close))
+        }
         PopoverAnchor::Point(point) => {
             let root = w.items.get(&owner)?.root;
             popup::open_at(w, root, Some(point), def, builder, Some(on_close))
@@ -2726,6 +2739,12 @@ fn xeno_keeps_a_draft_through_context_and_organ_navigation() {
         lince_content::vocab::Lod::Live,
     );
     stage.pump();
+    let user = stage.find(Role::Button, "New user").unwrap();
+    let menu = stage.w().rows.parent[user as usize];
+    for node in [user, menu] {
+        let world = stage.w();
+        assert_eq!(world.styles.v(world.rows.vstyle[node as usize]).border, 0.);
+    }
     stage.click(Role::Button, "New user").unwrap();
     let description = stage.find(Role::TextInput, "Description").unwrap();
     stage.w().set_field_text(description, "Keep this profile");

@@ -7,6 +7,37 @@ use lince_world::{
 use std::sync::Arc;
 
 pub(super) fn height(field: &WorkspaceSurface, p: V) -> f64 {
+    field
+        .volumes
+        .iter()
+        .filter_map(|v| v.support(p.to_array()))
+        .fold(terrain(field, p), f64::max)
+}
+
+pub(super) fn sweep(field: &WorkspaceSurface, pos: V, motion: V) -> V {
+    let mut delta = motion;
+    for solid in field.volumes.iter() {
+        let bottom = solid.centre[2] - solid.half[2];
+        let top = solid.centre[2] + solid.half[2];
+        if pos.z.min(pos.z + delta.z) > top + 12. || pos.z.max(pos.z + delta.z) + 12.0 < bottom {
+            continue;
+        }
+        if let Some(t) = solid.hit(pos.to_array(), delta.to_array(), [12., 12., 12.])
+            && t <= 1.
+            && t > 0.
+        {
+            delta *= t * 0.999;
+        } else if pos.z < bottom
+            && delta.z > 0.
+            && solid.hit(pos.to_array(), delta.to_array(), [12., 12., 12.]) == Some(0.)
+        {
+            delta.z = delta.z.min((bottom - pos.z - 12.).max(0.));
+        }
+    }
+    delta
+}
+
+fn terrain(field: &WorkspaceSurface, p: V) -> f64 {
     let n = field.samples.len().isqrt();
     if n < 2 {
         return 0.;
@@ -44,22 +75,27 @@ pub(super) fn intersect(field: &WorkspaceSurface, pos: V, dir: V) -> Option<V> {
     if field.samples.is_empty() || !pos.is_finite() || !dir.is_finite() {
         return None;
     }
+    let ceiling = field
+        .volumes
+        .iter()
+        .filter_map(|volume| volume.hit(pos.to_array(), dir.to_array(), [0.; 3]))
+        .min_by(f64::total_cmp);
     let mut start = 0.;
     let mut end = 0.1;
     for _ in 0..96 {
         let p = pos + dir * end;
-        let delta = p.z - height(field, p);
+        let delta = p.z - terrain(field, p);
         if delta <= 0. {
             for _ in 0..32 {
                 let middle = (start + end) * 0.5;
                 let p = pos + dir * middle;
-                if p.z > height(field, p) {
+                if p.z > terrain(field, p) {
                     start = middle
                 } else {
                     end = middle
                 }
             }
-            return Some(pos + dir * end);
+            return Some(pos + dir * ceiling.map_or(end, |t| t.min(end)));
         }
         if end > 6.4e9 {
             break;
@@ -67,7 +103,7 @@ pub(super) fn intersect(field: &WorkspaceSurface, pos: V, dir: V) -> Option<V> {
         start = end;
         end += (delta * 0.45).max(0.1).max(end * 0.25);
     }
-    None
+    ceiling.map(|t| pos + dir * t)
 }
 
 fn follow(
@@ -228,6 +264,8 @@ impl<H: Host> Stage<H> {
                 || !(0.001..std::f32::consts::PI).contains(&p.fov)
                 || !(frame.pitch > 0. && frame.pitch.is_finite())
                 || frame.samples.iter().any(|x| !x.is_finite())
+                || frame.volumes.len() > 16
+                || frame.volumes.iter().any(|v| !v.valid())
             {
                 return;
             }
@@ -354,6 +392,7 @@ mod tests {
             alignment: SurfaceAlignment::Upright,
             seek: false,
             revision: 1,
+            volumes: Default::default(),
             pitch: 50.,
             samples: Arc::from([0., 10., 20., 0., 10., 20., 0., 10., 20.]),
             sensitivity: 1.,
@@ -371,6 +410,7 @@ mod tests {
                 alignment: f.alignment,
                 seek: false,
                 revision: 2,
+                volumes: Default::default(),
                 pitch: 50.,
                 samples: moved.into(),
                 sensitivity: 1.,
@@ -388,6 +428,23 @@ mod tests {
             assert!(intersect(&f, eye, V::Z).is_none());
             let support = contact(Some(&f), hit);
             assert_eq!(support.revision, 1);
+            let lid = lince_wire::scale::SurfaceVolume {
+                centre: [x, 0., 320.],
+                half: [100., 80., 20.],
+                east_scale: 0.66,
+                heading: 0.75,
+            };
+            f.volumes = Arc::from([lid]);
+            let head = V::new(x, 0., 178.);
+            let over = V::new(x, 0., 550.);
+            assert_eq!(height(&f, head), 10.);
+            assert_eq!(height(&f, over), 340.);
+            assert_eq!(intersect(&f, head, V::Z).unwrap().z, 300.);
+            assert_eq!(intersect(&f, over, -V::Z).unwrap().z, 340.);
+            assert!(sweep(&f, head, V::Z * 500.).z < 122.);
+            let across = V::X * 500.;
+            assert_eq!(sweep(&f, head, across), across);
+            f.volumes = Arc::default();
             assert!(support.normal[2] > 0.9 && support.gravity[2] < 0.);
             assert!((support.point[2] - hit.z).abs() < 1e-5);
         }

@@ -66,7 +66,7 @@ jobs:
         run: |
           source .github/scripts/design-home.sh
           cargo test --locked -p lince-map
-          cargo test --locked -p lince-stage --lib -- shell::screen::tests::a_floor_leaves
+          cargo test --locked -p lince-stage --lib -- shell::screen::tests::a_floor_leaves surface_ray_and_support
           cargo test --locked -p engine --test workspace_sync -p transport --test workspace_live
           cargo test --locked -p lince-interface --lib -- workspace::space canvas_host::environment commands::tests
   components:

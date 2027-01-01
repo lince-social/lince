@@ -212,6 +212,7 @@ impl Survey {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct BrushProfile {
+    pub tunnel: bool,
     pub heading_deg: f64,
     pub aspect: f64,
     pub feather: f64,
@@ -220,6 +221,7 @@ pub struct BrushProfile {
 impl Default for BrushProfile {
     fn default() -> Self {
         Self {
+            tunnel: false,
             heading_deg: 0.,
             aspect: 1.,
             feather: 0.25,
@@ -309,10 +311,15 @@ impl Space {
             || g.surveys.len() > 8
             || g.surveys.iter().any(|survey| !survey.valid())
             || g.strokes.len() > 256
+            || g.strokes.iter().filter(|b| b.profile.tunnel).count() > 16
             || g.strokes.iter().any(|s| {
                 !(-90.0..=90.).contains(&s.latitude)
                     || !(-180.0..=180.).contains(&s.longitude)
                     || !(0.5..=200000.).contains(&s.radius)
+                    || (s.profile.tunnel
+                        && (s.city.is_some()
+                            || !(12.0..=48.).contains(&s.radius)
+                            || !(-10.0..=-3.5).contains(&s.height)))
                     || !(0.05..=1.).contains(&s.profile.aspect)
                     || !(-360.0..=360.).contains(&s.profile.heading_deg)
                     || !(0.01..=1.).contains(&s.profile.feather)

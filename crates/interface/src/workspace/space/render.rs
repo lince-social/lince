@@ -556,6 +556,34 @@ fn render(
     if s.grids[3] {
         draw.grid(refs[0], step, rgb(0xeeaa6c));
     }
+    if let (Some(plan), Some(h)) = (plan, surface) {
+        let volumes = h.earth.borrow().volumes(s, &h.terrain.borrow());
+        for solid in volumes {
+            let [x, y, z] = solid.half;
+            let at = |a, b, c| {
+                let site = super::frame::coordinates(s, solid.world([a, b, c]));
+                plan.frame.apply(plan.body.site(site).trans)
+            };
+            if !draw.visible(at(0., 0., 0.), (x + y) / 100.) {
+                continue;
+            }
+            let corners = |z| [[-x, -y], [x, -y], [x, y], [-x, y]].map(|[a, b]| at(a, b, z));
+            let top = corners(z);
+            let bottom = corners(-z);
+            for (mut face, ink) in [(top, 0x80766a), (bottom, 0x363331)] {
+                draw.quad(face, [rgb(ink); 4]);
+                face.reverse();
+                draw.quad(face, [rgb(ink); 4]);
+            }
+            for i in 0..4 {
+                let j = (i + 1) % 4;
+                let mut face = [top[i], bottom[i], bottom[j], top[j]];
+                draw.quad(face, [rgb(0x584e44); 4]);
+                face.reverse();
+                draw.quad(face, [rgb(0x584e44); 4]);
+            }
+        }
+    }
     let frames = surface.map(|h| h.doors.frames.borrow());
     for portal in frames.iter().flat_map(|frames| frames.iter()) {
         let Some(e) = s.globe.entrances.get(portal.index) else {

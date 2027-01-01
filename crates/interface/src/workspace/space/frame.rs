@@ -256,6 +256,14 @@ impl Surface {
                 seek: self.seek.replace(false) || self.moving.get(),
                 revision,
                 pitch,
+                volumes: if samples.is_empty() {
+                    Arc::default()
+                } else {
+                    self.earth
+                        .borrow()
+                        .volumes(&s, &self.terrain.borrow())
+                        .into()
+                },
                 samples: samples.into(),
                 sensitivity: self.sensitivity.get() as f32,
             })),

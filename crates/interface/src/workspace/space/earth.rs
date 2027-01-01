@@ -138,6 +138,7 @@ pub(super) enum Tool {
     Terrain,
     Raise,
     Lower,
+    Tunnel,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -743,6 +744,25 @@ impl Map {
         }
         h
     }
+    pub fn volumes(&self, s: &Space, field: &Field) -> Vec<lince_wire::scale::SurfaceVolume> {
+        let [lat, lon] = s.globe.floor_origin;
+        s.globe
+            .strokes
+            .iter()
+            .filter(|b| b.profile.tunnel)
+            .map(|b| {
+                let [x, y] = metres(b.latitude, b.longitude, lat, lon);
+                let top = self.height(s, field, b.latitude, b.longitude) - b.height;
+                lince_wire::scale::SurfaceVolume {
+                    centre: [100. * x, 100. * y, 100. * top - 28.],
+                    half: [b.radius * 21., b.radius * b.profile.aspect * 102., 28.],
+                    east_scale: b.latitude.to_radians().cos().max(0.001)
+                        / lat.to_radians().cos().max(0.001),
+                    heading: b.profile.heading_deg.to_radians(),
+                }
+            })
+            .collect()
+    }
     pub fn sample_colour(&self, globe: &Globe, c: Coordinate) -> u32 {
         let city = painted(&self.style_for(globe), c);
         let p = Patch::containing(c, globe.detail).0;
@@ -1095,7 +1115,7 @@ impl Surface {
         let point = |t| plan.body.geographic(plan.frame.inverse().apply(ray * t));
         let above = |t| {
             let [lat, lon, h] = point(t);
-            h > self.height(lat, lon)
+            h > self.support(lat, lon, h)
         };
         let mut d = 0.1_f64;
         while d < b && above(d) {
@@ -1131,19 +1151,30 @@ impl Surface {
             Tool::Terrain => (0., Some(false)),
             Tool::Raise => (1., None),
             Tool::Lower => (-1., None),
+            Tool::Tunnel => (-1., None),
         };
         let radius = if self.radius.get() > 0. {
             self.radius.get()
         } else {
             (b * 0.07).clamp(3., 100000.)
         };
+        let mut profile = self.profile.get();
+        let (radius, depth) = if matches!(tool, Tool::Tunnel) {
+            profile.tunnel = true;
+            profile.feather = 0.6;
+            profile.aspect = 0.52;
+            let radius = radius.clamp(12., 48.);
+            (radius, -(radius * 0.25).clamp(3.5, 10.))
+        } else {
+            (radius, height * radius.min(40.) * 0.16)
+        };
         self.edit(w, |s| {
             s.globe.strokes.push(Brush {
-                profile: self.profile.get(),
+                profile,
                 latitude,
                 longitude,
                 radius,
-                height: height * radius.min(40.) * 0.16,
+                height: depth,
                 city,
             })
         });

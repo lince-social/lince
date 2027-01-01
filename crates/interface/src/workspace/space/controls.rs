@@ -1237,6 +1237,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         ("Streets", Tool::City),
         ("Raise", Tool::Raise),
         ("Dig", Tool::Lower),
+        ("Tunnel", Tool::Tunnel),
     ] {
         button(w, row, name, h, move |h, w| {
             h.brush.set(Some(tool));

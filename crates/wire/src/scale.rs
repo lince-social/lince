@@ -69,6 +69,70 @@ pub struct SurfaceContact {
     pub alignment: SurfaceAlignment,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SurfaceVolume {
+    pub centre: [f64; 3],
+    pub half: [f64; 3],
+    pub east_scale: f64,
+    pub heading: f64,
+}
+
+impl SurfaceVolume {
+    pub fn valid(&self) -> bool {
+        self.centre.iter().all(|p| p.is_finite())
+            && self.half.iter().all(|v| (0.01..=1e6).contains(v))
+            && (1e-6..=1e6).contains(&self.east_scale)
+            && self.heading.is_finite()
+    }
+
+    pub fn world(&self, [u, v, h]: [f64; 3]) -> [f64; 3] {
+        let (sin, cos) = self.heading.sin_cos();
+        let [x, y, z] = self.centre;
+        [
+            x + (u * cos - v * sin) / self.east_scale,
+            y + v * cos + u * sin,
+            z + h,
+        ]
+    }
+
+    fn direction(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let (sin, cos) = self.heading.sin_cos();
+        let x = x * self.east_scale;
+        [x * cos + y * sin, y * cos - x * sin, z]
+    }
+
+    fn local(&self, p: [f64; 3]) -> [f64; 3] {
+        self.direction(std::array::from_fn(|i| p[i] - self.centre[i]))
+    }
+
+    pub fn support(&self, p: [f64; 3]) -> Option<f64> {
+        let [x, y, z] = self.local(p);
+        (x.abs() <= self.half[0] && y.abs() <= self.half[1] && z >= -self.half[2])
+            .then_some(self.centre[2] + self.half[2])
+    }
+
+    pub fn hit(&self, from: [f64; 3], direction: [f64; 3], margin: [f64; 3]) -> Option<f64> {
+        let p = self.local(from);
+        let dir = self.direction(direction);
+        let mut near = 0_f64;
+        let mut far = f64::INFINITY;
+        for i in 0..3 {
+            let extent = self.half[i] + margin[i];
+            if dir[i].abs() < 1e-12 {
+                if p[i].abs() > extent {
+                    return None;
+                }
+            } else {
+                let a = (-extent - p[i]) / dir[i];
+                let b = (extent - p[i]) / dir[i];
+                near = near.max(a.min(b));
+                far = far.min(a.max(b));
+            }
+        }
+        (near < far).then_some(near)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct WorkspaceSurface {
     pub view: Arc<ScaleView>,
@@ -78,6 +142,7 @@ pub struct WorkspaceSurface {
     pub revision: u64,
     pub pitch: f64,
     pub samples: Arc<[f32]>,
+    pub volumes: Arc<[SurfaceVolume]>,
     pub sensitivity: f32,
 }
 

@@ -471,3 +471,38 @@ fn registered_survey_and_brush_use_one_support_with_soft_edges() {
     s.globe.surveys[0].size[0] = 6;
     assert!(s.validate().is_err());
 }
+
+#[test]
+fn an_oriented_passage_only_reserves_a_second_surface_locally() {
+    use nucleus::canvas::declaration::space::{Brush, BrushProfile};
+    let mut s = sample();
+    s.globe.relief = false;
+    let map = earth::Map::default();
+    let field = Default::default();
+    assert!(map.volumes(&s, &field).is_empty());
+    let [latitude, longitude] = s.globe.floor_origin;
+    s.globe.strokes.push(Brush {
+        profile: BrushProfile {
+            tunnel: true,
+            heading_deg: 45.,
+            aspect: 0.52,
+            feather: 0.6,
+        },
+        latitude,
+        longitude,
+        radius: 16.,
+        height: -4.,
+        city: None,
+    });
+    s.validate().unwrap();
+    let text = serde_json::to_string(&s).unwrap();
+    let restored: Space = serde_json::from_str(&text).unwrap();
+    let volume = map.volumes(&restored, &field)[0];
+    assert!(volume.valid());
+    assert_eq!(map.height(&restored, &field, latitude, longitude), -4.);
+    assert_eq!(volume.support([0., 0., 168.]), Some(0.));
+    assert_eq!(volume.support([0., 0., -232.]), None);
+    assert_eq!(volume.support(volume.world([700., 0., 200.])), None);
+    s.globe.strokes.clear();
+    assert_eq!(map.height(&s, &field, latitude, longitude), 0.);
+}

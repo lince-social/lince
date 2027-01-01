@@ -215,6 +215,7 @@ fn workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer() {
             revision,
             pitch: 50.,
             samples: vec![0.; 9].into(),
+            volumes: Default::default(),
             sensitivity: 1.,
             alignment: SurfaceAlignment::Upright,
         };

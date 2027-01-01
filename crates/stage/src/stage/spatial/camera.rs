@@ -682,6 +682,16 @@ impl<H: Host> Stage<H> {
                 .z
                 .max(super::surface::height(field, cam.pos + motion) + clearance - cam.pos.z);
         }
+        if let Some(field) = surface
+            && !edit
+            && !field.volumes.is_empty()
+        {
+            let allowed = super::surface::sweep(field, cam.pos, motion);
+            if allowed.z < motion.z {
+                sv.ctl.vertical = 0.;
+            }
+            motion = allowed;
+        }
         if loading && !edit {
             cam.pos = previous.pos;
             sv.ctl.drive = DVec3::ZERO;

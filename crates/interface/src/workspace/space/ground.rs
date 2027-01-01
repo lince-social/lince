@@ -63,7 +63,7 @@ impl Surface {
         if alt > 150000. && v.travel != Travel::Walk {
             return;
         }
-        let floor = self.height(lat, lon);
+        let floor = self.support(lat, lon, alt);
         let height = match v.travel {
             Travel::Walk => floor + 1.68,
             Travel::Fly => alt.max(floor + 1.68),
@@ -77,6 +77,25 @@ impl Surface {
             g.level(p, rotation(&v))
         };
         place(&mut v, p, q);
+    }
+
+    pub(super) fn support(&self, lat: f64, lon: f64, alt: f64) -> f64 {
+        let floor = self.height(lat, lon);
+        let scene = self.data.borrow();
+        if !scene.globe.strokes.iter().any(|b| b.profile.tunnel) {
+            return floor;
+        }
+        let [a, b] = scene.globe.floor_origin;
+        let [x, y] = earth::metres(lat, lon, a, b);
+        self.earth
+            .borrow()
+            .volumes(&scene, &self.terrain.borrow())
+            .iter()
+            .filter_map(|v| {
+                v.support([x * 100., y * 100., alt * 100.])
+                    .map(|z| z / 100.)
+            })
+            .fold(floor, f64::max)
     }
 
     pub(super) fn height(&self, lat: f64, lon: f64) -> f64 {

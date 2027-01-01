@@ -101,24 +101,65 @@ fn apply(s: &Space, v: &mut View, p: SurfacePose) {
     v.offset = (loc - q.rotate(V::Z) * v.distance).to_array();
 }
 
-pub(super) fn restored(s: &mut Space, cam: lince_scene::SpatialCamera) {
+pub(super) type Context = (usize, f64, Option<usize>, Travel);
+
+pub(super) fn context(v: &View) -> Context {
+    (v.node, v.distance, v.selected, v.travel)
+}
+
+pub(super) fn decode(raw: &str, s: &Space) -> Option<Context> {
+    let value: Context = serde_json::from_str(raw).ok()?;
+    (value.0 < s.nodes.len()
+        && value.1 > 0.
+        && value.1.is_finite()
+        && value.2.is_none_or(|i| i < s.nodes.len()))
+    .then_some(value)
+}
+
+pub(super) fn restored(s: &mut Space, cam: lince_scene::SpatialCamera, saved: Option<Context>) {
+    if cam == lince_scene::SpatialCamera::default() {
+        return;
+    }
     let Some(mut v) = s.camera.clone() else {
         return;
     };
-    if ground::Ground::at(s, &v).is_none() || cam == lince_scene::SpatialCamera::default() {
+    if let Some((node, distance, selected, mode)) = saved {
+        v.node = node;
+        v.distance = distance;
+        v.selected = selected;
+        v.travel = mode;
+    }
+    let matches = |candidate: &View| {
+        if context(candidate) != context(&v) {
+            return false;
+        }
+        let p = pose(s, candidate, 1.);
+        (V::from_array(p.position) - V::from_array(cam.pos.to_units())).length() < 0.0001
+            && p.rotation
+                .iter()
+                .zip(cam.orient)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+            && (p.fov - cam.fov_y).abs() < 1e-6
+    };
+    if let Some(original) = s
+        .camera
+        .iter()
+        .chain(s.destinations.iter().map(|d| &d.view))
+        .find(|v| matches(v))
+    {
+        s.camera = Some(original.clone());
         return;
     }
     let mut p = pose(s, &v, 1.);
-    if (V::from_array(p.position) - V::from_array(cam.pos.to_units())).length() < 1e-4
-        && p.rotation == cam.orient
-    {
-        return;
-    }
     p.position = cam.pos.to_units();
     p.rotation = cam.orient;
     p.fov = cam.fov_y;
-    p.travel = SpatialTravel::Fly;
     apply(s, &mut v, p);
+    if let Some((_, distance, _, _)) = saved {
+        let position = eye(&v);
+        v.distance = distance;
+        v.offset = (position - rotation(&v).rotate(V::Z) * distance).to_array();
+    }
     s.camera = Some(v);
 }
 
@@ -160,7 +201,11 @@ impl Surface {
         if !self.editing.get() && self.blocked(w, &before, &next) {
             self.seek.set(true);
         } else {
+            let mode_changed = before.travel != next.travel;
             *self.camera.borrow_mut() = next;
+            if mode_changed {
+                self.remember();
+            }
             if !self.editing.get() && !self.flat.get() {
                 self.crossing(w, &before)
             }
@@ -221,6 +266,27 @@ impl Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn standard_scene_camera_restores_all_reference_frames() {
+        let source = super::super::tests::sample();
+        for target in &source.destinations {
+            let mut start = source.clone();
+            start.camera = Some(target.view.clone());
+            let cam = cameras(&start).spatial;
+            let mut reopened = source.clone();
+            let saved = context(&target.view);
+            let encoded = serde_json::to_string(&saved).unwrap();
+            restored(&mut reopened, cam, decode(&encoded, &source));
+            assert_eq!(
+                reopened.camera.as_ref(),
+                Some(&target.view),
+                "{}",
+                target.name
+            );
+        }
+        assert!(decode("[999999,1,null,\"orbit\"]", &source).is_none());
+    }
+
     #[test]
     fn stage_and_geographic_camera_round_trip() {
         let s = super::super::tests::sample();

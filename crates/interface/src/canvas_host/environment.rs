@@ -71,7 +71,7 @@ pub(super) fn operations(
         });
         ops.push(SceneOp::Setting {
             pid,
-            key: crate::workspace::space::CAMERA.into(),
+            key: crate::workspace::space::FRAME.into(),
             value: None,
         });
     }
@@ -153,12 +153,21 @@ mod tests {
             &control(KEY, serde_json::to_string(&space).unwrap()),
         )
         .unwrap();
+        let mut frame = space.clone();
+        frame.camera = Some(view.clone());
+        scene
+            .apply(&SceneOp::SetWorkspace {
+                pid,
+                value: WorkspaceValue::Cameras(crate::workspace::space::cameras(&frame)),
+            })
+            .unwrap();
         undo.apply(
             &mut scene,
             0,
             &control(
-                crate::workspace::space::CAMERA,
-                serde_json::to_string(&view).unwrap(),
+                crate::workspace::space::FRAME,
+                serde_json::to_string(&(view.node, view.distance, view.selected, view.travel))
+                    .unwrap(),
             ),
         )
         .unwrap();

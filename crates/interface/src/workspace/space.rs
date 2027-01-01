@@ -29,7 +29,7 @@ use std::{
     rc::Rc,
 };
 
-pub(crate) const CAMERA: &str = "workspace.space-camera";
+pub(crate) const FRAME: &str = "workspace.spatial-frame";
 
 pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
     let definition = nucleus::canvas::declaration::Definition::parse(include_str!(
@@ -73,21 +73,14 @@ pub(crate) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
     let Value::Text(raw) = scene.settings.get(&(pid, KEY.into()))? else {
         return None;
     };
-    if let Some(Value::Text(v)) = scene.settings.get(&(pid, CAMERA.into()))
-        && let Ok(mut s) = Space::decode(raw)
-        && let Ok(view) = serde_json::from_str::<View>(v)
-    {
-        s.camera = Some(view);
-        if s.validate().is_ok()
-            && let Ok(raw) = serde_json::to_string(&s)
-        {
-            return Some(raw.into());
-        }
-    }
     if let Some(ws) = scene.workspaces.get(&pid)
         && let Ok(mut s) = Space::decode(raw)
     {
-        frame::restored(&mut s, ws.cameras.spatial);
+        let context = match scene.settings.get(&(pid, FRAME.into())) {
+            Some(Value::Text(raw)) => frame::decode(raw, &s),
+            _ => None,
+        };
+        frame::restored(&mut s, ws.cameras.spatial, context);
         if s.validate().is_ok()
             && let Ok(text) = serde_json::to_string(&s)
         {
@@ -106,7 +99,7 @@ struct Surfaces {
 
 struct Surface {
     history: RefCell<std::collections::VecDeque<View>>,
-    tour_saved: Cell<bool>,
+    saved_context: Cell<Option<frame::Context>>,
     temporary: Cell<bool>,
     pid: Pid,
     stage: u8,
@@ -279,7 +272,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
         let surface = w.within(w.rt.root(), |w| {
             let host = Rc::new(Surface {
                 history: RefCell::default(),
-                tour_saved: Cell::new(ground::Ground::at(&data, &view).is_none()),
+                saved_context: Cell::new(None),
                 temporary: Cell::new(ws.temporary),
                 pid: ws.pid,
                 stage,
@@ -384,23 +377,20 @@ impl Surface {
     }
 
     fn remember(&self) {
-        if ground::Ground::at(&self.data.borrow(), &self.camera.borrow()).is_some() {
-            if self.tour_saved.replace(false) {
-                self.adder.record(vec![SceneOp::Setting {
-                    pid: self.pid,
-                    key: CAMERA.into(),
-                    value: None,
-                }]);
-            }
+        if self.flat.get() || self.temporary.get() {
             return;
         }
-        self.tour_saved.set(true);
-        if let Ok(json) = serde_json::to_string(&*self.camera.borrow()) {
-            self.adder.record(vec![SceneOp::Setting {
+        let context = frame::context(&self.camera.borrow());
+        if self.saved_context.get() == Some(context) {
+            return;
+        }
+        if let Ok(json) = serde_json::to_string(&context)
+            && self.adder.record(vec![SceneOp::Setting {
                 pid: self.pid,
-                key: CAMERA.into(),
+                key: FRAME.into(),
                 value: Some(Value::Text(json.into())),
-            }]);
+            }]) {
+            self.saved_context.set(Some(context));
         }
     }
 

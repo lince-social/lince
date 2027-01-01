@@ -148,7 +148,7 @@ fn same_3d(a: &SpatialCamera, b: &SpatialCamera) -> bool {
     let (pa, pb) = (a.pos.to_units(), b.pos.to_units());
     pa.iter()
         .zip(pb)
-        .all(|(x, y)| (x - y).abs() <= 1e-6 * x.abs().max(1.0))
+        .all(|(x, y)| (x - y).abs() <= 1e-5)
         && a.orient
             .iter()
             .zip(b.orient)

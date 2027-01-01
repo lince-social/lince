@@ -65,10 +65,69 @@ click button "Record policy" in "Xeno"
 wait for field "Policy" in "Xeno"
 wait rest
 snapshot "policy"
+click button "New Role" in "Xeno"
+wait for button "Create Role" in "Xeno"
+click field "Role name" in "Xeno"
+type "Editors"
+click button "Create Role" in "Xeno"
+wait for field "Role name" in "Xeno" value "Editors"
+wait for field "Search permissions" in "Xeno"
+click field "Search permissions" in "Xeno"
+type "record:read"
+wait for check "record:read" in "Xeno" unchecked
+click check "record:read" in "Xeno"
+wait for check "record:read" in "Xeno" checked
+expect field "Search permissions" in "Xeno" value "record:read"
+click field "Role name" in "Xeno"
+key Ctrl+A
+type "Reviewers"
+click button "Rename Role" in "Xeno"
+wait for button "Reviewers" in "Xeno"
+wait for check "record:read" in "Xeno" checked
+click check "record:read" in "Xeno"
+wait for check "record:read" in "Xeno" unchecked
+click button "Assigned to" in "Xeno"
+click button "Delete Role…" in "Xeno"
+wait for button "Cancel" in "Xeno"
+click button "Cancel" in "Xeno"
+expect button "Reviewers" in "Xeno"
+click button "Delete Role…" in "Xeno"
+click button "Delete Role" in "Xeno"
+wait gone button "Reviewers" in "Xeno"
+wait for button "Permissions" in "Xeno"
 click button "Threads" in "Xeno"
 wait for button "Customize status bar" in "Xeno"
 wait rest
 snapshot "status"
 click button "← New thread" in "Xeno"
 wait for field "Message" in "Xeno" value "Keep this unsent"
+expect list "Threads" in "Xeno" value "1 thread"
+click button "Thread 1*" in "Xeno"
+wait for field "Thread title" in "Xeno" value "Thread 1"
+wait for button "Participants" in "Xeno" value "Development Fiote"
+click field "Message" in "Xeno"
+type "Keep this reply"
+click button "Participants" in "Xeno"
+wait for button "Always · Development Fiote" in "Xeno"
+wait for button "Lince Fiote" in "Xeno" unchecked
+wait rest
+click button "Lince Fiote" in "Xeno"
+wait for button "Lince Fiote" in "Xeno" checked
+click button "Always · Lince Fiote" in "Xeno"
+wait for button "When mentioned · Lince Fiote" in "Xeno"
+wait rest
+snapshot "live-participants"
+key Escape
+wait for field "Message" in "Xeno" value "Keep this reply"
+click button "Settings" in "Xeno"
+click button "← Thread 1" in "Xeno"
+wait for button "Participants" in "Xeno" value "Development Fiote, Lince Fiote"
+click button "Participants" in "Xeno"
+wait for button "When mentioned · Lince Fiote" in "Xeno"
+wait rest
+click button "Lince Fiote" in "Xeno"
+wait for button "Lince Fiote" in "Xeno" unchecked
+key Escape
+wait for button "Participants" in "Xeno" value "Development Fiote"
+expect field "Message" in "Xeno" value "Keep this reply"
 expect list "Threads" in "Xeno" value "1 thread"

@@ -48,10 +48,11 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     let heading = w.node(
         header,
         NodeKind::Box,
-        LayoutStyle {
-            padding: [0., 0., 8., 0.],
-            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.).clip()
-        },
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .pad_xy(look::COLUMN_GAP, 0.)
+            .gap(2.)
+            .clip(),
         Visual::NONE,
     );
     let view = w.node(

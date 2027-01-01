@@ -183,7 +183,14 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         }
     });
     participants::trigger(p, w, top, Some(changed));
-    let heading = look::column(w, top, look::FOCUS_PAD);
+    let heading = w.node(
+        top,
+        NodeKind::Box,
+        look::column_layout()
+            .pad_xy(look::COLUMN_GAP, 0.)
+            .gap(look::FOCUS_PAD),
+        Visual::NONE,
+    );
     let initial = p.fresh.borrow().title.clone();
     let title_holder = holder(w, heading);
     let title_field = look::input(

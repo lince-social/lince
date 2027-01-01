@@ -114,7 +114,7 @@ pub(crate) fn part_ids(
         return BTreeMap::new();
     };
     organ
-        .map(|body| read_nodes(w, row.root, Some(body)))
+        .map(|body| read_nodes(w, body, Some(body)))
         .unwrap_or_else(|| mounted_nodes(w, item, row.root))
         .into_iter()
         .filter(|(_, n)| w.rows.is_live(*n) && w.rows.item[*n as usize] == item)

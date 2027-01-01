@@ -130,6 +130,9 @@ impl Nav {
     pub fn home(self, w: &mut W) {
         self.open(w, Route::Home)
     }
+    pub fn pairing(self, w: &mut W) {
+        self.open(w, Route::Pair)
+    }
     pub fn user(self, w: &mut W, id: &str) {
         self.open(w, Route::User(id.into()))
     }
@@ -345,6 +348,9 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                     .gap(look::PANEL_GAP),
                 Visual::NONE,
             );
+            if matches!(route, Route::Pair | Route::Nearby) {
+                w.part_key(page, "organ-pairing-review");
+            }
             header(w, page, route, nav);
             if let Route::Organ(uid, _) = route {
                 let key = uid.clone();

@@ -28,11 +28,11 @@ fn setup() -> (Desktop, Session) {
         .unwrap();
     let mut organ = new_placement(
         Content::Native {
-            kind: crate::fiote::KIND.into(),
+            kind: crate::sync::SYNC.kind.into(),
         },
         [0., 0.],
         [520., 540.],
-        "Xeno",
+        "Sync Castle",
     );
     organ.workspace = ws;
     let subject = organ.pid;
@@ -53,8 +53,9 @@ fn setup() -> (Desktop, Session) {
     let grant = Grant {
         ws,
         subject: Some(subject),
+        pairing: None,
         existing: Default::default(),
-        label: "Organ".into(),
+        label: "Sync Castle".into(),
         editable: false,
         relation: false,
         parts: None,
@@ -1364,7 +1365,7 @@ fn refused_edits_leave_the_desktop_untouched() {
 
 #[test]
 fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
-    use crate::geist::control::workspace_controls;
+    use crate::geist::control::pairing_controls as workspace_controls;
     use lince_content::{
         harness::{StageDouble, headless_content},
         reactive::RtExt,
@@ -1382,7 +1383,7 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
     w.add_item(1, "Xeno", std::rc::Rc::new(move |w, _, root| {
         let defaults = w.signal(serde_json::Value::Null);
         let nav = lince_sync::organ::Nav::new(w, defaults);
-        nav.user(w, "test");
+        nav.pairing(w);
         lince_sync::organ::general(&panel, w, root, nav, lince_sync::organ::Actors::default());
     }));
     stage.place(1, [0., 0.], [520., 540.], Lod::Live);
@@ -1444,6 +1445,9 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
     }
     let list = workspace_controls(stage.w(), 1, None).unwrap();
     assert!(!list.to_string().contains("lince1|private"));
+    workspace_controls(stage.w(), 1, Some("Organs")).unwrap();
+    stage.pump();
+    assert!(workspace_controls(stage.w(), 1, None).is_err());
     assert!(
         list.as_array()
             .unwrap()
@@ -1945,6 +1949,21 @@ fn a_workspace_switch_or_stop_invalidates_even_a_dispatched_write() {
 }
 
 #[test]
+fn xeno_pairing_is_separate_from_general_workspace_access() {
+    let (mut d, s) = setup();
+    let id = add_fiote(&mut d, [1400., 80.]);
+    let ws = s.grant.ws;
+    assert!(candidates(&d.scene, &d.view, ws, Some("Xeno")).is_err());
+    assert!(pairing_candidates(&d.scene, ws, Vec::new()).is_err());
+    let choices = pairing_candidates(&d.scene, ws, vec![id, s.grant.subject.unwrap()]).unwrap();
+    assert_eq!(choices.len(), 1);
+    let choice = &choices[0];
+    assert_eq!(choice.pid, id);
+    assert!(choice.pairing && !choice.editable && choice.parts.is_none());
+    assert!(snapshot::protected(&d.scene, &d.scene.placements[&id]));
+}
+
+#[test]
 fn explicit_selection_disambiguates_two_castles_without_revealing_a_neighbor() {
     let (mut d, s) = setup();
     let first = s.grant.subject.unwrap();
@@ -1959,13 +1978,13 @@ fn explicit_selection_disambiguates_two_castles_without_revealing_a_neighbor() {
         })))
         .unwrap();
     let ws = s.grant.ws;
-    let selected = candidates(&d.scene, &d.view, ws, Some("Organ")).unwrap();
+    let selected = candidates(&d.scene, &d.view, ws, Some("Sync Castle")).unwrap();
     assert_eq!(selected.len(), 1);
     assert_eq!(selected[0].pid, first);
     assert!(!selected[0].editable);
     d.view.selected.clear();
     assert_eq!(
-        candidates(&d.scene, &d.view, ws, Some("Organ"))
+        candidates(&d.scene, &d.view, ws, Some("Sync Castle"))
             .unwrap()
             .len(),
         2

@@ -121,7 +121,7 @@ fn read_controls(w: &World, id: ItemId, organ: Option<NodeIdx>) -> Result<Vec<Pa
     if names.len() > w.rows.ver.len() {
         names.retain(|&n, _| w.rows.is_live(n));
     }
-    let mut stack = vec![(it.root, Vec::<String>::new())];
+    let mut stack = vec![(organ.unwrap_or(it.root), Vec::<String>::new())];
     let mut result = Vec::new();
     let mut counts = HashMap::<Vec<String>, usize>::new();
     while let Some((n, mut path)) = stack.pop() {
@@ -219,6 +219,28 @@ fn inspect(w: &World, p: &Part, modal: bool, canvas_part: Option<&String>) -> Va
         "border":visual.border_colour.to_le_bytes(),"border_width":visual.border,
         "radius":visual.radius,"padding":layout.padding,"gap":layout.gap,"text":text});
     row
+}
+
+pub(crate) fn pairing_pages(w: &World) -> Vec<Pid> {
+    let Some(placed) = w.ext::<crate::areas::Placed>() else {
+        return Vec::new();
+    };
+    w.items
+        .keys()
+        .filter(|id| super::sync::organ_body(w, **id).is_some())
+        .filter_map(|id| placed.pid_of(*id))
+        .collect()
+}
+
+pub(crate) fn pairing_controls(
+    w: &mut World,
+    id: ItemId,
+    page: Option<&str>,
+) -> Result<Value, String> {
+    if super::sync::organ_body(w, id).is_none() {
+        return Err("Reopen Add contact or Nearby in the approved Xeno.".into());
+    }
+    workspace_controls(w, id, page)
 }
 
 pub(crate) fn workspace_controls(

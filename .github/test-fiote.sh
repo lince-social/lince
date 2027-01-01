@@ -69,6 +69,7 @@ case "${1:-}" in
     xeno-profiles)
         run cargo test --locked -p lince-interface --lib -- \
             adapter::sync::tests::xeno_ canvas_host::desk::tests::verified_organ_tabs \
+            canvas_host::desk::tests::xeno_pairing canvas_host::desk::tests::explicit_selection \
             adapter::boards::flow_tests::a_message_sent_in_a_fiote_thread
         run cargo test --locked -p lince-cell-services --lib fiote::tests::bootstrap::
         ;;

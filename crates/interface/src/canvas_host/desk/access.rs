@@ -11,6 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 #[derive(Clone)]
 pub(super) struct Candidate {
     pub pid: Pid,
+    pub pairing: bool,
     pub title: String,
     pub editable: bool,
     pub relation: bool,
@@ -321,7 +322,10 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
             return;
         }
     } else {
-        b.grant.subject = choice.filter(|c| c.existing.is_none()).map(|c| c.pid);
+        b.grant.pairing = choice.filter(|c| c.pairing).map(|c| c.pid);
+        b.grant.subject = choice
+            .filter(|c| !c.pairing && c.existing.is_none())
+            .map(|c| c.pid);
         b.grant.existing = choice.and_then(|c| c.existing.clone()).unwrap_or_default();
         b.grant.editable = choice.is_some_and(|c| c.editable);
         b.grant.relation = choice.is_some_and(|c| c.relation);
@@ -517,6 +521,10 @@ fn banner(
             None if layout => format!(
                 "{} asks for nearby item types, IDs, sizes and positions once. No contents or images will be shared.",
                 b.who
+            ),
+            None if p.choices.iter().any(|c| c.pairing) => format!(
+                "{} asks to inspect the pairing controls and local contact name, visit Organ tabs and create sketches in {}. The pairing code stays private.",
+                b.who, p.workspace_name
             ),
             None if p.choices.iter().any(|c| c.relation) => format!(
                 "{} asks for access in {}. Choosing a Relation graph allows only changing its saved Protein and undoing that change.",

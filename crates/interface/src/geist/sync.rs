@@ -129,8 +129,20 @@ fn endpoint(w:&World,id:ItemId)->Option<Rc<Endpoint>> {
 
 pub(super) fn organ_body(w: &World, id: ItemId) -> Option<NodeIdx> {
     let slot = endpoint(w, id)?;
-    (!slot.full && slot.accepts(w, Page::Organs) && w.rows.is_live(slot.body))
-        .then_some(slot.body)
+    if slot.full || !slot.accepts(w, Page::Organs) || !w.rows.is_live(slot.body) {
+        return None;
+    }
+    let root = w.items.get(&id)?.root;
+    let mut node = slot.body;
+    while node != root {
+        if !w.rows.is_live(node) || w.rows.item[node as usize] != id {
+            return None;
+        }
+        node = w.rows.parent[node as usize];
+    }
+    w.rows.children(slot.body)
+        .flat_map(|container| w.rows.children(container))
+        .find(|page| w.rows.part_keys.get(page).is_some_and(|key| &**key == "organ-pairing-review"))
 }
 
 fn capture_guard(w:&World,request:&Request)->Result<Option<String>,String> {

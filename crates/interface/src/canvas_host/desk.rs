@@ -34,6 +34,7 @@ type Answer = Result<Value, String>;
 struct Grant {
     ws: Pid,
     subject: Option<Pid>,
+    pairing: Option<Pid>,
     existing: Arc<Pieces>,
     label: String,
     editable: bool,
@@ -275,6 +276,44 @@ fn selected_subjects(scene: &Scene, mut turn: access::TurnContext) -> BTreeSet<P
     turn.selected
 }
 
+const PAIRING: &str = "Organ pairing in Xeno";
+
+fn pairing_target(scene: &Scene, ws: Pid, pid: Pid) -> bool {
+    scene.placements.get(&pid).is_some_and(|p| {
+        p.workspace == ws
+            && kind(p) == Some(crate::fiote::KIND)
+            && super::setting(scene, pid, crate::practice::KEY).is_none()
+            && !scene.settings.contains_key(&(pid, "backend.area".into()))
+    })
+}
+
+fn pairing_candidates(
+    scene: &Scene,
+    ws: Pid,
+    pages: Vec<Pid>,
+) -> Result<Vec<access::Candidate>, String> {
+    let choices = pages
+        .into_iter()
+        .filter(|&pid| pairing_target(scene, ws, pid))
+        .map(|pid| {
+            let [x, y, _] = scene.placements[&pid].pos.to_units();
+            access::Candidate {
+                pid,
+                pairing: true,
+                title: format!("{PAIRING} ({x:.0}, {y:.0})"),
+                existing: None,
+                editable: false,
+                relation: false,
+                parts: None,
+            }
+        })
+        .collect::<Vec<_>>();
+    if choices.is_empty() {
+        return Err("Open Add contact or Nearby in Xeno to review pairing.".into());
+    }
+    Ok(choices)
+}
+
 fn candidates(
     scene: &Scene,
     view: &View,
@@ -312,6 +351,7 @@ fn candidates(
             && parts::shareable(p);
         let [x, y, _] = p.pos.to_units();
         choices.push(access::Candidate {
+            pairing: false,
             pid: id,
             title: format!("{} ({x:.0}, {y:.0})", p.summary.title),
             existing: None,
@@ -348,6 +388,7 @@ fn candidates(
             existing.ids.insert(format!("piece_{}", i + 1), c.pid);
         }
         return Ok(vec![access::Candidate {
+            pairing: false,
             pid: choices[0].pid,
             title: format!("{name} · {} selected Sands", choices.len()),
             editable: true,
@@ -440,11 +481,14 @@ impl Desk {
             return;
         };
         let (tx, rx) = std::sync::mpsc::channel();
+        let pairing = call.request["subject"].as_str() == Some(PAIRING);
         poster.post(move |w| {
-            let _ = tx.send(access::subject(w, &key));
+            let pages = pairing.then(|| crate::geist::control::pairing_pages(w));
+            let _ = tx.send((access::subject(w, &key), pages));
         });
         let prepared = host.read().and_then(|(mut view, _, scene)| {
-            if let Some(turn) = host.await_reply(rx)? {
+            let (turn, pages) = host.await_reply(rx)?;
+            if let Some(turn) = turn {
                 if view.active != Some(turn.ws) {
                     return Err("Workspace changed since Send. Choose the subject again.".into());
                 }
@@ -465,6 +509,8 @@ impl Desk {
                 name,
                 if layout {
                     Vec::new()
+                } else if let Some(pages) = pages {
+                    pairing_candidates(&scene, ws, pages)?
                 } else {
                     candidates(
                         &scene,
@@ -487,6 +533,7 @@ impl Desk {
                     grant: Grant {
                         ws,
                         subject: None,
+                        pairing: None,
                         existing: Default::default(),
                         editable: false,
                         relation: false,
@@ -587,9 +634,16 @@ impl Desk {
             }
             s.pieces.ids.insert("subject".into(), id);
         }
+        if grant
+            .pairing
+            .is_some_and(|id| !pairing_target(&scene, ws, id))
+        {
+            return work.fail("The approved Xeno is no longer available.");
+        }
         if let Some(q) = work.call.request["subject"]
             .as_str()
             .filter(|q| !q.trim().is_empty())
+            && !(grant.pairing.is_some() && q == PAIRING)
             && !grant
                 .subject
                 .is_some_and(|id| matches_subject(&scene, &scene.placements[&id], q))
@@ -635,9 +689,7 @@ impl Desk {
                     .collect::<Vec<_>>()
             );
             let nav = op == "navigate";
-            let organ = grant
-                .subject
-                .is_some_and(|id| kind(&scene.placements[&id]) == Some(crate::fiote::KIND));
+            let organ = grant.pairing.is_some();
             let page = work.call.request["page"].as_str().map(str::to_owned);
             if nav && (!organ || page.is_none()) {
                 return work.fail("Choose a listed Organ destination");
@@ -649,6 +701,7 @@ impl Desk {
                 }
                 if let Some(id) = grant
                     .subject
+                    .or(grant.pairing)
                     .filter(|_| grant.parts.is_none() && !grant.relation)
                 {
                     let Some(item) = w
@@ -657,11 +710,16 @@ impl Desk {
                     else {
                         return work.fail("The subject is not mounted");
                     };
-                    match crate::geist::control::workspace_controls(
-                        w,
-                        item,
-                        if nav { page.as_deref() } else { None },
-                    ) {
+                    let controls = if organ {
+                        crate::geist::control::pairing_controls(
+                            w,
+                            item,
+                            if nav { page.as_deref() } else { None },
+                        )
+                    } else {
+                        crate::geist::control::workspace_controls(w, item, None)
+                    };
+                    match controls {
                         Ok(value) => answer["controls"] = value,
                         Err(e) => return work.fail(&e),
                     }

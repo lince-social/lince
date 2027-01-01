@@ -940,6 +940,23 @@
         font-weight: 550;
         letter-spacing: -0.036em;
       }
+      #backend {
+        color: var(--quiet);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        padding-right: 12px;
+        margin-right: 5px;
+        border-right: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      #backend[data-gpu="true"] {
+        color: var(--ClockEvent);
+      }
+      @media (max-width: 450px) {
+        .memory .reloadLabel {
+          display: none;
+        }
+      }
       .memory {
         color: var(--quiet);
         display: flex;
@@ -1986,9 +2003,10 @@
       <div id="history" aria-label="Generation history" tabindex="0">
         <div class="historyHead line">
           <h1>Generations</h1>
-          <span class="memory"
-            ><svg><use href="#clock" /></svg>Clears on reload</span
-          >
+          <span class="memory" title="Clears on reload">
+            <span id="backend">Starting</span>
+            <svg><use href="#clock" /></svg><span class="reloadLabel">Clears on reload</span>
+          </span>
         </div>
         <div id="batches"></div>
         <span role="status" class="sr" id="update"></span>
@@ -2157,6 +2175,410 @@
       <button aria-label="Zoom out"><canvas></canvas></button>
     </dialog>
     <div id="toast" role="status"></div>
+    <script id="portraitShader" type="text/wgsl">
+      const K_SATURATION = 0u;
+      const K_DISPERSION = 1u;
+      const K_INTENSITY = 2u;
+      const K_RADIUS = 3u;
+      const K_LOOPS = 4u;
+      const K_DUST = 5u;
+      const K_TWIST = 6u;
+      const K_RIBBONS = 7u;
+      const K_TURBULENCE = 8u;
+      const K_DETAIL = 9u;
+      const K_CURVATURE = 10u;
+      const K_RIPPLES = 11u;
+      const K_FLUTING = 12u;
+      const K_REFRACTION = 13u;
+      const K_GLOSS = 14u;
+      const K_GRAVITY = 15u;
+      const K_SYMMETRY = 16u;
+      const K_VISCOSITY = 17u;
+      const K_CELLS = 18u;
+      const K_FACETS = 19u;
+      const K_DIFFUSION = 20u;
+      const K_HEAT = 21u;
+      const K_POLARIZATION = 22u;
+      const K_SHADOW = 23u;
+      const K_BLOOM = 24u;
+      struct Dye {
+        r: f32, g: f32, b: f32,
+        dx: f32, dy: f32, phase: f32,
+        draw: f32, frequency: f32, polar: f32
+      }
+
+      struct Wave {
+        strength: f32, phase: f32, kx: f32, ky: f32,
+        sx: f32, sy: f32, bias: f32, falloff: f32
+      }
+
+      struct Scene {
+        size: f32, noiseSeed: u32,
+        mirror: f32,
+        shear: f32,
+        gravity: f32,
+        calm: f32,
+        ca: f32,
+        sa: f32,
+        offset: f32,
+        tilt: f32,
+        curl: f32,
+        phase: f32,
+        frequency: f32,
+        ridges: f32,
+        focal: f32,
+        ct: f32,
+        st: f32,
+        lightAngle: f32,
+        lc: f32,
+        ls: f32,
+        wellX: f32,
+        wellY: f32,
+        cellScale: f32,
+        facetScale: f32,
+        waves: array<Wave, 25>,
+        dyes: array<Dye, 4>
+      }
+
+      @group(0) @binding(0) var<storage, read> scenes: array<Scene>;
+      @group(0) @binding(1) var<storage, read> knots: array<f32>;
+      @group(0) @binding(2) var<storage, read_write> generated: array<f32>;
+      var<private> noiseBase: u32;
+
+      @compute @workgroup_size(128)
+      fn seedNoise(@builtin(global_invocation_id) id: vec3u) {
+        let cursor = scenes[id.y].noiseSeed + (id.x + 1u) * 0x6d2b79f5u;
+        var t = (cursor ^ (cursor >> 15u)) * (cursor | 1u);
+        t ^= t + ((t ^ (t >> 7u)) * (t | 61u));
+        let centered = bitcast<i32>(t ^ (t >> 14u) ^ 0x80000000u);
+        generated[id.y * 65536u + id.x] = f32(centered) / 2147483648.0;
+      }
+
+      fn noise(x: f32, y: f32) -> f32 {
+        let cell = vec2f(x, y);
+        let corner = floor(cell);
+        let n = bitcast<u32>(i32(corner.x) + i32(corner.y) * 257) & 65535u;
+        let d = cell - corner;
+        let t = d * d * (3.0 - 2.0 * d);
+        let a = mix(knots[noiseBase + n], knots[noiseBase + ((n + 1u) & 65535u)], t.x);
+        let b = mix(knots[noiseBase + ((n + 257u) & 65535u)], knots[noiseBase + ((n + 258u) & 65535u)], t.x);
+        return mix(a, b, t.y);
+      }
+
+      fn cloud(x: f32, y: f32) -> f32 {
+        return noise(x, y) * 0.54 +
+          noise(1.6 * x + 1.3 * y, 1.6 * y - 1.3 * x) * 0.27 +
+          noise(-0.9 * x + 4.2 * y, -0.9 * y - 4.2 * x) * 0.13 +
+          noise(8.7 * x, 8.7 * y) * 0.06;
+      }
+
+      fn plane(v: f32, scale: f32) -> f32 {
+        let scaled = v * scale;
+        let a = floor(scaled);
+        return (a + 0.5 + 0.5 * tanh((scaled - a - 0.5) * 9.0)) / scale;
+      }
+
+      fn arcSinh(x: f32) -> f32 {
+        return sign(x) * log(abs(x) + sqrt(1.0 + x * x));
+      }
+
+      fn square(x: f32) -> f32 { return x * x; }
+      fn drive(weight: f32) -> f32 { return max(0.0, weight); }
+      fn transmission(weight: f32) -> f32 { return 1.0 / (1.0 + 7.0 * max(0.0, -weight)); }
+
+      @vertex fn vertex(@builtin(vertex_index) id: u32) -> @builtin(position) vec4f {
+        let tri = array(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
+        return vec4f(tri[id], 0, 1);
+      }
+
+      @fragment fn portrait(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+        let size = scenes[0].size;
+        let tile = u32(pos.x / size);
+        let u = 2.0 * (pos.x - f32(tile) * size) / size - 1.0;
+        let v = 2.0 * pos.y / size - 1.0;
+        let coverage = clamp((1.0 - length(vec2f(u, v))) * size * 0.5 + 0.5, 0.0, 1.0);
+        if (coverage <= 0.0) { return vec4f(0.0); }
+        noiseBase = tile * 65536u;
+        let mirror = scenes[tile].mirror;
+        let shear = scenes[tile].shear;
+        let gravity = scenes[tile].gravity;
+        let calm = scenes[tile].calm;
+        let ca = scenes[tile].ca;
+        let sa = scenes[tile].sa;
+        let offset = scenes[tile].offset;
+        let tilt = scenes[tile].tilt;
+        let curl = scenes[tile].curl;
+        let phase = scenes[tile].phase;
+        let frequency = scenes[tile].frequency;
+        let ridges = scenes[tile].ridges;
+        let focal = scenes[tile].focal;
+        let ct = scenes[tile].ct;
+        let st = scenes[tile].st;
+        let lightAngle = scenes[tile].lightAngle;
+        let lc = scenes[tile].lc;
+        let ls = scenes[tile].ls;
+        let wellX = scenes[tile].wellX;
+        let wellY = scenes[tile].wellY;
+        let cellScale = scenes[tile].cellScale;
+        let facetScale = scenes[tile].facetScale;
+        var pigment: array<f32, 4>;
+        var weights: array<f32, 25>;
+        let z = sqrt(max(0, 1 - u * u - v * v));
+        let depth = 1.11 - 0.2 * z;
+        let axis = (u * ct + v * st) * depth;
+        let transverse = (v * ct - u * st) * depth;
+        let sx = axis +
+          mirror * (sqrt(axis * axis + 0.00064) - 0.32 - axis) +
+          0.37 * shear * sin(3.6 * transverse + phase);
+        let sy = transverse + 0.34 * shear * axis;
+        let pullX = sx - wellX;
+        let pullY = sy - wellY;
+        let attraction = gravity / (1 + 2.9 * (pullX * pullX + pullY * pullY));
+        let gx = sx + 1.48 * pullX * attraction;
+        let gy = sy + 1.48 * pullY * attraction;
+        let wind = calm * cloud(1.78 * gx + 21, 1.78 * gy);
+        let tide = calm * cloud(1.78 * gx, 1.78 * gy + 52);
+        var sum = 0.0;
+        var biasX = 0.0;
+        var biasY = 0.0;
+        for (var j = 0u; j < 4u; j++) {
+          let dye = scenes[tile].dyes[j];
+          let reach = dye.dx * gx + dye.dy * gy;
+          let hue = sin(dye.frequency * (dye.dy * gx - dye.dx * gy) + dye.phase + 0.68 * wind);
+          let mass = dye.draw * exp(1.65 * reach + 1.42 * hue + 0.52 * dye.polar * tide);
+          pigment[j] = mass;
+          sum += mass;
+          biasX += mass * (dye.r - dye.b + 0.35 * dye.dx);
+          biasY += mass * (dye.g - 0.5 * (dye.r + dye.b) + 0.35 * dye.dy);
+        }
+        biasX /= sum;
+        biasY /= sum;
+        let x = gx + 0.061 * wind + 0.12 * biasX;
+        let y = gy + 0.061 * tide + 0.12 * biasY;
+        var h = 0.0;
+        var slopeX = 0.0;
+        var slopeY = 0.0;
+        var pressure = 0.0;
+        for (var j = 0u; j < 25u; j++) {
+          let w = scenes[tile].waves[j];
+          let phaseX = w.kx * x + w.ky * y + w.phase;
+          let envelope = w.sx * x + w.sy * y + w.bias + 0.51 * wind - 0.37 * tide;
+          let oscillation = sin(phaseX);
+          weights[j] = w.strength * (0.61 + 0.39 * sin(envelope + 0.39 * oscillation));
+          let amount = max(0, weights[j]);
+          let carrier = amount * w.falloff;
+          let gradient = carrier * cos(phaseX);
+          pressure += amount;
+          h += carrier * oscillation;
+          slopeX += w.kx * gradient;
+          slopeY += w.ky * gradient;
+        }
+        let gain = 1 / (1 + 0.088 * pressure);
+        for (var j = 0u; j < 25u; j++) {
+          weights[j] *= gain;
+        }
+        let mobility = (1 + 1.9 * (1 - transmission(weights[K_VISCOSITY]))) / (1 + 4.8 * drive(weights[K_VISCOSITY]));
+        let fine = transmission(weights[K_DETAIL]) * (0.5 + 0.5 * transmission(weights[K_DUST]));
+        let roundness = transmission(weights[K_CELLS]) * transmission(weights[K_LOOPS]);
+        let alignment = transmission(weights[K_CURVATURE]);
+        let distortion = transmission(weights[K_REFRACTION]);
+        let swirl = transmission(weights[K_TWIST]);
+        let sheen = transmission(weights[K_GLOSS]);
+        let streak = transmission(weights[K_INTENSITY]);
+        let angleFilter = transmission(weights[K_POLARIZATION]);
+        let colorShift = transmission(weights[K_DISPERSION]);
+        let thermal = tanh(1.8 * weights[K_HEAT]);
+        let mixing = (1 + 2.8 * (1 - transmission(weights[K_DIFFUSION]))) / (1 + 4.7 * drive(weights[K_DIFFUSION]));
+        let saturation = drive(weights[K_SATURATION]);
+        let iridescence = drive(weights[K_DISPERSION]) * 3.9;
+        let flare = drive(weights[K_INTENSITY]) * 5.4;
+        let radius = 0.2 * transmission(weights[K_RADIUS]) + max(0, scenes[tile].waves[K_RADIUS].strength) * 0.82 + drive(weights[K_RADIUS]) * 0.67;
+        let loops = drive(weights[K_LOOPS]) * 1.85 * transmission(weights[K_CELLS]);
+        let sparks = drive(weights[K_DUST]) * 2.5 * transmission(weights[K_INTENSITY]);
+        let twist = drive(weights[K_TWIST]) * curl * 9;
+        let ribbons = drive(weights[K_RIBBONS]) * 1.65 * transmission(weights[K_FLUTING]);
+        let eddy = drive(weights[K_TURBULENCE]) * 2.4 * mobility * swirl;
+        let detail = drive(weights[K_DETAIL]) * 2.1 * transmission(weights[K_DUST]);
+        let bend = drive(weights[K_CURVATURE]) * 2.5;
+        let ripples = drive(weights[K_RIPPLES]) * 1.65 * roundness;
+        let fluting = drive(weights[K_FLUTING]) * 1.9 * transmission(weights[K_FACETS]);
+        let refraction = drive(weights[K_REFRACTION]) * 1.6;
+        let gloss = drive(weights[K_GLOSS]) * 2.4 * streak;
+        h *= gain * alignment;
+        let smoothing = gain * alignment * (0.24 + 0.76 * transmission(weights[K_FACETS]));
+        slopeX = tanh(smoothing * slopeX);
+        slopeY = tanh(smoothing * slopeY);
+        let sweep = sin(frequency * gy + phase + 0.5 * h);
+        let path = gx + focal + bend * (0.46 * sweep + 0.33 * gy * gy) + 0.22 * h;
+        let fold = path / sqrt(0.024 + path * path) - 0.38 * gx;
+        let pulse = sin(7 * sqrt(path * path + gy * gy * 0.72) + phase + h);
+        let cellX = cellScale * (gx + 0.12 * wind + 0.08 * h) + phase;
+        let cellY = cellScale * (gy + 0.12 * tide - 0.06 * h) * 0.866;
+        let cells = 1.7 * drive(weights[K_CELLS]);
+        let cosCellX = cos(0.5 * cellX);
+        let sinCellX = sin(0.5 * cellX);
+        let cosCellY = cos(cellY);
+        let pocket = (cells * (2 * cosCellX * (cosCellX + cosCellY) - 1)) / 3;
+        let slopeA = 0.39 * slopeX +
+          0.21 * gx +
+          0.64 * bend * fold +
+          ripples * (0.84 * pulse + 0.46 * cos(gy * 5 + phase + gx * 2)) +
+          fluting * sin(path * ridges) -
+          cells * 0.68 * sinCellX * (2 * cosCellX + cosCellY);
+        let slopeB = 0.45 * slopeY +
+          0.17 * gy +
+          0.52 * bend * sin(gy * 2.8 + gx + phase) +
+          ripples * cos(6 * path + phase - gy) -
+          cells * 1.18 * cosCellX * sin(cellY);
+        let crystal = 1 - exp(-6 * square(drive(weights[K_FACETS])));
+        let faceX = gx + 0.29 * gy + 0.074 * h;
+        let faceY = gy - 0.45 * gx + 0.057 * wind;
+        let cutX = plane(faceX, facetScale) - faceX;
+        let cutY = plane(faceY, facetScale) - faceY;
+        let diagonal = plane(faceX + faceY, facetScale) - faceX - faceY;
+        let nx = slopeA + crystal * (1.8 * cutX + diagonal - 0.44 * slopeA);
+        let ny = slopeB + crystal * (1.8 * cutY + diagonal - 0.44 * slopeB);
+        let transport = refraction * (0.4 + 0.6 * z) * (0.52 + 0.48 * mobility);
+        let rx = gx + transport * nx + distortion * (0.22 * h + 0.26 * bend * sweep + 0.1 * biasX);
+        let ry = gy + transport * ny + distortion * (-0.1 * h + 0.17 * ripples * pulse + 0.1 * biasY);
+        let theta = twist * (1.09 - sqrt(rx * rx + ry * ry));
+        let cs = cos(theta);
+        let sn = sin(theta);
+        var px = rx * cs - ry * sn + ribbons * 0.38 * sin(ry * 2.5 + phase);
+        var py = ((rx * sn + ry * cs) * (1 - 0.28 * ribbons)) / (1 + drive(weights[K_VISCOSITY]) * 1.1);
+        let scale = (0.94 + 2.8 * detail) * (0.39 + 0.61 * fine) * sqrt(mobility);
+        let turbulence = cloud(px * scale + 12, py * scale + 1.8 * h);
+        let curlY = cloud(px * scale + 2.8 * turbulence * eddy, py * scale + 28);
+        px += 0.15 * eddy * turbulence;
+        py += 0.15 * eddy * curlY;
+        let dx = px * ca + py * sa + offset;
+        let dy = (py * ca - px * sa) * tilt;
+        let dist = sqrt(dx * dx + dy * dy + 0.00001);
+        let radial = (dx * lc + dy * ls) / dist;
+        let tangent = (dy * lc - dx * ls) / dist;
+        let height = dist - radius;
+        let facing = 0.66 * nx + 0.59 * ny + 0.29 * gy - 0.14 * gx;
+        let radialPull = 0.11 +
+          (0.34 + flare + drive(weights[K_RADIUS]) + loops + 0.24 * abs(twist)) *
+          transmission(weights[K_RADIUS]) *
+          roundness *
+          (0.4 + 0.6 * transmission(weights[K_SYMMETRY]));
+        let foldPull = square(0.78 * bend + 0.85 * refraction + 0.88 * gloss + ripples + fluting + ribbons) *
+          transmission(weights[K_RIBBONS]) *
+          (0.37 + 0.63 * alignment);
+        let pressureLine = 0.31 * path + 0.52 * facing + 0.21 * ribbons * py + 0.11 * pulse * ripples;
+        let coarse = (radialPull * height + foldPull * pressureLine) / (radialPull + foldPull) +
+          0.16 * h -
+          0.37 * pocket +
+          crystal * (0.84 * cutX + 0.46 * cutY - 0.62 * diagonal) +
+          0.082 * distortion * (biasX * nx + biasY * ny) +
+          0.21 * weights[K_GRAVITY] * abs(attraction);
+        let filament = sin(8 * coarse + 4 * py + phase + 2.8 * h);
+        let vortex = sin(7 * tangent + 5 * coarse + phase + 1.3 * tide);
+        let thin = fine *
+          transmission(weights[K_TURBULENCE]) *
+          (0.4 + 0.6 * swirl) *
+          cloud(4 * px + 3 * curlY + 17, 4 * py + 3 * turbulence + phase);
+        let thickness = coarse + 0.079 * eddy * thin + 0.123 * loops * vortex + 0.137 * ribbons * filament;
+        let pathLight = iridescence * (4.1 * facing + 2.4 * arcSinh(15 * thickness) + 0.74 * thin + 0.68 * h);
+        let polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
+        let polarFilter = drive(weights[K_POLARIZATION]) * polarAxis;
+        var r = 0.0;
+        var g = 0.0;
+        var b = 0.0;
+        var total = 0.0;
+        var pressureX = 0.0;
+        var pressureY = 0.0;
+        var polar = 0.0;
+        for (var j = 0u; j < 4u; j++) {
+          let dye = scenes[tile].dyes[j];
+          let affinity = px * dye.dx + py * dye.dy;
+          let phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
+          let resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + f32(j) * 1.5707963268);
+          let balance = 1.45 * affinity +
+          (1.01 * colorShift + iridescence) * resonance +
+          2.6 * polarFilter * dye.polar +
+          1.7 * thermal * (dye.r - dye.b);
+          let mass = pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh(balance / 12));
+          total += mass;
+          r += dye.r * mass;
+          g += dye.g * mass;
+          b += dye.b * mass;
+          pressureX += dye.dx * mass;
+          pressureY += dye.dy * mass;
+          polar += dye.polar * mass;
+        }
+        r /= total;
+        g /= total;
+        b /= total;
+        pressureX /= total;
+        pressureY /= total;
+        polar /= total;
+        let concentration = sqrt(pressureX * pressureX + pressureY * pressureY);
+        let bendTint = colorShift *
+          distortion *
+          (0.061 * (pressureX * nx + pressureY * ny) + 0.043 * iridescence * (polar + 0.5 * concentration));
+        let micro = fine * cloud(8 * px + 7 * thickness + pressureY, 8 * py + 6 * thin + pressureX);
+        let focus = thickness +
+          bendTint +
+          0.017 * detail * micro +
+          0.04 * loops * sin(25 * thickness + 5 * tangent + 0.9 * micro);
+        let twistLight = sin(23 * focus + 3.8 * thin + pathLight);
+        let grain = noise(47 * px + 12 * thin + 13 * focus, 47 * py + 8 * turbulence + 2 * pathLight);
+        let glint = exp(-50 * (grain * grain + micro * micro)) * sparks;
+        let strain = foldPull / (foldPull + radialPull);
+        let optical = focus + 0.005 * detail * grain + 0.007 * glint + 0.036 * ribbons * twistLight;
+        let folds = transmission(weights[K_FLUTING]) *
+          transmission(weights[K_RIBBONS]) *
+          sin((8.7 + 23 * fluting + 5 * ripples) * optical + 1.7 * h + 0.51 * pathLight + 0.32 * polar);
+        let film = optical * (1 + strain * folds * (0.82 + 0.39 * gloss) * (0.54 + 0.46 * transmission(weights[K_FACETS]))) +
+          0.043 * loops * folds;
+        let coherence = sheen * (1 - exp(-1.48 * flare - 0.91 * gloss - 0.37 * iridescence - 0.26 * strain));
+        let bloom = (1 + 3.9 * drive(weights[K_BLOOM])) * (0.33 + 0.67 * transmission(weights[K_BLOOM]));
+        let lineWidth = (0.021 * bloom * (1.24 + 0.49 * thin + 0.26 * radial + 0.27 * polar + 0.28 * gloss)) /
+          (0.48 + 0.66 * coherence + 0.37 * flare);
+        let gap = arcSinh(film / lineWidth);
+        let glancing = angleFilter * (radial + 0.72 * wind + 0.59 * facing - 0.37 * polar);
+        let fringes = transmission(weights[K_RIPPLES]) * sin(gap * 5.1 + pathLight + 5 * thin);
+        let concentrationLight = 1 / sqrt(1 + 1.2 * gap * gap);
+        let terminator = 0.5 - 0.5 * tanh(3.1 * (gx * lc + gy * ls + 0.15 * z + 0.13 * facing));
+        let absorption = 2.9 * terminator * weights[K_SHADOW] +
+          1.4 * drive(weights[K_POLARIZATION]) * (1 - polarAxis * polarAxis);
+        let energy = 0.42 * glancing +
+          0.44 * h +
+          gloss * (0.43 + 0.78 * cos(3.2 * facing + film * 5)) +
+          1.8 * glint +
+          detail * (0.92 * fringes + 0.22 * grain) +
+          0.78 * twistLight * ribbons +
+          0.36 * thin +
+          0.37 * z +
+          1.74 * sheen * exp(-10 * z);
+        let falloff = (0.47 + 0.21 * coherence) / sqrt(0.63 + 0.37 * bloom);
+        let radiance = (0.57 + 0.69 * coherence + 0.54 * flare + 0.27 * (1 - streak)) *
+          exp(
+          -falloff * abs(gap) -
+            absorption +
+            1.8 * tanh(energy * 0.55) +
+            (0.07 + 0.72 * coherence - 2.9 * (1 - streak)) * concentrationLight * concentrationLight,
+          );
+        let richness = square(transmission(weights[K_SATURATION])) *
+          (1 - exp(-(0.66 + saturation * 7) * (1 + 0.64 * concentration + 0.43 * iridescence)));
+        let white = 0.021 +
+          0.81 *
+          sheen *
+          streak *
+          concentrationLight *
+          (0.04 + flare) *
+          exp(-3.85 * iridescence * concentration - 0.78 * polar);
+        let warmth = thermal * (0.54 + 0.79 * concentrationLight);
+        r *= exp(warmth);
+        b *= exp(-warmth);
+        let neutral = (0.26 * r + 0.62 * g + 0.12 * b) * (1 - richness) + white;
+        let factor = radiance / (1 + white);
+        let rgb = vec3f(1.0) - exp(-factor * (vec3f(neutral) + richness * vec3f(r, g, b)));
+        return vec4f(rgb * coverage, coverage);
+      }
+    </script>
     <script>
       "use strict";
       const themes = {
@@ -2240,12 +2662,14 @@
 
       function seeded(seed) {
         let cursor = seed;
-        return function () {
+        function next() {
           cursor = (cursor + 0x6d2b79f5) >>> 0;
           let t = Math.imul(cursor ^ (cursor >>> 15), cursor | 1);
           t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
           return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
+        }
+        next.state = () => cursor;
+        return next;
       }
 
       function waveMix(seed, weights) {
@@ -2277,8 +2701,8 @@
         return { strengths, waves };
       }
 
-      function material({ seed, colors, params }) {
-        const { sqrt, sin, cos, abs, floor, exp, min, max, PI, pow, tanh, asinh } = Math;
+      function prepareScene({ seed, colors, params }) {
+        const { cos, sin, max, PI, pow, exp, tanh } = Math;
         const random = seeded(seed);
         const { waves } = waveMix(seed, params);
         const field = Object.fromEntries(waves.map((wave) => [wave.key, wave]));
@@ -2325,8 +2749,70 @@
             polar: (r - b) * 0.68 + (g - 0.5 * (r + b)) * 0.89,
           };
         });
+        return {
+          waves,
+          field,
+          dyes,
+          random,
+          constants: {
+            mirror,
+            shear,
+            gravity,
+            calm,
+            ca,
+            sa,
+            offset,
+            tilt,
+            curl,
+            phase,
+            frequency,
+            ridges,
+            focal,
+            ct,
+            st,
+            lightAngle,
+            lc,
+            ls,
+            wellX,
+            wellY,
+            cellScale,
+            facetScale,
+          },
+        };
+      }
+      function makeNoise(random) {
         const knots = new Float32Array(65536);
         for (let i = 0; i < knots.length; i++) knots[i] = random() * 2 - 1;
+        return knots;
+      }
+      function material(data) {
+        const { sqrt, sin, cos, abs, floor, exp, min, max, PI, pow, tanh, asinh } = Math;
+        const { waves, field, dyes, random, constants } = prepareScene(data);
+        const {
+          mirror,
+          shear,
+          gravity,
+          calm,
+          ca,
+          sa,
+          offset,
+          tilt,
+          curl,
+          phase,
+          frequency,
+          ridges,
+          focal,
+          ct,
+          st,
+          lightAngle,
+          lc,
+          ls,
+          wellX,
+          wellY,
+          cellScale,
+          facetScale,
+        } = constants;
+        const knots = makeNoise(random);
         function noise(x, y) {
           const a = floor(x),
             b = floor(y),
@@ -2645,18 +3131,17 @@
         }
         return { sample, probe };
       }
-      function renderPortrait(data) {
-        const shade = material(data).sample,
-          size = data.size;
-        const pixels = new Uint8ClampedArray(size * size * 4);
-        for (let j = 0; j < size; j++) {
+      function renderPortrait(data, start = 0, end = data.size, shade = material(data).sample) {
+        const size = data.size;
+        const pixels = new Uint8ClampedArray(size * (end - start) * 4);
+        for (let j = start; j < end; j++) {
           const v = (2 * j + 1) / size - 1;
           for (let i = 0; i < size; i++) {
             const u = (2 * i + 1) / size - 1;
             const r = Math.sqrt(u * u + v * v);
             const coverage = Math.min(1, (1 - r) * size * 0.5 + 0.5);
             if (coverage <= 0) continue;
-            const index = (j * size + i) * 4;
+            const index = ((j - start) * size + i) * 4;
             shade(u, v, pixels, index);
             pixels[index + 3] = 255 * coverage;
           }
@@ -2974,85 +3459,415 @@
         ).join("");
       }
 
-      let worker;
-      try {
+      const batchWidth = 5;
+      const sceneStride = 24 + waveBands.length * 8 + 4 * 9;
+      const previewSize = 112;
+      const thumbnailSize = 288;
+      class FrameCache {
+        entries = new Map();
+        bytes = 0;
+        constructor(limit) {
+          this.limit = limit;
+        }
+        get(key) {
+          const image = this.entries.get(key);
+          if (image) {
+            this.entries.delete(key);
+            this.entries.set(key, image);
+          }
+          return image;
+        }
+        put(key, image) {
+          this.entries.set(key, image);
+          if (image.pixels) this.bytes += image.pixels.byteLength;
+          else if (image.x === 0) {
+            const { bitmap } = image.sheet;
+            this.bytes += bitmap.width * bitmap.height * 4;
+          }
+          while (this.bytes > this.limit) {
+            const oldest = this.entries.keys().next().value;
+            const { sheet, pixels } = this.entries.get(oldest);
+            this.entries.delete(oldest);
+            if (pixels) this.bytes -= pixels.byteLength;
+            else if (--sheet.references === 0) {
+              this.bytes -= sheet.bitmap.width * sheet.bitmap.height * 4;
+              sheet.bitmap.close();
+            }
+          }
+        }
+      }
+
+      const images = new FrameCache(48 * 1024 * 1024);
+      const motionFrames = new FrameCache(2 * 1024 * 1024);
+      const cacheFor = (size) => (size === previewSize ? motionFrames : images);
+      const jobs = new Map();
+      const pool = [];
+      let gpu = null;
+      let busy = 0;
+      let queued = false;
+
+      function packScenes(group) {
+        const floats = new Float32Array(group.length * sceneStride);
+        const bits = new Uint32Array(floats.buffer);
+        for (const [slot, { data }] of group.entries()) {
+          const { constants, waves, dyes, random } = prepareScene(data);
+          let offset = slot * sceneStride;
+          floats[offset++] = data.size;
+          bits[offset++] = random.state();
+          const values = Object.values(constants);
+          floats.set(values, offset);
+          offset += values.length;
+          for (const w of waves) {
+            floats.set([w.strength, w.phase, w.kx, w.ky, w.sx, w.sy, w.bias, w.falloff], offset);
+            offset += 8;
+          }
+          for (const d of dyes) {
+            floats.set([d.r, d.g, d.b, d.dx, d.dy, d.phase, d.draw, d.frequency, d.polar], offset);
+            offset += 9;
+          }
+        }
+        return floats;
+      }
+
+      async function startGPU() {
+        if (!navigator.gpu || !window.OffscreenCanvas) return null;
+        const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+        if (!adapter || adapter.info?.isFallbackAdapter) return null;
+        const surface = new OffscreenCanvas(1, 1);
+        const context = surface.getContext("webgpu");
+        if (!context) return null;
+        const device = await adapter.requestDevice();
+        try {
+          const format = navigator.gpu.getPreferredCanvasFormat();
+          context.configure({ device, format, alphaMode: "premultiplied" });
+          const module = device.createShaderModule({
+            label: "Iridescent portraits",
+            code: $("portraitShader").textContent,
+          });
+          const [seedPipeline, pipeline] = await Promise.all([
+            device.createComputePipelineAsync({
+              layout: "auto",
+              compute: { module, entryPoint: "seedNoise" },
+            }),
+            device.createRenderPipelineAsync({
+              layout: "auto",
+              vertex: { module, entryPoint: "vertex" },
+              fragment: { module, entryPoint: "portrait", targets: [{ format }] },
+            }),
+          ]);
+          const scenes = device.createBuffer({
+            size: batchWidth * sceneStride * 4,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+          });
+          const noise = device.createBuffer({
+            size: batchWidth * 65536 * 4,
+            usage: GPUBufferUsage.STORAGE,
+          });
+          const bind = (pipeline, binding) =>
+            device.createBindGroup({
+              layout: pipeline.getBindGroupLayout(0),
+              entries: [
+                { binding: 0, resource: { buffer: scenes } },
+                { binding, resource: { buffer: noise } },
+              ],
+            });
+          const seedGroup = bind(seedPipeline, 2);
+          const renderGroup = bind(pipeline, 1);
+          let lastSeeds = "";
+          async function draw(group) {
+            const size = group[0].data.size;
+            const width = group.length * size;
+            if (surface.width !== width) surface.width = width;
+            if (surface.height !== size) surface.height = size;
+            device.queue.writeBuffer(scenes, 0, packScenes(group));
+            const encoder = device.createCommandEncoder();
+            const seeds = group.map((job) => job.data.seed).join(",");
+            if (seeds !== lastSeeds) {
+              const seed = encoder.beginComputePass();
+              seed.setPipeline(seedPipeline);
+              seed.setBindGroup(0, seedGroup);
+              seed.dispatchWorkgroups(65536 / 128, group.length);
+              seed.end();
+              lastSeeds = seeds;
+            }
+            const pass = encoder.beginRenderPass({
+              colorAttachments: [
+                {
+                  view: context.getCurrentTexture().createView(),
+                  loadOp: "clear",
+                  clearValue: [0, 0, 0, 0],
+                  storeOp: "store",
+                },
+              ],
+            });
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, renderGroup);
+            pass.draw(3);
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const bitmap = surface.transferToImageBitmap();
+            await device.queue.onSubmittedWorkDone();
+            return bitmap;
+          }
+          return { device, draw, name: adapter.info?.vendor || "Hardware adapter" };
+        } catch (error) {
+          device.destroy();
+          throw error;
+        }
+      }
+      function workerMain() {
+        let current, shade;
+        self.onmessage = ({ data: { key, data, start, end } }) => {
+          if (key !== current) {
+            current = key;
+            shade = material(data).sample;
+          }
+          const pixels = renderPortrait(data, start, end, shade);
+          self.postMessage(pixels, [pixels.buffer]);
+        };
+      }
+
+      function useCPU(reason) {
+        if (pool.length) return;
+        if (gpu) gpu.device.destroy();
+        gpu = null;
+        if (reason) console.warn("Using the CPU renderer", reason);
         const source =
           "const waveBands = " +
           JSON.stringify(waveBands) +
           ";\n" +
-          [seeded, waveMix, material, renderPortrait].map((fn) => fn.toString()).join("\n") +
-          "\nself.onmessage=({data})=>{const pixels=renderPortrait(data); self.postMessage(pixels,[pixels.buffer])}";
+          [seeded, waveMix, prepareScene, makeNoise, material, renderPortrait]
+            .map((fn) => fn.toString())
+            .join("\n") +
+          "\n(" +
+          workerMain.toString() +
+          ")()";
+        const count = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
         const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-        worker = new Worker(url);
-        URL.revokeObjectURL(url);
-      } catch {}
-      const images = new Map();
-      const jobs = new Map();
-      let busy = false;
-      function paint(canvas, pixels, size) {
-        canvas.width = canvas.height = size;
-        canvas.getContext("2d").putImageData(new ImageData(pixels, size, size), 0, 0);
-        if (canvas.id === "sample" && $("mix").open) sampleAt(pointX, pointY);
+        try {
+          for (let i = 0; i < count; i++) pool.push({ worker: new Worker(url) });
+        } catch (error) {
+          console.warn("Cannot start more rendering workers", error);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        if (!pool.length) pool.push({ worker: null });
+        updateRenderer();
+        processJobs();
       }
-      function processJobs() {
-        if (busy || !jobs.size) return;
-        const [key, job] = Array.from(jobs).sort((a, b) => b[1].priority - a[1].priority)[0];
-        if (!job.save && !Array.from(job.targets).some((c) => c.dataset.job === key)) {
-          jobs.delete(key);
-          processJobs();
-          return;
-        }
-        busy = true;
-        function finish(pixels) {
-          remember(key, pixels);
-          for (const canvas of job.targets) {
-            if (canvas.dataset.job === key) paint(canvas, pixels, job.data.size);
-          }
-          if (job.save) job.save();
-          jobs.delete(key);
-          busy = false;
-          processJobs();
-        }
-        const fallback = () => setTimeout(() => finish(renderPortrait(job.data)), 0);
-        if (worker) {
-          worker.onmessage = (e) => finish(e.data);
-          worker.onerror = () => {
-            worker.terminate();
-            worker = null;
-            fallback();
+
+      function updateRenderer() {
+        const count = pool.filter((slot) => slot.worker).length;
+        $("backend").textContent = gpu ? "WebGPU" : count ? "CPU ×" + count : "CPU";
+        $("backend").title = gpu
+          ? "WebGPU · " + gpu.name
+          : "Hardware WebGPU unavailable · " + count + " rendering workers";
+        $("backend").dataset.gpu = String(!!gpu);
+      }
+
+      async function startRenderer() {
+        try {
+          gpu = await startGPU();
+          if (!gpu) return useCPU();
+          const { device } = gpu;
+          device.lost.then((info) => {
+            if (gpu?.device === device) useCPU(info.message || "GPU device lost");
+          });
+          device.onuncapturederror = (event) => {
+            if (gpu?.device === device) useCPU(event.error.message);
           };
-          worker.postMessage(job.data);
-        } else fallback();
+          updateRenderer();
+          processJobs();
+        } catch (error) {
+          useCPU(error);
+        }
       }
-      function remember(key, pixels) {
-        images.set(key, pixels);
-        if (images.size > 32) images.delete(images.keys().next().value);
+
+      function releaseCanvas(canvas) {
+        delete canvas.dataset.job;
+        delete canvas.dataset.ready;
+        canvas.width = canvas.height = 1;
+        if (canvas === $("sample")) samplePixels = null;
       }
-      function request(canvas, p, size, save, priority = Number.MAX_SAFE_INTEGER) {
+
+      function paint(canvas, image, key) {
+        const { size, sheet, pixels, x } = image;
+        if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
+        const context = canvas.getContext("2d");
+        if (sheet) {
+          context.globalCompositeOperation = "copy";
+          context.drawImage(sheet.bitmap, x, 0, size, size, 0, 0, size, size);
+        } else context.putImageData(new ImageData(pixels, size, size), 0, 0);
+        canvas.dataset.ready = key;
+        if (canvas === $("sample")) {
+          samplePixels = null;
+          if ($("mix").open) sampleAt(pointX, pointY);
+        }
+      }
+
+      function wanted(canvas, target, save) {
+        return save || (canvas.dataset.job === target && canvas.dataset.ready !== target);
+      }
+      function live(job) {
+        for (const [canvas, { target, save }] of job.targets) {
+          if (wanted(canvas, target, save)) return true;
+        }
+        return false;
+      }
+      function finish(job, image) {
+        jobs.delete(job.key);
+        cacheFor(image.size).put(job.key, image);
+        for (const [canvas, { target, save }] of job.targets) {
+          if (wanted(canvas, target, save)) {
+            paint(canvas, image, job.key);
+            if (save) save();
+          }
+        }
+      }
+
+      async function runGPU(group) {
+        busy++;
+        const active = gpu;
+        try {
+          const bitmap = await active.draw(group);
+          if (active !== gpu) {
+            bitmap.close();
+            return;
+          }
+          const sheet = { bitmap, references: group.length };
+          group.forEach((job, i) => {
+            const size = job.data.size;
+            finish(job, { size, sheet, x: i * size });
+          });
+        } catch (error) {
+          useCPU(error);
+        } finally {
+          busy--;
+          processJobs();
+        }
+      }
+
+      function runCPU(slot, job) {
+        const { key, data } = job;
+        const size = data.size;
+        const start = job.next;
+        const rows = size < 256 ? size : Math.max(1, Math.floor(24576 / size));
+        const end = Math.min(size, start + rows);
+        job.next = end;
+        slot.active = true;
+        busy++;
+        const receive = (pixels) => {
+          slot.active = false;
+          busy--;
+          if (jobs.get(key) === job) {
+            if (start === 0 && end === size) finish(job, { size, pixels });
+            else {
+              job.pixels ??= new Uint8ClampedArray(size * size * 4);
+              job.pixels.set(pixels, start * size * 4);
+              job.completed += end - start;
+              if (job.completed === size) finish(job, { size, pixels: job.pixels });
+            }
+          }
+          processJobs();
+        };
+        const local = () => {
+          const pixels = new Uint8ClampedArray((end - start) * size * 4);
+          const shade = material(data).sample;
+          let row = start;
+          function slice() {
+            if (jobs.get(key) !== job) return receive(pixels);
+            const limit = Math.min(end, row + Math.ceil(1300 / size));
+            pixels.set(renderPortrait(data, row, limit, shade), (row - start) * size * 4);
+            row = limit;
+            if (row === end) receive(pixels);
+            else setTimeout(slice, 0);
+          }
+          setTimeout(slice, 0);
+        };
+        if (!slot.worker) return local();
+        slot.worker.onmessage = ({ data: pixels }) => receive(pixels);
+        slot.worker.onerror = (event) => {
+          event.preventDefault();
+          slot.worker.terminate();
+          slot.worker = null;
+          if (pool.length > 1) pool.splice(pool.indexOf(slot), 1);
+          updateRenderer();
+          local();
+        };
+        slot.worker.postMessage({ key, data, start, end });
+      }
+
+      function processJobs() {
+        if (queued || !jobs.size || (!gpu && !pool.length)) return;
+        queued = true;
+        queueMicrotask(() => {
+          queued = false;
+          if (gpu && busy) return;
+          const pending = [];
+          for (const [key, job] of jobs) {
+            if (!live(job)) jobs.delete(key);
+            else if (job.next < job.data.size) pending.push(job);
+          }
+          if (!pending.length) return;
+          pending.sort((a, b) => b.priority - a.priority);
+          if (gpu) {
+            const first = pending[0];
+            const group = pending.filter(
+              (job) => job.data.size === first.data.size && job.priority === first.priority,
+            );
+            runGPU(group.slice(0, batchWidth));
+          } else {
+            for (const slot of pool) {
+              if (slot.active) continue;
+              const job =
+                pending.find((entry) => entry.next === 0 && entry.priority === pending[0].priority) ||
+                pending.find((entry) => entry.next < entry.data.size);
+              if (!job) break;
+              runCPU(slot, job);
+            }
+          }
+        });
+      }
+
+      const foreground = 1e8;
+      function request(canvas, p, size, { save, priority = foreground, small = 0, moving = false } = {}) {
         const colors = paletteOf(p);
-        const key = [p.seed, JSON.stringify(p.params), ...colors, size].join(":");
-        if (canvas.dataset.job === key) return;
-        canvas.dataset.job = key;
-        if (images.has(key)) {
-          paint(canvas, images.get(key), size);
+        const id = [p.seed, JSON.stringify(p.params), ...colors].join(":");
+        const target = id + ":" + size;
+        if (!moving && canvas.dataset.job && canvas.dataset.job !== target) releaseCanvas(canvas);
+        canvas.dataset.job = target;
+        if (canvas.dataset.ready === target && canvas.width === size) {
           if (save) save();
           return;
         }
-        if (!jobs.has(key))
-          jobs.set(key, {
-            data: { seed: p.seed, params: { ...p.params }, colors, size },
-            priority,
-            targets: new Set(),
-          });
-        jobs.get(key).targets.add(canvas);
-        if (save) jobs.get(key).save = save;
-      }
-      function preview(canvas, p, size = 160) {
-        const colors = paletteOf(p);
-        const key = [p.seed, JSON.stringify(p.params), ...colors, size].join(":");
-        if (!images.has(key)) remember(key, renderPortrait({ seed: p.seed, params: p.params, colors, size }));
-        paint(canvas, images.get(key), size);
-        delete canvas.dataset.job;
+        function cached(key, resolution) {
+          const image = cacheFor(resolution).get(key);
+          if (!image) return false;
+          paint(canvas, image, key);
+          return true;
+        }
+        if (cached(target, size)) {
+          if (save) save();
+          return;
+        }
+        function enqueue(resolution, rank, callback) {
+          const key = id + ":" + resolution;
+          if (!jobs.has(key))
+            jobs.set(key, {
+              key,
+              priority: rank,
+              data: { seed: p.seed, params: { ...p.params }, colors, size: resolution },
+              targets: new Map(),
+              next: 0,
+              completed: 0,
+            });
+          const job = jobs.get(key);
+          job.targets.set(canvas, { target, save: callback });
+          job.priority = Math.max(job.priority, rank);
+        }
+        if (small && !cached(id + ":" + small, small)) enqueue(small, priority + 1, undefined);
+        if (!moving) enqueue(size, priority, save);
+        processJobs();
       }
 
       const batches = [];
@@ -3064,25 +3879,24 @@
       let inspecting,
         photoIndex = 0,
         pending = null,
-        dragTimer;
+        dragTimer,
+        refineTimer;
       const rowInfo = new WeakMap();
-      function paintBatch(row, batch, size) {
-        row
-          .querySelectorAll("canvas")
-          .forEach((c, i) => request(c, batch.photos[i], size, undefined, batch.number));
-        processJobs();
+      function paintBatch(row, batch, moving = false) {
+        const options = moving
+          ? { priority: foreground + 10, small: previewSize, moving }
+          : { priority: batch.number };
+        row.querySelectorAll("canvas").forEach((c, i) => {
+          request(c, batch.photos[i], thumbnailSize, options);
+        });
       }
       const visibility = new IntersectionObserver(
         (entries) => {
           for (const e of entries) {
             const batch = rowInfo.get(e.target);
             if (!batch || batch === pending?.batch || !e.target.isConnected) continue;
-            if (e.isIntersecting) paintBatch(e.target, batch, 288);
-            else
-              for (const canvas of e.target.querySelectorAll("canvas")) {
-                delete canvas.dataset.job;
-                canvas.width = canvas.height = 1;
-              }
+            if (e.isIntersecting) paintBatch(e.target, batch);
+            else e.target.querySelectorAll("canvas").forEach(releaseCanvas);
           }
         },
         { root: $("history"), rootMargin: "240px 0px" },
@@ -3096,7 +3910,10 @@
         leaveTimer;
       function hideInfo() {
         clearTimeout(leaveTimer);
-        if (owner) owner.setAttribute("aria-expanded", "false");
+        if (owner) {
+          owner.setAttribute("aria-expanded", "false");
+          $("compare").querySelectorAll("canvas").forEach(releaseCanvas);
+        }
         owner = null;
         sticky = false;
         tip.hidden = true;
@@ -3173,7 +3990,7 @@
           Object.assign(params, examples[key]);
           for (const weight of [minWeight, 0, maxWeight]) {
             params[key] = weight;
-            preview($("level" + weight), { keys, params, seed }, 130);
+            request($("level" + weight), { keys, params, seed }, 130);
           }
         }
         placeInfo();
@@ -3237,7 +4054,14 @@
         },
         true,
       );
-      document.addEventListener("close", hideInfo, true);
+      document.addEventListener(
+        "close",
+        (event) => {
+          hideInfo();
+          if (!event.target.open) event.target.querySelectorAll("canvas").forEach(releaseCanvas);
+        },
+        true,
+      );
       window.addEventListener("resize", hideInfo);
       function propertyLabel(parent, key, text) {
         const line = document.createElement("span");
@@ -3589,40 +4413,45 @@
             $("batches").prepend(row);
             $("history").scrollTop = 0;
           }
-          paintBatch(row, batch, 112);
+          paintBatch(row, batch, true);
         }
       }
       function adjust(mode) {
         pending ??= makeBatch(mode);
-        if (dragTimer) return;
-        dragTimer = setTimeout(() => {
-          dragTimer = null;
-          if (pending) showBatch(pending, true);
-        }, 60);
+        clearTimeout(refineTimer);
+        if (!dragTimer) dragTimer = requestAnimationFrame(previewDrag);
+      }
+      function previewDrag() {
+        dragTimer = null;
+        if (!pending) return;
+        for (const job of jobs.values()) {
+          if (job.data.size === previewSize && (gpu ? busy : job.next) && live(job)) {
+            dragTimer = requestAnimationFrame(previewDrag);
+            return;
+          }
+        }
+        showBatch(pending, true);
+        refineTimer = setTimeout(() => {
+          if (pending) paintBatch(pending.row, pending.batch);
+        }, 130);
       }
       function attach({ batch, row, origin }) {
         if (!row.isConnected) $("batches").prepend(row);
         $("history").scrollTop = 0;
         batches.unshift(batch);
         selectBatch(batch, origin);
-        if (!$("studio").hidden) {
-          row.querySelectorAll("canvas").forEach((c, i) => {
-            if (c.width < 5) preview(c, batch.photos[i], 96);
-          });
-        }
+        if (!$("studio").hidden) paintBatch(row, batch);
         visibility.observe(row);
         $("update").textContent = "Batch " + batch.number + " generated. Five photos.";
       }
       function detach(row) {
         visibility.unobserve(row);
-        for (const c of row.querySelectorAll("canvas")) {
-          delete c.dataset.job;
-          c.width = c.height = 1;
-        }
+        row.querySelectorAll("canvas").forEach(releaseCanvas);
         row.remove();
       }
       function cancelPreview() {
-        clearTimeout(dragTimer);
+        cancelAnimationFrame(dragTimer);
+        clearTimeout(refineTimer);
         dragTimer = null;
         if (pending) detach(pending.row);
         pending = null;
@@ -3649,7 +4478,8 @@
           (redo ? "Redone" : "Undone") + ". Showing batch " + pad(selection.batch.number);
       }
       function commit(mode) {
-        clearTimeout(dragTimer);
+        cancelAnimationFrame(dragTimer);
+        clearTimeout(refineTimer);
         dragTimer = null;
         const step = pending || makeBatch(mode);
         pending = null;
@@ -3663,7 +4493,8 @@
         commit(mode);
       }
 
-      let fieldProbe,
+      let samplePixels = null,
+        fieldProbe,
         pointX = 0,
         pointY = 0;
       function sampleAt(x, y) {
@@ -3673,10 +4504,22 @@
         pointY = y / scale;
         const u = (2 * Math.floor(((pointX + 1) * canvas.width) / 2) + 1) / canvas.width - 1;
         const v = (2 * Math.floor(((pointY + 1) * canvas.height) / 2) + 1) / canvas.height - 1;
+        if (!fieldProbe) {
+          const p = inspecting.photos[photoIndex];
+          fieldProbe = material({ seed: p.seed, colors: p.keys, params: p.params }).probe;
+        }
         const values = fieldProbe(u, v);
         const point = $("point");
         point.style.left = 50 * (1 + u) + "%";
         point.style.top = 50 * (1 + v) + "%";
+        if (canvas.dataset.ready) {
+          samplePixels ??= canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+          const index =
+            4 *
+            (Math.floor((v + 1) * canvas.height * 0.5) * canvas.width +
+              Math.floor((u + 1) * canvas.width * 0.5));
+          values.rgb = samplePixels.subarray(index, index + 3);
+        }
         $("pixel").style.background = "rgb(" + values.rgb.join(",") + ")";
         for (const [j, mass] of values.colors.entries()) {
           const share = $("swatches").children[j].lastChild;
@@ -3745,13 +4588,11 @@
         $("swatches").innerHTML = p.keys
           .map((k) => '<span><i style="background:' + k + '"></i>' + k + "<small></small></span>")
           .join("");
-        fieldProbe = material({ seed: p.seed, colors: p.keys, params: p.params }).probe;
+        fieldProbe = null;
         pointX = pointY = 0;
-        preview($("sample"), p);
+        request($("sample"), p, 864, { small: 160 });
         probeMode();
-        for (const c of $("miniature").querySelectorAll("canvas")) preview(c, p);
-        request($("sample"), p, 864);
-        processJobs();
+        for (const c of $("miniature").querySelectorAll("canvas")) request(c, p, 160);
         if (!$("photo").open) $("photo").showModal();
       }
       $("closePhoto").onclick = $("return").onclick = () => $("photo").close();
@@ -3791,6 +4632,7 @@
         $("switch").textContent = open ? "Generator" : "People";
         window.scrollTo(0, 0);
         if (open) repaint();
+        else $("peopleView").querySelectorAll("canvas").forEach(releaseCanvas);
       }
       $("switch").onclick = () => viewPeople($("peopleView").hidden);
 
@@ -3811,8 +4653,8 @@
           for (const option of select.options)
             option.disabled = option.value !== key && p.keys.includes(option.value);
         });
-        preview($("portrait"), p);
-        for (const c of $("sizes").querySelectorAll("canvas")) preview(c, p);
+        request($("portrait"), p, 800, { small: 160 });
+        for (const c of $("sizes").querySelectorAll("canvas")) request(c, p, 160);
         people.forEach((person, i) => {
           const button = $("gallery").children[i] || addThumbnail(i);
           button.querySelector("span").textContent = person.name.split(/\s/)[0];
@@ -3821,8 +4663,6 @@
           button.setAttribute("aria-pressed", String(i === selected));
           request(button.querySelector("canvas"), person, 160);
         });
-        request($("portrait"), p, 800);
-        processJobs();
       }
       function choose(index) {
         selected = (index + people.length) % people.length;
@@ -3906,9 +4746,7 @@
         $("editSeed").disabled = isNew;
         $("editSeed").required = !isNew;
         $("editSeed").value = code(draft.seed);
-        preview($("draft"), draft);
-        request($("draft"), draft, 320);
-        processJobs();
+        request($("draft"), draft, 320, { small: 160 });
         $("person").showModal();
         $("fullName").focus();
       }
@@ -3918,16 +4756,12 @@
       $("try").onclick = () => {
         draft = fresh($("fullName").value);
         $("editSeed").value = code(draft.seed);
-        preview($("draft"), draft);
-        request($("draft"), draft, 320);
-        processJobs();
+        request($("draft"), draft, 320, { small: 160 });
       };
       $("editSeed").oninput = () => {
         if (!$("editSeed").validity.valid) return;
         draft.seed = parseInt($("editSeed").value, 16);
-        preview($("draft"), draft);
-        request($("draft"), draft, 320);
-        processJobs();
+        request($("draft"), draft, 320, { small: 160 });
       };
       $("fullName").oninput = () => {
         $("submit").disabled = !$("fullName").value.trim();
@@ -3980,8 +4814,8 @@
         large.width = large.height = source.width;
         large.getContext("2d").drawImage(source, 0, 0);
         delete large.dataset.job;
+        delete large.dataset.ready;
         request(large, p, 1024);
-        processJobs();
         $("zoom").showModal();
       }
       $("enlarge").onclick = () => enlarge(people[selected], $("portrait"));
@@ -3990,23 +4824,25 @@
         const image = document.createElement("canvas");
         button.disabled = true;
         toast("Preparing 1024 × 1024 PNG");
-        request(image, p, 1024, () => {
-          image.toBlob((blob) => {
-            button.disabled = false;
-            if (!blob) {
-              toast("PNG unavailable");
-              return;
-            }
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
-            link.download = "lince-" + code(p.seed) + ".png";
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 15000);
-          }, "image/png");
+        request(image, p, 1024, {
+          save: () => {
+            image.toBlob((blob) => {
+              button.disabled = false;
+              if (!blob) {
+                toast("PNG unavailable");
+                return;
+              }
+              const link = document.createElement("a");
+              link.href = URL.createObjectURL(blob);
+              link.download = "lince-" + code(p.seed) + ".png";
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(link.href), 15000);
+            }, "image/png");
+          },
         });
-        processJobs();
       }
       $("download").onclick = () => download(people[selected], $("download"));
+      startRenderer();
       initialize();
     </script>
   </body>

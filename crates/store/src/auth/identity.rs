@@ -101,8 +101,15 @@ pub async fn assigned_role_on(
     let Some(access) = person_access_on(connection, person).await? else {
         return Ok(None);
     };
-    let Some(role_id) = access.role_id else {
-        return Ok(None);
+    let role_id = match access.role_id {
+        Some(role) => role,
+        None => match crate::person_roles::ids_on(connection, person)
+            .await?
+            .first()
+        {
+            Some(role) => *role,
+            None => return Ok(None),
+        },
     };
     let role = query_scalar::<_, String>("SELECT name FROM role WHERE id = ?")
         .bind(role_id)
@@ -123,12 +130,12 @@ pub async fn assigned_role_on(
 macro_rules! credential_select {
     ($column:literal) => {
         concat!(
-            "SELECT c.person_uid, c.username, p.head, c.password_hash, a.role_id, r.name
+            "SELECT c.person_uid, c.username, p.head, c.password_hash, r.id, r.name
                FROM person_credential c
                JOIN record p ON p.uid = c.person_uid
                     AND p.kind = 'person' AND p.deleted_at IS NULL
                LEFT JOIN person_access a ON a.person_uid = c.person_uid
-               LEFT JOIN role r ON r.id = a.role_id
+               LEFT JOIN role r ON r.id = coalesce(a.role_id,(SELECT i.role_id FROM inherited_role i WHERE i.person_uid=a.person_uid))
               WHERE ",
             $column,
             " = ?",

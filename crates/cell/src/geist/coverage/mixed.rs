@@ -115,12 +115,11 @@ async fn grant(ctx: &Context<'_>) -> Result<Stamp, String> {
         .ok_or(UNAVAILABLE)?;
     let roles = store::sqlx::query_as::<_, (i64, i64, Option<i64>)>(
         "WITH roles(id) AS (
-            SELECT role_id FROM person_access WHERE person_uid = ? AND role_id IS NOT NULL
-            UNION SELECT role_id FROM person_role WHERE person_uid = ?
+            SELECT role_id FROM effective_role WHERE person_uid = ?
         ) SELECT roles.id, permissions.revision, policy.revision FROM roles
         LEFT JOIN role_permission_revision permissions ON permissions.role_id = roles.id
         LEFT JOIN role_policy policy ON policy.role_id = roles.id ORDER BY roles.id LIMIT ?"
-    ).bind(actor).bind(actor).bind(store::person_roles::MAX_ROLES as i64 + 1)
+    ).bind(actor).bind(store::person_roles::MAX_ROLES as i64 + 1)
         .fetch_all(&mut *tx).await.map_err(error)?;
     if roles.is_empty() || roles.len() > store::person_roles::MAX_ROLES {
         return Err(UNAVAILABLE.into());

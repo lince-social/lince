@@ -36,10 +36,26 @@ pub(crate) async fn execute_auth(
             }));
         }
     }
+    if subject.is_none() {
+        for (uid, role, revision) in store::sqlx::query_as::<_, (String, Option<i64>, i64)>(
+            "SELECT organ_uid,role_id,revision FROM organ_default_role",
+        )
+        .fetch_all(pool)
+        .await?
+        {
+            out.push(json!({"kind":"organ_role","organ":uid,"role_id":role,"revision":revision}));
+        }
+    }
     if can("user:read") {
         for (uid, username, name, role) in list_actors(pool).await? {
             let person = records::get(pool, &uid).await?;
             let standing = standing(pool, &uid).await?;
+            let origin: Option<String> =
+                query_scalar("SELECT organ_uid FROM actor_organ WHERE person_uid=?")
+                    .bind(&uid)
+                    .fetch_optional(pool)
+                    .await?;
+            let (direct, inherited) = person_roles::grants(pool, &uid).await?;
             let mut supplied = BTreeMap::<_, Vec<_>>::new();
             let roles = if permissions_visible {
                 let mut names = Vec::new();
@@ -73,6 +89,9 @@ pub(crate) async fn execute_auth(
                 "name": name,
                 "role": role,
                 "roles": roles,
+                "organ":origin,
+                "direct_roles":direct,
+                "inherited_role":inherited,
                 "access_revision": person_access(pool, &uid).await?.map_or(0, |access| access.revision),
                 "person": uid,
                 "person_head": person.as_ref().map(|record| record.head.as_str()),

@@ -186,3 +186,75 @@ async fn renamed_management_role_preserves_recovery_without_reseeding_its_name()
             .permits("permission:assign")
     );
 }
+
+#[tokio::test]
+async fn organ_grants_apply_to_current_and_future_members_until_revoked() {
+    let (engine, person, a, b) = fixture().await;
+    let pool = &engine.store.pool;
+    let organ = store::organs::ensure_local(pool, "http://localhost")
+        .await
+        .unwrap()
+        .uid;
+    let assign = |uid: &str| Action::AssignRoles {
+        person: uid.into(),
+        roles: vec!["A".into()],
+        expected_revision: 0,
+    };
+    engine.act(assign(&person), None).await.unwrap();
+    let change = |role, expected_revision| Action::AssignOrganRole {
+        organ: organ.clone(),
+        role,
+        expected_revision,
+    };
+    let create = || Action::CreateRecord {
+        slug: None,
+        kind: nucleus::RecordKind::Plain,
+        head: "Inherited".into(),
+        body: String::new(),
+        quantity: 0.,
+    };
+    assert!(engine.act(create(), Some(person.clone())).await.is_err());
+    assert!(
+        engine
+            .act(change(Some(b), 0), Some(person.clone()))
+            .await
+            .is_err()
+    );
+    engine.act(change(Some(b), 0), None).await.unwrap();
+    assert_eq!(
+        store::person_roles::ids(pool, &person).await.unwrap(),
+        [a, b]
+    );
+    assert!(engine.act(change(None, 0), None).await.is_err());
+    assert!(
+        engine
+            .act(create(), Some(person.clone()))
+            .await
+            .unwrap()
+            .created
+            .is_some()
+    );
+    let next = store::records::create(
+        pool,
+        store::records::NewRecord {
+            slug: None,
+            kind: nucleus::RecordKind::Person,
+            head: "Later",
+            body: "",
+            quantity: store::exact::zero(),
+        },
+    )
+    .await
+    .unwrap()
+    .uid;
+    engine.act(assign(&next), None).await.unwrap();
+    assert_eq!(
+        store::person_roles::grants(pool, &next).await.unwrap(),
+        (vec!["A".into()], Some("B".into()))
+    );
+    engine.act(change(None, 1), None).await.unwrap();
+    for uid in [person, next] {
+        assert_eq!(store::person_roles::ids(pool, &uid).await.unwrap(), [a]);
+        assert!(engine.act(create(), Some(uid)).await.is_err());
+    }
+}

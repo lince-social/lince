@@ -152,6 +152,57 @@ impl Engine {
         Ok(Default::default())
     }
 
+    pub(crate) async fn assign_organ_role(
+        &self,
+        actor: Option<&str>,
+        organ: &str,
+        role: Option<i64>,
+        expected: i64,
+    ) -> Result<crate::actions::ActionOutcome, EngineError> {
+        if actor.is_some() {
+            return Err(EngineError::Forbidden(
+                "Only the local owner can set Organ defaults".into(),
+            ));
+        }
+        let mut tx = store::write_tx(&self.store.pool).await?;
+        self.require_login_on(&mut tx).await?;
+        let revision=store::sqlx::query_scalar::<_,i64>("SELECT coalesce(d.revision,0) FROM record o LEFT JOIN organ_default_role d ON d.organ_uid=o.uid WHERE o.uid=? AND o.kind='organ' AND o.deleted_at IS NULL AND o.replica_root IS NULL")
+            .bind(organ).fetch_optional(&mut *tx).await?;
+        if revision != Some(expected) || expected == i64::MAX {
+            return Err(EngineError::Conflict {
+                code: "organ_role_changed",
+                message: "The Organ or its default Role changed. Reload and review it.".into(),
+            });
+        }
+        if let Some(id) = role
+            && store::roles::get_on(&mut tx, id).await?.is_none()
+        {
+            return Err(EngineError::Consequence("Choose an existing Role".into()));
+        }
+        let recoverable = !store::person_roles::recovery_people_on(&mut tx)
+            .await?
+            .is_empty();
+        store::sqlx::query("INSERT INTO organ_default_role (organ_uid,role_id,revision) VALUES (?,?,1) ON CONFLICT(organ_uid) DO UPDATE SET role_id=excluded.role_id,revision=revision+1")
+            .bind(organ).bind(role).execute(&mut *tx).await?;
+        let excess: bool = store::sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM effective_role GROUP BY person_uid HAVING count(*)>?)",
+        )
+        .bind(store::person_roles::MAX_ROLES as i64)
+        .fetch_one(&mut *tx)
+        .await?;
+        if excess {
+            return Err(EngineError::Consequence(
+                "An Actor would have more than 64 Roles".into(),
+            ));
+        }
+        store::sqlx::query("UPDATE person_access SET revision=revision+1 WHERE person_uid IN (SELECT person_uid FROM actor_organ WHERE organ_uid=? AND trusted=1)")
+            .bind(organ).execute(&mut *tx).await?;
+        store::person_roles::require_recovery_on(&mut tx, recoverable).await?;
+        tx.commit().await?;
+        self.notify_query_changed();
+        Ok(Default::default())
+    }
+
     pub(crate) async fn assign_roles(
         &self,
         actor: Option<&str>,

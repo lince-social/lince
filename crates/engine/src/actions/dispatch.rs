@@ -179,6 +179,9 @@ impl Engine {
                     .await
                     .map(ControlFlow::Continue)
             }),
+            Action::AssignOrganRole {organ,role,expected_revision} => Box::pin(async move {
+                self.assign_organ_role(actor.as_deref(), &organ,role,expected_revision).await.map(ControlFlow::Continue)
+            }),
             Action::AssignRoles {
                 person,
                 roles,

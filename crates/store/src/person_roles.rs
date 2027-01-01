@@ -16,8 +16,12 @@ pub async fn ids_on(
     connection: &mut SqliteConnection,
     person: &str,
 ) -> Result<Vec<i64>, StoreError> {
-    let roles = sqlx::query_scalar::<_, i64>("SELECT role_id FROM person_access WHERE person_uid = ? AND role_id IS NOT NULL UNION SELECT role_id FROM person_role WHERE person_uid = ? ORDER BY role_id LIMIT 65")
-        .bind(person).bind(person).fetch_all(&mut *connection).await?;
+    let roles = sqlx::query_scalar::<_, i64>(
+        "SELECT role_id FROM effective_role WHERE person_uid = ? ORDER BY role_id LIMIT 65",
+    )
+    .bind(person)
+    .fetch_all(&mut *connection)
+    .await?;
     if roles.len() > MAX_ROLES || roles.iter().any(|id| *id <= 0) {
         return Err(sqlx::Error::Protocol(
             "Person Role membership exceeds its bounds".into(),
@@ -39,6 +43,20 @@ pub async fn permissions_on(
         permissions.extend(crate::auth::role_permission_keys_by_id_on(connection, role).await?);
     }
     Ok(permissions.into_iter().collect())
+}
+
+pub async fn grants(
+    pool: &SqlitePool,
+    person: &str,
+) -> Result<(Vec<String>, Option<String>), StoreError> {
+    let direct=sqlx::query_scalar("SELECT name FROM direct_role d JOIN role r ON r.id=d.role_id WHERE person_uid=? ORDER BY r.id").bind(person).fetch_all(pool).await?;
+    let inherited = sqlx::query_scalar(
+        "SELECT name FROM inherited_role i JOIN role r ON r.id=i.role_id WHERE person_uid=?",
+    )
+    .bind(person)
+    .fetch_optional(pool)
+    .await?;
+    Ok((direct, inherited))
 }
 
 pub async fn names(pool: &SqlitePool, person: &str) -> Result<Vec<String>, StoreError> {
@@ -89,6 +107,7 @@ pub async fn replace_on(
             .execute(&mut *connection)
             .await?;
     }
+    ids_on(connection, person).await?;
     crate::auth::person_access_on(connection, person)
         .await?
         .ok_or(sqlx::Error::RowNotFound)

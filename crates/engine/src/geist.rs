@@ -361,6 +361,7 @@ impl crate::actions::Action {
                 | Self::DeleteUser { .. }
                 | Self::UpdateUser { .. }
                 | Self::AssignRole { .. }
+                | Self::AssignOrganRole { .. }
                 | Self::AssignRoles { .. }
                 | Self::SetRolePolicy { .. }
                 | Self::SetRoleReadRules { .. }

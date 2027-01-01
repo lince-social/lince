@@ -2,6 +2,14 @@ name: Fiote
 on:
   workflow_dispatch:
     inputs:
+      authority:
+        description: Test direct and inherited Roles in Xeno
+        type: boolean
+        default: false
+      xeno:
+        description: Check Xeno, Boards, Cell and the native interface
+        type: boolean
+        default: false
       connection:
         description: Only test ChatGPT setup and the debug interface, without a live account
         type: boolean
@@ -19,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fiote-${{ github.ref }}-${{ inputs.connection && 'connection' || inputs.desktop && 'desktop' || 'checks' }}
+  group: fiote-${{ github.ref }}-${{ inputs.authority && 'authority' || inputs.xeno && 'xeno' || inputs.connection && 'connection' || inputs.desktop && 'desktop' || 'checks' }}
   cancel-in-progress: true
 
 env:
@@ -66,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.connection && '["interface","connection"]' || '["check","cell","coverage","castle","interface","cases"]') }}
+        part: ${{ fromJSON(inputs.authority && '["authority"]' || inputs.xeno && '["check","xeno","authority"]' || inputs.connection && '["interface","connection"]' || '["check","cell","coverage","castle","interface","cases"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:

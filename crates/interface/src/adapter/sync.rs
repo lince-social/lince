@@ -384,6 +384,7 @@ async fn execute(
                         | "update-user"
                         | "delete-user"
                         | "assign-roles"
+                        | "assign-organ-role"
                         | "create-role"
                         | "rename-role"
                         | "delete-role"

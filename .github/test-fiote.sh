@@ -56,6 +56,13 @@ run() {
 }
 
 case "${1:-}" in
+    authority)
+        run cargo test --locked -p engine --test multiple_roles
+        ;;
+    xeno)
+        run cargo test --locked -p lince-fiote-castle -p lince-sync -p lince-controls --lib
+        run cargo test --locked -p lince-boards --test threads
+        ;;
     benchmark)
         mkdir -p fiote-out
         cargo test --locked --release --target "${BUILD_TARGET:-x86_64-unknown-linux-gnu}" -p lince-fiote --test stream_delivery --no-run \

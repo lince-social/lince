@@ -1386,6 +1386,11 @@ pub enum Action {
         user: String,
         role: String,
     },
+    AssignOrganRole {
+        organ: String,
+        role: Option<i64>,
+        expected_revision: i64,
+    },
     AssignRoles {
         person: String,
         roles: Vec<String>,
@@ -2726,6 +2731,11 @@ impl Engine {
                 self.require_assignable_role(actor, role).await?;
                 let uid = self.resolve(user).await?;
                 self.require_manageable_person(actor, &uid).await?;
+            }
+            Action::AssignOrganRole { .. } => {
+                if actor.is_some() {
+                    return Err(EngineError::Forbidden("Only the local owner can set Organ defaults".into()));
+                }
             }
             Action::AssignRoles { person, roles, .. } => {
                 self.require_permission(actor, "user:assign_role").await?;
@@ -4778,6 +4788,7 @@ impl Engine {
             | Action::UpdateUser { .. }
             | Action::DeleteUser { .. }
             | Action::AssignRole { .. }
+            | Action::AssignOrganRole { .. }
             | Action::AssignRoles { .. }
             | Action::SetPersonStanding { .. }
             | Action::SetPersonReadFilter { .. }

@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Xeno · Semantic colors</title>
+    <style>
+      @font-face {
+        font-family: Lato;
+        src: url(../institute/assets/fonts/Lato/Lato-Regular.ttf);
+      }
+      @font-face {
+        font-family: Lato;
+        font-weight: 700;
+        src: url(../institute/assets/fonts/Lato/Lato-Bold.ttf);
+      }
+      :root {
+        color-scheme: dark;
+        font:
+          14px/1.38 Lato,
+          sans-serif;
+        background: #0e0e10;
+        color: #f8fafc;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      header,
+      nav,
+      .tools,
+      .legend,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      header {
+        padding: 14px 17px;
+        border-bottom: 1px solid #28282d;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      nav {
+        gap: 5px;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 12px 0 0;
+      }
+      a,
+      select {
+        border-radius: 5px;
+        color: #b6b6be;
+        background: transparent;
+        padding: 5px 9px;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      select {
+        border: 1px solid #414148;
+        background: #19191c;
+        color: inherit;
+        min-width: 0;
+        max-width: 72%;
+      }
+      a:hover {
+        background: #1e1e21;
+        color: #f8fafc;
+      }
+      a[aria-current="true"] {
+        background: #2b2b30;
+        color: #f8fafc;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1px;
+        background: #38383f;
+      }
+      article {
+        min-width: 0;
+        background: #121214;
+      }
+      iframe {
+        display: block;
+        width: 100%;
+        height: 870px;
+        border: 0;
+      }
+      .tools {
+        padding: 12px 16px;
+        border-bottom: 1px solid #28282d;
+        justify-content: space-between;
+      }
+      .legend,
+      footer {
+        color: #b6b6be;
+        font-size: 13px;
+      }
+      .legend b {
+        color: #f8fafc;
+        margin-right: 3px;
+      }
+      .legend span {
+        padding-inline: 6px;
+      }
+      footer {
+        padding: 12px 17px;
+        border-top: 1px solid #28282d;
+      }
+      footer a {
+        color: #cad3f5;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      @media (max-width: 1090px) {
+        main {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 740px) {
+        main {
+          display: block;
+        }
+        .tools {
+          padding-inline: 12px;
+        }
+        header {
+          padding: 12px;
+        }
+        .legend span {
+          padding-inline: 1px;
+        }
+        nav {
+          gap: 1px;
+        }
+        .legend {
+          gap: 6px;
+        }
+        iframe {
+          height: 880px;
+        }
+      }
+      @media (max-width: 345px) {
+        iframe {
+          height: 1210px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <h1>Xeno</h1>
+        <a href="xeno-preview.html">Preview</a><a href="xeno-layouts.html">Compare</a
+        ><a href="xeno-themes.html" aria-current="true">Tokens</a>
+      </nav>
+      <div class="legend">
+        <span><b>1</b> Selected</span><span><b>2</b> Hover</span><span><b>3</b> Rest</span>
+      </div>
+    </header>
+    <main></main>
+    <footer>
+      Macchiato uses the <a href="https://catppuccin.com/palette/#flavor-macchiato">Catppuccin palette</a> with
+      intermediate shades for controls, dividers and interaction states.
+    </footer>
+    <script>
+      const themes = {
+        dark: "Lince Dark",
+        light: "Lince Light",
+        macchiato: "Catppuccin Macchiato",
+        moss: "Moss",
+        pink: "Comfy Pink",
+      }
+      for (const [i, preset] of ["dark", "light", "macchiato"].entries()) {
+        const panel = document.createElement("article")
+        const choices = Object.entries(themes)
+          .map(([k, v]) => `<option value="${k}">${v}</option>`)
+          .join("")
+        panel.innerHTML = `<div class="tools"><select aria-label="Theme ${i + 1}">${choices}</select><a>Open ↗</a></div><iframe></iframe>`
+        const update = (value) => {
+          const url = "xeno-preview.html?theme=" + value
+          panel.querySelector("a").href = url + "&page=chat"
+          panel.querySelector("iframe").title = themes[value] + " components"
+          panel.querySelector("iframe").src = url + "&sample"
+        }
+        const picker = panel.querySelector("select")
+        picker.value = preset
+        picker.onchange = () => update(picker.value)
+        document.querySelector("main").append(panel)
+        update(preset)
+      }
+    </script>
+  </body>
+</html>

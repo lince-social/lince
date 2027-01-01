@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Xeno · Compare layouts</title>
+    <style>
+      @font-face {
+        font-family: Lato;
+        src: url(../institute/assets/fonts/Lato/Lato-Regular.ttf);
+      }
+      @font-face {
+        font-family: Lato;
+        font-weight: 700;
+        src: url(../institute/assets/fonts/Lato/Lato-Bold.ttf);
+      }
+      :root {
+        color-scheme: dark;
+        background: #0e0e10;
+        color: #f8fafc;
+        font:
+          14px/1.38 Lato,
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        min-height: 485px;
+      }
+      header,
+      nav,
+      .tools,
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header {
+        padding: 14px 17px;
+        border-bottom: 1px solid #28282d;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      nav {
+        gap: 5px;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 12px 0 0;
+      }
+      a,
+      select,
+      button {
+        border-radius: 5px;
+        color: #b6b6be;
+        background: transparent;
+        padding: 5px 9px;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        border: none;
+        text-decoration: none;
+      }
+      select,
+      option {
+        border: 1px solid #414148;
+        background: #19191c;
+        color: inherit;
+      }
+      button:hover,
+      a:hover {
+        background: #1e1e21;
+        color: #f8fafc;
+      }
+      a[aria-current="true"],
+      button[aria-pressed="true"] {
+        background: #2b2b30;
+        color: #f8fafc;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        flex: 1;
+        min-height: 0;
+      }
+      article {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        border-right: 1px solid #38383f;
+      }
+      article:last-child {
+        border: 0;
+      }
+      iframe {
+        flex: 1;
+        width: 100%;
+        min-height: 0;
+        border: 0;
+      }
+      .tools {
+        padding: 10px 14px;
+        border-bottom: 1px solid #28282d;
+        background: #121214;
+      }
+      .tools b {
+        color: #9b9ba5;
+        font-size: 12px;
+        padding: 0 3px;
+      }
+      .tools select {
+        max-width: 36%;
+        min-width: 0;
+      }
+      .tools a {
+        margin-left: auto;
+      }
+      .controls {
+        flex-wrap: wrap;
+      }
+      @media (max-width: 970px) {
+        main {
+          display: block;
+        }
+        article {
+          min-height: 545px;
+          height: 82dvh;
+          border-right: 0;
+          border-bottom: 1px solid #494950;
+        }
+        .tools {
+          padding-inline: 8px;
+          gap: 6px;
+        }
+        .controls {
+          gap: 6px;
+        }
+        header {
+          padding: 10px;
+        }
+        nav {
+          gap: 2px;
+        }
+        h1 {
+          margin-right: 3px;
+        }
+        .tools a {
+          padding-inline: 4px;
+        }
+        nav a {
+          padding: 5px 7px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <h1>Xeno</h1>
+        <a href="xeno-preview.html">Preview</a><a href="xeno-layouts.html" aria-current="true">Compare</a
+        ><a href="xeno-themes.html">Tokens</a>
+      </nav>
+      <div class="controls">
+        <select id="scenario" aria-label="Compare examples">
+          <option value="draft">New thread</option>
+          <option value="chat">Existing thread</option>
+          <option value="context">Context</option>
+          <option value="general">Organs</option>
+          <option value="nearby">Nearby</option>
+          <option value="local">Local Organ</option>
+          <option value="roles">Roles</option>
+          <option value="threads">Status bar</option>
+        </select>
+        <button id="swap">Swap sides</button><button id="reset">Reset</button>
+      </div>
+    </header>
+    <main>
+      <article id="a"></article>
+      <article id="b"></article>
+    </main>
+    <script>
+      const themes = {
+        dark: "Lince Dark",
+        light: "Lince Light",
+        macchiato: "Catppuccin Macchiato",
+        moss: "Moss",
+        pink: "Comfy Pink",
+      }
+      const layouts = { desk: "Composer", rail: "Compact", center: "Centered" }
+      const presets = {
+        draft: "New thread",
+        chat: "Conversation",
+        context: "Context",
+        general: "Organs",
+        nearby: "Nearby",
+        local: "Local Organ",
+        roles: "Roles",
+        threads: "Status bar",
+        ai: "AI",
+        advanced: "Advanced",
+      }
+      const params = new URLSearchParams(location.search)
+      const initialTheme = Object.hasOwn(themes, params.get("theme")) ? params.get("theme") : "dark"
+      const initial = () => [
+        { page: "draft", layout: "desk", theme: initialTheme },
+        { page: "draft", layout: "rail", theme: initialTheme },
+      ]
+      let state = initial()
+      const choices = (items, current) =>
+        Object.entries(items)
+          .map(([id, name]) => `<option value="${id}" ${current === id ? "selected" : ""}>${name}</option>`)
+          .join("")
+      function draw(i) {
+        const el = document.querySelectorAll("article")[i]
+        const { page, layout, theme } = state[i]
+        const href =
+          "xeno-preview.html?theme=" +
+          theme +
+          "&layout=" +
+          layout +
+          "&page=" +
+          (page === "context" ? "chat&context" : page)
+        const side = "AB"[i]
+        el.innerHTML = `<div class="tools"><b>${side}</b>
+    <select aria-label="View ${side}" data-setting="page">${choices(presets, page)}</select>
+    ${["draft", "chat", "context"].includes(page) ? '<select aria-label="Layout ' + side + '" data-setting="layout">' + choices(layouts, layout) + "</select>" : ""}
+    <select aria-label="Theme ${side}" data-setting="theme">${choices(themes, theme)}</select>
+    <a href="${href}" aria-label="Open ${side} full size">Open ↗</a>
+  </div><iframe title="${side} · ${presets[page]}" src="${href}&embed"></iframe>`
+        el.querySelectorAll("select").forEach(
+          (field) =>
+            (field.onchange = () => {
+              state[i][field.dataset.setting] = field.value
+              draw(i)
+            }),
+        )
+      }
+      const both = () => {
+        draw(0)
+        draw(1)
+      }
+      document.querySelector("#scenario").onchange = (e) => {
+        state.forEach((item) => (item.page = e.target.value))
+        both()
+      }
+      document.querySelector("#swap").onclick = () => {
+        state.reverse()
+        both()
+      }
+      document.querySelector("#reset").onclick = () => {
+        state = initial()
+        document.querySelector("#scenario").value = "draft"
+        both()
+      }
+      both()
+    </script>
+  </body>
+</html>

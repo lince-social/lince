@@ -1,0 +1,3256 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Xeno · Interactive study</title>
+    <style>
+      @font-face {
+        font-family: Lato;
+        src: url(../institute/assets/fonts/Lato/Lato-Regular.ttf);
+      }
+      @font-face {
+        font-family: Lato;
+        font-weight: 700;
+        src: url(../institute/assets/fonts/Lato/Lato-Bold.ttf);
+      }
+      :root {
+        color-scheme: dark;
+        --n0: #121214;
+        --n1: #1e1e21;
+        --n2: #2b2b30;
+        --n3: #38383f;
+        --n4: #494950;
+        --fill: #19191c;
+        --edge: #414148;
+        --line: #28282d;
+        --ink: #f8fafc;
+        --sub: #b6b6be;
+        --muted: #9b9ba5;
+        --accent: #6366f1;
+        --focus: #a7afff;
+        --ok: #91ceae;
+        --warn: #edc68a;
+        --bad: #f89b9b;
+        --cool: #99c4e8;
+        --rose: #d8a6c6;
+        --root: #0e0e10;
+        --shadow: #0006;
+        --surface: var(--n0);
+        --weak: var(--n1);
+        --strong: var(--n2);
+        --popup: var(--n1);
+        --option: var(--n2);
+        --over: var(--n3);
+        --down: var(--n4);
+        --side: clamp(242px, 21vw, 292px);
+        --gap: 8px;
+        --radius: 5px;
+      }
+      [data-theme="light"] {
+        color-scheme: light;
+        --n0: #f8fafc;
+        --n1: #edf0f4;
+        --n2: #dee3eb;
+        --n3: #d2d8e1;
+        --n4: #c0c8d4;
+        --fill: #f1f4f8;
+        --edge: #a9b1bf;
+        --line: #e0e4ea;
+        --ink: #121214;
+        --sub: #444854;
+        --muted: #606575;
+        --accent: #3730a3;
+        --focus: #454da4;
+        --ok: #23724b;
+        --warn: #835414;
+        --bad: #ac2929;
+        --cool: #315d92;
+        --rose: #903965;
+        --root: #eff2f6;
+        --shadow: #23344725;
+      }
+      [data-theme="macchiato"] {
+        --n0: #24273a;
+        --n1: #2d3045;
+        --n2: #363a4f;
+        --n3: #41445a;
+        --n4: #494d64;
+        --fill: #292c40;
+        --edge: #5b6078;
+        --line: #383b50;
+        --ink: #cad3f5;
+        --sub: #b8c0e0;
+        --muted: #a5adcb;
+        --accent: #c6a0f6;
+        --focus: #b7bdf8;
+        --ok: #a6da95;
+        --warn: #eed49f;
+        --bad: #ed8796;
+        --cool: #8aadf4;
+        --rose: #f5bde6;
+        --root: #1e2030;
+        --shadow: #18192699;
+      }
+      [data-theme="moss"] {
+        --n0: #29251e;
+        --n1: #353128;
+        --n2: #413f32;
+        --n3: #4c4a3d;
+        --n4: #5b5949;
+        --fill: #302d23;
+        --edge: #5b6650;
+        --line: #424034;
+        --ink: #e0e8ce;
+        --sub: #c5cbb6;
+        --muted: #afa994;
+        --accent: #95c77d;
+        --focus: #95c77d;
+        --ok: #8dd5ac;
+        --warn: #facc15;
+        --bad: #f99b92;
+        --cool: #9dcad1;
+        --rose: #dda5bb;
+        --root: #211e18;
+      }
+      [data-theme="pink"] {
+        color-scheme: light;
+        --n0: #fff8fb;
+        --n1: #f7e9ef;
+        --n2: #f1d8e3;
+        --n3: #e8cad7;
+        --n4: #dbbaca;
+        --fill: #fbf0f5;
+        --edge: #b690a0;
+        --line: #eedbe3;
+        --ink: #603f33;
+        --sub: #76514e;
+        --muted: #815e64;
+        --accent: #c12d68;
+        --focus: #b62261;
+        --ok: #366340;
+        --warn: #88550e;
+        --bad: #b91c1c;
+        --cool: #3b5b86;
+        --rose: #a52b5c;
+        --root: #f7edf1;
+        --shadow: #77355326;
+      }
+      * {
+        box-sizing: border-box;
+        scrollbar-width: thin;
+        scrollbar-color: var(--n3) transparent;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--surface);
+        color: var(--ink);
+        font:
+          14px/1.38 Lato,
+          sans-serif;
+        overflow: hidden;
+      }
+      body,
+      .col {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 19px;
+        line-height: 1.35;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      button,
+      input,
+      select,
+      textarea,
+      a {
+        font: inherit;
+        color: inherit;
+        min-width: 0;
+      }
+      button,
+      a,
+      select,
+      summary {
+        cursor: pointer;
+      }
+      button,
+      a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-align: left;
+        gap: 7px;
+        text-decoration: none;
+        flex-shrink: 0;
+        padding: 6px 9px;
+        background: none;
+        border: 0;
+        border-radius: var(--radius);
+      }
+      button:not(:disabled):hover,
+      a:hover,
+      summary:hover,
+      .hover {
+        background: var(--weak);
+        color: var(--ink);
+      }
+      button:not(:disabled):active,
+      a:active,
+      [aria-current="true"],
+      .selected {
+        background: var(--strong) !important;
+        color: var(--ink);
+      }
+      :focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: -2px;
+      }
+      button:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+      button svg,
+      a svg {
+        pointer-events: none;
+      }
+      svg {
+        flex: none;
+        display: inline-block;
+        vertical-align: middle;
+      }
+      input,
+      textarea,
+      select,
+      .control,
+      .field,
+      .card {
+        border: 1px solid var(--edge);
+        border-radius: var(--radius);
+        padding: 7px 10px;
+        background: var(--fill);
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+      }
+      select {
+        padding-right: 6px;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: var(--muted);
+        opacity: 1;
+      }
+      input:focus,
+      select:focus,
+      textarea:focus,
+      .field:focus-within {
+        outline: none;
+        border-color: var(--focus);
+      }
+      textarea {
+        resize: vertical;
+        display: block;
+      }
+      input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: var(--focus);
+      }
+      small,
+      .sm {
+        font-size: 12px;
+      }
+      .muted,
+      small,
+      time {
+        color: var(--muted);
+      }
+      .dim {
+        color: var(--sub);
+      }
+      .positive {
+        color: var(--ok);
+      }
+      .danger {
+        color: var(--bad);
+      }
+      .mono {
+        font:
+          12px/1.5 ui-monospace,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      .row,
+      .field,
+      .head,
+      .status,
+      .dock,
+      .toolbar,
+      .icon,
+      .nav,
+      .participant {
+        display: flex;
+        align-items: center;
+        gap: var(--gap);
+        min-width: 0;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
+      .end {
+        margin-left: auto;
+      }
+      .between {
+        justify-content: space-between;
+      }
+      .wrap {
+        flex-wrap: wrap;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--gap);
+        min-width: 0;
+      }
+      .scroll {
+        overflow: auto;
+        min-height: 0;
+        overscroll-behavior: contain;
+      }
+      .cut {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .icon {
+        width: 29px;
+        height: 29px;
+        padding: 0;
+        flex: none;
+        color: var(--sub);
+        border-radius: 4px;
+      }
+      .field {
+        padding: 3px 4px;
+        gap: 2px;
+        cursor: text;
+      }
+      .field > input,
+      .field > textarea {
+        border: 0;
+        background: none;
+        outline: none;
+        flex: 1;
+        min-width: 0;
+        padding: 4px 5px;
+        line-height: 20px;
+      }
+      .field > svg {
+        margin: 0 1px 0 6px;
+        color: var(--muted);
+      }
+      .field > .icon:hover,
+      .field .icon:not(:disabled):hover {
+        background: var(--strong);
+      }
+      .field .icon:not(:disabled):active {
+        background: var(--n3) !important;
+      }
+      .rule {
+        border: 0;
+        border-top: 1px solid var(--line);
+        width: 100%;
+        margin: 6px 0;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--sub);
+        font-size: 12px;
+        background: var(--weak);
+        border-radius: 4px;
+        padding: 2px 6px;
+      }
+      .toolbar {
+        background: var(--root);
+        height: 44px;
+        flex: none;
+        border-bottom: 1px solid var(--line);
+        padding: 0 14px;
+        gap: 12px;
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .toolbar b {
+        color: var(--ink);
+        font-size: 14px;
+      }
+      .toolbar select {
+        padding: 4px 6px;
+        width: auto;
+        background: transparent;
+        border-color: var(--line);
+        max-width: 185px;
+      }
+      option {
+        color: var(--ink);
+        background: var(--surface);
+      }
+      .sep {
+        height: 16px;
+        width: 1px;
+        background: var(--edge);
+      }
+      .segments {
+        gap: 2px;
+      }
+      .segments > * {
+        padding: 5px 10px;
+      }
+      #castle {
+        position: relative;
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        isolation: isolate;
+      }
+      aside {
+        width: var(--side);
+        border-right: 1px solid var(--line);
+        padding: 12px 10px 9px;
+        gap: 14px;
+        flex-shrink: 0;
+        background: var(--surface);
+      }
+      aside > .field {
+        margin: 0 2px;
+      }
+      .sidefoot {
+        padding: 0 2px;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      .sidefoot button {
+        color: var(--sub);
+        font-size: 13px;
+      }
+      main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .head {
+        padding: 14px 22px;
+        min-height: 60px;
+        flex: none;
+      }
+      .head h1 {
+        font-size: 17px;
+      }
+      .head .dock {
+        flex: 0 1 auto;
+        justify-content: flex-end;
+      }
+      .crumb {
+        color: var(--muted);
+        padding: 4px;
+        font-size: 14px;
+      }
+      .head .crumb:first-child {
+        margin-left: -4px;
+      }
+      .nav {
+        width: 100%;
+        justify-content: start;
+        color: var(--sub);
+        min-height: 37px;
+        padding: 8px 11px;
+        gap: 11px;
+      }
+      .nav[aria-current="true"] {
+        font-weight: 700;
+      }
+      .group {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        padding: 7px 9px;
+        gap: 7px;
+        min-height: 33px;
+        color: var(--sub);
+        font-size: 13px;
+        text-align: left;
+        justify-content: flex-start;
+      }
+      .group b {
+        font-weight: 700;
+      }
+      .group time {
+        font-size: 12px;
+      }
+      .cluster {
+        margin-bottom: 12px;
+      }
+      .nested {
+        margin-left: 9px;
+        border-left: 1px solid var(--line);
+        padding-left: 3px;
+      }
+      .thread {
+        display: flex;
+        align-items: center;
+        border-radius: var(--radius);
+        gap: 9px;
+        padding: 5px 7px 5px 11px;
+        min-height: 51px;
+        margin: 2px 0;
+        cursor: pointer;
+      }
+      .thread:is(:hover, :focus-within) {
+        background: var(--weak);
+      }
+      .thread button,
+      .thread button:not(:disabled):is(:hover, :active) {
+        background: transparent !important;
+        padding: 0;
+      }
+      .thread .check {
+        height: 32px;
+        width: 32px;
+        color: var(--muted);
+      }
+      .thread .check:hover {
+        color: var(--ink);
+      }
+      .thread .threadname {
+        display: block;
+        line-height: 18px;
+        width: 100%;
+        min-width: 0;
+      }
+      .thread .byline {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        overflow: hidden;
+        flex: 1;
+        white-space: nowrap;
+        color: var(--sub);
+      }
+      .thread .byline button {
+        display: block;
+        line-height: 18px;
+        min-width: 0;
+        flex-shrink: 1;
+        color: inherit;
+        font-size: 12px;
+      }
+      .thread .byline button:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .thread .row {
+        gap: 6px;
+      }
+      .thread time,
+      .thread .dim {
+        font-size: 12px;
+      }
+      .thread .dim {
+        color: var(--sub);
+      }
+      .thread b {
+        font-size: 14px;
+        display: block;
+      }
+      .avatar {
+        width: 26px;
+        height: 26px;
+        flex: none;
+        display: inline-grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 700;
+        background: color-mix(in srgb, var(--tint) 21%, var(--surface));
+        color: color-mix(in srgb, var(--tint) 75%, var(--ink));
+        border-radius: 7px;
+        letter-spacing: 0.1px;
+        overflow: hidden;
+      }
+      .avatar.user {
+        border-radius: 50%;
+      }
+      .avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .avatar.large {
+        width: 50px;
+        height: 50px;
+        font-size: 18px;
+        border-radius: 13px;
+      }
+      .avatar.large.user {
+        border-radius: 50%;
+      }
+      .face {
+        padding: 0;
+      }
+      .participant {
+        padding: 3px 5px;
+        font-weight: 700;
+        gap: 7px;
+      }
+      .participant .avatar,
+      .compact .avatar {
+        width: 21px;
+        height: 21px;
+        font-size: 10px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        display: inline-block;
+        border-radius: 100%;
+        background: var(--ok);
+        flex: none;
+      }
+      .spin {
+        animation: spin 3s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spin {
+          animation: none;
+        }
+      }
+      #messages {
+        padding: 12px 0;
+      }
+      .measure {
+        width: min(760px, calc(100% - 48px));
+        margin-inline: auto;
+      }
+      .message {
+        line-height: 1.57;
+        padding: 14px 0;
+        overflow-wrap: anywhere;
+      }
+      .message p {
+        padding: 6px 4px 0 37px;
+        white-space: pre-wrap;
+        font-size: 15px;
+      }
+      .message time {
+        font-size: 12px;
+      }
+      .message .participant .avatar {
+        width: 25px;
+        height: 25px;
+      }
+      .dock {
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .dock .participant,
+      .dock .people {
+        max-width: 100%;
+      }
+      .dock .people {
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .dock .people {
+        color: var(--sub);
+        font-size: 13px;
+        padding: 5px 6px;
+      }
+      .dock .people:first-child {
+        padding-left: 2px;
+      }
+      #compose {
+        padding-bottom: 20px;
+        flex: none;
+        max-height: 55%;
+        overflow: auto;
+      }
+      .status {
+        gap: 2px;
+        color: var(--sub);
+        font-size: 12px;
+        padding: 7px 0;
+        flex-wrap: wrap;
+      }
+      .status > * {
+        padding: 4px 6px;
+        gap: 6px;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+      }
+      .status > span {
+        color: var(--muted);
+      }
+      .status .context {
+        margin-left: auto;
+        color: var(--ink);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.15px;
+        padding: 4px 7px;
+      }
+      #compose .field {
+        padding: 6px;
+        gap: 4px;
+        align-items: flex-end;
+      }
+      #compose textarea {
+        resize: none;
+        line-height: 21px;
+        min-height: 31px;
+        max-height: 128px;
+        padding: 5px;
+        font-size: 15px;
+      }
+      .send {
+        color: var(--ink);
+      }
+      .send:disabled {
+        opacity: 0.6;
+      }
+      #compose .field > .icon {
+        height: 31px;
+        width: 31px;
+      }
+      #compose .field .row {
+        gap: 3px;
+      }
+      #compose .attachments {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      #compose .attachments:empty {
+        display: none;
+      }
+      #compose .attachments button {
+        max-width: 100%;
+        font-size: 13px;
+        padding: 4px 7px;
+        background: var(--weak);
+      }
+      main[data-layout="desk"] #compose .field {
+        display: block;
+        padding: 8px 9px;
+        border-radius: 9px;
+      }
+      main[data-layout="desk"] #compose textarea {
+        width: 100%;
+        min-height: 65px;
+        padding: 6px;
+      }
+      main[data-layout="desk"] #compose .dock {
+        margin-left: 4px;
+      }
+      main[data-layout="desk"] .status {
+        padding-left: 0;
+      }
+      main[data-layout="center"].fresh {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1.25fr);
+      }
+      main[data-layout="center"].fresh #compose {
+        max-height: 55vh;
+        width: min(640px, calc(100% - 44px));
+      }
+      main[data-layout="center"] #compose .field {
+        padding: 9px;
+        align-items: center;
+      }
+      main[data-layout="center"] #compose .dock {
+        padding: 7px 1px;
+      }
+      main[data-layout="center"] #compose textarea {
+        min-height: 36px;
+        padding: 8px 4px;
+      }
+      main[data-layout="center"] .status {
+        border: 0;
+      }
+      main[data-layout="rail"] .head {
+        align-items: flex-start;
+      }
+      main[data-layout="rail"] .head .dock {
+        padding: 2px 0;
+      }
+      main[data-layout="rail"] .head h1 {
+        padding: 4px 0;
+      }
+
+      .page {
+        width: 100%;
+        max-width: 1050px;
+        margin: 0 auto;
+        padding-inline: 22px;
+        min-width: 0;
+      }
+      .page > .head {
+        padding-inline: 0;
+      }
+      .content {
+        padding-top: 10px;
+        padding-bottom: 20px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(224px, 100%), 1fr));
+        gap: 10px;
+      }
+      .card {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        position: relative;
+        padding: 0 8px 0 14px;
+        min-width: 0;
+        height: 87px;
+        border-color: var(--line);
+      }
+      .card:hover {
+        background: var(--weak);
+        border-color: var(--edge);
+      }
+      .card .icon:hover {
+        background: var(--strong);
+      }
+      .card .open,
+      .card .open:hover {
+        padding: 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: start;
+        height: 100%;
+        background: transparent;
+        flex: 1;
+      }
+      .card .open span {
+        display: block;
+      }
+      .card b {
+        display: block;
+        font-size: 15px;
+        margin-bottom: 3px;
+      }
+      .emblem {
+        width: 38px;
+        height: 38px;
+        display: grid !important;
+        place-items: center;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--tint) 12%, var(--surface));
+        color: var(--tint);
+        flex: none;
+      }
+      #near {
+        margin-top: auto;
+        flex: none;
+        border-top: 1px solid var(--line);
+        display: flex;
+        flex-direction: column-reverse;
+        max-height: min(58%, 346px);
+        padding-bottom: 5px;
+      }
+      #near .grid {
+        flex: 0 1 auto;
+        max-height: 281px;
+        overflow: auto;
+      }
+      #near .grid:not(:empty) {
+        margin: 10px 0 0;
+      }
+      #near .row {
+        min-height: 46px;
+      }
+      #near .row > button:first-child {
+        justify-content: start;
+        font-weight: 700;
+      }
+      #near .row > button:first-child span {
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      #near .row > button:first-child svg:last-child {
+        margin-left: auto;
+      }
+      .section {
+        margin: 16px 0 24px;
+      }
+      .section > h2,
+      .section > h3 {
+        margin-bottom: 10px;
+      }
+      .item {
+        padding: 10px 4px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid var(--line);
+        min-width: 0;
+      }
+      button.item {
+        width: 100%;
+        justify-content: start;
+        padding: 10px 9px;
+      }
+      .item > select {
+        width: auto;
+        max-width: 60%;
+        margin-left: auto;
+      }
+      .item small,
+      .item b {
+        display: block;
+      }
+      .item .row {
+        flex-wrap: wrap;
+      }
+      .form {
+        max-width: 620px;
+        padding-bottom: 18px;
+        gap: 13px;
+      }
+      label.stack {
+        gap: 5px;
+        color: var(--sub);
+        font-size: 13px;
+      }
+      label.stack :is(input, select, textarea) {
+        font-size: 14px;
+        color: var(--ink);
+      }
+      .form .row > label {
+        flex: 1 0 min(100%, 160px);
+      }
+      .flat {
+        padding: 1px 0 8px;
+      }
+      details {
+        border-bottom: 1px solid var(--line);
+        padding: 6px 0;
+      }
+      summary {
+        border-radius: 4px;
+        color: var(--sub);
+        padding: 6px 5px;
+      }
+      details[open] > summary {
+        color: var(--ink);
+      }
+      details p {
+        padding: 8px 5px;
+      }
+      .switch {
+        position: relative;
+        width: 31px;
+        height: 18px;
+        background: var(--n3);
+        border: 1px solid var(--edge);
+        padding: 0;
+        border-radius: 20px;
+        flex: none;
+        display: block;
+      }
+      .switch:before {
+        content: "";
+        display: block;
+        position: absolute;
+        left: 3px;
+        top: 2px;
+        background: var(--sub);
+        width: 12px;
+        height: 12px;
+        border-radius: 100%;
+      }
+      .switch[aria-checked="true"],
+      .switch[aria-checked="true"]:hover {
+        background: var(--ink);
+        border-color: var(--ink);
+      }
+      .switch[aria-checked="true"]:before {
+        left: auto;
+        right: 3px;
+        background: var(--surface);
+      }
+      .switch:focus-visible {
+        outline-offset: 3px;
+      }
+      button.item:hover .switch,
+      .switch:hover {
+        box-shadow: 0 0 0 2px var(--n3);
+      }
+      .rolebody {
+        display: grid;
+        grid-template-columns: minmax(135px, 25%) minmax(0, 1fr);
+        gap: 24px;
+        padding-bottom: 24px;
+      }
+      #rolepicker button {
+        justify-content: flex-start;
+        width: 100%;
+        padding: 9px 10px;
+      }
+      #permissions .item {
+        font-size: 13px;
+        padding: 8px;
+      }
+      #permissions h3 {
+        margin: 16px 0 2px;
+        padding: 0 8px;
+      }
+      #permissions .mono {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      #roledetail .field {
+        margin-top: 14px;
+      }
+      #pop,
+      #tip,
+      dialog {
+        position: absolute;
+        color: var(--ink);
+        z-index: 8;
+        max-width: calc(100% - 16px);
+        box-shadow:
+          0 9px 28px var(--shadow),
+          0 1px 6px var(--shadow);
+        border-radius: 8px;
+      }
+      #pop,
+      #tip {
+        background: var(--popup);
+        padding: 7px;
+        max-height: calc(100% - 16px);
+        overflow: auto;
+      }
+      #pop {
+        width: 260px;
+        border: 1px solid var(--n3);
+      }
+      #pop.chooser {
+        width: 185px;
+        border: 0;
+      }
+      #pop .option,
+      #pop .layer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        text-align: left;
+        justify-content: start;
+        padding: 8px 9px;
+        background: var(--option);
+        border: 1px solid var(--over);
+        border-radius: 5px;
+        margin-top: 5px;
+      }
+      #pop .option:first-child,
+      #pop .layer:first-child {
+        margin-top: 0;
+      }
+      #pop .option:not(:disabled):hover,
+      #pop .layer:hover,
+      #pop .icon:not(:disabled):hover,
+      #pop .face:hover {
+        background: var(--over);
+      }
+      #pop .option:not(:disabled):active,
+      #pop .icon:not(:disabled):active,
+      #pop .layer .icon:not(:disabled):hover {
+        background: var(--down) !important;
+      }
+      #pop.chooser .option {
+        border: none;
+        padding: 10px 12px;
+      }
+      #pop .layer {
+        gap: 1px;
+        padding: 5px;
+      }
+      #pop .layer[draggable="true"] {
+        cursor: grab;
+      }
+      #pop .layer.target {
+        border-color: var(--focus);
+      }
+      #pop .layer .icon {
+        width: 26px;
+        height: 26px;
+      }
+      #pop .layer b {
+        padding-left: 6px;
+      }
+      #pop .option > svg:last-child:not(:first-child) {
+        margin-left: auto;
+      }
+      #pop .cap {
+        font-size: 12px;
+        color: var(--sub);
+        padding: 8px 4px 3px;
+      }
+      #pop .picker {
+        padding: 0 6px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      #pop .picker > .choose {
+        padding: 9px 2px;
+        justify-content: start;
+        width: auto;
+        text-align: left;
+      }
+      #pop .picker .choose:hover,
+      #pop .picker .face:hover {
+        background: transparent;
+        color: var(--focus);
+      }
+      #pop .picker .choose b {
+        max-width: 100%;
+      }
+      #pop .groupadd {
+        display: flex;
+        gap: 5px;
+      }
+      #pop .groupadd .option {
+        margin-top: 0;
+        justify-content: center;
+        flex: 1;
+        padding: 7px 2px;
+        font-size: 13px;
+        gap: 4px;
+      }
+      #tip {
+        font-size: 13px;
+        width: 215px;
+        padding: 12px 14px;
+        border: 1px solid var(--n3);
+      }
+      #tip .row {
+        margin: 3px 0;
+      }
+      dialog {
+        border: 1px solid var(--edge);
+        background: var(--surface);
+        padding: 0;
+        margin: auto;
+        width: min(440px, calc(100% - 30px));
+        max-height: calc(100% - 28px);
+        box-shadow: 0 22px 90px #0005;
+        inset: 0;
+      }
+      dialog::backdrop {
+        background: #05050973;
+      }
+      dialog[open] {
+        display: flex;
+        flex-direction: column;
+      }
+      dialog .body {
+        padding: 5px 24px 23px;
+        overflow: auto;
+      }
+      dialog .head {
+        padding: 16px 23px 10px;
+        min-height: 56px;
+      }
+      dialog.context {
+        width: 60%;
+        height: 60%;
+        max-width: none;
+        max-height: none;
+      }
+      dialog.context .body {
+        padding: 6px clamp(18px, 3vw, 40px) 24px;
+      }
+      dialog.context .head {
+        padding: clamp(14px, 2.5vw, 25px) clamp(18px, 3vw, 40px) 8px;
+      }
+      dialog.context .total {
+        display: flex;
+        gap: 14px;
+        align-items: baseline;
+        flex-wrap: wrap;
+        margin: 4px 0 14px;
+        color: var(--sub);
+      }
+      dialog.context strong {
+        font-size: 29px;
+        line-height: 1.1;
+        letter-spacing: -0.6px;
+        color: var(--ink);
+      }
+      .bar {
+        height: 6px;
+        background: var(--line);
+        border-radius: 3px;
+        display: flex;
+        gap: 1px;
+        overflow: hidden;
+        margin-bottom: 18px;
+      }
+      .bar > * {
+        min-width: 2px;
+      }
+      #toast {
+        position: absolute;
+        bottom: 15px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--strong);
+        color: var(--ink);
+        padding: 8px 14px;
+        max-width: 92%;
+        border-radius: 5px;
+        box-shadow: 0 3px 10px var(--shadow);
+        z-index: 12;
+        text-align: center;
+        pointer-events: none;
+      }
+      #toast:empty,
+      .mobile,
+      #veil {
+        display: none;
+      }
+      #sample {
+        height: 100%;
+        overflow: auto;
+        padding: 18px;
+      }
+      #sample .thread {
+        margin: 4px 0;
+      }
+      #sample .swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+        gap: 6px 12px;
+      }
+      .swatches .item {
+        padding: 6px 0;
+        border: 0;
+        font-size: 13px;
+      }
+      .square {
+        width: 28px;
+        height: 28px;
+        border-radius: 4px;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+        flex: none;
+      }
+      @media (max-width: 960px) {
+        .toolbar {
+          gap: 7px;
+          padding: 0 10px;
+        }
+        .wide {
+          display: none;
+        }
+        .head {
+          padding-inline: 16px;
+        }
+        .measure {
+          width: calc(100% - 32px);
+        }
+        .page {
+          padding-inline: 16px;
+        }
+        #compose {
+          padding-bottom: 14px;
+        }
+        .status {
+          gap: 0;
+        }
+        .status > * {
+          padding: 4px;
+        }
+        .rolebody {
+          gap: 14px;
+        }
+        .toolbar select {
+          max-width: 141px;
+        }
+      }
+      @media (max-width: 760px) {
+        :root {
+          --side: 215px;
+        }
+        aside {
+          padding-inline: 6px;
+        }
+        .thread {
+          gap: 7px;
+          padding-inline: 7px 3px;
+        }
+        .toolbar {
+          font-size: 12px;
+        }
+        .toolbar .segments > * {
+          padding: 5px 7px;
+        }
+        .toolbar .brand {
+          display: none;
+        }
+        .toolbar select {
+          max-width: 117px;
+        }
+        .rolebody {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        #rolepicker {
+          display: flex;
+          gap: 2px;
+          flex-wrap: wrap;
+        }
+        #rolepicker button {
+          width: auto;
+          padding: 6px 8px;
+        }
+        .page {
+          padding-inline: 13px;
+        }
+        .measure {
+          width: calc(100% - 26px);
+        }
+        .head {
+          padding-inline: 13px;
+        }
+        .rolebody .mono {
+          display: none;
+        }
+      }
+      @media (max-width: 615px) {
+        .mobile {
+          display: inline-flex;
+        }
+        aside.col {
+          display: none;
+        }
+        #castle.drawer aside {
+          display: flex;
+          position: absolute;
+          inset: 0 auto 0 0;
+          width: min(295px, 86vw);
+          z-index: 5;
+        }
+        #castle.drawer #veil {
+          display: block;
+          position: absolute;
+          inset: 0;
+          background: #0006;
+          z-index: 4;
+          border-radius: 0;
+        }
+        .toolbar {
+          height: auto;
+          min-height: 39px;
+          flex-wrap: wrap;
+          gap: 4px 6px;
+          padding: 5px 8px;
+        }
+        .toolbar .sep {
+          display: none;
+        }
+        .toolbar select {
+          flex: 1;
+          max-width: none;
+          width: auto;
+        }
+        .toolbar .end {
+          display: none;
+        }
+        .toolbar .segments {
+          flex-basis: 100%;
+          justify-content: space-between;
+        }
+        .head {
+          padding-top: 10px;
+          padding-bottom: 10px;
+          min-height: 52px;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .head h1 {
+          font-size: 16px;
+        }
+        .head .dock {
+          flex-basis: 100%;
+          order: 2;
+          justify-content: flex-start;
+        }
+        .head .crumb {
+          margin-left: 0;
+        }
+        #compose {
+          max-height: 65%;
+        }
+        .status {
+          font-size: 12px;
+        }
+        .status > * {
+          padding: 3px 5px;
+        }
+        .thread .check {
+          margin-right: 6px;
+        }
+        .message p {
+          padding-left: 4px;
+        }
+        .middle {
+          display: none;
+        }
+        dialog.context .head {
+          padding: 13px 14px 7px;
+        }
+        dialog.context .body {
+          padding-inline: 14px;
+        }
+        .context .item {
+          font-size: 13px;
+        }
+        .grid {
+          grid-template-columns: repeat(auto-fill, minmax(min(185px, 100%), 1fr));
+        }
+        .context .total {
+          gap: 6px;
+        }
+        .toolbar .segments button {
+          padding: 3px 7px;
+        }
+        .toolbar .links {
+          display: none;
+        }
+      }
+      @media (max-height: 460px) {
+        #compose {
+          max-height: 67%;
+        }
+        .head {
+          min-height: 42px;
+          padding-block: 6px;
+        }
+        .dock {
+          gap: 1px;
+        }
+        main[data-layout="desk"] #compose textarea {
+          min-height: 34px;
+        }
+        #compose {
+          padding-bottom: 8px;
+        }
+        .status {
+          padding: 1px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="toolbar" id="lab"></header>
+    <div id="castle">
+      <button id="veil" aria-label="Close sidebar" data-do="drawer"></button>
+      <aside class="col" id="sidebar"></aside>
+      <main id="main"></main>
+      <div id="pop" hidden></div>
+      <div id="tip" role="tooltip" hidden></div>
+      <dialog id="dialog" aria-labelledby="dialogtitle"></dialog>
+      <div id="toast" role="status"></div>
+    </div>
+    <div id="sample" hidden></div>
+    <input type="file" id="file" hidden multiple />
+    <script>
+      "use strict"
+      const $ = (s) => document.querySelector(s)
+      const params = new URLSearchParams(location.search)
+      const themes = {
+        dark: "Lince Dark",
+        light: "Lince Light",
+        macchiato: "Catppuccin Macchiato",
+        moss: "Moss",
+        pink: "Comfy Pink",
+      }
+      const layouts = { desk: "Composer", rail: "Compact", center: "Centered" }
+      const paths = {
+        plus: "M5 12h14M12 5v14",
+        close: "M6 6l12 12M6 18 18 6",
+        up: "M12 19V5m-6 6 6-6 6 6",
+        down: "M12 5v14m-6-6 6 6 6-6",
+        chevron: "m6 9 6 6 6-6",
+        right: "m9 6 6 6-6 6",
+        left: "m15 6-6 6 6 6",
+        above: "m6 15 6-6 6 6",
+        back: "M20 12H4m7-7-7 7 7 7",
+        check: "m4 12 5 5L20 6",
+        reset: "M3 12a9 9 0 1 1 3 7M3 5v7h7",
+        group: "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
+        menu: "M4 6h16M4 12h16M4 18h16",
+        dots: "M4 12h.1M12 12h.1M20 12h.1",
+        search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6",
+        cog: "M9.5 3 10 1.8h4L15 5l2 .9 3.1-.5 2 3.6-2.2 2.3v2.1l2 2.2-2 3.3-3-.5-2 .9L14 22h-4l-.9-2.7-2-.9-3 .5-2-3.3L4 13.4v-2.6l-2-2.2 2-3.4 3 .6 2-.9ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z",
+        organ: "m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5",
+        user: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2c0-6 16-6 16 0v2",
+        users: "M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20v-1c0-6 14-6 14 0v1M16 4a4 4 0 0 1 0 8m2 3q4 1 4 5",
+        bot: "M12 7V3H8M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2ZM1 12v3m22-3v3M8 12v3m8-3v3",
+        pin: "m15 3 6 6m-7-5-5 6-5 1 9 9 1-5 6-5M8 16l-6 6",
+        copy: "M9 9h12v12H9zM15 5V3H3v12h2",
+        trash: "M3 6h18M5 6l1 15h12l1-15M9 6V3h6v3m-5 4v7m4-7v7",
+        chat: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6q0-2 2-2Z",
+        shield: "M12 2q4 3 9 4v5q0 7-9 11-9-4-9-11V6q5-1 9-4Zm-4 10 3 3 5-6",
+        sliders: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z",
+        folder: "M3 5h7l2 3h9v12H3z",
+        branch: "M6 3v12M9 18c7 0 9-5 9-9M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+        spark: "M11 3q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9ZM19 2v6m-3-3h6",
+        activity: "M2 12h5l3-9 4 18 3-9h5",
+        speed: "M3 18a10 10 0 1 1 18 0M12 14l6-6M5 12l1 1",
+        bolt: "M14 2 4 14h7l-1 8 10-13h-7z",
+        paper: "m20 12-8 8A6 6 0 0 1 3 11l8-8a4 4 0 0 1 6 6l-8 8a2 2 0 0 1-3-3l8-8",
+        file: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6",
+        grip: "M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1",
+        wifi: "M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M9 16a5 5 0 0 1 6 0m-3 4h.2",
+        link: "m9 15 6-6M8 8 6 10l-3 3a6 6 0 0 0 8 8l4-4m1-1 5-5a6 6 0 0 0-8-8l-4 4",
+        split: "M3 4h18v16H3zM12 4v16",
+        edit: "m15 5 4 4m-2-6 4 4L8 20l-5 1 1-5z",
+        eye: "M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+        ring: "M20 12a8 8 0 1 1-8-8",
+        plane: "m3 4 18 8-18 8 3-8-3-8Zm3 8h14",
+      }
+      const icon = (name, size = 16) =>
+        `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${["dots", "grip"].includes(name) ? 3.5 : 1.8}"><path d="${paths[name]}"/></svg>`
+      const esc = (x) =>
+        String(x ?? "").replace(
+          /[&<>"']/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+        )
+      const btn = (action, body, label = "", cls = "", attrs = "") =>
+        `<button type="button" data-do="${esc(action)}" class="${cls}" ${label ? 'aria-label="' + esc(label) + '"' : ""} ${attrs}>${body}</button>`
+      const ib = (name, action, label, attrs = "", size = 16) => btn(action, icon(name, size), label, "icon", attrs)
+      const opt = (name, text, action, attrs = "", cls = "") =>
+        btn(action, (name ? icon(name) : "") + esc(text), "", "option " + cls, attrs)
+      const options = (all, current) =>
+        Object.entries(all)
+          .map(([k, v]) => `<option value="${esc(k)}" ${String(current) === k ? "selected" : ""}>${esc(v)}</option>`)
+          .join("")
+      const sel = (id, label, all, current) =>
+        `<select id="${id}" aria-label="${esc(label)}">${options(all, current)}</select>`
+      const cap = (s) => s[0].toUpperCase() + s.slice(1).replaceAll("_", " ")
+      const included = (q, ...xs) => xs.join(" ").toLowerCase().includes(q.trim().toLowerCase())
+      const current = (v) => 'aria-current="' + !!v + '"'
+      const disabled = (v) => (v ? "disabled" : "")
+      const pop = $("#pop"),
+        tip = $("#tip"),
+        dialog = $("#dialog"),
+        castle = $("#castle"),
+        main = $("#main")
+
+      const catalog =
+        "workspace:create workspace:read workspace:update workspace:delete workspace:access_control record:create record:read record:update record:delete record:delete_own view:create view:read view:update view:delete view:stream terminal:execute transfer:create transfer:read transfer:update transfer:delete organ:create organ:read organ:update organ:delete karma:create karma:read karma:update karma:delete karma:execute user:create user:read user:update user:update_self user:delete user:assign_role role:create role:read role:update role:delete permission:read permission:assign file:read file:upload file:download file:delete configuration:create configuration:read configuration:update configuration:delete command:create command:read command:update command:delete query:create query:read query:update query:delete frequency:create frequency:read frequency:update frequency:delete package:create package:read package:update package:delete board:read board:update sand:read sand:create sand:update sand:delete".split(
+          " ",
+        )
+      const allowed = (obj, key, fallback) => (Object.hasOwn(obj, key) ? key : fallback)
+      let theme = allowed(themes, params.get("theme"), "dark"),
+        layout = allowed(layouts, params.get("layout"), "desk")
+      const pages = {
+        general: ["organ", "General"],
+        ai: ["spark", "AI"],
+        roles: ["shield", "Roles"],
+        threads: ["chat", "Threads"],
+        advanced: ["sliders", "Advanced"],
+      }
+      const sections = {
+        general: "General",
+        local: "Lince",
+        roles: "Roles",
+        threads: "Threads",
+        advanced: "Advanced",
+        ai: "AI",
+        chat: "Conversation",
+        draft: "New thread",
+        nearby: "Nearby",
+      }
+      const example = allowed(sections, params.get("page"), "draft")
+      let page =
+        example === "chat" ? "draft" : example === "local" ? "organ" : example === "nearby" ? "general" : example
+      let configureStatus = true,
+        organId = 0,
+        actorId = 0,
+        roleId = 0,
+        prior = null,
+        seq = 30,
+        active = example === "chat" ? 1 : 0
+      const roles = [
+        {
+          id: 0,
+          name: "Editor",
+          keys: [
+            "workspace:read",
+            "workspace:update",
+            "record:create",
+            "record:read",
+            "record:update",
+            "view:read",
+            "organ:read",
+            "file:read",
+            "file:upload",
+            "board:read",
+          ],
+        },
+        { id: 1, name: "Reader", keys: ["workspace:read", "record:read", "view:read", "organ:read", "board:read"] },
+        { id: 2, name: "Owner", keys: [...catalog] },
+      ]
+      const tints = ["cool", "warn", "rose", "ok", "focus"]
+      const makeOrgan = (id, name, local = false) => ({
+        id,
+        name,
+        local,
+        pin: local,
+        key: "demo-organ-" + String(id).padStart(3, "0") + "-4f8c9ab127dd",
+        role: local ? 1 : "",
+        address: local ? "this-device" : "",
+        linked: local,
+      })
+      const organs = [makeOrgan(0, "Lince", true)]
+      const directory = [
+        "Ateliê",
+        "Estúdio Sul",
+        "Oficina",
+        "Biblioteca",
+        "Jardim",
+        "Moinho",
+        "Ribeira",
+        "Vila Nova",
+        "Arquivo",
+        "Canto",
+        "Paço",
+        "Pátio",
+        "Lagoa",
+        "Maré",
+        "Alameda",
+        "Centro",
+        "Praça",
+        "Campo",
+      ]
+      const actors = [
+        {
+          id: 0,
+          name: "TAK",
+          kind: "Fiote",
+          org: 0,
+          tint: "focus",
+          roles: [0],
+          description: "Help with development and code review.",
+        },
+        {
+          id: 1,
+          name: "Nina",
+          kind: "Fiote",
+          org: 0,
+          tint: "ok",
+          roles: [1],
+          description: "Organize research notes and summarize interviews.",
+        },
+        {
+          id: 2,
+          name: "Davi",
+          kind: "User",
+          org: 0,
+          tint: "cool",
+          roles: [2],
+          description: "Product design at Lince.",
+        },
+        {
+          id: 3,
+          name: "Lia Moreno",
+          kind: "User",
+          org: 0,
+          tint: "rose",
+          roles: [0],
+          description: "Research and prototyping.",
+        },
+        {
+          id: 4,
+          name: "Caio Lima",
+          kind: "User",
+          org: 1,
+          tint: "warn",
+          roles: [],
+          description: "Illustration and lettering.",
+        },
+        {
+          id: 5,
+          name: "Ari",
+          kind: "Fiote",
+          org: 1,
+          tint: "cool",
+          roles: [],
+          description: "Organize studio references.",
+        },
+      ]
+      const actor = (id) => actors.find((a) => a.id === Number(id))
+      const organ = (id) => organs.find((o) => o.id === Number(id))
+      const role = (id) => roles.find((r) => r.id === Number(id))
+      const inheritedRole = (id) => (organ(id)?.linked ? organ(id).role : "")
+      const orgname = (id) => organ(id)?.name || directory[id - 1] || "Shared"
+      const initials = (a) =>
+        a.name
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((s) => s[0])
+          .join("")
+          .toUpperCase()
+          .slice(0, 2)
+      const avatar = (id, big = false) => {
+        const a = actor(id)
+        return `<span class="avatar ${a.kind === "User" ? "user" : ""} ${big ? "large" : ""}" style="--tint:var(--${a.tint})" aria-hidden="true">${a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : esc(initials(a))}</span>`
+      }
+      const person = (id, face = false) =>
+        btn(
+          "profile:" + id,
+          avatar(id) + (face ? "" : '<span class="cut">' + esc(actor(id).name) + "</span>"),
+          "View " + actor(id).name,
+          face ? "face" : "participant",
+        )
+      const fixtures = [
+        [
+          "Index the workspace",
+          1,
+          "Working",
+          "12:04",
+          "Can you find the notes from our last design review?",
+          "I found the meeting notes. I’m checking the linked sketches.",
+        ],
+        [
+          "Keyboard shortcuts",
+          0,
+          "Ready",
+          "11:52",
+          "Which shortcuts are available in a thread?",
+          "Use Ctrl + F to search, Enter to send, and Shift + Enter for a new line.",
+        ],
+        ["oi", 0, "Ready", "11:40", "oi", "Oi! 👋 Como posso te ajudar hoje?"],
+        [
+          "Notes from the studio",
+          4,
+          "Ready",
+          "10:28",
+          "Are the letterforms ready?",
+          "The first set is ready. I’ll bring the smaller sizes to the studio tomorrow.",
+        ],
+        [
+          "Reading list",
+          1,
+          "Ready",
+          "09:11",
+          "Could you organize my notes by topic?",
+          "I grouped the notes into typography, color and navigation.",
+        ],
+        ["Icon sizes", 3, "Checked", "Tue", "Can you check the icons at 16 px?", "They read well at both sizes."],
+        ["Release notes", 0, "Checked", "Mon", "What changed this week?", "Thread search now matches participants."],
+      ]
+      const threads = fixtures.map(([title, w, state, time, q, a], i) => ({
+        id: i + 1,
+        title,
+        who: [w],
+        state,
+        time,
+        record: "",
+        text: "",
+        files: [],
+        messages: [
+          [2, q],
+          [w, a],
+        ],
+      }))
+      const draft = { id: 0, who: [0], text: "", files: [], record: "", messages: [] }
+      const currentThread = () => threads.find((t) => t.id === active) || draft
+      const fields = {
+        folder: ["folder", "Working directory", "lince"],
+        branch: ["branch", "Git branch", "main"],
+        model: ["spark", "Thread model", "GPT-5.4"],
+        effort: ["bolt", "Reasoning effort", "High"],
+        activity: ["activity", "Thread activity", "Ready"],
+        speed: ["speed", "Tokens per second", "42 tok/s"],
+        plan: ["ring", "Plan usage", "68% left"],
+      }
+      let shown = ["folder", "branch", "model", "effort", "plan"]
+      const choices = {
+        folder: ["lince", "institute", "facade"],
+        model: ["GPT-5.4", "GPT-5 mini", "Local"],
+        effort: ["Low", "Medium", "High"],
+        branch: ["main", "design"],
+        plan: ["68% left", "7 days left"],
+      }
+      let groups = ["State"],
+        folded = new Set(),
+        q = "",
+        filter = "",
+        permissionsQuery = "",
+        nearCount = example === "nearby" ? 18 : 0,
+        expanded = nearCount > 0
+      let anchor = null,
+        popKey = "",
+        focusBefore = null,
+        drag = null,
+        timer = 0,
+        recordChoices = ["Design notes", "Xeno", "Workspace audit"]
+      let provider = "OpenAI",
+        adminMode = "edit",
+        policyTab = "permissions"
+      const isThread = () => page === "draft"
+      const section = () => (Object.hasOwn(pages, page) ? page : "general")
+      const isLocal = () => organId === 0
+      const toast = (text) => {
+        clearTimeout(timer)
+        $("#toast").textContent = text
+        timer = setTimeout(() => ($("#toast").textContent = ""), 2400)
+      }
+      function applyTheme() {
+        document.documentElement.dataset.theme = theme
+      }
+      function lab() {
+        const el = $("#lab")
+        el.hidden = params.has("embed") || params.has("sample")
+        el.innerHTML = `<div class="row brand"><b>Xeno</b><span class="muted wide">Study</span></div><span class="sep brand"></span>
+  <div class="row segments">${[
+    ["draft", "Threads"],
+    ["general", "Organs"],
+    ["roles", "Roles"],
+    ["threads", "Status bar"],
+  ]
+    .map(([k, v]) =>
+      btn("page:" + k, v, "", "", current((k === section() && !isThread()) || (k === "draft" && isThread()))),
+    )
+    .join("")}</div>
+  <span class="end"></span>${isThread() ? sel("layout", "New thread layout", layouts, layout) : page === "general" ? sel("population", "Nearby sample", { 0: "None nearby", 1: "1 nearby", 4: "4 nearby", 18: "18 nearby" }, nearCount) : section() === "roles" ? sel("mode", "Example access", { edit: "Can assign", read: "Read only", hidden: "Catalog hidden" }, adminMode) : ""}
+  ${sel("theme", "Theme", themes, theme)}<div class="row links"><a href="xeno-layouts.html?theme=${theme}" aria-label="Compare layouts">${icon("split", 15)}<span class="wide">Compare</span></a><a class="wide" href="xeno-themes.html">Tokens</a></div>`
+      }
+      function hidePop(restore = false) {
+        if (restore && anchor?.isConnected) anchor.focus({ preventScroll: true })
+        pop.hidden = true
+        pop.innerHTML = ""
+        popKey = ""
+        anchor = null
+        tip.hidden = true
+      }
+      function position(el, source, point) {
+        const b = castle.getBoundingClientRect(),
+          a = source.getBoundingClientRect()
+        const left = point ? point.x - b.left : a.left - b.left,
+          top = point ? point.y - b.top : a.top - b.top,
+          bottom = point ? top : a.bottom - b.top
+        const upper = top - 14,
+          lower = b.height - bottom - 14
+        const above = lower < el.offsetHeight && upper > lower
+        const available = above ? upper : lower
+        el.style.maxHeight =
+          Math.max(100, Math.min(b.height - 16, Math.max(available, Math.min(b.height - 16, 240)))) + "px"
+        el.style.left = Math.max(8, Math.min(left, b.width - el.offsetWidth - 8)) + "px"
+        el.style.top =
+          Math.max(8, Math.min(above ? top - el.offsetHeight - 6 : bottom + 6, b.height - el.offsetHeight - 8)) + "px"
+      }
+      function popup(source, key, html, cls = "", width = 245, point) {
+        hidePop()
+        anchor = source
+        popKey = key
+        pop.className = cls
+        pop.style.width = width + "px"
+        pop.style.maxHeight = ""
+        pop.innerHTML = html
+        pop.hidden = false
+        pop.scrollTop = 0
+        position(pop, source, point)
+        pop.querySelector("input,button:not(:disabled)")?.focus({ preventScroll: true })
+      }
+      function closeDialog() {
+        if (dialog.open) dialog.close()
+        focusBefore?.focus({ preventScroll: true })
+        tip.hidden = true
+      }
+      function modal(title, body, cls = "") {
+        focusBefore = anchor || document.activeElement
+        hidePop()
+        dialog.className = cls
+        dialog.innerHTML = `<div class="head"><h1 id="dialogtitle" class="grow">${esc(title)}</h1>${ib("close", "dismiss", "Close")}</div><div class="body">${body}</div>`
+        const b = castle.getBoundingClientRect()
+        dialog.style.top = b.top + "px"
+        dialog.style.height = cls === "context" ? b.height * 0.6 + "px" : ""
+        if (!dialog.open) dialog.showModal()
+        dialog.querySelector("input,textarea")?.focus()
+      }
+      const drawer = () => ib("menu", "drawer", "Sidebar").replace('class="icon"', 'class="icon mobile"')
+      function field(placeholder, id, value, extra = "") {
+        return `<div class="field">${icon("search", 14)}<input type="text" autocomplete="off" id="${id}" aria-label="${esc(placeholder)}" placeholder="${esc(placeholder)}" value="${esc(value)}">${ib("close", "clear:" + id, "Clear " + placeholder, value ? "" : "hidden", 13)}${extra}</div>`
+      }
+      function sidebar() {
+        const side = $("#sidebar")
+        if (isThread()) {
+          side.innerHTML =
+            field(
+              "Search",
+              "search",
+              q,
+              ib("group", "group", "Group threads") + ib("plus", "new", "New thread", "", 18),
+            ) +
+            `<div class="grow scroll" id="list"></div><div class="sidefoot row">${ib("cog", "config", "Configuration", "", 18)}<span class="end"></span>${active && (draft.text || draft.files.length) ? btn("new", icon("edit", 14) + "Draft") : ""}</div>`
+          tree()
+        } else {
+          const action = {
+            general: ["addOrgan", "Add Organ"],
+            organ: isLocal() ? ["addActor", "Add Actor"] : null,
+            roles: adminMode === "edit" ? ["addRole", "New Role"] : null,
+          }[page]
+          const name =
+            {
+              general: "Organs",
+              organ: "Actors",
+              roles: "Roles",
+              ai: "AI",
+              threads: "Threads",
+              advanced: "Advanced",
+            }[page] || "Configuration"
+          side.innerHTML =
+            field("Search " + name, "search", filter, action ? ib("plus", ...action, "", 18) : "") +
+            `<div class="grow scroll">${Object.entries(pages)
+              .map(([key, [i, n]]) => btn("page:" + key, icon(i, 17) + n, "", "nav", current(section() === key)))
+              .join("")}</div>
+      <div class="sidefoot row">${btn("backThreads", icon("back") + "Back to threads")}</div>`
+        }
+      }
+      function threadRow(t, cls = "") {
+        const id = t.who[0],
+          byline =
+            id === undefined
+              ? "Automatic"
+              : t.who.map((x) => btn("profile:" + x, esc(actor(x).name), "View " + actor(x).name, "cut")).join(" · ")
+        const checked = t.state === "Checked"
+        return `<div class="thread ${cls}" data-tid="${t.id}" ${current(active === t.id)}>
+    ${id !== undefined ? person(id, true) : '<span class="avatar" style="--tint:var(--sub)">' + icon("spark", 15) + "</span>"}
+    <div class="grow">${btn("open:" + t.id, '<b class="cut">' + esc(t.title) + "</b>", t.title, "threadname")}
+    <div class="row"><span class="byline sm">${byline}</span><time>${esc(t.time)}</time></div></div>
+    ${t.state === "Working" ? '<span class="icon positive spin" aria-label="Working">' + icon("ring") + "</span>" : ib(checked ? "reset" : "check", "check:" + t.id, (checked ? "Uncheck " : "Check ") + t.title, "", 16).replace('class="icon"', 'class="icon check"')}
+  </div>`
+      }
+      function tree() {
+        const list = $("#list")
+        let data = threads.filter((t) =>
+          included(
+            q,
+            t.title,
+            ...t.who.map((id) => actor(id).name + " " + orgname(actor(id).org)),
+            t.state,
+            t.record,
+            ...t.messages.map((m) => m[1]),
+          ),
+        )
+        function branch(rows, depth = 0, path = "") {
+          if (depth >= groups.length) return rows.map((t) => threadRow(t)).join("")
+          const by = groups[depth]
+          let buckets = new Map()
+          for (const t of rows) {
+            const a = actor(t.who[0])
+            const key = by === "State" ? t.state : by === "Actor" ? a?.id : a?.org
+            if (!buckets.has(key)) buckets.set(key, [])
+            buckets.get(key).push(t)
+          }
+          const states = ["Working", "Ready", "Checked"]
+          if (by === "State") buckets = new Map(states.filter((k) => buckets.has(k)).map((k) => [k, buckets.get(k)]))
+          return [...buckets]
+            .map(([k, items]) => {
+              const name =
+                k === undefined ? "Automatic" : by === "Actor" ? actor(k).name : by === "Organ" ? orgname(k) : k
+              const id = path + "/" + by + "-" + k,
+                closed = folded.has(id)
+              const label =
+                icon(closed ? "right" : "chevron", 14) +
+                `<b class="cut">${esc(name)}</b><time class="end">${items.length}</time>`
+              return `<div class="${depth ? "nested" : "cluster"}">${btn("fold:" + id, label, "", "group", 'aria-expanded="' + !closed + '"')}${closed ? "" : branch(items, depth + 1, id)}</div>`
+            })
+            .join("")
+        }
+        list.innerHTML = data.length
+          ? branch(data)
+          : '<p class="muted sm" style="padding:8px">No matching threads</p>'
+      }
+      const validGroup = (xs) =>
+        xs.length <= 3 &&
+        new Set(xs).size === xs.length &&
+        (!xs.includes("Actor") || xs.indexOf("Organ") < xs.indexOf("Actor"))
+      function moved(from, to) {
+        if (to < 0 || to >= groups.length) return null
+        const result = [...groups]
+        result.splice(to, 0, ...result.splice(from, 1))
+        return validGroup(result) ? result : null
+      }
+      function groupPanel(source) {
+        const free = ["Organ", "Actor", "State"].filter((g) => !groups.includes(g))
+        const rows = groups
+          .map(
+            (g, i) => `<div class="layer" draggable="true" data-idx="${i}">${icon("grip", 15)}<b class="grow">${g}</b>
+    ${ib("up", "moveup:" + i, "Move " + g + " up", disabled(!moved(i, i - 1)), 14)}
+    ${ib("down", "movedown:" + i, "Move " + g + " down", disabled(!moved(i, i + 1)), 14)}
+    ${ib("close", "removeGroup:" + i, "Remove " + g, "", 14)}</div>`,
+          )
+          .join("")
+        const choices = free
+          .map((g) => opt("plus", g, "addGroup:" + g, disabled(!validGroup([...groups, g]))))
+          .join("")
+        popup(
+          source,
+          "group",
+          `<div class="row between" style="padding:1px 4px 5px"><b>Group by</b>${btn("ungroup", "Clear", "", "sm", disabled(!groups.length))}</div>${rows}${choices ? '<div class="cap">Add level</div><div class="groupadd">' + choices + "</div>" : ""}${free.includes("Organ") && groups.includes("Actor") ? '<div class="cap">Organ must come before Actor.</div>' : ""}`,
+          "",
+          281,
+        )
+      }
+      function setGroups(xs) {
+        if (xs && validGroup(xs)) {
+          groups = xs
+          tree()
+          groupPanel(anchor)
+        }
+      }
+
+      function participants(t) {
+        return `<div class="dock">${
+          t.who.length
+            ? t.who
+                .slice(0, 3)
+                .map((id) => person(id))
+                .join("")
+            : ""
+        }
+    ${btn("actors", t.who.length ? (t.who.length > 3 ? "+" + (t.who.length - 3) : icon("users", 15)) + icon("chevron", 12) : icon("spark", 14) + "Automatic" + icon("chevron", 13), "Choose Actors", "people", 'aria-haspopup="dialog"')}
+    ${t.record ? btn("record", icon("file", 14) + esc(t.record) + icon("chevron", 12), "Linked Record", "people") : ""}</div>`
+      }
+      function actorPicker(source) {
+        popup(
+          source,
+          "actors",
+          field("Find an Actor or Organ", "findActor", "") + '<div id="matches"></div>',
+          "",
+          293,
+        )
+        actorMatches("")
+      }
+      function actorMatches(term) {
+        const t = currentThread()
+        const ids = [...new Set(actors.map((a) => a.org))]
+        const sections = ids
+          .map((org) => {
+            const entries = actors.filter((a) => a.org === org && included(term, a.name, a.kind, orgname(org)))
+            return !entries.length
+              ? ""
+              : `<div class="cap">${esc(orgname(org))}</div>` +
+                  entries
+                    .map((a) => {
+                      const on = t.who.includes(a.id)
+                      return `<div class="option picker">${person(a.id, true)}${btn("pick:" + a.id, `<b class="cut grow">${esc(a.name)}</b><small>${a.kind}</small>${on ? icon("check", 15) : '<span style="width:15px"></span>'}`, "Choose " + a.name, "choose grow", 'aria-pressed="' + on + '"')}</div>`
+                    })
+                    .join("")
+          })
+          .join("")
+        $("#matches").innerHTML =
+          `<div class="row between" style="padding-top:6px">${btn("auto", icon("spark", 14) + "Automatic", "", "sm", current(!t.who.length))}${btn("done", "Done" + (t.who.length ? " · " + t.who.length : ""), "", "sm")}</div>` +
+          (sections || '<p class="cap">No matching Actors</p>')
+        position(pop, anchor)
+      }
+      const usage = () => {
+        const t = currentThread()
+        const numbers = [
+          ["Instructions", 5480, "cool"],
+          ["Tools & skills", 3310, "ok"],
+          ["Linked Records", t.record ? 7160 : 0, "rose"],
+          ["History", t.messages.length ? 16240 : 0, "warn"],
+          ["Draft", Math.ceil(t.text.length / 4) + t.files.length * 150, "focus"],
+        ]
+        const used = numbers.reduce((n, [, v]) => n + v, 0),
+          limit = 128000
+        return { numbers, used, limit, percent: Math.ceil((used / limit) * 100) + "%" }
+      }
+      const count = (x) => x.toLocaleString("en-US")
+      function hint(el) {
+        if (!pop.hidden || dialog.open) return
+        const { used, limit, percent } = usage()
+        tip.innerHTML = `<div class="row between"><b>Context</b><b>${percent}</b></div><hr class="rule"><div class="row between"><span class="dim">Used</span>${count(used)}</div><div class="row between"><span class="dim">Remaining</span>${count(limit - used)}</div><div class="row between"><span class="dim">Limit</span>${count(limit)}</div>`
+        tip.hidden = false
+        position(tip, el)
+      }
+      function context() {
+        const { numbers, used, limit, percent } = usage()
+        const bars = numbers
+          .filter(([, v]) => v > 0)
+          .map(([, n, c]) => `<span style="width:${(n / limit) * 100}%;background:var(--${c})"></span>`)
+          .join("")
+        const lines = numbers
+          .filter(([, n]) => n > 0)
+          .map(
+            ([k, n, c]) =>
+              `<div class="item"><span class="dot" style="background:var(--${c})"></span><span class="grow">${k}</span><span>${count(n)}</span></div>`,
+          )
+          .join("")
+        modal(
+          "Context",
+          `<div class="total"><strong>${percent}</strong><span>${count(used)} of ${count(limit)} tokens</span></div><div class="bar">${bars}</div>${lines}<div class="item between" style="border:0"><b>Remaining</b><b>${count(limit - used)}</b></div><div class="muted sm" style="margin-top:14px">${fields.model[2]} · Estimated</div>`,
+          "context",
+        )
+      }
+      function renderStatus() {
+        return `<div class="status">${Object.entries(fields)
+          .filter(([k]) => shown.includes(k))
+          .map(([k, [i, label, value]]) => {
+            if (k === "activity") value = currentThread().state || "Ready"
+            if (k === "speed" && !active) value = "— tok/s"
+            if (k === "activity" || k === "speed") return `<span>${icon(i, 13)}${value}</span>`
+            return btn("field:" + k, icon(i, 13) + esc(value), label + " · " + value)
+          })
+          .join(
+            "",
+          )}${btn("context", usage().percent, "Context usage", "context", 'aria-describedby="tip" aria-haspopup="dialog"')}</div>`
+      }
+      function composer() {
+        const t = currentThread(),
+          desk = layout === "desk"
+        const add = ib("plus", "attach", "Add to message", "", 18)
+        const send = ib(
+          layout === "center" ? "plane" : "up",
+          "send",
+          "Send message",
+          disabled(!t.text.trim() && !t.files.length),
+          18,
+        ).replace('class="icon"', 'class="icon send"')
+        const area = `<textarea id="message" rows="1" aria-label="Message" placeholder="Message…" spellcheck="true">${esc(t.text)}</textarea>`
+        const attached = t.files
+          .map((file, i) =>
+            btn(
+              "detach:" + i,
+              icon("paper", 14) + '<span class="cut">' + esc(file) + "</span>" + icon("close", 14),
+              "Remove " + file,
+            ),
+          )
+          .join("")
+        return `<div id="compose" class="measure">${layout === "center" ? participants(t) : ""}${renderStatus()}<div class="attachments">${attached}</div>
+  <div class="field">${desk ? area + '<div class="row">' + add + participants(t) + '<span class="end"></span>' + send + "</div>" : add + area + send}</div></div>`
+      }
+      function chat() {
+        const t = currentThread()
+        main.dataset.layout = layout
+        main.className = active ? "" : "fresh"
+        const heading = active ? t.title : "New thread"
+        main.innerHTML = `<div class="head">${drawer()}<h1 class="cut">${esc(heading)}</h1><span class="end"></span>${layout === "rail" ? participants(t) : ""}${ib("dots", "threadMenu", "Thread actions", "", 18)}</div>
+  <div id="messages" class="grow scroll"><div class="measure">${t.messages.map(([id, text]) => `<article class="message"><div class="row">${person(id)}<time>${esc(t.time)}</time></div><p>${esc(text)}</p></article>`).join("")}</div></div>${composer()}`
+        $("#messages").scrollTop = $("#messages").scrollHeight
+        resizeInput()
+      }
+      function resizeInput() {
+        const el = $("#message")
+        if (!el) return
+        el.style.height = "auto"
+        el.style.height = Math.min(el.scrollHeight, 128) + "px"
+      }
+      function send() {
+        const t = currentThread(),
+          text = [t.text.trim(), ...t.files.map((n) => "⤷ " + n)].filter(Boolean).join("\n")
+        if (!text) return
+        const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
+        if (!active) {
+          active = ++seq
+          threads.unshift({
+            ...draft,
+            id: active,
+            title: text.slice(0, 50),
+            who: [...draft.who],
+            state: "Ready",
+            time,
+            messages: [],
+          })
+          draft.text = ""
+          draft.files = []
+          draft.record = ""
+        }
+        const row = currentThread()
+        row.messages.push([2, text])
+        row.time = time
+        row.text = ""
+        row.files = []
+        render()
+        $("#message").focus()
+      }
+      function head(title, parent = "", action = "", extra = "") {
+        return `<div class="head">${drawer()}${parent ? btn(action, esc(parent), "", "crumb") + icon("right", 14) : ""}<h1 class="cut">${esc(title)}</h1><span class="end"></span>${extra}</div>`
+      }
+      const switcher = (title, value, action, sub = "", disabled = false) =>
+        btn(
+          action,
+          `<span class="grow">${esc(title)}${sub ? "<small>" + esc(sub) + "</small>" : ""}</span><span class="switch" aria-hidden="true" aria-checked="${value}"></span>`,
+          title,
+          "item",
+          'role="switch" aria-checked="' + value + '" ' + (disabled ? "disabled" : ""),
+        )
+      function emblem(id) {
+        return `<span class="emblem" style="--tint:var(--${tints[id % tints.length]})">${icon(id === 0 ? "organ" : "wifi", 20)}</span>`
+      }
+      function organCard(o, near = false) {
+        const detail = o.local ? "Local" : near ? "Nearby" : o.linked ? "Paired" : "Saved"
+        return `<div class="card" data-oid="${o.id}" data-near="${near}">${btn((near ? "near:" : "organ:") + o.id, emblem(o.id) + `<span class="cut"><b class="cut">${esc(o.name)}</b><small>${detail}${o.pin ? "  ·  Pinned" : ""}</small></span>`, "Open " + o.name, "open")}
+    <div class="col">${near ? ib("plus", "near:" + o.id, "Add " + o.name) : ib("pin", "pin:" + o.id, (o.pin ? "Unpin " : "Pin ") + o.name, 'aria-pressed="' + o.pin + '" style="color:var(--' + (o.pin ? "ink" : "muted") + ')"', 14) + ib("dots", "more:" + o.id, o.name + " actions")}</div></div>`
+      }
+      function general() {
+        main.innerHTML = `<div class="page grow col">${head("Organs", "", "", ib("dots", "tools", "Organ tools", "", 18))}
+  <div class="grow scroll content"><div class="grid" id="saved"></div></div>
+  <section id="near"></section></div>`
+        grids()
+      }
+      function grids() {
+        const match = (o) => included(filter, o.name, o.address, o.key, o.local ? "Local" : "")
+        const saved = organs.filter(match).sort((a, b) => Number(b.pin) - Number(a.pin))
+        const nearby = directory
+          .slice(0, nearCount)
+          .map((n, i) => makeOrgan(i + 1, n))
+          .filter((o) => !organ(o.id) && match(o))
+        $("#saved").innerHTML = saved.map((o) => organCard(o)).join("") || '<p class="muted">No saved matches</p>'
+        $("#near").innerHTML =
+          `<div class="row">${btn("nearby", icon("wifi", 17) + "Nearby <span>" + nearby.length + "</span>" + icon(expanded ? "chevron" : "above", 16), "Nearby", "grow", 'aria-expanded="' + expanded + '"')}${ib("reset", "scan", "Scan nearby")}</div>
+  ${expanded ? (nearby.length ? '<div class="grid">' + nearby.map((o) => organCard(o, true)).join("") + "</div>" : '<p class="dim sm" style="padding:12px 9px 0">' + (filter ? "No nearby matches" : "No nearby Organs") + "</p>") : ""}`
+      }
+      function roleSelect(id, value, allowEmpty = true) {
+        const opts = Object.fromEntries(roles.map((r) => [r.id, r.name]))
+        return `<select id="${id}" aria-label="${id === "organRole" ? "Default Role" : "Initial Role"}">${allowEmpty ? '<option value="" ' + (value === "" ? "selected" : "") + ">None</option>" : ""}${options(opts, value)}</select>`
+      }
+      function organPage() {
+        const o = organ(organId)
+        const lists = ["Fiote", "User"]
+          .map((kind) => {
+            const matches = actors.filter(
+              (a) => a.org === organId && a.kind === kind && included(filter, a.name, a.description, kind),
+            )
+            return matches.length
+              ? `<div class="section"><h3>${kind}s</h3>${matches.map((a) => btn("profile:" + a.id, avatar(a.id) + '<span class="grow cut">' + esc(a.name) + "</span><small>" + esc(a.roles.map((x) => role(x)?.name).join(", ")) + "</small>" + icon("right", 14), "", "item")).join("")}</div>`
+              : ""
+          })
+          .join("")
+        main.innerHTML = `<div class="page grow col">${head(o.name, "Organs", "page:general", ib("dots", "more:" + o.id, o.name + " actions", "", 18))}
+  <div class="scroll content"><div class="row">${emblem(o.id)}<div class="grow col"><b>${o.local ? "Local Organ" : o.linked ? "Paired" : "Saved"}</b><small class="cut">${esc(o.address || o.key)}</small></div>${ib("copy", "copy:" + o.id, "Copy public key")}</div>
+  <div class="item" style="margin-top:13px"><span class="grow">Default Role</span>${roleSelect("organRole", o.role)}</div>
+  ${lists || '<p class="dim section">' + (filter ? "No matching Actors" : "No visible Actors") + "</p>"}
+  <details><summary>Identity & connection</summary><div class="form stack content"><label class="stack">Name<input id="organName" value="${esc(o.name)}"></label>
+  ${!o.local ? '<label class="stack">Address<input id="address" value="' + esc(o.address) + '"></label>' : ""}<span class="mono">${esc(o.key)}</span><div class="row">${btn("saveOrgan", "Save", "", "control")}${!o.local && !o.linked ? btn("pairExisting", "Pair…", "", "control") : ""}</div></div></details>
+  </div></div>`
+      }
+      const input = (label, id, value = "", type = "text", required = true) =>
+        `<label class="stack">${esc(label)}<input autocomplete="off" id="${id}" type="${type}" value="${esc(value)}" ${required ? "required" : ""} maxlength="150"></label>`
+      function addOrgan(near = 0, pair = false) {
+        const o = pair ? organ(organId) : near ? makeOrgan(near, directory[near - 1]) : null
+        const linked = near || pair
+        modal(
+          linked ? "Review Organ" : "Add Organ",
+          `<form id="organForm" data-oid="${o?.id || 0}" class="stack form">
+    ${input("Name", "newName", o?.name)}
+    ${input("Address or pairing code", "newAddress", o?.address || o?.key || "")}
+    ${linked ? '<div class="item"><span class="grow">Demo fingerprint</span><span class="mono">4F8C 9AB1 27DD</span></div>' : "<small>Sample data only. Use a fictional address or code.</small>"}
+    <div class="row">${linked ? "" : btn("sampleKey", "Use sample code", "", "control")}<span class="end"></span><button class="control" type="submit">${linked ? "Pair" : "Save Organ"}</button></div>
+  </form>`,
+        )
+      }
+      function actorForm(kind) {
+        const fiote = kind === "Fiote"
+        main.innerHTML = `<div class="page grow col">${head("New " + kind, organ(0).name, "organ:0")}
+  <div class="scroll content"><form id="actorForm" class="form stack" data-kind="${kind}">
+    ${input("Name", "actorName")}<label class="stack">Photo<input type="file" accept="image/*" id="photo"></label>
+    <label class="stack">${fiote ? "Prompt" : "Description"}<textarea rows="4" id="description"></textarea></label>
+    ${fiote ? '<div class="row wrap"><label class="stack">Provider' + sel("provider", "Provider", { OpenAI: "OpenAI", Local: "Local" }, provider) + '</label><label class="stack">Model' + sel("model", "Model", Object.fromEntries(choices.model.map((n) => [n, n])), fields.model[2]) + "</label></div>" : input("Username", "username") + input("Demo password", "password", "", "password") + "<small>Use a fictional password. The preview discards it.</small>"}
+    <label class="stack">Initial Role${roleSelect("initialRole", 1, fiote)}</label>
+    <div class="row"><button type="submit" class="control">Create ${kind}</button>${btn("organ:0", "Cancel")}</div>
+  </form></div></div>`
+      }
+
+      function profile() {
+        const a = actor(actorId),
+          local = a.org === 0,
+          fiote = a.kind === "Fiote",
+          inherited = inheritedRole(a.org)
+        const combined = [
+          ...new Set([...a.roles, inherited].filter((id) => id !== "").flatMap((id) => role(id)?.keys || [])),
+        ]
+        const related = threads.filter((t) => t.who.includes(a.id) || t.messages.some((m) => m[0] === a.id))
+        main.innerHTML = `<div class="page grow col">${head(a.kind, prior?.page === "draft" ? "Threads" : orgname(a.org), "return")}
+    <div class="scroll content"><div class="row">${avatar(a.id, true)}<div class="grow"><h1>${esc(a.name)}</h1><span class="dim">${esc(orgname(a.org))} · ${a.kind}</span></div></div>
+    <div class="section"><h3>${fiote ? "Prompt" : "Description"}</h3><p class="dim">${esc(a.description || "—")}</p></div>
+    ${fiote && local ? `<details open><summary>Fiote</summary><div class="form stack content">${input("Name", "profileName", a.name)}<label class="stack">Instructions<textarea id="profilePrompt" rows="3">${esc(a.description)}</textarea></label><div class="row wrap"><label class="stack">Provider${sel("profileProvider", "Provider", { OpenAI: "OpenAI", Local: "Local" }, a.provider || provider)}</label><label class="stack">Model${sel("profileModel", "Model", Object.fromEntries(choices.model.map((x) => [x, x])), a.model || fields.model[2])}</label></div><div>${btn("saveProfile", "Save Fiote", "", "control")}</div></div></details>` : ""}
+    <div class="section"><h3>Roles</h3>
+    ${inherited !== "" ? '<p class="dim">Inherited from ' + esc(orgname(a.org)) + " · " + esc(role(inherited).name) + "</p>" : ""}
+    ${roles.map((r) => switcher(r.name, a.roles.includes(r.id), "assign:" + r.id, "Direct", adminMode !== "edit" || r.id === 2)).join("")}
+    <details><summary>Effective permissions · ${combined.length}</summary>${
+      adminMode === "hidden"
+        ? "<p>Permission list hidden</p>"
+        : combined
+            .map(
+              (k) =>
+                `<div class="item"><span class="mono grow">${k}</span><small>${roles
+                  .filter((r) => (a.roles.includes(r.id) || r.id === inherited) && r.keys.includes(k))
+                  .map((r) => esc(r.name))
+                  .join(", ")}</small></div>`,
+            )
+            .join("")
+    }</details></div>
+    <details><summary>Assertions</summary><div class="item between">Actor <span class="dim">${a.kind}</span></div><div class="item between">Organ <span class="dim">${esc(orgname(a.org))}</span></div></details>
+    ${!fiote ? "<details><summary>Public profile & trust</summary><p>" + esc(a.name) + " · " + esc(orgname(a.org)) + '</p><p class="dim">No verified claims</p></details><details><summary>Transfer history</summary>' + (a.id === 3 ? '<div class="item between">Davi · 2 prints <small>Settled</small></div>' : '<p class="dim">No shared receipts</p>') + "</details>" : ""}
+    <div class="section"><h3>Threads</h3>${related.map((t) => btn("open:" + t.id, '<span class="grow cut">' + esc(t.title) + "</span>" + icon("right", 14), "", "item")).join("") || '<p class="dim">No shared threads</p>'}</div>
+  </div></div>`
+      }
+      function rolesPage() {
+        const r = role(roleId),
+          write = adminMode === "edit"
+        const visible = roles.filter((r) => included(filter, r.name))
+        const selected = visible.includes(r) ? r : visible[0]
+        if (selected) roleId = selected.id
+        main.innerHTML = `<div class="page col grow">${head("Roles")}<div class="grow scroll content rolebody">
+    <nav id="rolepicker">${visible.map((r) => btn("role:" + r.id, `<span class="grow cut">${esc(r.name)}</span>${adminMode !== "hidden" ? "<small>" + r.keys.length + "</small>" : ""}`, "", "", current(r.id === roleId))).join("") || '<span class="dim">No matching Roles</span>'}</nav>
+    ${
+      selected
+        ? `<div style="min-width:0"><div class="row"><h2 class="grow cut">${esc(selected.name)}</h2>${write && roleId !== 2 ? ib("edit", "renameRole", "Rename Role") + ib("trash", "deleteRole", "Delete Role") : ""}</div>
+    <div class="row segments wrap" style="margin-top:10px">${[
+      ["permissions", "Permissions"],
+      ["members", "Assigned to"],
+      ["policy", "Record policy"],
+    ]
+      .map(([id, n]) => btn("roleTab:" + id, n, "", "sm", current(policyTab === id)))
+      .join("")}</div>
+    <div id="roledetail" class="section"></div></div>`
+        : ""
+    }
+  </div></div>`
+        if (!selected) return
+        const detail = $("#roledetail")
+        if (policyTab === "members") {
+          detail.innerHTML =
+            organs
+              .filter((o) => o.role === roleId)
+              .map((o) =>
+                btn(
+                  "organ:" + o.id,
+                  icon("organ") + esc(o.name) + '<small class="end">Organ default</small>',
+                  "",
+                  "item",
+                ),
+              )
+              .join("") +
+              actors
+                .filter((a) => a.roles.includes(roleId) || inheritedRole(a.org) === roleId)
+                .map((a) =>
+                  btn(
+                    "profile:" + a.id,
+                    avatar(a.id) +
+                      esc(a.name) +
+                      '<small class="end">' +
+                      (a.roles.includes(roleId) ? "Direct" : "Inherited") +
+                      "</small>",
+                    "",
+                    "item",
+                  ),
+                )
+                .join("") || '<span class="dim">Unassigned</span>'
+        } else if (adminMode === "hidden") {
+          detail.innerHTML = '<p class="dim">Permission list hidden · permission:read required</p>'
+        } else if (policyTab === "policy") {
+          detail.innerHTML = `<label class="stack">Policy JSON<textarea class="mono" id="policy" rows="10" ${write ? "" : "readonly"}>${esc(JSON.stringify(selected.policy || { read: { all: [] }, grants: [] }, null, 2))}</textarea></label><div class="item">${write ? btn("savePolicy", "Save draft", "", "control") : "Read only"}<small>Preview only · No enforcement</small></div>`
+        } else {
+          detail.innerHTML =
+            field("Search permissions", "permissionsearch", permissionsQuery) +
+            (write ? "" : "<small>Read only</small>") +
+            '<div id="permissions"></div>'
+          permissions()
+        }
+      }
+      function permissions() {
+        const r = role(roleId)
+        let last = ""
+        $("#permissions").innerHTML =
+          catalog
+            .filter((k) => included(permissionsQuery, k, k.replaceAll("_", " ")))
+            .map((k) => {
+              const [cat, verb] = k.split(":")
+              const heading = cat === last ? "" : "<h3>" + cap(cat) + "</h3>"
+              last = cat
+              const on = r.keys.includes(k)
+              return (
+                heading +
+                btn(
+                  "toggle:" + k,
+                  `<span class="grow">${cap(verb)}</span><span class="mono">${k}</span><span class="switch" aria-hidden="true" aria-checked="${on}"></span>`,
+                  k,
+                  "item",
+                  'role="switch" aria-checked="' + on + '" ' + disabled(adminMode !== "edit" || roleId === 2),
+                )
+              )
+            })
+            .join("") || '<p class="dim section">No matching permissions</p>'
+      }
+      function roleForm(edit) {
+        modal(
+          edit ? "Rename Role" : "New Role",
+          `<form data-edit="${edit}" id="roleForm" class="stack form">${input("Role name", "roleName", edit ? role(roleId).name : "")}<div class="row"><button type="submit" class="control">${edit ? "Save" : "Create Role"}</button>${btn("dismiss", "Cancel")}</div></form>`,
+        )
+      }
+      function confirmDelete(kind, name, action, blocked) {
+        modal(
+          "Delete " + kind + "?",
+          `<p>${esc(name)}</p>${blocked ? '<p class="dim section">Reassign the Actors and Organ defaults using this Role first.</p>' : ""}<div class="row section">${btn("dismiss", "Cancel", "", "control")}${btn(action, "Delete " + kind, "", "control danger", disabled(blocked))}</div>`,
+        )
+      }
+      function statusPage() {
+        main.innerHTML = `<div class="page col grow">${head("Threads")}<div class="grow scroll">
+  <div class="section"><div class="row between"><h2>Status bar</h2>${btn("configureStatus","Configure"+icon(configureStatus?"above":"chevron",14),"Configure status bar","control",'aria-controls="statusFields" aria-expanded="'+configureStatus+'"')}</div>
+  <div id="barPreview">${renderStatus()}</div>
+  <div id="statusFields" ${configureStatus?"":"hidden"}>${Object.entries(fields)
+    .filter(([, f]) => included(filter, f[1], "status bar"))
+    .map(([k, [, name]]) => switcher(name, shown.includes(k), "show:" + k))
+    .join("")}
+  <div class="row section">${btn("defaults", "Reset fields", "", "control")}</div></div>${btn("backThreads", "View in thread" + icon("right", 14))}</div></div></div>`
+      }
+      const extraSections = {
+        ai: [
+          ["Providers", "OpenAI", "Local model"],
+          ["MCP", "Workspace files", "Record search"],
+          ["Voice", "Dictation", "Spoken replies"],
+        ],
+        advanced: [
+          ["Appearance", "Theme"],
+          ["Automation", "Prepare next action"],
+          ["Permissions", "Approval history"],
+          ["About", "Xeno"],
+        ],
+      }
+      function extraPage() {
+        main.innerHTML = `<div class="page col grow">${head(pages[page][1])}<div class="grow scroll">${extraSections[
+          page
+        ]
+          .map(([title, ...items]) => {
+            const rows = items.filter((x) => included(filter, x, title))
+            if (!rows.length) return ""
+            return (
+              '<div class="section"><h2>' +
+              title +
+              "</h2>" +
+              rows
+                .map((x) => {
+                  if (x === "Theme")
+                    return '<div class="item">Theme' + sel("settingsTheme", "Theme", themes, theme) + "</div>"
+                  if (x === "Prepare next action")
+                    return (
+                      '<div class="item"><span class="grow">Prepare next action</span>' +
+                      btn("explain", "Review flow", "", "control") +
+                      "</div>"
+                    )
+                  const text = {
+                    OpenAI: "Connected",
+                    "Local model": "Offline",
+                    "Workspace files": "Available",
+                    "Record search": "Available",
+                    Dictation: "Off",
+                    "Spoken replies": "Off",
+                    "Approval history": "No requests",
+                    Xeno: "Interactive study",
+                  }[x]
+                  return '<div class="item between">' + x + "<small>" + text + "</small></div>"
+                })
+                .join("") +
+              "</div>"
+            )
+          })
+          .join("")}</div></div>`
+      }
+      function displayPage() {
+        main.className = ""
+        main.removeAttribute("data-layout")
+        const renderers = {
+          draft: chat,
+          general,
+          organ: organPage,
+          profile,
+          roles: rolesPage,
+          threads: statusPage,
+          fiote: () => actorForm("Fiote"),
+          user: () => actorForm("User"),
+          ai: extraPage,
+          advanced: extraPage,
+        }
+        renderers[page]()
+      }
+      function render() {
+        hidePop()
+        castle.classList.remove("drawer")
+        lab()
+        sidebar()
+        displayPage()
+      }
+      function go(where) {
+        page = where
+        filter = ""
+        render()
+      }
+      function returnFromProfile() {
+        if (prior) {
+          page = prior.page
+          filter = prior.filter
+          prior = null
+          render()
+        } else go("general")
+      }
+      function refresh(keep) {
+        const s = main.querySelector(".scroll"),
+          offset = s?.scrollTop || 0
+        displayPage()
+        const next = main.querySelector(".scroll")
+        if (next) next.scrollTop = offset
+        if (keep) main.querySelector('[data-do="' + CSS.escape(keep) + '"]')?.focus({ preventScroll: true })
+      }
+      function updateQuery(el) {
+        if (el.id === "search") {
+          if (isThread()) {
+            q = el.value
+            tree()
+          } else {
+            filter = el.value
+            if (page === "threads" && filter) configureStatus = true
+            if (page === "general") grids()
+            else if (page === "organ" || Object.hasOwn(pages, page)) displayPage()
+            else {
+              document.querySelectorAll(".nav").forEach((n) => (n.hidden = !included(filter, n.textContent)))
+            }
+          }
+        } else if (el.id === "findActor") actorMatches(el.value)
+        else if (el.id === "permissionsearch") {
+          permissionsQuery = el.value
+          permissions()
+        } else return
+        el.parentElement.querySelector('[data-do^="clear:"]').hidden = !el.value
+      }
+      function toggleIn(xs, k) {
+        const i = xs.indexOf(k)
+        if (i >= 0) xs.splice(i, 1)
+        else xs.push(k)
+      }
+      const organTools = {
+        devices: ["Devices", "Lince · This device", "Enrolment", "Root key backup", "Automation"],
+        mail: ["Mail", "Carriers", "Pickup points", "Outgoing copies", "Carrying requests"],
+        discovery: ["Discovery", "Announcements", "Saved searches", "Conversations", "Privacy"],
+        public: ["Public profile", "Photo", "Public data", "Signed claims"],
+      }
+      function organTool(id) {
+        const [title, ...rows] = organTools[id]
+        modal(
+          title,
+          rows.map((x) => '<div class="item">' + esc(x) + "</div>").join("") +
+            '<p class="muted sm" style="margin-top:18px">Navigation preview</p>',
+        )
+      }
+      function more(source, id, point) {
+        const o = organ(id)
+        popup(
+          source,
+          "more:" + id,
+          opt("pin", o.pin ? "Unpin" : "Pin", "pin:" + id) +
+            opt("copy", "Copy public key", "copy:" + id) +
+            opt("edit", "Details", "organ:" + id) +
+            (!o.local ? opt("trash", "Delete Organ…", "deleteOrgan:" + id, "", "danger") : ""),
+          "",
+          225,
+          point,
+        )
+      }
+      function menuSet(el, key) {
+        const opts = key === "record" ? ["No linked Record", ...recordChoices] : choices[key]
+        const selected = key === "record" ? currentThread().record || opts[0] : fields[key][2]
+        popup(
+          el,
+          key,
+          '<div class="cap">' +
+            (key === "record" ? "Link Record" : fields[key][1]) +
+            "</div>" +
+            opts.map((x, i) => opt(selected === x ? "check" : null, x, "chooseField:" + key + ":" + i)).join(""),
+        )
+      }
+      function copyKey(id) {
+        const key = organ(id).key
+        hidePop()
+        const fallback = () =>
+          modal("Public key", '<input readonly aria-label="Demo public key" value="' + esc(key) + '">')
+        if (!navigator.clipboard) return fallback()
+        navigator.clipboard.writeText(key).then(() => toast("Demo public key copied"), fallback)
+      }
+
+      function act(el, event) {
+        const full = el.dataset.do,
+          [key, ...rest] = full.split(":"),
+          arg = rest.join(":"),
+          n = Number(arg)
+        const inside = pop.contains(el)
+        if (!inside && anchor === el && !pop.hidden) {
+          hidePop(true)
+          return
+        }
+        if (!inside) hidePop()
+        switch (key) {
+          case "dismiss":
+            closeDialog()
+            break
+          case "drawer":
+            castle.classList.toggle("drawer")
+            break
+          case "page":
+            go(arg)
+            break
+          case "config":
+            go("general")
+            break
+          case "backThreads":
+            go("draft")
+            break
+          case "return":
+            returnFromProfile()
+            break
+          case "new":
+            active = 0
+            go("draft")
+            $("#message").focus()
+            break
+          case "open":
+            active = n
+            go("draft")
+            break
+          case "profile":
+            prior = { page, filter }
+            actorId = n
+            go("profile")
+            break
+          case "saveProfile": {
+            const a = actor(actorId),
+              name = $("#profileName").value.trim()
+            if (!name) return $("#profileName").focus()
+            Object.assign(a, {
+              name,
+              description: $("#profilePrompt").value,
+              provider: $("#profileProvider").value,
+              model: $("#profileModel").value,
+            })
+            refresh()
+            toast("Fiote saved in preview")
+            break
+          }
+          case "check": {
+            const t = threads.find((x) => x.id === n)
+            if (t.state !== "Working") t.state = t.state === "Checked" ? "Ready" : "Checked"
+            tree()
+            if (active === n) chat()
+            hidePop()
+            break
+          }
+          case "fold":
+            folded.has(arg) ? folded.delete(arg) : folded.add(arg)
+            tree()
+            break
+          case "group":
+            groupPanel(el)
+            break
+          case "addGroup":
+            setGroups([...groups, arg])
+            break
+          case "removeGroup":
+            setGroups(groups.filter((_, i) => i !== n))
+            break
+          case "ungroup":
+            setGroups([])
+            break
+          case "moveup":
+            setGroups(moved(n, n - 1))
+            break
+          case "movedown":
+            setGroups(moved(n, n + 1))
+            break
+          case "clear": {
+            const field = $("#" + arg)
+            field.value = ""
+            updateQuery(field)
+            field.focus()
+            break
+          }
+          case "threadMenu":
+            popup(
+              el,
+              key,
+              opt("users", "Participants", "actors") +
+                opt("file", "Link Record", "record") +
+                (active && currentThread().state !== "Working"
+                  ? opt("check", currentThread().state === "Checked" ? "Uncheck" : "Check", "check:" + active)
+                  : ""),
+            )
+            break
+          case "actors":
+            actorPicker(inside ? anchor : el)
+            break
+          case "pick":
+          case "auto": {
+            if (key === "pick") toggleIn(currentThread().who, n)
+            else currentThread().who = []
+            const term = $("#findActor").value
+            actorMatches(term)
+            const next = pop.querySelector('[data-do="' + full + '"]')
+            if (next) next.focus({ preventScroll: true })
+            main.querySelector(".dock").outerHTML = participants(currentThread())
+            anchor = main.querySelector('[data-do="actors"]')
+            position(pop, anchor)
+            if (active) tree()
+            break
+          }
+          case "done":
+            hidePop(true)
+            $("#message")?.focus()
+            break
+          case "attach":
+            popup(
+              el,
+              key,
+              opt("paper", "Attach files", "files") +
+                opt("file", "Link Record", "record") +
+                opt("users", "Participants", "actors"),
+            )
+            break
+          case "files":
+            hidePop()
+            $("#file").click()
+            break
+          case "detach":
+            currentThread().files.splice(n, 1)
+            if (params.has("sample")) samples()
+            else chat()
+            break
+          case "field":
+            menuSet(el, arg)
+            break
+          case "record":
+            menuSet(inside ? anchor : el, key)
+            break
+          case "chooseField": {
+            const [k, i] = rest
+            if (k === "record") currentThread().record = recordChoices[Number(i) - 1] || ""
+            else fields[k][2] = choices[k][i]
+            hidePop()
+            refreshView()
+            break
+          }
+          case "context":
+            context()
+            break
+          case "send":
+            send()
+            break
+          case "nearby":
+            expanded = !expanded
+            grids()
+            break
+          case "scan":
+            nearCount = 18
+            expanded = true
+            lab()
+            grids()
+            break
+          case "near":
+            addOrgan(n)
+            break
+          case "organ":
+            organId = n
+            go("organ")
+            break
+          case "addOrgan":
+            addOrgan()
+            break
+          case "sampleKey":
+            $("#newAddress").value = "demo-pairing-4982"
+            if (!$("#newName").value) $("#newName").value = "Ateliê"
+            break
+          case "pairExisting":
+            addOrgan(0, true)
+            break
+          case "tools":
+            popup(
+              el,
+              key,
+              opt("organ", "Local Organ", "organ:0") +
+                opt("link", "Devices", "tool:devices") +
+                opt("plane", "Mail", "tool:mail") +
+                opt("search", "Discovery", "tool:discovery") +
+                opt("user", "Public profile", "tool:public"),
+            )
+            break
+          case "tool":
+            organTool(arg)
+            break
+          case "pin":
+            organ(n).pin = !organ(n).pin
+            hidePop()
+            refresh()
+            break
+          case "more":
+            more(el, n)
+            break
+          case "copy":
+            copyKey(n)
+            break
+          case "deleteOrgan":
+            if (n) confirmDelete("Organ", organ(n).name, "removeOrgan:" + n, false)
+            break
+          case "removeOrgan":
+            if (n) {
+              organs.splice(organs.indexOf(organ(n)), 1)
+              closeDialog()
+              go("general")
+            }
+            break
+          case "saveOrgan": {
+            const o = organ(organId)
+            if (!$("#organName").value.trim()) return $("#organName").focus()
+            o.name = $("#organName").value.trim()
+            if (!o.local) o.address = $("#address").value
+            refresh()
+            toast("Organ saved in preview")
+            break
+          }
+          case "addActor":
+            if (isLocal())
+              popup(el, key, opt("bot", "Fiote", "page:fiote") + opt("user", "User", "page:user"), "chooser", 188)
+            break
+          case "role":
+            roleId = n
+            permissionsQuery = ""
+            policyTab = "permissions"
+            refresh()
+            break
+          case "roleTab":
+            policyTab = arg
+            refresh()
+            break
+          case "assign":
+            if (adminMode === "edit" && n !== 2) {
+              toggleIn(actor(actorId).roles, n)
+              refresh(full)
+            }
+            break
+          case "addRole":
+            roleForm(false)
+            break
+          case "renameRole":
+            roleForm(true)
+            break
+          case "deleteRole":
+            confirmDelete(
+              "Role",
+              role(roleId).name,
+              "removeRole",
+              actors.some((a) => a.roles.includes(roleId)) || organs.some((o) => o.role === roleId),
+            )
+            break
+          case "removeRole": {
+            if (
+              roleId === 2 ||
+              adminMode !== "edit" ||
+              actors.some((a) => a.roles.includes(roleId)) ||
+              organs.some((o) => o.role === roleId)
+            )
+              break
+            roles.splice(roles.indexOf(role(roleId)), 1)
+            roleId = roles[0].id
+            permissionsQuery = ""
+            closeDialog()
+            go("roles")
+            break
+          }
+          case "toggle": {
+            if (adminMode !== "edit" || roleId === 2) break
+            const r = role(roleId)
+            toggleIn(r.keys, arg)
+            el.setAttribute("aria-checked", r.keys.includes(arg))
+            el.querySelector(".switch").setAttribute("aria-checked", r.keys.includes(arg))
+            $("#rolepicker [aria-current=true] small").textContent = r.keys.length
+            break
+          }
+          case "savePolicy": {
+            try {
+              const draft = JSON.parse($("#policy").value)
+              if (!draft.read || !Array.isArray(draft.grants)) throw Error()
+              role(roleId).policy = draft
+              toast("Policy draft saved in preview")
+            } catch {
+              toast("Expected JSON with read and grants")
+            }
+            break
+          }
+          case "configureStatus":
+            configureStatus = !configureStatus
+            refresh(full)
+            break
+          case "show":
+            toggleIn(shown, arg)
+            refresh(full)
+            break
+          case "defaults":
+            shown = ["folder", "branch", "model", "effort", "plan"]
+            refresh()
+            break
+          case "explain":
+            modal(
+              "Prepare next action",
+              '<p>Geist can hold one supported Organ action for review for up to 60 seconds. The review belongs to the panel where you choose the action.</p><p class="dim section">This preview cannot arm Geist.</p>' +
+                btn("toGeneral", "Open Organs", "", "control"),
+            )
+            break
+          case "toGeneral":
+            closeDialog()
+            go("general")
+            break
+        }
+      }
+      const refreshView = () => (params.has("sample") ? samples() : refresh())
+      document.addEventListener("click", (e) => {
+        const target = e.target,
+          el = target.closest("[data-do]")
+        if (target === dialog) {
+          const b = dialog.getBoundingClientRect()
+          if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) closeDialog()
+          return
+        }
+        if (el && !el.disabled) {
+          if (params.has("sample")) {
+            sampleEvent(el)
+            return
+          }
+          act(el, e)
+          return
+        }
+        if (!pop.contains(target)) hidePop()
+        if (target.classList.contains("field")) target.querySelector("input,textarea")?.focus()
+        const row = target.closest("[data-tid]")
+        if (row && !target.closest("button")) row.querySelector(".threadname").click()
+      })
+      document.addEventListener("contextmenu", (e) => {
+        const card = e.target.closest('.card[data-near="false"]')
+        if (card) {
+          e.preventDefault()
+          more(card, Number(card.dataset.oid), e)
+        }
+      })
+      document.addEventListener("input", (e) => {
+        const el = e.target
+        if (el.id === "message") {
+          currentThread().text = el.value
+          resizeInput()
+          main.querySelector(".send").disabled = !el.value.trim() && !currentThread().files.length
+          main.querySelector(".context").textContent = usage().percent
+        } else if (params.has("sample")) sampleInput(el)
+        else updateQuery(el)
+      })
+      document.addEventListener("change", (e) => {
+        const el = e.target,
+          value = el.value
+        if (el.id === "theme" || el.id === "settingsTheme") {
+          theme = value
+          applyTheme()
+          lab()
+          if ($("#settingsTheme")) $("#settingsTheme").value = theme
+        }
+        if (el.id === "layout") {
+          layout = value
+          hidePop()
+          chat()
+        }
+        if (el.id === "population") {
+          nearCount = Number(value)
+          expanded = nearCount > 0
+          if (page !== "general") go("general")
+          else grids()
+        }
+        if (el.id === "mode") {
+          adminMode = value
+          refresh()
+          sidebar()
+        }
+        if (el.id === "organRole") {
+          organ(organId).role = value === "" ? "" : Number(value)
+          toast(
+            organ(organId).linked
+              ? "Organ default updated in preview"
+              : "Saved · Inheritance requires a trusted link",
+          )
+        }
+        if (el.id === "file") {
+          currentThread().files.push(...[...el.files].map((f) => f.name))
+          el.value = ""
+          chat()
+        }
+      })
+      document.addEventListener("submit", (e) => {
+        e.preventDefault()
+        const form = e.target
+        if (form.id === "roleForm") {
+          const edit = form.dataset.edit === "true",
+            name = $("#roleName").value.trim()
+          if (!name || roles.some((r) => (!edit || r.id !== roleId) && r.name.toLowerCase() === name.toLowerCase())) {
+            $("#roleName").setCustomValidity("Use a unique Role name")
+            $("#roleName").reportValidity()
+            $("#roleName").oninput = () => $("#roleName").setCustomValidity("")
+            return
+          }
+          if (edit) role(roleId).name = name
+          else {
+            roleId = ++seq
+            roles.push({ id: roleId, name, keys: [] })
+          }
+          permissionsQuery = ""
+          policyTab = "permissions"
+          closeDialog()
+          go("roles")
+        } else if (form.id === "organForm") {
+          const name = $("#newName").value.trim(),
+            address = $("#newAddress").value.trim(),
+            key = Number(form.dataset.oid)
+          if (!name || !address) return
+          const id = key || directory.indexOf(name) + 1 || ++seq
+          if ((organ(id) && !key) || organs.some((o) => o.id !== id && (o.address === address || o.name === name))) {
+            $("#newName").setCustomValidity("Organ already saved")
+            $("#newName").reportValidity()
+            $("#newName").oninput = () => $("#newName").setCustomValidity("")
+            return
+          }
+          const o = organ(id) || makeOrgan(id, name)
+          Object.assign(o, { address, name, linked: !!key || address.startsWith("demo-pairing-") })
+          if (!organ(id)) organs.push(o)
+          closeDialog()
+          go("general")
+        } else if (form.id === "actorForm" && isLocal()) {
+          const name = $("#actorName").value.trim(),
+            kind = form.dataset.kind,
+            r = $("#initialRole").value,
+            photo = $("#photo").files[0]
+          if (!name) return $("#actorName").focus()
+          const id = ++seq
+          actors.push({
+            id,
+            name,
+            kind,
+            org: 0,
+            roles: r === "" ? [] : [Number(r)],
+            description: $("#description").value,
+            provider: $("#provider")?.value,
+            model: $("#model")?.value,
+            photo: photo ? URL.createObjectURL(photo) : "",
+            tint: tints[id % 5],
+          })
+          go("organ")
+          toast(name + " added to " + organ(0).name)
+        }
+      })
+      document.addEventListener("keydown", (e) => {
+        if (dialog.open) return
+        if (e.key === "Escape") {
+          if (!pop.hidden) hidePop(true)
+          else if (castle.classList.contains("drawer")) castle.classList.remove("drawer")
+          else if (page === "profile") returnFromProfile()
+          else tip.hidden = true
+        }
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.id === "message") {
+          e.preventDefault()
+          send()
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && $("#search")) {
+          e.preventDefault()
+          if (matchMedia("(max-width:615px)").matches) castle.classList.add("drawer")
+          $("#search").focus()
+          $("#search").select()
+        }
+      })
+      for (const ev of ["pointerover", "focusin"])
+        document.addEventListener(ev, (e) => {
+          const target = e.target.closest('[data-do="context"]')
+          if (target) hint(target)
+        })
+      for (const ev of ["pointerout", "focusout"])
+        document.addEventListener(ev, (e) => {
+          if (e.target.closest('[data-do="context"]')) tip.hidden = true
+        })
+      pop.addEventListener("dragstart", (e) => {
+        const layer = e.target.closest(".layer")
+        if (layer) {
+          drag = Number(layer.dataset.idx)
+          e.dataTransfer.setData("text/plain", String(drag))
+          e.dataTransfer.effectAllowed = "move"
+        }
+      })
+      pop.addEventListener("dragover", (e) => {
+        const to = e.target.closest(".layer")
+        pop.querySelectorAll(".target").forEach((el) => el.classList.remove("target"))
+        if (to && drag !== null && moved(drag, Number(to.dataset.idx))) {
+          e.preventDefault()
+          to.classList.add("target")
+        }
+      })
+      pop.addEventListener("drop", (e) => {
+        const to = e.target.closest(".layer")
+        if (to && drag !== null) {
+          e.preventDefault()
+          setGroups(moved(drag, Number(to.dataset.idx)))
+        }
+        drag = null
+      })
+      pop.addEventListener("dragend", () => {
+        drag = null
+        pop.querySelectorAll(".target").forEach((el) => el.classList.remove("target"))
+      })
+      window.addEventListener("resize", () => {
+        hidePop()
+        resizeInput()
+        if (dialog.open) {
+          const b = castle.getBoundingClientRect()
+          dialog.style.top = b.top + "px"
+          if (dialog.classList.contains("context")) dialog.style.height = b.height * 0.6 + "px"
+        }
+      })
+
+      const swatches = {
+        surface: "Surface",
+        weak: "Hover",
+        strong: "Selected",
+        line: "Divider",
+        fill: "Control",
+        edge: "Border",
+        popup: "Popover",
+        option: "Option",
+        over: "Option hover",
+        down: "Pressed",
+        ink: "Text",
+        muted: "Muted",
+        accent: "Accent",
+        focus: "Focus",
+        ok: "Success",
+        warn: "Warning",
+        bad: "Error",
+        cool: "Info",
+      }
+      function samples() {
+        $("#lab").hidden = true
+        castle.hidden = true
+        $("#sample").hidden = false
+        const root = getComputedStyle(document.documentElement)
+        const colors = Object.entries(swatches)
+          .map(([k, n]) => {
+            const hex = root.getPropertyValue("--" + k).trim()
+            return `<div class="item"><div class="square" style="background:var(--${k})"></div><div>${n}<small class="mono">${esc(hex.toUpperCase())}</small></div></div>`
+          })
+          .join("")
+        $("#sample").innerHTML =
+          `<div class="row between"><h2>${themes[theme]}</h2>${ib("reset", "sampleReset", "Reset examples")}</div><div class="section">${field("Search", "sampleSearch", "", ib("group", "sampleGroup", "Rotate row order") + ib("plus", "samplePlus", "Add a thread"))}</div>
+  <div id="sampleRows">${threads
+    .slice(1, 4)
+    .map((t, i) => threadRow(t, i === 1 ? "hover" : ""))
+    .join("")}</div>
+  <div class="field section">${ib("plus", "sampleAdd", "Use example message")}<input id="sampleMessage" placeholder="Message…" aria-label="Message">${ib("up", "send", "Send example")}</div>
+  <div class="row between"><h3>Semantic colors</h3><small id="sampleNotice" role="status"></small></div>
+  <div class="swatches content">${colors}</div>`
+      }
+      function sampleInput(el) {
+        if (el.id !== "sampleSearch") return
+        el.parentElement.querySelector('[data-do^="clear:"]').hidden = !el.value
+        document
+          .querySelectorAll("#sampleRows .thread")
+          .forEach((r) => (r.hidden = !included(el.value, r.textContent)))
+      }
+      function sampleEvent(el) {
+        const [key, id] = el.dataset.do.split(":")
+        const node = $("#sampleRows"),
+          input = $("#sampleMessage")
+        if (key === "sampleReset") return location.reload()
+        if (key === "sampleGroup") node.prepend(node.lastElementChild)
+        if (key === "sampleAdd") {
+          input.value = "Design notes"
+          input.focus()
+        }
+        if (key === "samplePlus") {
+          input.value = ""
+          input.focus()
+          node.querySelectorAll(".thread").forEach((r) => r.setAttribute("aria-current", "false"))
+        }
+        if (key === "clear") {
+          $("#sampleSearch").value = ""
+          sampleInput($("#sampleSearch"))
+        }
+        if (key === "send" && input.value.trim()) {
+          const t = { id: ++seq, who: [0], title: input.value, time: "Now", state: "Ready" }
+          threads.push(t)
+          node.insertAdjacentHTML("beforeend", threadRow(t))
+          input.value = ""
+        }
+        if (key === "open")
+          node.querySelectorAll(".thread").forEach((r) => r.setAttribute("aria-current", r.dataset.tid === id))
+        if (key === "profile") $("#sampleNotice").textContent = actor(id).name
+        if (key === "check") {
+          const t = threads.find((t) => t.id === Number(id))
+          t.state = t.state === "Ready" ? "Checked" : "Ready"
+          el.innerHTML = icon(t.state === "Checked" ? "reset" : "check")
+          el.setAttribute("aria-label", (t.state === "Checked" ? "Uncheck " : "Check ") + t.title)
+          $("#sampleNotice").textContent = t.state
+        }
+      }
+      applyTheme()
+      if (params.has("sample")) {
+        active = 2
+        samples()
+      } else {
+        render()
+        if (params.has("context") && isThread()) context()
+      }
+    </script>
+  </body>
+</html>

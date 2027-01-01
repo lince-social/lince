@@ -2339,7 +2339,8 @@
       const K_SHADOW = 23u;
       const K_BLOOM = 24u;
       const K_PAINTINESS = 25u;
-      const WAVE_COUNT = K_PAINTINESS + 1u;
+      const K_MARBLING = 26u;
+      const WAVE_COUNT = K_MARBLING + 1u;
       struct Dye {
         r: f32, g: f32, b: f32,
         dx: f32, dy: f32, phase: f32,
@@ -2529,7 +2530,9 @@
         let angleFilter = transmission(weights[K_POLARIZATION]);
         let colorShift = transmission(weights[K_DISPERSION]);
         let thermal = tanh(1.8 * weights[K_HEAT]);
-        let mixing = (1 + 2.8 * (1 - transmission(weights[K_DIFFUSION]))) / (1 + 4.7 * drive(weights[K_DIFFUSION]));
+        let marbling = tanh(2.25 * drive(weights[K_MARBLING]));
+        let blend = 0.3 + 0.7 * transmission(weights[K_MARBLING]);
+        var mixing = blend * (1 + 2.8 * (1 - transmission(weights[K_DIFFUSION]))) / (1 + 4.7 * drive(weights[K_DIFFUSION]));
         let saturation = drive(weights[K_SATURATION]);
         let iridescence = drive(weights[K_DISPERSION]) * 3.9;
         let flare = drive(weights[K_INTENSITY]) * 5.4;
@@ -2594,6 +2597,8 @@
         py += 0.15 * eddy * curlY;
         var drag = 0.0;
         var relief = 0.0;
+        var veinX = 0.0;
+        var veinY = 0.0;
         if (paint > 0) {
           let along = gx * ca + gy * sa;
           let across = gy * ca - gx * sa;
@@ -2627,6 +2632,10 @@
               deposit += weight;
               drag += weight * (1.26 * colorLoad + 0.32 * tuft + 0.11 * bristle);
               relief += weight * (0.87 * colorLoad + 0.75 * tuft + 1.05 * edge + 1.06 * span);
+              if (marbling > 0) {
+                veinX += weight * (bristle + 0.27 * tuft);
+                veinY += weight * (tuft + 0.39 * edge);
+              }
             }
           }
           let strength = paint / max(deposit, 1e-25);
@@ -2634,6 +2643,8 @@
           relief *= strength;
           px += 0.12 * ca * drag;
           py += 0.12 * sa * drag;
+          veinX *= strength;
+          veinY *= strength;
         }
         let dx = px * ca + py * sa + offset;
         let dy = (py * ca - px * sa) * tilt;
@@ -2668,6 +2679,20 @@
         let pathLight = iridescence * (4.1 * facing + 2.4 * arcSinh(15 * thickness) + 0.74 * thin + 0.68 * h);
         let polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
         let polarFilter = drive(weights[K_POLARIZATION]) * polarAxis;
+        if (marbling > 0) {
+          let flow = gx * ca + gy * sa + 0.12 * biasX + 0.08 * wind;
+          let foldLine = gy * ca - gx * sa + 0.25 * h + 0.14 * sweep + 0.13 * biasY + 0.17 * thickness;
+          let spread = noise(3.6 * flow + phase, 4.6 * foldLine) + 0.27 * drag + 0.19 * tide;
+          let separation = 0.5 + 0.5 * tanh(3.5 * spread);
+          let contrast = marbling * (1.18 + 4.1 * separation);
+          let strand = noise(7 * flow, 42 * foldLine);
+          let thread = noise(13 * flow + 71, 77 * foldLine + 0.54 * strand);
+          let fleckX = noise(151 * gx + 1.6 * thin, 206 * gy + 2.3 * thickness);
+          let fleckY = noise(187 * gy + 1.7 * veinY, 159 * gx + 2 * strand);
+          veinX = contrast * (veinX + (1 - paint) * strand + 0.36 * fleckX);
+          veinY = contrast * (veinY + (1 - paint) * thread + 0.42 * fleckY);
+          mixing *= 1 - 0.65 * marbling * (1 - separation);
+        }
         var r = 0.0;
         var g = 0.0;
         var b = 0.0;
@@ -2683,7 +2708,8 @@
           let balance = 1.45 * affinity +
           (1.01 * colorShift + iridescence) * resonance +
           2.6 * polarFilter * dye.polar +
-          1.7 * thermal * (dye.r - dye.b);
+          1.7 * thermal * (dye.r - dye.b) +
+          (veinX * dye.dx + veinY * dye.dy);
           let mass = pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh(balance / 12));
           total += mass;
           r += dye.r * mass;
@@ -3098,7 +3124,9 @@
           const angleFilter = field.polarization.pass;
           const colorShift = field.dispersion.pass;
           const thermal = tanh(1.8 * field.heat.here);
-          const mixing = (1 + 2.8 * (1 - field.diffusion.pass)) / (1 + 4.7 * field.diffusion.drive);
+          const marbling = tanh(2.25 * field.marbling.drive);
+          const blend = 0.3 + 0.7 * field.marbling.pass;
+          let mixing = (blend * (1 + 2.8 * (1 - field.diffusion.pass))) / (1 + 4.7 * field.diffusion.drive);
           const saturation = field.saturation.drive,
             iridescence = field.dispersion.drive * 3.9,
             flare = field.intensity.drive * 5.4,
@@ -3166,6 +3194,8 @@
           py += 0.15 * eddy * curlY;
           let drag = 0,
             relief = 0;
+          let veinX = 0,
+            veinY = 0;
           if (paint > 0) {
             const along = gx * ca + gy * sa;
             const across = gy * ca - gx * sa;
@@ -3202,6 +3232,10 @@
                 deposit += weight;
                 drag += weight * (1.26 * colorLoad + 0.32 * tuft + 0.11 * bristle);
                 relief += weight * (0.87 * colorLoad + 0.75 * tuft + 1.05 * edge + 1.06 * span);
+                if (marbling > 0) {
+                  veinX += weight * (bristle + 0.27 * tuft);
+                  veinY += weight * (tuft + 0.39 * edge);
+                }
               }
             }
             const strength = paint / max(deposit, 1e-25);
@@ -3209,6 +3243,8 @@
             relief *= strength;
             px += 0.12 * ca * drag;
             py += 0.12 * sa * drag;
+            veinX *= strength;
+            veinY *= strength;
           }
           const dx = px * ca + py * sa + offset,
             dy = (py * ca - px * sa) * tilt;
@@ -3249,6 +3285,20 @@
             iridescence * (4.1 * facing + 2.4 * asinh(15 * thickness) + 0.74 * thin + 0.68 * h);
           const polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
           const polarFilter = field.polarization.drive * polarAxis;
+          if (marbling > 0) {
+            const flow = gx * ca + gy * sa + 0.12 * biasX + 0.08 * wind;
+            const foldLine = gy * ca - gx * sa + 0.25 * h + 0.14 * sweep + 0.13 * biasY + 0.17 * thickness;
+            const spread = noise(3.6 * flow + phase, 4.6 * foldLine) + 0.27 * drag + 0.19 * tide;
+            const separation = 0.5 + 0.5 * tanh(3.5 * spread);
+            const contrast = marbling * (1.18 + 4.1 * separation);
+            const strand = noise(7 * flow, 42 * foldLine);
+            const thread = noise(13 * flow + 71, 77 * foldLine + 0.54 * strand);
+            const fleckX = noise(151 * gx + 1.6 * thin, 206 * gy + 2.3 * thickness);
+            const fleckY = noise(187 * gy + 1.7 * veinY, 159 * gx + 2 * strand);
+            veinX = contrast * (veinX + (1 - paint) * strand + 0.36 * fleckX);
+            veinY = contrast * (veinY + (1 - paint) * thread + 0.42 * fleckY);
+            mixing *= 1 - 0.65 * marbling * (1 - separation);
+          }
           let r = 0,
             g = 0,
             b = 0,
@@ -3265,7 +3315,8 @@
               1.45 * affinity +
               (1.01 * colorShift + iridescence) * resonance +
               2.6 * polarFilter * dye.polar +
-              1.7 * thermal * (dye.r - dye.b);
+              1.7 * thermal * (dye.r - dye.b) +
+              (veinX * dye.dx + veinY * dye.dy);
             const mass = pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh(balance / 12));
             pigment[j] = mass;
             total += mass;
@@ -3575,6 +3626,13 @@
           0,
           "Drags colors and highlights into curved brushstrokes. Raise it to see individual bristle marks. Negative values smooth out the fine texture.",
           1.12,
+        ],
+        [
+          "marbling",
+          "Marbling",
+          0,
+          "Leaves fine threads of distinct colors beside patches of blended paint, even within one stroke. Negative values blend the pigments more evenly.",
+          2.65,
         ],
       ];
       const waveBands = controls.map(([key, , , , band]) => [key, band]);
@@ -4372,12 +4430,15 @@
           const unitWeights = Object.fromEntries(controls.map(([id]) => [id, 100]));
           for (let i = 0; i < 512; i++, seed++) {
             const d = waveMix(seed, unitWeights).strengths;
+            if (key === "marbling" && (d.paintiness < 0.5 || d.saturation < 0.6)) continue;
             if (d[key] > 0.89 && d.saturation > 0.53 && d.radius > 0.4) break;
           }
           const keys =
-            key === "dispersion"
-              ? ["#FF6744", "#3ECEEC", "#7339EA", "#FFCD2B"]
-              : ["#6655FF", "#2BDCE4", "#EDB3FF", "#FF6255"];
+            key === "marbling"
+              ? ["#A61E1D", "#FFFAE6", "#1B1616", "#D78F8A"]
+              : key === "dispersion"
+                ? ["#FF6744", "#3ECEEC", "#7339EA", "#FFCD2B"]
+                : ["#6655FF", "#2BDCE4", "#EDB3FF", "#FF6255"];
           const examples = {
             dispersion: { gloss: 84, curvature: 54, ripples: 52 },
             dust: { detail: 63, turbulence: 37 },
@@ -4388,6 +4449,7 @@
             polarization: { ripples: 52, curvature: 58, gloss: 82 },
             shadow: { bloom: 37 },
             paintiness: { turbulence: 46, curvature: 48, detail: 62, dispersion: 50 },
+            marbling: { paintiness: 128, intensity: 66, dispersion: 25, detail: 16, gloss: 45, bloom: 56 },
           };
           Object.assign(params, examples[key]);
           for (const weight of [minWeight, 0, maxWeight]) {

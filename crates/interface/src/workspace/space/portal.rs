@@ -35,12 +35,16 @@ fn host(w: &World, pid: Pid) -> Option<Rc<Surface>> {
         .cloned()
 }
 
-fn local(ws: &super::super::Saved, e: &Entrance) -> bool {
+pub(super) fn local(ws: &super::super::Saved, e: &Entrance, resolve_square: bool) -> bool {
     e.organ.is_empty()
         && ws.trashed.is_none()
         && ws.stage.is_some()
         && (Pid::from_ulid(&e.target) == Some(ws.pid)
-            || e.target == "square" && ws.name.as_ref() == "Square" && ws.space.is_none())
+            || resolve_square
+                && !ws.temporary
+                && e.target == "square"
+                && ws.name.as_ref() == "Square"
+                && ws.space.is_none())
 }
 
 pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
@@ -49,7 +53,10 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
         let feed = sh.feed.borrow();
         for h in surfaces.mounted.borrow().iter() {
             for e in &h.data.borrow().globe.entrances {
-                if let Some(ws) = feed.workspaces.iter().find(|ws| local(ws, e))
+                if let Some(ws) = feed
+                    .workspaces
+                    .iter()
+                    .find(|ws| local(ws, e, !h.temporary.get()))
                     && let Some(stage) = ws.stage
                     && ws.pid != h.pid
                 {
@@ -224,7 +231,7 @@ impl Surface {
             .borrow()
             .workspaces
             .iter()
-            .find(|ws| local(ws, &e))
+            .find(|ws| local(ws, &e, !self.temporary.get()))
             .map(|ws| ws.pid);
         if let Some(dest) = dest.filter(|pid| *pid != self.pid) {
             if e.target == "square" {
@@ -271,9 +278,10 @@ impl Surface {
         } else if e.target == "square" {
             let source = self.pid;
             self.doors.pending.set(true);
-            if crate::workspace::create(
+            if crate::workspace::create_scoped(
                 w,
                 "Square",
+                self.temporary.get(),
                 Box::new(move |w, stage| {
                     if let Some(h) = host(w, source) {
                         h.doors.pending.set(false);
@@ -337,7 +345,11 @@ impl Surface {
                     if let Some(sh) = &sh
                         && let Ok(feed) = sh.feed.try_borrow()
                     {
-                        if let Some(ws) = feed.workspaces.iter().find(|ws| local(ws, e)) {
+                        if let Some(ws) = feed
+                            .workspaces
+                            .iter()
+                            .find(|ws| local(ws, e, !self.temporary.get()))
+                        {
                             let mut visible: Vec<_> = ws
                                 .preview
                                 .iter()
@@ -358,7 +370,9 @@ impl Surface {
                                     .take(4)
                                 {
                                     let Some(next) = feed.workspaces.iter().find(|v| {
-                                        v.pid != ws.pid && v.pid != self.pid && local(v, link)
+                                        v.pid != ws.pid
+                                            && v.pid != self.pid
+                                            && local(v, link, !ws.temporary)
                                     }) else {
                                         continue;
                                     };

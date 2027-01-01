@@ -39,7 +39,11 @@ pub(super) fn closing(w: &mut World, pid: Pid) -> bool {
 }
 
 fn create(feed: &mut Feed) -> Option<(Pid, Vec<SceneOp>)> {
-    let (pid, mut ops) = feed.create("Temporary workspace")?;
+    named(feed, "Temporary workspace")
+}
+
+pub(super) fn named(feed: &mut Feed, name: &str) -> Option<(Pid, Vec<SceneOp>)> {
+    let (pid, mut ops) = feed.create(name)?;
     let SceneOp::AddWorkspace(new) = ops.first_mut()? else {
         return None;
     };

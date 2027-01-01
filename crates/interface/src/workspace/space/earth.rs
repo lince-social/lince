@@ -57,6 +57,69 @@ impl Patch {
             && b.latitude <= corner.latitude + extent
             && b.latitude >= end.latitude - extent
     }
+    pub fn grid(self, steps: usize, plan: &Plan, globe: &Globe, field: &Field) -> [Vec<f64>; 2] {
+        let axis: Vec<_> = (0..=steps).map(|i| i as f64 / steps as f64).collect();
+        let mut axes = [axis.clone(), axis];
+        let n = f64::from(1u32 << self.z);
+        let side = WORLD_METERS * self.at(0.5, 0.5).latitude.to_radians().cos() / n;
+        let mut refine = |c: Coordinate, radius: f64| {
+            if radius <= 0. || radius > 4. * side / steps as f64 {
+                return;
+            }
+            let [x, y] = c.normalized();
+            let uv = [
+                (x * n - f64::from(self.x) + n * 0.5).rem_euclid(n) - n * 0.5,
+                y * n - f64::from(self.y),
+            ];
+            let r = radius / side;
+            if uv.iter().any(|v| *v < -r || *v > 1. + r) {
+                return;
+            }
+            for (axis, centre) in axes.iter_mut().zip(uv) {
+                if axis.len() >= steps + 28 {
+                    continue;
+                }
+                for j in -4..=4 {
+                    let t = centre + f64::from(j) * r / 4.;
+                    if t > 0. && t < 1. {
+                        axis.push(t)
+                    }
+                }
+            }
+        };
+        if plan.clearance < 12. {
+            refine(plan.origin, 1.6);
+        }
+        for b in globe.strokes.iter().rev().filter(|b| b.height != 0.) {
+            refine(
+                Coordinate {
+                    latitude: b.latitude,
+                    longitude: b.longitude,
+                },
+                b.radius,
+            );
+        }
+        let [a, b] = globe.floor_origin;
+        for effect in field.effects.iter().filter(|e| e.enabled) {
+            let [x, y] = effect.centre.map(|p| p / 100.);
+            let latitude = a - y * 360. / WORLD_METERS;
+            let longitude = b + x * 360. / (WORLD_METERS * a.to_radians().cos().max(0.001));
+            if latitude.abs() < MAX_LATITUDE {
+                refine(
+                    Coordinate {
+                        latitude,
+                        longitude,
+                    },
+                    effect.extent[0].max(effect.extent[1]) / 100.,
+                );
+            }
+        }
+        for axis in &mut axes {
+            axis.sort_unstable_by(f64::total_cmp);
+            axis.dedup_by(|a, b| (*a - *b).abs() < 1e-10);
+        }
+        axes
+    }
     pub fn parent(self, z: u8) -> Self {
         let k = self.z - z;
         Self {
@@ -233,6 +296,8 @@ async fn load(maps: Maps, key: Key, online: bool) -> Result<Data, Arc<str>> {
 }
 
 pub(super) struct Plan {
+    origin: Coordinate,
+    clearance: f64,
     pub patches: Vec<Patch>,
     pub frame: Rel,
     pub body: lince_world::scale::geodesy::Ellipsoid,
@@ -329,6 +394,8 @@ impl Plan {
         }
         candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
         Some(Self {
+            origin,
+            clearance,
             patches: candidates.into_iter().map(|p| p.1).collect(),
             frame,
             body: g.body,
@@ -429,6 +496,9 @@ impl Map {
                 }
             };
             if globe.relief {
+                if i < 8 && p.z > 9 {
+                    want(Kind::Elevation, 9)
+                }
                 want(Kind::Elevation, 12)
             }
             let city = painted(globe, p.at(0.5, 0.5));
@@ -443,6 +513,14 @@ impl Map {
                 want(Kind::City(self.style), globe.detail);
             }
             if !city || both {
+                if i < 8 {
+                    if p.z > 6 {
+                        want(Kind::Photo, 6)
+                    }
+                    if p.z > 9 {
+                        want(Kind::Photo, 9)
+                    }
+                }
                 want(Kind::Photo, 12)
             }
         }

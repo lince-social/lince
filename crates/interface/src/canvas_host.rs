@@ -279,6 +279,9 @@ impl Host {
         let persistent = self.await_reply(reply)??;
         let mut updated = BTreeSet::new();
         let mut created = BTreeSet::new();
+        let scale = scene.workspaces.keys().any(|pid| {
+            scene.settings.contains_key(&(*pid, api::declaration::space::KEY.into()))
+        });
         for op in &ops {
             match op {
                 SceneOp::AddWorkspace(new) => {
@@ -288,15 +291,23 @@ impl Host {
                 SceneOp::SetWorkspace { pid, .. } => {
                     updated.insert(*pid);
                 }
+                SceneOp::AddPlacement(new) if scale => {
+                    updated.insert(new.placement.workspace);
+                }
+                SceneOp::Stack { pid, workspace, .. } if scale => {
+                    updated.insert(*workspace);
+                    updated.extend(scene.placements.get(pid).map(|p| p.workspace));
+                }
+                SceneOp::RemovePlacement(pid)
+                | SceneOp::SetSpatial { pid, .. }
+                | SceneOp::SetPlacement { pid, .. } if scale => {
+                    updated.extend(scene.placements.get(pid).map(|p| p.workspace));
+                }
                 SceneOp::Setting { pid, key, .. } if matches!(key.as_ref(),crate::workspace::TRASHED|crate::workspace::config::RULES|api::declaration::space::KEY) => {
                     updated.insert(*pid);
                 }
                 _ => (),
             }
-        }
-        if ops.iter().any(|op| matches!(op, SceneOp::SetSpatial{spatial:Some(s),..} if matches!(s.as_ref(),lince_scene::spatial::Spatial::Terrain(_))))
-            || scene.spatial.values().any(|v|matches!(v,lince_scene::spatial::Spatial::Terrain(_))) {
-            updated.extend(scene.workspaces.keys().filter(|pid|scene.settings.contains_key(&(**pid,api::declaration::space::KEY.into()))).copied());
         }
         if !updated.is_empty() {
             let mut after = scene.clone();

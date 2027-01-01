@@ -137,6 +137,7 @@ pub struct Node {
 #[serde(default, deny_unknown_fields)]
 pub struct Globe {
     pub floor_origin: [f64; 2],
+    pub dioramas: Vec<usize>,
     pub city: bool,
     pub relief: bool,
     pub labels: bool,
@@ -154,6 +155,7 @@ impl Default for Globe {
     fn default() -> Self {
         Self {
             floor_origin: [0., 0.],
+            dioramas: vec![],
             city: true,
             relief: true,
             labels: true,
@@ -219,13 +221,29 @@ impl Entrance {
     }
 }
 impl Space {
+    pub fn diorama(&self, mut i: usize) -> bool {
+        while let Some(node) = self.nodes.get(i) {
+            if node.surface.is_some() {
+                return self.globe.dioramas.contains(&i);
+            }
+            if node.parent >= i {
+                break;
+            }
+            i = node.parent;
+        }
+        false
+    }
     pub fn validate(&self) -> Result<(), String> {
         let mut ids = BTreeSet::new();
         let g = &self.globe;
         if g.entrances.len() > 32 || g.entrances.iter().any(|e| !e.valid()) {
             return Err("Invalid portal dimensions, target or preview budget.".into());
         }
-        if !(-90.0..=90.).contains(&g.floor_origin[0])
+        if g.dioramas.len() > 32
+            || g.dioramas
+                .iter()
+                .any(|&i| self.nodes.get(i).is_none_or(|n| n.surface.is_none()))
+            || !(-90.0..=90.).contains(&g.floor_origin[0])
             || !(-180.0..=180.).contains(&g.floor_origin[1])
             || !(6..=18).contains(&g.detail)
             || !(g.range == 0 || (500..=100000).contains(&g.range))

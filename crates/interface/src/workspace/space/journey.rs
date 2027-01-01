@@ -39,11 +39,18 @@ fn earth(w: &World) -> Option<Rc<Surface>> {
 }
 
 fn project(w: &mut World, item: ItemId, overlay: Option<Overlay>) {
-    if let Some(h) = earth(w) {
-        if overlay.is_none() && h.journey.borrow().as_ref().is_none_or(|j| j.0 != item) {
-            return;
+    let Some(all) = w.ext::<Surfaces>() else {
+        return;
+    };
+    let target = overlay.as_ref().and_then(|_| earth(w));
+    for h in all.mounted.borrow().iter() {
+        if target.as_ref().is_some_and(|t| t.pid == h.pid) {
+            *h.journey.borrow_mut() = overlay.clone().map(|o| (item, o));
+        } else if h.journey.borrow().as_ref().is_some_and(|j| j.0 == item) {
+            h.journey.borrow_mut().take();
+        } else {
+            continue;
         }
-        *h.journey.borrow_mut() = overlay.map(|o| (item, o));
         h.refresh(w);
     }
 }

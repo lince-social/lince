@@ -90,6 +90,7 @@ struct Surfaces {
 }
 
 struct Surface {
+    temporary: Cell<bool>,
     pid: Pid,
     stage: u8,
     item: ItemId,
@@ -145,6 +146,27 @@ pub(super) fn install(w: &mut World, sh: &Shared) {
     sync(w, sh);
 }
 
+pub(super) fn preview_changed(w: &mut World, sh: &Shared, pid: Pid) {
+    let Some(surfaces) = w.ext::<Surfaces>() else {
+        return;
+    };
+    let feed = sh.feed.borrow();
+    let Some(dest) = feed.workspaces.iter().find(|d| d.pid == pid) else {
+        return;
+    };
+    for h in surfaces.mounted.borrow().iter() {
+        if h.data
+            .borrow()
+            .globe
+            .entrances
+            .iter()
+            .any(|e| portal::local(dest, e, !h.temporary.get()))
+        {
+            h.refresh(w);
+        }
+    }
+}
+
 pub(super) fn sync(w: &mut World, sh: &Shared) {
     let Some(surfaces) = w.ext::<Surfaces>() else {
         return;
@@ -176,6 +198,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 .collect(),
         };
         if let Some(old) = mounted.iter().find(|m| m.pid == ws.pid) {
+            old.temporary.set(ws.temporary);
             if !lince_world::terrain::changed_tiles(&old.terrain.borrow(), &terrain).is_empty() {
                 *old.terrain.borrow_mut() = terrain;
                 old.constrain();
@@ -234,6 +257,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
             .unwrap_or(0);
         let surface = w.within(w.rt.root(), |w| {
             let host = Rc::new(Surface {
+                temporary: Cell::new(ws.temporary),
                 pid: ws.pid,
                 stage,
                 item,

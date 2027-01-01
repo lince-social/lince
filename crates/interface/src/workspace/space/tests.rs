@@ -266,6 +266,22 @@ fn earth_starts_at_stonehenge_and_refreshes_after_horizontal_travel() {
     assert!((h - 1.68).abs() < 0.001);
     let a = earth::Plan::new(&s, &v, 1.6).unwrap();
     assert!(!a.patches.is_empty());
+    let mut shape = s.globe.clone();
+    shape
+        .strokes
+        .push(nucleus::canvas::declaration::space::Brush {
+            latitude: lat,
+            longitude: lon,
+            radius: 3.,
+            height: -1.,
+            city: None,
+        });
+    assert!(a.patches.iter().any(|p| {
+        let [u, v] = p.grid(12, &a, &shape, &Default::default());
+        u.iter()
+            .any(|&x| (p.at(x, 0.).longitude - lon).abs() < 1e-8)
+            && v.iter().any(|&y| (p.at(0., y).latitude - lat).abs() < 1e-8)
+    }));
     v.offset[0] += 1400.;
     let b = earth::Plan::new(&s, &v, 1.6).unwrap();
     assert_ne!(a.patches, b.patches);
@@ -318,6 +334,8 @@ fn fresh_desktop_starts_facing_a_named_square_with_a_stable_link() {
     assert_eq!(&*spaces[0].name, "Scale");
     assert_eq!(&*spaces[1].name, "Square");
     let data = Space::decode(&source(&scene, spaces[0].pid).unwrap()).unwrap();
+    assert!(data.diorama(data.destinations[21].view.node));
+    assert!(!data.diorama(data.camera.as_ref().unwrap().node));
     let door = &data.globe.entrances[0];
     assert_eq!(door.target, spaces[1].pid.ulid());
     let v = data.camera.as_ref().unwrap();

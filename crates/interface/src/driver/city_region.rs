@@ -44,8 +44,12 @@ fn tile_bytes(layer: &str) -> Vec<u8> {
     out
 }
 
-fn buildings_only(t: Tile) -> bool {
-    t.z == 14 && (t.x + t.y) % 2 == 1
+fn source_tile(t: Tile) -> Vec<u8> {
+    match t.z {
+        14 if (t.x + t.y) % 2 == 1 => Vec::new(),
+        14 => tile_bytes("buildings"),
+        _ => tile_bytes("roads"),
+    }
 }
 
 pub fn showcase() -> (String, Vec<String>) {
@@ -95,12 +99,7 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
     for t in &tiles {
         let dir = root.join(t.z.to_string()).join(t.x.to_string());
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let layer = if buildings_only(*t) {
-            "buildings"
-        } else {
-            "roads"
-        };
-        std::fs::write(dir.join(format!("{}.pbf", t.y)), tile_bytes(layer))
+        std::fs::write(dir.join(format!("{}.pbf", t.y)), source_tile(*t))
             .map_err(|e| e.to_string())?;
     }
 
@@ -182,7 +181,7 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         }
     }
     let fetched = resumed.len();
-    let unknown = tiles.iter().filter(|t| buildings_only(**t)).count();
+    let unknown = tiles.iter().filter(|t| source_tile(**t).is_empty()).count();
     lines.push(format!(
         "Resumed with the same choices · {fetched} tiles fetched again ({} without a checkpoint, 1 damaged) · {} files published",
         fetched.saturating_sub(1),
@@ -212,6 +211,9 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         "Coverage · cube-face cells at level {} in {ranges} ranges · {missing} source tiles of unknown detail · pinned {}",
         evidence["cube_cover"]["level"], evidence["pinned"]
     ));
+    if missing != unknown {
+        return Err("The pack has unexpected gaps".into());
+    }
     drop(second);
     std::fs::remove_dir_all(&cache).map_err(|e| e.to_string())?;
     let opened = lince_map::pack::manifest(&destination)?;
@@ -220,8 +222,8 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
     for t in &tiles {
         let path = format!("{}/{}/{}.pbf", t.z, t.x, t.y);
         match lince_map::pack::read_tile(&destination, &path)? {
-            Some(_) if !buildings_only(*t) => verified += 1,
-            None if buildings_only(*t) => absent += 1,
+            Some(bytes) if !bytes.is_empty() && bytes == source_tile(*t) => verified += 1,
+            None if source_tile(*t).is_empty() => absent += 1,
             _ => return Err(format!("Unexpected offline coverage at {path}")),
         }
     }
@@ -259,13 +261,13 @@ mod tests {
         assert_eq!(levels.len(), 15);
         let area_km2 = cover(area(), 14).unwrap().area_km2;
         for (z, level) in levels.into_iter().enumerate() {
-            let count = definition()
+            let bytes: usize = definition()
                 .tiles()
                 .unwrap()
                 .into_iter()
-                .filter(|t| t.z as usize == z && !buildings_only(*t))
-                .count();
-            let bytes = count * tile_bytes("roads").len();
+                .filter(|t| t.z as usize == z)
+                .map(|t| source_tile(*t).len())
+                .sum();
             assert_eq!(
                 level,
                 format!("z{z}: {bytes} bytes, {:.1} B/km²", bytes as f64 / area_km2)

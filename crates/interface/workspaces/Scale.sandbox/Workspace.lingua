@@ -16,6 +16,7 @@ Extension @scale "lince.workspace" {
             ]
             globe {
                 floor_origin [51.1789 -1.8262]
+                dioramas [38]
                 entrances [
                     { name "Square" site [51.178915 -1.8262] heading 0 width 2.2 height 3 target "square" arrival [0 0 0] reveal 14 radius 800 depth 2 }
                 ]

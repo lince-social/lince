@@ -44,7 +44,7 @@ mod key {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     space: Option<Text>,
-    preview: Vec<[f64;4]>,
+    preview: Arc<[[f64; 4]]>,
     terrain: Vec<(Pid, [f64;2], lince_scene::spatial::TerrainEffectSpec)>,
     canvas_id: u64,
     temporary: bool,
@@ -78,10 +78,14 @@ impl Saved {
         let toolbar = pid_of(lince_workspace::Kind::Toolbar);
         Saved {
             space: space::source(scene, ws.pid),
-            preview:scene.placements.values().filter(|p|p.workspace==ws.pid && p.pin.is_none() && p.layer==0 && p.visibility==Visibility::Always).map(|p|{
-                let [x,y,_]=p.pos.to_units();
-                [x,y,p.natural[0] as f64,p.natural[1] as f64]
-            }).collect(),
+            preview: ws.z_order.iter().rev()
+                .filter_map(|pid| scene.placements.get(pid))
+                .filter(|p| p.pin.is_none() && p.layer == 0 && p.visibility == Visibility::Always)
+                .take(4096)
+                .map(|p| {
+                    let [x, y, _] = p.pos.to_units();
+                    [x, y, f64::from(p.natural[0]), f64::from(p.natural[1])]
+                }).collect(),
             terrain:scene.spatial.iter().filter_map(|(pid,v)|{
                 let lince_scene::spatial::Spatial::Terrain(effect)=v else{return None};
                 let placement=scene.placements.get(pid).filter(|p|p.workspace==ws.pid)?;
@@ -750,8 +754,16 @@ pub fn show(w: &World, pid: Pid) {
 pub type Created = Box<dyn FnOnce(&mut World, Option<u8>) + Send>;
 
 pub fn create(w: &mut World, name: &str, then: Created) -> Option<Pid> {
+    create_scoped(w, name, false, then)
+}
+
+fn create_scoped(w: &mut World, name: &str, temporary: bool, then: Created) -> Option<Pid> {
     let sh = w.ext::<Shared>()?;
-    let made = sh.feed.borrow_mut().create(name);
+    let made = if temporary {
+        temporary::named(&mut sh.feed.borrow_mut(), name)
+    } else {
+        sh.feed.borrow_mut().create(name)
+    };
     let Some((pid, ops)) = made else {
         w.notices.push(Arc::from(format!(
             "At most {} workspaces can be kept.",
@@ -867,6 +879,8 @@ pub(crate) fn canvas_changed(
             {
                 current.name.clone_from(&update.name);
                 current.space.clone_from(&update.space);
+                current.terrain.clone_from(&update.terrain);
+                current.preview.clone_from(&update.preview);
                 current.order = update.order;
                 current.trashed = if current.temporary && update.trashed.is_some() {
                     Some(DISCARDED)
@@ -879,6 +893,7 @@ pub(crate) fn canvas_changed(
         }
     }
     for update in updates {
+        space::preview_changed(w, &sh, update.pid);
         config::apply(w,&sh,update.pid,update.config);
     }
     for space in created {

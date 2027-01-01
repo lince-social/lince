@@ -428,11 +428,9 @@ fn render(
     draw.background(s, v, &refs);
     let mut visible = Vec::new();
     for (i, (n, &f)) in s.nodes.iter().zip(&refs).enumerate() {
-        if plan.is_some()
-            && (!n.land.is_empty()
-                || matches!(n.form, Form::Terrain | Form::Blocks)
-                || (s.nodes[n.parent].surface.is_some() && n.uid.is_empty()))
-        {
+        if plan.is_some_and(|p| {
+            !n.land.is_empty() || s.diorama(i) || (n.mount.is_some() && f.trans.length() > p.range)
+        }) {
             continue;
         }
         if n.form == Form::Frame {
@@ -618,14 +616,16 @@ fn earth_mesh(
         } else {
             6
         };
-        let count = (side + 1) * (side + 1);
+        let [columns, rows] = patch.grid(side, plan, &s.globe, &field);
+        let count = columns.len() * rows.len();
+        let triangles = (columns.len() - 1) * (rows.len() - 1) * 12;
         if vertices + count + if textured { 9363 } else { 0 } > 299900
-            || indices + side * side * 12 > MAX_INDICES
+            || indices + triangles > MAX_INDICES
         {
             break;
         }
         let mut points = Vec::with_capacity(count);
-        let mut faces = Vec::with_capacity(side * side * 12);
+        let mut faces = Vec::with_capacity(triangles);
         let mut texels = if textured {
             image.unwrap().1.pixels.clone()
         } else {
@@ -677,10 +677,8 @@ fn earth_mesh(
                 }
             }
         }
-        for y in 0..=side {
-            for x in 0..=side {
-                let u = x as f64 / side as f64;
-                let v = y as f64 / side as f64;
+        for (y, &v) in rows.iter().enumerate() {
+            for (x, &u) in columns.iter().enumerate() {
                 let p = point(patch.at(u, v));
                 let uv = if mixed {
                     [u, v]
@@ -713,7 +711,7 @@ fn earth_mesh(
                 });
                 if x > 0 && y > 0 {
                     let d = (points.len() - 1) as u32;
-                    let a = d - side as u32 - 2;
+                    let a = d - columns.len() as u32 - 1;
                     let b = a + 1;
                     let c = d - 1;
                     if [a, b, c, d].iter().any(|&id| {

@@ -588,6 +588,9 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
         let mut occupied: Vec<(f32, f32, f32)> = vec![];
         for (i, target) in s.destinations.iter().enumerate() {
             let t = &target.view;
+            if map.range > 0. && s.diorama(t.node) {
+                continue;
+            }
             let p = refs[t.node].apply(V::from_array(t.offset));
             if p.z >= 0.
                 || p.length() > v.distance * 2.5
@@ -631,6 +634,9 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
     }
     for (i, (n, f)) in s.nodes.iter().zip(&refs).enumerate() {
         let Some(id) = n.record else { continue };
+        if map.range > 0. && (s.diorama(i) || f.trans.length() > map.range) {
+            continue;
+        }
         let p = f.trans;
         if p.z >= 0. || n.size[0] * focal / -p.z < 85. {
             continue;
@@ -640,7 +646,32 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
         if x < 73. || y < 126. || x > width - 73. || y > height - 36. {
             continue;
         }
-        if navigation::pick(&s, &v, p.normalize_or_zero()) != Some(i) {
+        let ray = p.normalize_or_zero();
+        if map.range > 0. {
+            if s.nodes
+                .iter()
+                .zip(&refs)
+                .enumerate()
+                .any(|(j, (other, frame))| {
+                    j != i
+                        && other.mount.is_some()
+                        && other.form != Form::Frame
+                        && navigation::hit(other, frame, ray).is_some_and(|d| d < p.length() - 0.05)
+                })
+            {
+                continue;
+            }
+            if let Some(g) = ground::Ground::at(&s, &v)
+                && (1..16).any(|j| {
+                    let eye = navigation::eye(&v);
+                    let q = eye + navigation::rotation(&v).rotate(p * (j as f64 / 16.));
+                    let [lat, lon, z] = g.body.geographic(g.frame.inverse().apply(q));
+                    z < map.height(&s, &h.terrain.borrow(), lat, lon)
+                })
+            {
+                continue;
+            }
+        } else if navigation::pick(&s, &v, ray) != Some(i) {
             continue;
         }
         let a = block(
@@ -1124,6 +1155,9 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         h.goto(w, -30.047, -51.17429, 2400., Travel::Orbit)
     });
     button(w, row, "Alps", h, |h, w| {
+        if !h.earth.borrow().online && h.data.borrow().globe.city {
+            h.edit(w, |s| s.globe.city = false);
+        }
         h.goto(w, 45.9765, 7.65825, 6000., Travel::Orbit)
     });
     let row = look::row(w, panel, 4.);
@@ -1338,11 +1372,16 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
             button(
                 w,
                 panel,
-                "Allow nearby previews this session",
+                if h.doors.approved.borrow().as_ref() == Some(&e) {
+                    "Stop nearby previews"
+                } else {
+                    "Allow nearby previews this session"
+                },
                 h,
                 move |h, w| {
                     h.doors.clear();
-                    *h.doors.approved.borrow_mut() = Some(e.clone());
+                    let allow = h.doors.approved.borrow().as_ref() != Some(&e);
+                    *h.doors.approved.borrow_mut() = allow.then(|| e.clone());
                     h.refresh(w);
                     w.set(h.menu, Menu::None);
                 },

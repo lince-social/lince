@@ -4323,6 +4323,10 @@ impl<H: Host> Stage<H> {
             }
         };
         match op {
+            CameraOp::Travel { mode, speed } => {
+                self.spatial_travel(view, mode, speed);
+                return;
+            }
             CameraOp::Recenter => self.user_camera(view, [0.0, 0.0], cam.zoom),
             CameraOp::Zoom(_) | CameraOp::ZoomTo(_) | CameraOp::ResetZoom => {
                 let z = match op {

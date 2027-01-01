@@ -20,7 +20,7 @@ pub const REVEAL_MS: u32 = 200;
 pub const SIZE: [f32; 2] = [strip_width(), ROW_H];
 pub type Bell = Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>;
 
-pub struct NavigationControls(pub Rc<dyn Fn(&mut World, NodeIdx, u8)>);
+pub struct NavigationControls(pub Rc<dyn Fn(&mut World, NodeIdx, u8) -> bool>);
 
 pub struct VoiceIndicator(pub Rc<dyn Fn(&mut World,NodeIdx)>);
 
@@ -179,6 +179,37 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8, bell: Option
     })
 }
 
+fn spatial_controls(w: &mut World, row: NodeIdx, item: ItemId) {
+    use lince_wire::screen::SpatialTravel::{Fly, Orbit, Walk};
+    let state = w.signal((Fly, 1_f64));
+    for mode in [Walk, Fly, Orbit] {
+        let n = look::button(w, row, mode.name(), move |w| {
+            let Some((_, speed)) = w.peek(state) else { return };
+            w.camera(item, CameraOp::Travel { mode, speed });
+            w.set(state, (mode, speed));
+        });
+        w.effect(move |w| {
+            let active = w.get(state).0 == mode;
+            w.set_visual(n, Visual {
+                fill: if active {
+                    lince_content::theme::colour(lince_content::theme::slot::ACCENT)
+                } else { BUTTON.fill },
+                ..BUTTON
+            });
+        });
+    }
+    for (label, multiplier) in [("Slower", 0.5), ("Faster", 2.)] {
+        look::button(w, row, label, move |w| {
+            let Some((mode, speed)) = w.peek(state) else { return };
+            let speed = (speed * multiplier).clamp(0.25, 4.);
+            w.camera(item, CameraOp::Travel { mode, speed });
+            w.set(state, (mode, speed));
+        });
+    }
+    look::value_label(w, row, LayoutStyle::default(), 13., INK, "Movement speed",
+        move |w| Arc::from(format!("{}×", w.get(state).1)));
+}
+
 fn strip(
     w: &mut World,
     row: NodeIdx,
@@ -202,8 +233,13 @@ fn strip(
     );
     let group = strip_group(item);
     w.follow_scroll(group, strip);
-    if let Some(navigation) = w.ext::<NavigationControls>() {
-        (navigation.0)(w,strip,workspace);
+    if !w.ext::<NavigationControls>().is_some_and(|n| (n.0)(w, strip, workspace)) {
+        let m = model.clone();
+        w.effect(move |w| {
+            if m.is_spatial(w, workspace) {
+                w.untrack(|w| spatial_controls(w, strip, item));
+            }
+        });
     }
     let wheel: lince_content::rows::WheelHandler =
         Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {

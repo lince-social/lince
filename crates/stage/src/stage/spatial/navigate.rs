@@ -23,23 +23,52 @@ pub const ORBIT_MIN: f64 = 20.0;
 pub const ORBIT_MAX: f64 = DOLLY_REACH;
 pub const ORBIT_KEY_STEPS_PER_S: f32 = 4.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Mode {
-    Orbit,
-    #[default]
-    Fly,
-    Walk,
+pub(super) fn orbit_target(
+    cam: Camera,
+    anchor: DVec3,
+    input: &CameraInput,
+    dt: f32,
+    ppl: f32,
+) -> (DVec3, Quat) {
+    let held = input.held;
+    let on = |b: u16| if held & b != 0 { 1.0f32 } else { 0.0 };
+    let (yaw0, pitch0) = yaw_pitch(&cam);
+    let yaw = yaw0
+        + input.look[0] / ppl * LOOK_RAD_PER_PX
+        + (on(TURN_RIGHT) + on(RIGHT) - on(TURN_LEFT) - on(LEFT)) * TURN_RAD_PER_S * dt;
+    let pitch = pitch0 - input.look[1] / ppl * LOOK_RAD_PER_PX
+        + (on(TURN_UP) + on(UP) - on(TURN_DOWN) - on(DOWN)) * TURN_RAD_PER_S * dt;
+    let pitch = pitch.clamp((-PITCH_LIMIT).min(pitch0), PITCH_LIMIT.max(pitch0));
+    let orient = if yaw != yaw0 || pitch != pitch0 {
+        yaw_pitch_orient(yaw, pitch)
+    } else {
+        cam.orient
+    };
+    let offset = if orient != cam.orient {
+        (orient * cam.orient.conjugate())
+            .normalize()
+            .rotate_d(cam.pos - anchor)
+    } else {
+        cam.pos - anchor
+    };
+    let wheel = if input.wheel.is_finite() {
+        input.wheel.clamp(-16.0, 16.0)
+    } else {
+        0.0
+    };
+    let steps = wheel + (on(BACK) - on(FORWARD)) * ORBIT_KEY_STEPS_PER_S * dt;
+    let dist = offset.length();
+    let offset = if dist > 1e-9 && steps != 0.0 {
+        let want = (dist * DOLLY_STEP.powf(steps as f64)).clamp(ORBIT_MIN, ORBIT_MAX);
+        offset * (want / dist)
+    } else {
+        offset
+    };
+    let to = anchor + offset;
+    (to, orient)
 }
 
-impl Mode {
-    pub fn name(self) -> &'static str {
-        match self {
-            Mode::Orbit => "Orbit",
-            Mode::Fly => "Fly",
-            Mode::Walk => "Walk",
-        }
-    }
-}
+pub use lince_wire::screen::SpatialTravel as Mode;
 
 #[derive(Clone, Debug)]
 pub struct Support {
@@ -356,42 +385,8 @@ impl Navigator {
             self.status = Some(Refusal::NoSubject.reason());
             return;
         };
-        let held = input.held;
-        let on = |b: u16| if held & b != 0 { 1.0f32 } else { 0.0 };
         let cam = self.camera;
-        let (yaw0, pitch0) = yaw_pitch(&cam);
-        let yaw = yaw0
-            + input.look[0] / ppl * LOOK_RAD_PER_PX
-            + (on(TURN_RIGHT) + on(RIGHT) - on(TURN_LEFT) - on(LEFT)) * TURN_RAD_PER_S * dt;
-        let pitch = pitch0 - input.look[1] / ppl * LOOK_RAD_PER_PX
-            + (on(TURN_UP) + on(UP) - on(TURN_DOWN) - on(DOWN)) * TURN_RAD_PER_S * dt;
-        let pitch = pitch.clamp((-PITCH_LIMIT).min(pitch0), PITCH_LIMIT.max(pitch0));
-        let orient = if yaw != yaw0 || pitch != pitch0 {
-            yaw_pitch_orient(yaw, pitch)
-        } else {
-            cam.orient
-        };
-        let offset = if orient != cam.orient {
-            (orient * cam.orient.conjugate())
-                .normalize()
-                .rotate_d(cam.pos - subject.at)
-        } else {
-            cam.pos - subject.at
-        };
-        let wheel = if input.wheel.is_finite() {
-            input.wheel.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        let steps = wheel + (on(BACK) - on(FORWARD)) * ORBIT_KEY_STEPS_PER_S * dt;
-        let dist = offset.length();
-        let offset = if dist > 1e-9 && steps != 0.0 {
-            let want = (dist * DOLLY_STEP.powf(steps as f64)).clamp(ORBIT_MIN, ORBIT_MAX);
-            offset * (want / dist)
-        } else {
-            offset
-        };
-        let to = subject.at + offset;
+        let (to, orient) = orbit_target(cam, subject.at, input, dt, ppl);
         let pos = if (to - cam.pos).length_squared() > 0.0 {
             self.slide(&room.colliders, &cam, to)
         } else {

@@ -8,9 +8,10 @@ use crate::shell::placements::{Row, pl_flags};
 use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
 use lince_wire::UiEvent;
-use lince_wire::screen::command;
+use lince_wire::screen::{SpatialTravel, command};
 use lince_world::camera::{Camera, yaw_pitch_orient};
 use lince_world::collide::{CAMERA_RADIUS, Colliders, NO_CLEAR_POSITION};
+use lince_world::field::UNITS_PER_METRE;
 use lince_world::math::{DVec3, Quat, Vec3};
 
 pub const FLY_UNITS_PER_S: f64 = 400.0;
@@ -60,6 +61,9 @@ const FLY: u16 = FORWARD | BACK | LEFT | RIGHT | DOWN | UP;
 
 #[derive(Debug, Default)]
 pub(crate) struct Controller {
+    travel: Option<(SpatialTravel, f64)>,
+    anchor: Option<DVec3>,
+    settle: bool,
     last_clear: Option<DVec3>,
     clear_at: Option<(DVec3, u64)>,
     blocked: bool,
@@ -337,7 +341,41 @@ impl super::SpatialView {
     }
 }
 
+fn floor_eye(c: Option<&Colliders>, p: DVec3) -> f64 {
+    let height = c
+        .and_then(|c| c.ground.as_ref())
+        .map_or(0., |f| f.height(p.x, p.y));
+    height + f64::from(super::navigate::Horizon::default().eye) * UNITS_PER_METRE
+}
+
+fn walk_motion(cam: &Camera, input: &CameraInput, dt: f32, speed: f64) -> DVec3 {
+    let on = |b: u16| if input.held & b != 0 { 1. } else { 0. };
+    let local = Vec3::new(on(RIGHT) - on(LEFT), 0., on(BACK) - on(FORWARD)).normalize_or_zero();
+    let yaw = yaw_pitch(cam).0;
+    let rate = f64::from(super::navigate::InputSettings::default().walk_speed) * UNITS_PER_METRE;
+    yaw_pitch_orient(yaw, 0.).rotate(local).as_dvec3() * (rate * speed * f64::from(dt))
+}
+
 impl<H: Host> Stage<H> {
+    pub(crate) fn spatial_travel(&mut self, view: u32, mode: SpatialTravel, speed: f64) {
+        if !speed.is_finite() {
+            return;
+        }
+        let Some(sv) = self.spatial.view_mut(view) else {
+            return;
+        };
+        sv.ctl.travel = Some((mode, speed.clamp(0.25, 4.)));
+        sv.ctl.anchor = None;
+        sv.ctl.settle = true;
+        sv.ctl.linear = DVec3::ZERO;
+        sv.ctl.angular = DVec3::ZERO;
+        sv.ctl.follow = None;
+        sv.path = None;
+        sv.last_move = now_ns();
+        let o = self.shell.views[view as usize].output as usize;
+        self.outputs[o].dirty = true;
+    }
+
     pub(super) fn camera_frame(
         &mut self,
         k: usize,
@@ -367,7 +405,8 @@ impl<H: Host> Stage<H> {
         };
         sv.ctl.flight_since = t_present;
         let coasting = sv.ctl.linear != DVec3::ZERO || sv.ctl.angular != DVec3::ZERO;
-        if !any && !coasting && !sv.ctl.level_roll {
+        let settle = std::mem::take(&mut sv.ctl.settle);
+        if !any && !coasting && !sv.ctl.level_roll && !settle {
             if sv.ctl.follow.is_some() {
                 self.follow_frame(k, t_present, now, size[1]);
                 #[cfg(feature = "measure")]
@@ -413,15 +452,54 @@ impl<H: Host> Stage<H> {
         let linear = sv.ctl.linear;
         sv.ctl.linear = bounded_velocity(linear * decay, LINEAR_LIMIT);
         sv.ctl.angular = bounded_velocity(spin * decay, ANGULAR_LIMIT);
-        let mut motion = s.fly + linear * f64::from(dt);
-        if s.dolly != 0.0 {
+        let (mode, speed) = sv.ctl.travel.unwrap_or((SpatialTravel::Fly, 1.));
+        let mut motion = match mode {
+            SpatialTravel::Fly => s.fly * speed,
+            SpatialTravel::Walk => walk_motion(&cam, &input, dt, speed),
+            SpatialTravel::Orbit => {
+                let anchor = *sv.ctl.anchor.get_or_insert_with(|| {
+                    let fwd = previous.forward();
+                    let depth = colliders
+                        .and_then(|c| c.ray(previous.pos, fwd, DOLLY_REACH))
+                        .unwrap_or(DOLLY_DEFAULT)
+                        .max(super::navigate::ORBIT_MIN);
+                    previous.pos + fwd.as_dvec3() * depth
+                });
+                let (to, orient) = super::navigate::orbit_target(
+                    previous,
+                    anchor,
+                    &input,
+                    dt * speed as f32,
+                    px_per_logical,
+                );
+                cam.orient = orient;
+                to - cam.pos
+            }
+        } + linear * f64::from(dt);
+        if s.dolly != 0.0 && mode == SpatialTravel::Fly {
             let fwd = cam.forward();
             let ahead = colliders
                 .and_then(|c| c.ray(cam.pos, fwd, DOLLY_REACH))
                 .unwrap_or(DOLLY_DEFAULT);
             motion += fwd.as_dvec3() * dolly(ahead, s.dolly);
         }
+        if mode == SpatialTravel::Walk && !edit {
+            let z = floor_eye(colliders, cam.pos + motion);
+            let step = z - floor_eye(colliders, cam.pos);
+            if step > (motion.x.hypot(motion.y)).max(0.35 * UNITS_PER_METRE) {
+                motion = DVec3::ZERO;
+            } else if settle {
+                let target = DVec3::new(cam.pos.x, cam.pos.y, floor_eye(colliders, cam.pos));
+                if colliders.is_none_or(|c| c.is_clear(target, CAMERA_RADIUS)) {
+                    cam.pos = target;
+                    sv.ctl.clear_at = None;
+                }
+            } else {
+                motion.z = z - cam.pos.z;
+            }
+        }
         if loading && !edit {
+            cam.pos = previous.pos;
             motion = DVec3::ZERO;
         }
         let mut blocked = false;
@@ -763,6 +841,25 @@ mod tests {
 
     fn close(a: DVec3, b: DVec3, eps: f64) -> bool {
         (a - b).length() < eps
+    }
+
+    #[test]
+    fn walking_projects_held_input_to_the_ground_and_follows_topology() {
+        let camera = cam(0., 1.);
+        let motion = walk_motion(&camera, &input(FORWARD | UP, [0.; 2], 0.), 1., 1.);
+        assert!(close(motion, DVec3::new(0., -140., 0.), 1e-4));
+        let mut ground = lince_world::terrain::Field::default();
+        ground.effects.push(lince_world::terrain::Effect::preset(
+            lince_world::terrain::Preset::Hill,
+            [0.; 2],
+            73.,
+            [100.; 2],
+        ));
+        let world = Colliders {
+            ground: Some(ground),
+            ..Default::default()
+        };
+        assert!((floor_eye(Some(&world), camera.pos) - 233.).abs() < 1e-4);
     }
 
     #[test]

@@ -75,8 +75,27 @@ pub enum PopupSide {
     Beside,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpatialTravel {
+    Orbit,
+    #[default]
+    Fly,
+    Walk,
+}
+
+impl SpatialTravel {
+    pub fn name(self) -> &'static str {
+        match self {
+            SpatialTravel::Orbit => "Orbit",
+            SpatialTravel::Fly => "Fly",
+            SpatialTravel::Walk => "Walk",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CameraOp {
+    Travel { mode: SpatialTravel, speed: f64 },
     Recenter,
     Zoom(f64),
     ZoomTo(f64),

@@ -904,9 +904,9 @@ fn commands(w: &mut World, bar: NodeIdx, h: &Rc<Surface>, compact: bool) {
     button(w, row, "Help", h, |h, w| toggle(w, h, Menu::Help));
 }
 
-pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) {
+pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) -> bool {
     let Some(all) = w.ext::<Surfaces>() else {
-        return;
+        return false;
     };
     let Some(h) = all
         .mounted
@@ -915,7 +915,7 @@ pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) {
         .find(|s| s.stage == workspace)
         .cloned()
     else {
-        return;
+        return false;
     };
     let group = h.grouped;
     w.set(group, true);
@@ -966,6 +966,7 @@ pub(super) fn toolbar(w: &mut World, row: NodeIdx, workspace: u8) {
             Arc::from(format!("{}×", h.speed.get()))
         },
     );
+    true
 }
 
 fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {

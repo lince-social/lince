@@ -693,7 +693,7 @@ fn earth_mesh(
         .map(|i| i.mesh.indices.len())
         .sum::<usize>();
     let globe = map.style_for(&s.globe);
-    let mut labels: Vec<(String, f32, f32)> = vec![];
+    let mut labels: Vec<(String, [f64; 4])> = vec![];
     let mut details = Vec::<Vertex>::new();
     let mut triangles = Vec::new();
     let [width, height] = view.size.map(f64::from);
@@ -706,8 +706,39 @@ fn earth_mesh(
     for (i, &patch) in plan.patches.iter().enumerate() {
         let city = painted(&globe, patch.at(0.5, 0.5)) && map.image(patch, true).is_some();
         let image = map.image(patch, city);
-        let shared = image.is_some_and(|(_, data)| pages.contains(&data.pixels.as_ptr()));
-        let textured = image.is_some() && (shared || vertices + 10200 < 252000);
+        let texture = image.and_then(|(parent, data)| {
+            let centre = parent.at(0.5, 0.5);
+            let d = point(centre).length().max(0.1);
+            let projected = 40_075_017. * centre.latitude.to_radians().cos() * focal
+                / (d * f64::from(1u32 << parent.z));
+            let level = if i < 8 || projected > 176. {
+                0
+            } else if projected > 80. {
+                1
+            } else if projected > 40. {
+                2
+            } else {
+                3
+            };
+            let allowance = if i < 10 {
+                205000
+            } else if i < 24 {
+                230000
+            } else {
+                251000
+            };
+            std::iter::once(&data.pixels)
+                .chain(data.smaller.iter())
+                .skip(level)
+                .find(|pixels| {
+                    !pixels.is_empty()
+                        && (pages.contains(&pixels.as_ptr())
+                            || vertices + pixels.len().div_ceil(7) < allowance)
+                })
+        });
+        let shared = texture.is_some_and(|t| pages.contains(&t.as_ptr()));
+        let textured = texture.is_some();
+        let cost = texture.map_or(0, |t| t.len().div_ceil(7));
         let side = if i < 8 {
             24
         } else if i < 24 {
@@ -718,20 +749,17 @@ fn earth_mesh(
         let [columns, rows] = patch.grid(side, plan, &s.globe, &field);
         let count = columns.len() * rows.len();
         let grid_indices = (columns.len() - 1) * (rows.len() - 1) * 12;
-        if vertices + count + if textured && !shared { 9363 } else { 0 } > 299900
+        if vertices + count + if !shared { cost } else { 0 } > 299900
             || indices + grid_indices > MAX_INDICES
         {
             break;
         }
         let mut points = Vec::with_capacity(count);
         let mut faces = Vec::with_capacity(grid_indices);
-        let mut texels = if textured {
-            image.unwrap().1.pixels.clone()
-        } else {
-            Arc::default()
-        };
+        let mut texels = texture.cloned().unwrap_or_default();
         let mut mixed = false;
         if textured
+            && vertices + 9363 < 256000
             && (s.globe.strokes.iter().any(|b| b.city.is_some()) || (1..16).contains(&map.city_mix))
             && let (Some(a), Some(b)) = (map.image(patch, true), map.image(patch, false))
         {
@@ -856,7 +884,7 @@ fn earth_mesh(
             if vertices
                 + points.len()
                 + if textured && (!shared || mixed) {
-                    9363
+                    texels.len().div_ceil(7)
                 } else {
                     0
                 }
@@ -917,22 +945,7 @@ fn earth_mesh(
                 if p.z >= 0. || p.length() > plan.range.min(18000.) || h.doors.obscures(&s, p) {
                     continue;
                 }
-                let x = (0.5 + p.x * focal / (-p.z * width)) as f32;
-                let y = (0.5 - p.y * focal / (-p.z * height)) as f32;
-                if !(0.02..0.9).contains(&x)
-                    || !(0.14..0.9).contains(&y)
-                    || labels.iter().any(|(name, a, b)| {
-                        name == &l.name || ((x - a).abs() < 0.13 && (y - b).abs() < 0.043)
-                    })
-                {
-                    continue;
-                }
-                if (1..24).any(|j| {
-                    let [lat, lon, alt] = plan
-                        .body
-                        .geographic(plan.frame.inverse().apply(p * (j as f64 / 24.)));
-                    alt + 0.1 < map.height(&s, &field, lat, lon)
-                }) {
+                if labels.iter().any(|(name, _)| name == &l.name) {
                     continue;
                 }
                 let up = (p - plan.frame.trans).normalize_or_zero();
@@ -953,18 +966,57 @@ fn earth_mesh(
                         (l.at[1] as f64 + sin * dx + cos * dy) / 256.,
                     )
                 };
-                if [-length, length].into_iter().any(|end| {
-                    let q = site(end, 0.);
+                let mut rect = [
+                    f64::INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                ];
+                let half = size * 0.55 / metre;
+                if [
+                    [0., 0.],
+                    [-length, -half],
+                    [-length, half],
+                    [length, half],
+                    [length, -half],
+                ]
+                .into_iter()
+                .any(|[along, across]| {
+                    let q = site(along, across);
                     let d = point(q);
-                    d.z >= -0.05
-                        || !painted(&globe, q)
-                        || d.x.abs() * focal > -0.5 * width * d.z
-                        || d.y.abs() * focal > -0.5 * height * d.z
-                        || h.doors.obscures(&s, d)
+                    if d.z >= -0.05 || !painted(&globe, q) || h.doors.obscures(&s, d) {
+                        return true;
+                    }
+                    let x = width * 0.5 - d.x * focal / d.z;
+                    let y = height * 0.5 + d.y * focal / d.z;
+                    if x < 2. || x > width - 2. || y < 2. || y > height - 2. {
+                        return true;
+                    }
+                    rect[0] = rect[0].min(x - 4.);
+                    rect[1] = rect[1].min(y - 3.);
+                    rect[2] = rect[2].max(x + 4.);
+                    rect[3] = rect[3].max(y + 3.);
+                    (1..12).any(|j| {
+                        let [lat, lon, alt] = plan
+                            .body
+                            .geographic(plan.frame.inverse().apply(d * (j as f64 / 12.)));
+                        alt + 0.12 < map.height(&s, &field, lat, lon)
+                    })
+                }) || labels.iter().any(|(_, r)| {
+                    r[0] < rect[2] && rect[0] < r[2] && r[1] < rect[3] && rect[1] < r[3]
                 }) {
                     continue;
                 }
-                let text = lince_map::vector::lettering(&l.name);
+                let text = {
+                    let mut cache = map.glyphs.borrow_mut();
+                    if cache.len() > 128 {
+                        cache.clear()
+                    }
+                    cache
+                        .entry(l.name.clone())
+                        .or_insert_with(|| Arc::new(lince_map::vector::lettering(&l.name)))
+                        .clone()
+                };
                 let start = details.len() as u32;
                 let colour = if l.symbol { map.theme[2] } else { map.theme[1] } | 0xff000000;
                 let lift = (p.length() * 0.00004).clamp(0.045, 0.8);
@@ -984,7 +1036,7 @@ fn earth_mesh(
                     let [a, b, c] = [t[0], t[1], t[2]].map(|i| i + start);
                     triangles.extend([a, b, c, c, b, a]);
                 }
-                labels.push((l.name.clone(), x, y));
+                labels.push((l.name.clone(), rect));
                 if labels.len() == 32 {
                     break;
                 }

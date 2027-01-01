@@ -265,6 +265,7 @@ pub(super) struct Map {
     cache: HashMap<Key, (Arc<Data>, u64, Arc<Decode>)>,
     waiting: HashMap<Key, (u64, tokio::task::JoinHandle<()>)>,
     pub composites: RefCell<HashMap<Patch, Composite>>,
+    pub glyphs: RefCell<HashMap<String, Arc<lince_map::vector::Mesh>>>,
     retry: Option<Instant>,
     attempts: HashMap<Key, u8>,
     misses: HashMap<Key, Instant>,
@@ -275,6 +276,7 @@ pub(super) struct Map {
     pub range: f64,
     pub online: bool,
     pub city_mix: u8,
+    source_max: Option<u8>,
     pub status: String,
     pub coverage: String,
 }
@@ -285,6 +287,7 @@ impl Drop for Map {
 }
 
 pub(super) struct Data {
+    pub smaller: [Arc<[u32]>; 3],
     pub pixels: Arc<[u32]>,
     pub labels: Vec<Label>,
     pub mesh: lince_map::vector::Mesh,
@@ -292,11 +295,37 @@ pub(super) struct Data {
     heights: Vec<f32>,
 }
 
+fn shrink(source: &[u32]) -> Arc<[u32]> {
+    let side = source.len().isqrt();
+    let mut result = Vec::with_capacity(source.len() / 4);
+    for rows in source.chunks_exact(2 * side) {
+        for x in (0..side).step_by(2) {
+            let pixels = [rows[x], rows[x + 1], rows[x + side], rows[x + 1 + side]];
+            let sum = |mask: u32| pixels.iter().map(|v| v & mask).sum::<u32>() >> 2 & mask;
+            result.push(0xff000000 | sum(0xff00ff) | sum(0xff00));
+        }
+    }
+    result.into()
+}
+
 impl Data {
-    fn decode(Key(kind, patch): Key, tile: Tile, bytes: &[u8]) -> Result<Self, String> {
+    fn decode(key: Key, tile: Tile, bytes: &[u8]) -> Result<Self, String> {
+        let mut data = Self::read(key, tile, bytes)?;
+        if !data.pixels.is_empty() {
+            let mut parent = data.pixels.clone();
+            data.smaller = std::array::from_fn(|_| {
+                parent = shrink(&parent);
+                parent.clone()
+            });
+        }
+        Ok(data)
+    }
+
+    fn read(Key(kind, patch): Key, tile: Tile, bytes: &[u8]) -> Result<Self, String> {
         if let Kind::City(theme) = kind {
-            let extra = patch.z - tile.z;
-            let p = [patch.x - (tile.x << extra), patch.y - (tile.y << extra)];
+            let extra = (patch.z - tile.z).min(4);
+            let parent = patch.parent(tile.z + extra);
+            let p = [parent.x - (tile.x << extra), parent.y - (tile.y << extra)];
             let mut colors = palette(theme.base);
             for (colour, slot) in theme.extra.into_iter().zip([
                 &mut colors.water,
@@ -314,6 +343,7 @@ impl Data {
                 mesh,
             } = Frame::ground(tile, extra, p, bytes, colors, theme.layers)?;
             return Ok(Self {
+                smaller: Default::default(),
                 pixels,
                 labels,
                 mesh,
@@ -331,6 +361,7 @@ impl Data {
             .map_err(|e| e.to_string())?
             .into_rgb8();
         let mut out = Self {
+            smaller: Default::default(),
             pixels: Arc::default(),
             labels: vec![],
             mesh: Default::default(),
@@ -578,6 +609,7 @@ impl Map {
 
     pub fn pause(&mut self) {
         self.composites.borrow_mut().clear();
+        self.glyphs.borrow_mut().clear();
         for (_, (_, handle)) in self.waiting.drain() {
             handle.abort()
         }
@@ -683,7 +715,11 @@ impl Map {
         let mut seen = HashSet::new();
         for (i, &p) in plan.patches.iter().enumerate() {
             let mut want = |kind, level: u8| {
-                let k = Key(kind, p.parent(p.z.min(level)));
+                let max = match kind {
+                    Kind::City(_) => self.source_max.map_or(level, |z| z + 4),
+                    _ => self.source_max.unwrap_or(level),
+                };
+                let k = Key(kind, p.parent(p.z.min(level.min(max))));
                 if seen.insert(k) {
                     out.push(k)
                 }
@@ -780,6 +816,7 @@ impl Surface {
         {
             map.set_online(settings.online);
         }
+        map.source_max = src.2.borrow().as_ref().map(|s| s.max_zoom);
         let wanted = map.demand(plan, g);
         let online = map.online;
         map.clock += 1;
@@ -956,6 +993,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mipmaps_preserve_neutral_coverage() {
+        let tile = vec![0xffabcdef; 256 * 256];
+        let half = shrink(&tile);
+        assert_eq!(half.len(), 128 * 128);
+        assert!(half.iter().all(|p| *p == tile[0]));
+        assert_eq!(
+            shrink(&[0xff000000, 0xff000000, 0xffffffff, 0xffffffff])[0],
+            0xff7f7f7f
+        );
+    }
+
+    #[test]
     fn failed_requests_back_off_and_release_the_last_decode() {
         assert!(backoff("429", 0) > backoff("Map request timed out", 0));
         assert!(backoff("404", 0) > backoff("429", 0));
@@ -987,6 +1036,7 @@ mod tests {
         let image = || {
             (
                 Arc::new(Data {
+                    smaller: Default::default(),
                     pixels: Arc::default(),
                     labels: vec![],
                     mesh: Default::default(),

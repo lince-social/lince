@@ -29,6 +29,9 @@ run_stage_test() {
 failed=0
 if [[ " $PACKAGES " == *" lince-stage "* ]]; then
   run_stage_test src/lib.rs stage::windows::spatial_gpu::a_window_on_the_oblique_ground_stays_visible_and_repaints_without_camera_motion || failed=1
+  run_stage_test tests/gated_gpu.rs scale::workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer || failed=1
+  run_stage_test tests/gated_gpu.rs scale::opaque_scale_pixels_match_the_general_world_pass || failed=1
+  run_stage_test tests/gated_gpu.rs scale::tiles::zoom_reverse_and_edit_upload_only_selected_tiles_within_the_frame_budget || failed=1
   run_stage_test tests/spatial_gpu.rs spatial_faces_and_occluders_agree_on_screen_and_in_print_and_ctrl_print_frames || failed=1
 fi
 if [[ " $PACKAGES " == *" lince-interface "* ]]; then

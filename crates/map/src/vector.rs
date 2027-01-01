@@ -68,6 +68,79 @@ pub fn label_position(
 }
 
 impl Mesh {
+    pub(crate) fn clipped(mut self) -> Self {
+        let inside = |p: [f32; 2]| p.into_iter().all(|v| (0.0..=256.0).contains(&v));
+        if self.vertices.iter().all(|&(p, _)| inside(p)) {
+            return self;
+        }
+        let mut output = Vec::with_capacity(self.indices.len());
+        let mut a = Vec::with_capacity(8);
+        let mut b = Vec::with_capacity(8);
+        for triangle in self.indices.chunks_exact(3) {
+            let points =
+                [triangle[0], triangle[1], triangle[2]].map(|i| self.vertices[i as usize].0);
+            if points.iter().copied().all(inside) {
+                output.extend_from_slice(triangle);
+                continue;
+            }
+            a.clear();
+            a.extend(points);
+            for axis in [0, 1] {
+                for limit in [0., 256.] {
+                    let Some(&mut_start) = a.last() else { break };
+                    let distance = |p: [f32; 2]| {
+                        if limit == 0. {
+                            p[axis]
+                        } else {
+                            limit - p[axis]
+                        }
+                    };
+                    let mut start = mut_start;
+                    b.clear();
+                    for &p in &a {
+                        let (u, v) = (distance(start), distance(p));
+                        if (u < 0.) != (v < 0.) {
+                            let mut q =
+                                std::array::from_fn(|i| start[i] + (p[i] - start[i]) * u / (u - v));
+                            q[axis] = limit;
+                            b.push(q);
+                        }
+                        if v >= 0. {
+                            b.push(p)
+                        }
+                        start = p;
+                    }
+                    std::mem::swap(&mut a, &mut b);
+                }
+            }
+            if a.len() < 3 {
+                continue;
+            }
+            let colour = self.vertices[triangle[0] as usize].1;
+            let first = self.vertices.len() as u32;
+            for &p in &a {
+                self.vertices.push((p, colour))
+            }
+            for i in 2..a.len() as u32 {
+                output.extend([first, first + i - 1, first + i]);
+            }
+        }
+        let mut packed = Vec::new();
+        let mut remap = vec![u32::MAX; self.vertices.len()];
+        for i in &mut output {
+            let dst = &mut remap[*i as usize];
+            if *dst == u32::MAX {
+                *dst = packed.len() as u32;
+                packed.push(self.vertices[*i as usize]);
+            }
+            *i = *dst;
+        }
+        Self {
+            vertices: packed,
+            indices: output,
+        }
+    }
+
     pub(crate) fn path(&mut self, p: &tiny_skia::Path, colour: [u8; 4], width: f32) {
         let r = p.bounds();
         if self.vertices.len() > 12000
@@ -206,6 +279,22 @@ pub fn lettering(name: &str) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn strokes_are_cut_at_the_true_crossing_of_each_tile_edge() {
+        let mesh = Mesh {
+            vertices: vec![([-4., 0.], 5), ([4., 8.], 5), ([0., 12.], 5)],
+            indices: vec![0, 1, 2],
+        }
+        .clipped();
+        assert!(mesh.vertices.iter().any(|&(p, _)| p == [0., 4.]));
+        assert!(mesh.vertices.iter().all(|&(p, c)| p[0] >= 0. && c == 5));
+        assert!(
+            mesh.indices
+                .iter()
+                .all(|&i| (i as usize) < mesh.vertices.len())
+        );
+    }
+
     #[test]
     fn labels_follow_the_visible_piece_of_a_road() {
         let pts = [[-10., -10.], [300., 300.]];

@@ -482,6 +482,15 @@ impl<H: Host> Stage<H> {
         if self.spatial.scale.gpu.is_none() {
             return;
         }
+        for s in &mut self.spatial.views {
+            if self.spatial.scale.floors.contains_key(&s.world) {
+                s.layer_shows = None;
+                s.over_shows = None;
+                let output = self.shell.views[s.view as usize].output as usize;
+                self.outputs[output].damage.add_full();
+                self.outputs[output].dirty = true;
+            }
+        }
         let mut damage = Vec::new();
         for (&slot, e) in &self.spatial.scale.views {
             if e.layer.is_some() && e.submitted.is_none() {
@@ -841,7 +850,7 @@ impl Batch {
                 let mut flags = u32::from(instance.unlit);
                 let mut lights = 0xffffff00;
                 if !instance.texels.is_empty() {
-                    if !matches!(instance.texels.len(), 65536 | 524288)
+                    if !matches!(instance.texels.len(), 1024 | 4096 | 16384 | 65536 | 524288)
                         || !instance.unlit
                         || transparent
                     {
@@ -861,12 +870,14 @@ impl Batch {
                         let data: &mut [u32] =
                             bytemuck::cast_slice_mut(&mut self.vertices[start..]);
                         data[..instance.texels.len()].copy_from_slice(&instance.texels);
-                        lights = (start * 7) as u32
-                            | if instance.texels.len() == 524288 {
-                                1 << 31
-                            } else {
-                                0
-                            };
+                        let mode = match instance.texels.len() {
+                            524288 => 4,
+                            1024 => 3,
+                            4096 => 2,
+                            16384 => 1,
+                            _ => 0,
+                        };
+                        lights = (start * 7) as u32 | (mode << 29);
                         self.texel_offsets.insert(key, lights);
                     }
                 }
@@ -1193,6 +1204,15 @@ mod tests {
             assert_eq!(batch.vertices.len(), 3 + 2 * (256usize * 256).div_ceil(7));
             assert_eq!(batch.objects[0].lights, batch.objects[38].lights);
             assert_ne!(batch.objects[0].lights, batch.objects[39].lights);
+        }
+        let mut instances = view.instances.to_vec();
+        for (i, len) in [65536, 16384, 4096, 1024, 524288].into_iter().enumerate() {
+            instances[i].texels = vec![0xffee1122; len].into();
+        }
+        view.instances = instances.into();
+        assert!(batch.prepare(&view));
+        for i in 0..5 {
+            assert_eq!(batch.objects[i].lights >> 29, i as u32);
         }
     }
 

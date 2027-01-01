@@ -13,7 +13,7 @@ on:
         default: true
       scale_only:
         type: boolean
-        description: Replay Scale, from the Earth workspace to the saved millimetre view
+        description: Replay Earth from Stonehenge to the saved millimetre view
         default: false
       focused:
         type: boolean
@@ -34,6 +34,22 @@ env:
   RUST_MIN_STACK: "33554432"
 
 jobs:
+  geography:
+    if: ${{ inputs.scale_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-toolchain
+      - uses: ./.github/actions/rust-artifacts
+      - name: Check geography, Earth interactions and shared workspace permissions
+        run: |
+          source .github/scripts/design-home.sh
+          cargo test --locked -p lince-map
+          cargo test --locked -p engine --test workspace_sync -p transport --test workspace_live
+          cargo test --locked -p lince-interface --lib workspace::space
   components:
     if: ${{ !inputs.scale_only }}
     runs-on: ubuntu-24.04

@@ -216,7 +216,7 @@ impl Frame {
             pixels,
             labels: std::mem::take(&mut frame.labels),
             outlines: std::mem::take(&mut frame.outlines),
-            mesh: frame.vector.take().unwrap_or_default(),
+            mesh: frame.vector.take().unwrap_or_default().clipped(),
         })
     }
 

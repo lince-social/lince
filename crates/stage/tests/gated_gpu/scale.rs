@@ -145,6 +145,101 @@ fn specimen_cameras_submit_the_same_occurrences_at_nanometre_scale() {
 }
 
 #[test]
+fn workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer() {
+    use lince_wire::scale::{SurfaceAlignment, SurfacePose, Vertex, WorkspaceSurface};
+    let cam = Camera::from_yaw_pitch(
+        DVec3::new(0., 0., 400.),
+        0.,
+        -std::f32::consts::FRAC_PI_2,
+        1.,
+        0.5,
+        W as f32 / H as f32,
+    );
+    let Some((mut stage, mut content, ws)) = start(&["Earth"], move |s| {
+        let (ws, _) = canvas(s);
+        let world = s.world_install(ws, WorkspaceRecords::default());
+        s.set_workspace_spatial(ws, Some((world, cam)));
+        ws
+    }) else {
+        return;
+    };
+    let (model, cell) = lince_world::world::Pose::IDENTITY.model();
+    let mesh = Arc::new(ScaleMesh {
+        vertices: [[-8., -8., 0.], [8., -8., 0.], [8., 8., 0.], [-8., 8., 0.]]
+            .map(|pos| Vertex {
+                pos,
+                normal: 0,
+                colour: 0xffffffff,
+                uv: [0.5; 2],
+            })
+            .to_vec()
+            .into(),
+        indices: vec![0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0].into(),
+    });
+    let mut eye = cam;
+    eye.pos = cam.pos / 100.;
+    let (grid, off) = eye.split();
+    for (revision, colour, count) in [(1, 0xff00ff00, 65536), (2, 0xff0000ff, 1024)] {
+        let view = ScaleView {
+            instances: vec![ScaleInstance {
+                texels: vec![colour; count].into(),
+                unlit: true,
+                frame: revision,
+                index: 0,
+                cell,
+                model,
+                tint: u32::MAX,
+                mesh: mesh.clone(),
+            }]
+            .into(),
+            root: 1,
+            metres_per_unit: 1.,
+            near: cam.near / 100.,
+            size: [W, H],
+            atoms: None,
+            tiles: Default::default(),
+            projection: cam.rel_to_clip(),
+            cell: grid,
+            off,
+        };
+        let frame = WorkspaceSurface {
+            view: Arc::new(view),
+            pose: SurfacePose {
+                position: cam.pos.to_array(),
+                rotation: cam.orient.to_array(),
+                fov: cam.fov_y,
+                travel: lince_wire::screen::SpatialTravel::Fly,
+                speed: 1.,
+            },
+            seek: revision == 1,
+            revision,
+            pitch: 50.,
+            samples: vec![0.; 9].into(),
+            sensitivity: 1.,
+            alignment: SurfaceAlignment::Upright,
+        };
+        content.push(
+            vec![],
+            vec![ShellRequest::WorkspaceSurface {
+                workspace: ws,
+                surface: Some(Arc::new(frame)),
+            }],
+        );
+        let img = settled(&mut stage, "earth-floor");
+        let [r, g, b] = px(&img, W / 2, H / 2);
+        assert!(
+            if revision == 1 {
+                g > r && g > b
+            } else {
+                r > g && r > b
+            },
+            "revision {revision} · {r} {g} {b}"
+        );
+    }
+    stop(stage);
+}
+
+#[test]
 fn opaque_scale_pixels_match_the_general_world_pass() {
     let Some((mut stage, mut content)) = layers(1) else {
         return;

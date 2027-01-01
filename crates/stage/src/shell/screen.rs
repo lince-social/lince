@@ -1927,17 +1927,34 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn press_dismisses_popups(&mut self, hit_item: Option<ItemId>) {
+    pub(crate) fn press_dismisses_popups(&mut self, hit_item: Option<(ItemId, [f32; 2])>) {
         if self
             .screen
             .popups
             .iter()
             .all(|p| p.side == PopupSide::ItemActions)
-            || hit_item.is_some_and(|i| {
-                self.screen
-                    .popups
-                    .iter()
-                    .any(|p| p.side != PopupSide::ItemActions && (p.popup == i || p.anchor == i))
+            || hit_item.is_some_and(|(item, local)| {
+                self.screen.popups.iter().any(|p| {
+                    if p.side == PopupSide::ItemActions {
+                        return false;
+                    }
+                    if p.popup == item {
+                        return true;
+                    }
+                    if p.anchor != item {
+                        return false;
+                    }
+                    if !self.item_row(item).is_some_and(|r| self.toolbar_item(r)) {
+                        return true;
+                    }
+                    let [x, y] = self
+                        .nodes
+                        .composed(p.slot)
+                        .and_then(|xf| crate::scene::nodes::invert(&xf))
+                        .map_or(local, |inv| crate::scene::nodes::apply(&inv, local));
+                    let [left, top, width, height] = p.rect;
+                    x >= left && x < left + width && y >= top && y < top + height
+                })
             })
         {
             return;

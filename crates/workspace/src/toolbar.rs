@@ -47,10 +47,11 @@ pub enum Control {
     ZoomOut,
     Percent,
     ZoomIn,
+    Shortcuts,
     Notifications,
 }
 
-pub const CONTROLS: [(Control, f32); 9] = [
+pub const CONTROLS: [(Control, f32); 10] = [
     (Control::Focus, 80.0 * SCALE),
     (Control::Tiling, 80.0 * SCALE),
     (Control::View, 60.0 * SCALE),
@@ -60,6 +61,7 @@ pub const CONTROLS: [(Control, f32); 9] = [
     (Control::ZoomOut, SIDE),
     (Control::Percent, 64.0 * SCALE),
     (Control::ZoomIn, SIDE),
+    (Control::Shortcuts, SIDE),
 ];
 pub const GAP: f32 = 6.0;
 pub const CAPTION: f32 = look::BODY * SCALE;
@@ -384,6 +386,7 @@ fn make_control(
     workspace: u8,
 ) -> NodeIdx {
     match c {
+        Control::Shortcuts => crate::shortcuts::quick::button(w, parent, m, workspace),
         Control::Notifications => control(w, parent, width),
         Control::Tiling => {
             let tiling = w.node(

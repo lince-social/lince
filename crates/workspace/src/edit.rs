@@ -310,6 +310,9 @@ pub fn panel(model: Rc<Model>, workspace: u8) -> Builder {
             let fixed = t == Tab::Store || (t == Tab::Shortcuts && w.read(tall));
             let text_of = w.get(s.text_of);
             w.untrack(|w| {
+                if t != Tab::Shortcuts || text_of.is_some() {
+                    crate::shortcuts::cancel_for(w, &s.editor, item);
+                }
                 if let Some(old) = mounted.take() {
                     w.rows.detach(old);
                     refresh_page_access(w, old);
@@ -412,6 +415,9 @@ pub fn panel(model: Rc<Model>, workspace: u8) -> Builder {
         let mut was = false;
         w.effect(move |w| {
             let on = w.get(edit);
+            if !on && was {
+                crate::shortcuts::cancel_for(w, &s.editor, item);
+            }
             if on && !was && w.location.workspace == workspace {
                 let t = w.untrack(|w| w.peek(s.tab).unwrap_or(Tab::General));
                 if let Some(b) = s.tab_button(t) {
@@ -448,7 +454,7 @@ fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, rep
     false
 }
 
-pub const SHORTCUTS_FIXED_H: f32 = 800.0;
+pub const SHORTCUTS_FIXED_H: f32 = 560.0;
 
 fn refresh_page_access(w: &mut World, root: NodeIdx) {
     let mut stack = vec![root];

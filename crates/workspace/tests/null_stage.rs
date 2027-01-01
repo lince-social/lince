@@ -524,10 +524,14 @@ fn on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
         f64::from(toolbar::PAD + toolbar::EDIT_W + toolbar::GAP) + 10.0,
         mid_y,
     ];
-    let (last, last_w) = *toolbar::CONTROLS.last().expect("the controls");
-    assert_eq!(last, toolbar::Control::ZoomIn);
+    let trailing = toolbar::CONTROLS
+        .iter()
+        .rev()
+        .take_while(|(c, _)| *c != toolbar::Control::ZoomIn)
+        .map(|(_, width)| width + toolbar::GAP)
+        .sum::<f32>();
     let zoom_in = [
-        400.0 - f64::from(toolbar::PAD) - f64::from(last_w) * 0.5,
+        400.0 - f64::from(toolbar::PAD + trailing + toolbar::CONTROL_H * 0.5),
         mid_y,
     ];
     pointer(&mut stage, first, &[PointerCtl::Motion]);

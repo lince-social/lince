@@ -1,4 +1,4 @@
-use super::{EditorState, ROW_H, end_capture, file, layout, reference};
+use super::{EditorState, ROW_H, cancel_for, file, layout, reference};
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -59,7 +59,6 @@ pub fn page(
     fixed: bool,
 ) {
     let state = PageState::of(w);
-    file::section(w, page);
     let tabs = look::row(w, page, 8.0);
     w.semantics(
         tabs,
@@ -75,11 +74,15 @@ pub fn page(
             tabs,
             LayoutStyle::default().pad(4.0),
             look::text(BODY, ACCENT),
-            view.name(),
+            match view {
+                View::Commands => "Commands",
+                View::Layout => "Layout",
+                View::Reference => "Reference",
+            },
         );
         look::make_button(w, tab, Some(view.name().into()), move |w| {
-            if view != View::Commands && w.peek(editor.capturing).flatten().is_some() {
-                end_capture(w, &editor);
+            if view != View::Commands {
+                cancel_for(w, &editor, item);
             }
             w.set(shown, view);
         });
@@ -130,6 +133,7 @@ pub fn page(
                 &st,
                 item,
                 if fixed { None } else { Some(4.0 * ROW_H) },
+                None,
             ),
             View::Layout | View::Reference => {
                 let content = if fixed {
@@ -160,6 +164,7 @@ pub fn page(
                     )
                 };
                 if view == View::Layout {
+                    file::section(w, content);
                     layout::view(w, content, &m)
                 } else {
                     reference::reference(w, content)

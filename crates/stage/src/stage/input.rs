@@ -3450,7 +3450,7 @@ impl<H: Host> Stage<H> {
         );
         self.seat.wheel_keep = None;
         let hit_item = match hit {
-            Hit::Item { item, .. } => Some(item),
+            Hit::Item { item, local, .. } => Some((item, local)),
             _ => None,
         };
         self.press_dismisses_popups(hit_item);

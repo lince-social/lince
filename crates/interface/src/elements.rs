@@ -154,7 +154,7 @@ fn toolbar_placements(
 const FILL_NATURAL: [f32; 2] = [640.0, 480.0];
 const POPUP_NATURAL: [f32; 2] = [240.0, 40.0];
 
-const KINDS: [(Kind, &str); 18] = [
+const KINDS: [(Kind, &str); 19] = [
     (Kind::CornerMark, "workspace.corner-mark"),
     (Kind::Toolbar, "workspace.toolbar"),
     (Kind::ToolbarButton(Control::Focus), "workspace.focus"),
@@ -169,6 +169,10 @@ const KINDS: [(Kind, &str); 18] = [
     (Kind::ToolbarButton(Control::ZoomOut), "workspace.zoom-out"),
     (Kind::ToolbarButton(Control::Percent), "workspace.percent"),
     (Kind::ToolbarButton(Control::ZoomIn), "workspace.zoom-in"),
+    (
+        Kind::ToolbarButton(Control::Shortcuts),
+        "workspace.shortcuts",
+    ),
     (
         Kind::ToolbarButton(Control::Notifications),
         "workspace.notifications",

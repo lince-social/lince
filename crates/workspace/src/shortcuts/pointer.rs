@@ -90,7 +90,7 @@ pub fn held(mods: u32, mk: ModKey) -> Option<u8> {
 pub fn choices(w: &mut World, cap: NodeIdx, st: &Rc<EditorState>, model: &Rc<Model>) {
     let state = PointerCapture::of(w);
     look::paragraph(w, cap, SMALL, MUTED, HELP);
-    let row = look::row(w, cap, 6.0);
+    let row = look::wrap_row(w, cap);
     for (bit, name) in MODIFIERS {
         let mods = state.mods;
         look::toggle(
@@ -113,7 +113,7 @@ pub fn choices(w: &mut World, cap: NodeIdx, st: &Rc<EditorState>, model: &Rc<Mod
             },
         );
     }
-    let row = look::row(w, cap, 6.0);
+    let row = look::wrap_row(w, cap);
     for (key, name) in BUTTONS {
         let (s, e, md) = (state.clone(), st.clone(), model.clone());
         let b = look::button(w, row, name, move |w| {

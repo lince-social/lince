@@ -336,10 +336,12 @@ fn go(p: &Rc<Panel>, w: &mut World, to: Leave) {
             let open = w.peek(p.settings.open).flatten();
             p.settings.want.replace(open);
             w.set(p.settings.open, None);
-            p.open_page(
-                w,
-                crate::session::Page::Settings(crate::session::Section::General),
-            );
+            if !p.settings.return_to_roster.replace(false) {
+                p.open_page(
+                    w,
+                    crate::session::Page::Settings(crate::session::Section::General),
+                );
+            }
         }
         Leave::Open(record) => w.set(p.settings.open, Some(record)),
     }
@@ -2201,6 +2203,28 @@ mod tests {
         chosen.context = Value::Null;
         chosen.toggle_lince();
         assert!(chosen.context.is_null());
+    }
+
+    #[test]
+    fn closing_a_fiote_returns_to_the_list_that_opened_it() {
+        use crate::session::{Page, Section, settings};
+        let _stage = crate::session::test_stage(
+            [880., 660.],
+            Rc::new(|w, item, _| {
+                let panel = Panel::new(w, item, "design", "", "");
+                for section in [Section::Fiotes, Section::General] {
+                    panel.open_page(w, Page::Settings(section));
+                    settings::open_fiote(&panel, w, "design");
+                    assert_eq!(
+                        w.peek(panel.settings.open).flatten().as_deref(),
+                        Some("design")
+                    );
+                    escape(&panel, w);
+                    assert!(w.peek(panel.settings.open).flatten().is_none());
+                    assert_eq!(w.peek(panel.page), Some(Page::Settings(section)));
+                }
+            }),
+        );
     }
 
     #[test]

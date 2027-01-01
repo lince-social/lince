@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       xeno_native:
-        description: Run Xeno desktop scenarios, profiles and Role tests
+        description: Draw Xeno desktop scenarios on the desktop test image
         type: boolean
         default: false
       xeno:
-        description: Check Xeno, Boards, Cell and the native interface
+        description: Check Xeno, profiles, Roles, Boards, Cell and the native interface
         type: boolean
         default: false
       connection:
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fiote-${{ github.ref }}-${{ inputs.xeno_native && 'xeno-native' || inputs.xeno && 'xeno' || inputs.connection && 'connection' || inputs.desktop && 'desktop' || 'checks' }}
+  group: fiote-${{ github.ref }}-${{ inputs.xeno_native && 'xeno-desktop' || inputs.xeno && 'xeno' || inputs.connection && 'connection' || inputs.desktop && 'desktop' || 'checks' }}
   cancel-in-progress: true
 
 env:
@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.xeno_native && '["authority","xeno-native","xeno-profiles"]' || inputs.xeno && '["check","xeno","authority"]' || inputs.connection && '["interface","connection"]' || '["check","cell","coverage","castle","interface","cases"]') }}
+        part: ${{ fromJSON(inputs.xeno_native && '["xeno-native"]' || inputs.xeno && '["check","xeno","authority","xeno-profiles"]' || inputs.connection && '["interface","connection"]' || '["check","cell","coverage","castle","interface","cases"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:

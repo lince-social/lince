@@ -60,15 +60,25 @@ case "${1:-}" in
         run cargo test --locked -p engine --test multiple_roles --test auth_actions
         ;;
     xeno-native)
-        bash .github/actions/linux-build/ubuntu.sh mesa-vulkan-drivers
         cargo build --locked -p lince-interface --bin lince-interface
         mkdir -p target/xeno-walk
         install -s -m755 "${CARGO_TARGET_DIR:-target}/debug/lince-interface" target/xeno-walk/lince
-        run "${CARGO_TARGET_DIR:-target}/debug/lince-interface" drive --host headless \
-            --pictures target/xeno-walk/frames --report target/xeno-walk/report.json \
-            crates/interface/cases/fiote-xeno.case \
-            crates/interface/verification/design/organ-duplicate-names.case \
-            crates/interface/verification/design/organ-pt.case
+        run target/xeno-walk/lince drive --host null --report target/xeno-walk/navigation.json \
+            crates/interface/cases/fiote-{settings,keys,frame,history,organ}.case
+        bash .github/test-desktop.sh --image-only
+        mkdir -p "$scratch/content"
+        run docker run --rm --network none --user "$(id -u):$(id -g)" -w /scratch \
+            -e HOME=/scratch -e XDG_RUNTIME_DIR=/scratch/run -e XDG_CONFIG_HOME=/scratch/config \
+            -e XDG_DATA_HOME=/scratch/data -e XDG_STATE_HOME=/scratch/state -e XDG_CACHE_HOME=/scratch/cache \
+            -e LINCE_CONTENT=/scratch/content -e RUST_MIN_STACK="$RUST_MIN_STACK" \
+            -v "$scratch:/scratch" -v "$PWD/target/xeno-walk:/results" \
+            -v "$PWD/crates/interface/cases:/cases:ro" \
+            -v "$PWD/crates/interface/verification/design:/design:ro" \
+            -v "$PWD/crates/presentation-models/themes:/crates/presentation-models/themes:ro" \
+            lince-desktop-test /results/lince drive --host headless \
+            --pictures /results/frames --report /results/report.json \
+            /cases/fiote-xeno.case /cases/fiote-xeno-cards.case /cases/fiote-xeno-actors.case \
+            /design/organ-duplicate-names.case /design/organ-pt.case
         ;;
     xeno-profiles)
         run cargo test --locked -p lince-interface --lib -- \

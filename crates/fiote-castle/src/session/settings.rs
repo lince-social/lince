@@ -70,6 +70,7 @@ pub(super) struct State {
     pub(super) provider_action: Cell<u64>,
     connecting: Cell<bool>,
     creating: Cell<bool>,
+    return_to_roster: Cell<bool>,
     open: Signal<Option<String>>,
     pub(super) accounts: Signal<Arc<Value>>,
     model_menu: Cell<bool>,
@@ -111,6 +112,7 @@ impl State {
         self.provider_action
             .set(self.provider_action.get().wrapping_add(1));
         self.creating.set(false);
+        self.return_to_roster.set(false);
         self.connecting.set(false);
         self.saving.set(false);
         self.model_menu.set(false);
@@ -141,6 +143,7 @@ impl State {
             provider_action: Cell::new(0),
             connecting: Cell::new(false),
             creating: Cell::new(false),
+            return_to_roster: Cell::new(false),
             open: w.signal(None),
             accounts: w.signal(Arc::new(Value::Null)),
             model_menu: Cell::new(false),
@@ -571,6 +574,11 @@ pub(super) fn open_fiote(p: &Rc<Panel>, w: &mut World, record: &str) {
     if unsaved(p, w) && w.peek(p.settings.open).flatten().as_deref() != Some(record) {
         w.set(p.settings.leave, Some(Leave::Open(record.into())));
         return;
+    }
+    if w.peek(p.page) != Some(Page::Settings(Section::Fiotes)) {
+        p.settings.return_to_roster.set(false);
+    } else if w.peek(p.settings.open).flatten().is_none() {
+        p.settings.return_to_roster.set(true);
     }
     w.set(p.settings.open, Some(record.to_owned()));
     p.open_page(w, Page::Settings(Section::Fiotes));

@@ -194,6 +194,7 @@ messages! {
     UiMail => ("Mail", "Correio", None),
     UiPublicProfile => ("Public profile", "Perfil público", None),
     UiConnectByUid => ("Connect by UID", "Conectar por UID", None),
+    UiXenoNewThread => ("New thread", "Nova conversa", None),
     UiXenoThreads => ("Threads", "Conversas", None),
     UiXenoAdvanced => ("Advanced", "Avançado", None),
     UiXenoSections => ("Sections", "Seções", None),

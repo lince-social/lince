@@ -196,7 +196,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         w,
         title_holder,
         title_field,
-        "New thread",
+        look::tr_text("New thread"),
         look::text(look::TITLE, look::INK),
         [0.; 4],
     );
@@ -214,7 +214,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         popover(
             w,
             title_field,
-            "New thread",
+            look::tr_text("New thread"),
             [245., 200.],
             move |w, root, close| {
                 let menu = look::column(w, root, look::FOCUS_PAD);

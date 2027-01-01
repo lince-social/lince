@@ -381,7 +381,7 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let holder = holder(w, top);
     let pad = FIELD_PAD;
     let layout = settings::parts::field_layout(w, holder);
-    let search = look::input(w, holder, layout, "Search", &initial, 256);
+    let search = look::input(w, holder, layout, look::tr_text("Search"), &initial, 256);
     follow_height(w, search, layout);
     w.set_visual(search, Visual::NONE);
     w.set_visual(
@@ -391,7 +391,14 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
             ..field_look()
         },
     );
-    placeholder(w, holder, search, "Search", look::input_text(), pad);
+    placeholder(
+        w,
+        holder,
+        search,
+        look::tr_text("Search"),
+        look::input_text(),
+        pad,
+    );
     w.rows.handlers.entry(search).or_default().tooltip = Some("Search threads · Ctrl+F".into());
     p.search.set(search);
     if p.refocus.get() == Refocus::Search {
@@ -400,8 +407,11 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     }
     let panel = p.clone();
     grouping(p, w, top);
-    let new = icon_plain(w, top, Icon::Plus, "New thread", move |w| panel.open_new(w));
-    w.rows.handlers.entry(new).or_default().tooltip = Some("New thread · Ctrl+N".into());
+    let new = icon_plain(w, top, Icon::Plus, look::tr_text("New thread"), move |w| {
+        panel.open_new(w)
+    });
+    w.rows.handlers.entry(new).or_default().tooltip =
+        Some(format!("{} · Ctrl+N", look::tr_text("New thread")).into());
     w.effect(move |w| {
         let typed = w
             .field_value(search)
@@ -1433,7 +1443,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         w.get(panel.target_changed);
         let rows = w.get(panel.rows);
         let name = match panel.before.get() {
-            Page::NewThread | Page::Settings(_) => "New thread".to_owned(),
+            Page::NewThread | Page::Settings(_) => look::tr_text("New thread").to_owned(),
             _ => {
                 let thread = panel.thread.borrow().clone();
                 rows.iter()

@@ -132,6 +132,12 @@ impl<H: Host> Stage<H> {
             if c.taps.press(1, now_ns()) {
                 c.jump = false;
                 self.toggle_flight(view);
+                let input = self.camera_input_for(view);
+                if input.keys.iter().all(|&(key, _)| key != k) {
+                    input.keys.push((k, bit));
+                    input.held |= bit;
+                    input.since = now_ns();
+                }
             } else {
                 c.jump = true;
             }

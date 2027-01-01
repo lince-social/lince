@@ -399,7 +399,9 @@ pub fn check(c: &Chord, scope: Scope, mouse: bool, mk: ModKey) -> Result<(), &'s
     }
     match scope {
         Scope::Interface | Scope::Canvas3d => {
-            if matches!(k, "Escape" | "Tab" | "Enter" | "Space") {
+            if matches!(k, "Escape" | "Tab" | "Enter")
+                || (k == "Space" && scope == Scope::Interface)
+            {
                 return Err("That key is reserved for focus, activation or cancellation.");
             }
             let editing = matches!(
@@ -581,6 +583,8 @@ mod tests {
         );
         assert!(check(&c("Print"), Scope::Desktop, false, s).is_ok());
         assert!(check(&c("Super+Space"), Scope::Desktop, false, s).is_ok());
+        assert!(check(&c("Space"), Scope::Interface, false, s).is_err());
+        assert!(check(&c("Space"), Scope::Canvas3d, false, s).is_ok());
         assert!(check(&c("Mod+Left"), Scope::Desktop, false, s).is_ok());
         assert_eq!(
             check(&c("Shift+Tab"), Scope::Interface, false, s),

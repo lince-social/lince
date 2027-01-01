@@ -160,6 +160,7 @@ enum Kind {
 struct Key(Kind, Patch);
 
 pub(super) struct Composite {
+    pub mix: u8,
     pub strokes: Vec<Brush>,
     pub sources: [(Patch, Arc<[u32]>); 2],
     pub pixels: Arc<[u32]>,
@@ -186,6 +187,7 @@ pub(super) struct Map {
     pub labels: Vec<(String, f32, f32)>,
     pub range: f64,
     pub online: bool,
+    pub city_mix: u8,
     pub status: String,
     pub coverage: String,
 }
@@ -297,8 +299,8 @@ async fn load(maps: Maps, key: Key, online: bool) -> Result<Data, Arc<str>> {
 }
 
 pub(super) struct Plan {
-    origin: Coordinate,
-    clearance: f64,
+    pub origin: Coordinate,
+    pub clearance: f64,
     pub patches: Vec<Patch>,
     pub frame: Rel,
     pub body: lince_world::scale::geodesy::Ellipsoid,
@@ -318,8 +320,9 @@ impl Plan {
     ) -> Option<Self> {
         let g = Ground::at(s, v)?;
         let [lat, lon, h] = g.at;
-        if lat.abs() > MAX_LATITUDE
-            || h > 180000.
+        if (s.diorama(v.node) && v.distance < 2000.)
+            || lat.abs() > MAX_LATITUDE
+            || h > 6_000_000.
             || s.nodes[v.node].form != Form::Frame && s.nodes[v.node].form != Form::Body
         {
             return None;
@@ -336,11 +339,11 @@ impl Plan {
         };
         let clearance = (h - ground).max(0.);
         let range = if s.globe.range == 0 {
-            ((h.max(0.) * 12756274.).sqrt() + 2500.).clamp(3500., 220000.)
+            ((h.max(0.) * (12756274. + h)).sqrt() + 2500.).max(3500.)
         } else {
             f64::from(s.globe.range)
         }
-        .max(clearance * 1.5);
+        .max(clearance * (1.5 + 0.4 * aspect));
         let origin = Coordinate {
             latitude: lat,
             longitude: lon,
@@ -352,9 +355,10 @@ impl Plan {
         let z = (m / (clearance.max(10.) * projected))
             .log2()
             .round()
-            .clamp(5., s.globe.detail as f64) as u8;
+            .clamp(2., s.globe.detail as f64) as u8;
         let mut candidates = vec![];
         let mut inner = None;
+        let mut included = HashSet::new();
         for level in (1..=z).rev() {
             let n = 1u32 << level;
             let (a, _) = Patch::containing(origin, level);
@@ -393,7 +397,9 @@ impl Plan {
                     {
                         continue;
                     }
-                    candidates.push((d + p.x.abs() * 0.5, patch));
+                    if included.insert(patch) {
+                        candidates.push((d + p.x.abs() * 0.5, patch));
+                    }
                 }
             }
             inner = Some((x0.div_euclid(2), y0.div_euclid(2)));
@@ -420,6 +426,18 @@ fn metres(lat: f64, lon: f64, a: f64, b: f64) -> [f64; 2] {
     ]
 }
 
+pub(super) fn mix_at(globe: &Globe, c: Coordinate, mix: u8) -> f64 {
+    let mut value = f64::from(mix) / 16.;
+    for b in &globe.strokes {
+        if let Some(city) = b.city {
+            let [x, y] = metres(c.latitude, c.longitude, b.latitude, b.longitude);
+            let t = ((1. - x.hypot(y) / b.radius) * 12.).clamp(0., 1.);
+            value += (f64::from(u8::from(city)) - value) * t * t * (3. - 2. * t);
+        }
+    }
+    value
+}
+
 pub(super) fn painted(globe: &Globe, c: Coordinate) -> bool {
     for b in globe.strokes.iter().rev() {
         if let Some(city) = b.city {
@@ -433,6 +451,14 @@ pub(super) fn painted(globe: &Globe, c: Coordinate) -> bool {
 }
 
 impl Map {
+    pub fn style_for(&self, globe: &Globe) -> Globe {
+        let mut style = globe.clone();
+        if style.automatic {
+            style.city = self.city_mix > 0;
+        }
+        style
+    }
+
     pub fn set_online(&mut self, online: bool) {
         self.pause();
         self.misses.clear();
@@ -475,7 +501,7 @@ impl Map {
         h
     }
     pub fn sample_colour(&self, globe: &Globe, c: Coordinate) -> u32 {
-        let city = painted(globe, c);
+        let city = painted(&self.style_for(globe), c);
         let p = Patch::containing(c, globe.detail).0;
         if let Some((parent, tile)) = self.image(p, city) {
             let [u, v] = Patch::containing(c, parent.z).1;
@@ -483,12 +509,7 @@ impl Map {
                 tile.pixels[(v * 256.) as usize * 256 + (u * 256.) as usize].to_le_bytes();
             return u32::from_be_bytes([0, r, g, b]);
         }
-        if city && self.theme[0] != 0 {
-            let [r, g, b, _] = self.theme[0].to_le_bytes();
-            u32::from_be_bytes([0, r, g, b])
-        } else {
-            0x859766
-        }
+        super::render::marble(c.latitude, c.longitude)
     }
 
     pub fn building_ink(&self) -> u32 {
@@ -572,7 +593,7 @@ impl Map {
                 }
                 want(Kind::City(self.style), globe.detail);
             }
-            if !city || both {
+            if globe.automatic || !city || both || self.image(p, true).is_none() {
                 if i < 8 {
                     if p.z > 6 {
                         want(Kind::Photo, 6)
@@ -584,7 +605,7 @@ impl Map {
                 want(Kind::Photo, 12)
             }
         }
-        out.truncate(64);
+        out.truncate(112);
         out
     }
 }
@@ -603,7 +624,15 @@ impl Surface {
             colour(Token::Ink),
             colour(Token::Accent),
         ];
-        let g = &self.data.borrow().globe;
+        let declaration = self.data.borrow();
+        let globe = &declaration.globe;
+        if globe.automatic {
+            let edge = if map.city_mix > 0 { 6800. } else { 6500. };
+            map.city_mix = (((edge - plan.clearance) / 2600.).clamp(0., 1.) * 16.).round() as u8;
+        } else {
+            map.city_mix = if globe.city { 16 } else { 0 };
+        }
+        let g = &map.style_for(globe);
         map.style = Style {
             base,
             extra: [
@@ -669,7 +698,7 @@ impl Surface {
                 pending.push(key)
             }
         }
-        while map.cache.len() > 80 {
+        while map.cache.len() > 144 {
             let Some(key) = map.cache.iter().min_by_key(|(_, x)| x.1).map(|(&k, _)| k) else {
                 break;
             };
@@ -789,6 +818,7 @@ mod tests {
     #[test]
     fn coverage_waits_for_neighbouring_tiles_and_distinguishes_missing_data() {
         let mut space = super::super::tests::sample();
+        space.globe.automatic = false;
         space.globe.city = true;
         let v = space.camera.as_ref().unwrap();
         let plan = Plan::new(&space, v, 1.6).unwrap();
@@ -838,6 +868,7 @@ mod tests {
     #[test]
     fn visible_detail_respects_display_density_the_layer_and_the_users_limit() {
         let mut space = super::super::tests::sample();
+        space.globe.automatic = false;
         let mut v = space.camera.clone().unwrap();
         let body = space.nodes.iter().position(|n| !n.land.is_empty()).unwrap();
         let site = navigation::surface(&space.nodes[body], [-30.047, -51.17429, 0.]);
@@ -851,7 +882,7 @@ mod tests {
             let plan = Plan::above(s, &v, 1.6, 0., height).unwrap();
             let mut map = Map::default();
             let wants = map.demand(&plan, &s.globe);
-            assert!(wants.len() <= 64);
+            assert!(wants.len() <= 112);
             assert_eq!(wants.len(), wants.iter().collect::<HashSet<_>>().len());
             let z = wants
                 .iter()
@@ -861,13 +892,14 @@ mod tests {
                         None
                     }
                     Kind::City(_) if s.globe.city => Some(p.z),
-                    Kind::Photo if !s.globe.city => Some(p.z),
+                    Kind::Photo => (!s.globe.city).then_some(p.z),
                     _ => panic!("wrong layer requested"),
                 })
                 .max()
                 .unwrap();
             z
         };
+        space.globe.automatic = false;
         space.globe.city = true;
         assert!(level(&space, 1440.) > level(&space, 480.));
         space.globe.detail = 14;

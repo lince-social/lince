@@ -20,6 +20,80 @@ fn pack(c: Colour) -> u32 {
     u32::from_le_bytes([c.x as u8, c.y as u8, c.z as u8, 255])
 }
 
+fn planet() -> &'static Arc<[u32]> {
+    static PHOTO: std::sync::OnceLock<Arc<[u32]>> = std::sync::OnceLock::new();
+    PHOTO.get_or_init(|| {
+        let image =
+            image::load_from_memory(include_bytes!("../../../../map/data/earth/blue-marble.jpg"))
+                .expect("bundled Blue Marble mosaic")
+                .into_rgb8();
+        image::imageops::resize(&image, 1024, 512, image::imageops::FilterType::Triangle)
+            .pixels()
+            .map(|p| u32::from_le_bytes([p[0], p[1], p[2], 255]))
+            .collect()
+    })
+}
+
+pub(super) fn marble(lat: f64, lon: f64) -> u32 {
+    let x = ((lon / 360. + 0.5).rem_euclid(1.) * 1024.) as usize;
+    let y = ((0.5 - lat / 180.).clamp(0., 1.) * 512.) as usize;
+    let [r, g, b, _] = planet()[y.min(511) * 1024 + x.min(1023)].to_le_bytes();
+    u32::from_be_bytes([0, r, g, b])
+}
+
+fn overview(
+    body: lince_world::scale::geodesy::Ellipsoid,
+    frame: Rel,
+    unit: f64,
+    inset: f64,
+) -> ScaleMesh {
+    let mut vertices = Vec::with_capacity(193 * 97);
+    let mut indices = Vec::with_capacity(192 * 96 * 6);
+    for j in 0..=96 {
+        let v = j as f64 / 96.;
+        for i in 0..=192 {
+            let u = i as f64 / 192.;
+            let site = body.site([90. - v * 180., u * 360. - 180., -inset]);
+            let point = frame.apply(site.trans);
+            let normal = frame.rot.rotate(site.rot.rotate(V::Y));
+            let rim = (1. + normal.dot(point.normalize_or_zero()))
+                .clamp(0., 1.)
+                .powi(6);
+            let colour = pack(V::new(246., 248., 255.).lerp(rgb(0x83c1fa), rim * 0.83));
+            vertices.push(Vertex {
+                pos: (point / unit).as_vec3().to_array(),
+                uv: [u as f32, v as f32],
+                colour,
+                normal: 0,
+            });
+            if i > 0 && j > 0 {
+                let d = vertices.len() as u32 - 1;
+                let a = d - 194;
+                if normal.dot(point) < body.0.x.min(point.length()) * 0.08 {
+                    indices.extend_from_slice(&[
+                        a,
+                        a + 1,
+                        d,
+                        a,
+                        d,
+                        d - 1,
+                        d,
+                        a + 1,
+                        a,
+                        d - 1,
+                        d,
+                        a,
+                    ]);
+                }
+            }
+        }
+    }
+    ScaleMesh {
+        vertices: vertices.into(),
+        indices: indices.into(),
+    }
+}
+
 struct Draw {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
@@ -287,27 +361,7 @@ impl Draw {
                 let lat = normal.y.clamp(-1., 1.).asin();
                 let lon = normal.x.atan2(normal.z);
                 if detailed {
-                    let row = ((0.5 - lat / PI) * n.land.len() as f64) as usize;
-                    let row = &n.land[row.min(n.land.len() - 1)];
-                    let col = ((lon / TAU + 0.5) * 65535.) as u16;
-                    let land = row.partition_point(|v| *v <= col) % 2 == 1;
-                    let grain = (lon * 41.).sin() * (lat * 56.).cos()
-                        + (lon * 95. + lat * 31.).cos() * 0.43;
-                    if land {
-                        c = tint.lerp(
-                            rgb(0xd5bb7f),
-                            ((lat.abs() - 0.34).abs() * -4. + 0.58 + grain * 0.13).clamp(0., 0.76),
-                        );
-                        c = c * (0.91 + 0.06 * grain);
-                    } else {
-                        c = base.lerp(rgb(0x123366), 0.24 + 0.18 * grain);
-                    }
-                    if lat.abs() > 1.32 {
-                        c = c.lerp(rgb(0xe7f8ff), 0.93);
-                    }
-                    let cloud = (19. * lon + 3. * (lat * 23.).sin()).sin()
-                        * (55. * lat + (lon * 12.).sin()).cos();
-                    c = c.lerp(rgb(0xffffff), (cloud - 0.50).max(0.) * near.min(0.3) * 2.);
+                    c = rgb(marble(lat.to_degrees(), lon.to_degrees()));
                 } else if n.secondary.is_some() {
                     let band =
                         (36. * lat + 1.5 * (8. * lon).cos() + (lat * 15. + lon * 4.).sin()).sin();
@@ -426,11 +480,22 @@ fn render(
         moving,
     };
     draw.background(s, v, &refs);
+    let mut globe = None;
+    let show_site = s.diorama(v.node) && v.distance < 2000.;
     let mut visible = Vec::new();
     for (i, (n, &f)) in s.nodes.iter().zip(&refs).enumerate() {
-        if plan.is_some_and(|p| {
-            !n.land.is_empty() || s.diorama(i) || (n.mount.is_some() && f.trans.length() > p.range)
-        }) {
+        if (!show_site && s.diorama(i))
+            || plan.is_some_and(|p| n.mount.is_some() && f.trans.length() > p.range)
+        {
+            continue;
+        }
+        if !n.land.is_empty() && !show_site && f.trans.length() < n.size[0] * 90. {
+            if plan.is_none_or(|p| p.clearance > 50000.) {
+                globe = Some((
+                    lince_world::scale::geodesy::Ellipsoid(V::from_array(n.size) * 0.5),
+                    f,
+                ));
+            }
             continue;
         }
         if n.form == Form::Frame {
@@ -573,6 +638,22 @@ fn render(
         tint: u32::MAX,
         mesh: Arc::new(mesh),
     };
+    let mut instances = vec![instance];
+    if let Some((body, frame)) = globe {
+        let mesh = overview(body, frame, unit, if plan.is_some() { 1200. } else { 0. });
+        if !mesh.indices.is_empty()
+            && instances[0].mesh.vertices.len() + mesh.vertices.len() + planet().len().div_ceil(7)
+                < 300000
+            && instances[0].mesh.indices.len() + mesh.indices.len() < MAX_INDICES
+        {
+            instances.push(ScaleInstance {
+                texels: planet().clone(),
+                mesh: Arc::new(mesh),
+                index: u32::MAX - 1,
+                ..instances[0].clone()
+            });
+        }
+    }
     Arc::new(ScaleView {
         atoms: None,
         tiles: Default::default(),
@@ -588,7 +669,7 @@ fn render(
         ],
         near,
         size,
-        instances: vec![instance].into(),
+        instances: instances.into(),
     })
 }
 
@@ -604,8 +685,15 @@ fn earth_mesh(
     let field = h.terrain.borrow();
     let mut instances = view.instances.to_vec();
     let mut pages = std::collections::HashSet::new();
-    let mut vertices = instances[0].mesh.vertices.len();
-    let mut indices = instances[0].mesh.indices.len();
+    let mut vertices = instances
+        .iter()
+        .map(|i| i.mesh.vertices.len() + i.texels.len().div_ceil(7))
+        .sum::<usize>();
+    let mut indices = instances
+        .iter()
+        .map(|i| i.mesh.indices.len())
+        .sum::<usize>();
+    let globe = map.style_for(&s.globe);
     let mut labels: Vec<(String, f32, f32)> = vec![];
     let [width, height] = view.size.map(f64::from);
     let focal = height * 0.5 / (h.camera.borrow().fov.to_radians() * 0.5).tan();
@@ -615,11 +703,11 @@ fn earth_mesh(
             .apply(plan.body.site([p.latitude, p.longitude, y]).trans)
     };
     for (i, &patch) in plan.patches.iter().enumerate() {
-        let city = painted(&s.globe, patch.at(0.5, 0.5));
+        let city = painted(&globe, patch.at(0.5, 0.5)) && map.image(patch, true).is_some();
         let image = map.image(patch, city);
         let shared = image.is_some_and(|(_, data)| pages.contains(&data.pixels.as_ptr()));
-        let textured = image.is_some() && vertices + 10200 < 276000 && (shared || pages.len() < 20);
-        let side = if i < 8 && !moving {
+        let textured = image.is_some() && (shared || vertices + 10200 < 252000);
+        let side = if i < 8 {
             24
         } else if i < 24 {
             12
@@ -629,7 +717,7 @@ fn earth_mesh(
         let [columns, rows] = patch.grid(side, plan, &s.globe, &field);
         let count = columns.len() * rows.len();
         let triangles = (columns.len() - 1) * (rows.len() - 1) * 12;
-        if vertices + count + if textured { 9363 } else { 0 } > 299900
+        if vertices + count + if textured && !shared { 9363 } else { 0 } > 299900
             || indices + triangles > MAX_INDICES
         {
             break;
@@ -643,19 +731,21 @@ fn earth_mesh(
         };
         let mut mixed = false;
         if textured
-            && s.globe.strokes.iter().any(|b| b.city.is_some())
+            && (s.globe.strokes.iter().any(|b| b.city.is_some()) || (1..16).contains(&map.city_mix))
             && let (Some(a), Some(b)) = (map.image(patch, true), map.image(patch, false))
         {
-            if s.globe
-                .strokes
-                .iter()
-                .any(|stroke| stroke.city.is_some() && patch.intersects(stroke))
+            if (1..16).contains(&map.city_mix)
+                || s.globe
+                    .strokes
+                    .iter()
+                    .any(|stroke| stroke.city.is_some() && patch.intersects(stroke))
             {
                 mixed = true;
                 let mut cache = map.composites.borrow_mut();
                 let sources = [a, b].map(|(p, d)| (p, d.pixels.clone()));
                 if let Some(c) = cache.get(&patch).filter(|c| {
-                    c.strokes == s.globe.strokes
+                    c.mix == map.city_mix
+                        && c.strokes == s.globe.strokes
                         && c.sources
                             .iter()
                             .zip(&sources)
@@ -667,18 +757,23 @@ fn earth_mesh(
                         .map(|k| {
                             let u = ((k % 256) as f64 + 0.5) / 256.;
                             let v = ((k / 256) as f64 + 0.5) / 256.;
-                            let (parent, tile) = if painted(&s.globe, patch.at(u, v)) {
-                                a
-                            } else {
-                                b
+                            let weight = super::earth::mix_at(&globe, patch.at(u, v), map.city_mix);
+                            let sample = |(parent, tile): (_, &super::earth::Data)| {
+                                let [x, y] = patch.sub(parent, u, v);
+                                tile.pixels[(y * 256.) as usize * 256 + (x * 256.) as usize]
+                                    .to_le_bytes()
                             };
-                            let [x, y] = patch.sub(parent, u, v);
-                            tile.pixels[(y * 256.) as usize * 256 + (x * 256.) as usize]
+                            let [photo, city] = [b, a].map(sample);
+                            u32::from_le_bytes(std::array::from_fn(|i| {
+                                (photo[i] as f64 * (1. - weight) + city[i] as f64 * weight).round()
+                                    as u8
+                            }))
                         })
                         .collect();
                     cache.insert(
                         patch,
                         super::earth::Composite {
+                            mix: map.city_mix,
                             strokes: s.globe.strokes.clone(),
                             sources,
                             pixels: texels.clone(),
@@ -701,11 +796,9 @@ fn earth_mesh(
                     let [tx, ty] = uv.map(|a| ((a * 256.) as usize).min(255));
                     let [r, g, b, _] = data.pixels[ty * 256 + tx].to_le_bytes();
                     V::new(r as f64, g as f64, b as f64)
-                } else if city {
-                    let [r, g, b, _] = map.theme[0].to_le_bytes();
-                    V::new(r as f64, g as f64, b as f64)
                 } else {
-                    rgb(0x859766)
+                    let c = patch.at(u, v);
+                    rgb(marble(c.latitude, c.longitude))
                 };
                 if s.globe.fog {
                     col = col.lerp(
@@ -734,6 +827,44 @@ fn earth_mesh(
                 }
             }
         }
+        if !faces.is_empty() {
+            let cols = columns.len();
+            let last = rows.len() - 1;
+            let edges = (0..cols)
+                .chain((1..=last).map(|r| r * cols + cols - 1))
+                .chain((0..cols - 1).rev().map(|c| last * cols + c))
+                .chain((0..last).rev().map(|r| r * cols));
+            let mut previous = None;
+            let depth =
+                (40_075_017. / f64::from(1u32 << patch.z) / side as f64 * 0.18).clamp(0.15, 8000.);
+            for index in edges {
+                let mut vert = points[index];
+                let p = V::from_array(vert.pos.map(f64::from)) * view.metres_per_unit;
+                vert.pos = ((p - (p - plan.frame.trans).normalize_or_zero() * depth)
+                    / view.metres_per_unit)
+                    .as_vec3()
+                    .to_array();
+                let b = index as u32;
+                let d = points.len() as u32;
+                points.push(vert);
+                if let Some((a, c)) = previous {
+                    faces.extend_from_slice(&[a, b, d, a, d, c, d, b, a, c, d, a]);
+                }
+                previous = Some((b, d));
+            }
+            if vertices
+                + points.len()
+                + if textured && (!shared || mixed) {
+                    9363
+                } else {
+                    0
+                }
+                > 299999
+                || indices + faces.len() > MAX_INDICES
+            {
+                break;
+            }
+        }
         if faces.is_empty() {
             continue;
         }
@@ -745,7 +876,7 @@ fn earth_mesh(
         {
             for l in &tile.labels {
                 let c = parent.at(l.at[0] as f64 / 256., l.at[1] as f64 / 256.);
-                if !painted(&s.globe, c) {
+                if !painted(&globe, c) {
                     continue;
                 }
                 let p = point(c);
@@ -843,7 +974,7 @@ fn earth_mesh(
                     };
                     let at = |[x, y]: [f32; 2]| parent.at(x as f64 / 256., y as f64 / 256.);
                     let c = at(*first);
-                    if !painted(&s.globe, c) {
+                    if !painted(&globe, c) {
                         continue;
                     }
                     let start = point(c);

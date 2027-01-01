@@ -839,7 +839,10 @@ impl Batch {
                 let mut flags = u32::from(instance.unlit);
                 let mut lights = 0xffffff00;
                 if !instance.texels.is_empty() {
-                    if instance.texels.len() != 256 * 256 || !instance.unlit || transparent {
+                    if !matches!(instance.texels.len(), 65536 | 524288)
+                        || !instance.unlit
+                        || transparent
+                    {
                         return false;
                     }
                     flags |= lince_world::gpu::object_flags::SURFACE_MAP;
@@ -856,7 +859,12 @@ impl Batch {
                         let data: &mut [u32] =
                             bytemuck::cast_slice_mut(&mut self.vertices[start..]);
                         data[..instance.texels.len()].copy_from_slice(&instance.texels);
-                        lights = (start * 7) as u32;
+                        lights = (start * 7) as u32
+                            | if instance.texels.len() == 524288 {
+                                1 << 31
+                            } else {
+                                0
+                            };
                         self.texel_offsets.insert(key, lights);
                     }
                 }

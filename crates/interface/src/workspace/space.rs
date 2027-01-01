@@ -264,7 +264,11 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 stage,
                 item,
                 raw: RefCell::new(raw.clone()),
-                earth: RefCell::new(earth::Map::default()),
+                earth: RefCell::new({
+                    let mut map = earth::Map::default();
+                    map.set_online(true);
+                    map
+                }),
                 brush: Cell::new(None),
                 doors: Default::default(),
                 rig: Default::default(),

@@ -1,5 +1,7 @@
 # Earth sample tiles
 
+The offline globe uses the July 2004 [Blue Marble Next Generation mosaic with topography and bathymetry](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/) from NASA Earth Observatory. The JPEG is identical to the [browser prototype's asset](../../../../institute/facade/SOURCES.md).
+
 These offline XYZ samples come from the existing [Park Facade collection](../../../../institute/facade/SOURCES.md). The WebP and gzip payloads have been extracted without re-encoding. Longitude and latitude use WGS 84. Data uses Web Mercator tiles.
 
 | Prefix | Tileset | Content and attribution |

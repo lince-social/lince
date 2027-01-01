@@ -996,14 +996,21 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
     let g = h.data.borrow().globe.clone();
     let info = h.earth.borrow();
     let row = look::row(w, panel, 5.);
-    for (name, city) in [("Terrain", false), ("City", true)] {
-        let label = if city == g.city {
+    for (name, automatic, city) in [
+        ("Adaptive", true, false),
+        ("Terrain", false, false),
+        ("City", false, true),
+    ] {
+        let label = if automatic == g.automatic && (automatic || city == g.city) {
             format!("✓ {name}")
         } else {
             name.into()
         };
         button(w, row, &label, h, move |h, w| {
-            h.edit(w, |s| s.globe.city = city);
+            h.edit(w, |s| {
+                s.globe.automatic = automatic;
+                s.globe.city = city;
+            });
             w.set_always(h.menu, Menu::Layers);
         });
     }
@@ -1180,15 +1187,9 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         h.goto(w, 51.1789, -1.8262, 4., Travel::Walk)
     });
     button(w, row, "Porto Alegre", h, |h, w| {
-        if !h.data.borrow().globe.city {
-            h.edit(w, |s| s.globe.city = true);
-        }
-        h.goto(w, -30.047, -51.17429, 2400., Travel::Orbit)
+        h.goto(w, -30.04740, -51.17429, 2400., Travel::Orbit)
     });
     button(w, row, "Alps", h, |h, w| {
-        if !h.earth.borrow().online && h.data.borrow().globe.city {
-            h.edit(w, |s| s.globe.city = false);
-        }
         h.goto(w, 45.9765, 7.65825, 6000., Travel::Orbit)
     });
     let row = look::row(w, panel, 4.);

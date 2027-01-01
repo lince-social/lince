@@ -16,6 +16,8 @@ Extension @scale "lince.workspace" {
             ]
             globe {
                 floor_origin [51.1789 -1.8262]
+                automatic true
+                detail 18
                 city false
                 dioramas [38]
                 entrances [

@@ -335,11 +335,12 @@ fn fs_atom(in: AtomOut) -> Surface {
 }
 
 fn map_colour(in: WorldOut, start: u32) -> vec4<f32> {
-    let p = clamp(in.uv * 256.0 - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(255.0));
+    let size = select(vec2<u32>(256u), vec2<u32>(1024u,512u), (start & 0x80000000u) != 0u);
+    let p = clamp(in.uv * vec2<f32>(size) - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(size) - vec2<f32>(1.0));
     let a = vec2<u32>(p);
-    let b = min(a + vec2<u32>(1u), vec2<u32>(255u));
-    let r = start + a.y * 256u;
-    let s = start + b.y * 256u;
+    let b = min(a + vec2<u32>(1u), size - vec2<u32>(1u));
+    let r = (start & 0x7fffffffu) + a.y * size.x;
+    let s = (start & 0x7fffffffu) + b.y * size.x;
     let f = fract(p);
     let lo = mix(unpack_srgb8(vertices[r+a.x]), unpack_srgb8(vertices[r+b.x]), f.x);
     let hi = mix(unpack_srgb8(vertices[s+a.x]), unpack_srgb8(vertices[s+b.x]), f.x);

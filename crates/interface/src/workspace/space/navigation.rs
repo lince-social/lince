@@ -258,19 +258,22 @@ pub fn on_grid(s: &Space, v: &View, direction: V) -> Option<(usize, V)> {
 }
 
 pub fn zoom(s: &Space, v: &mut View, factor: f64) {
-    if factor < 1. {
-        let front = s
-            .nodes
-            .iter()
-            .zip(camera(s, v))
-            .filter_map(|(n, f)| hit(n, &f, -V::Z))
-            .min_by(f64::total_cmp);
-        if let Some(d) = front
-            && d < v.distance * 0.46
-        {
-            v.offset = (eye(v) - rotation(v).rotate(V::Z) * d).to_array();
-            v.distance = d;
-        }
+    if let Some(body) = s.nodes.get(v.node)
+        && body.form == Form::Body
+        && body.land.is_empty()
+        && V::from_array(v.offset).length() < 1e-6
+    {
+        let dir = rotation(v).rotate(V::Z);
+        let surface = 0.5
+            / dir
+                .mul_elem(V::new(
+                    1. / body.size[0],
+                    1. / body.size[1],
+                    1. / body.size[2],
+                ))
+                .length();
+        v.distance = surface + ((v.distance - surface) * factor).max(0.01);
+        return;
     }
     v.distance = (v.distance * factor).clamp(1e-10, 1e31);
 }

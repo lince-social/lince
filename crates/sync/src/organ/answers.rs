@@ -1124,7 +1124,7 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
     for contact in rows(asks, "contacts") {
         let name = contact["name"].as_str().unwrap_or("Organ");
         let choice = &contact["choice"];
-        line(w, out, &format!("Contact search with {name}"));
+        line(w, out, &format!("Search with {name}"));
         if contact["retired"] == true {
             gated(
                 p,
@@ -1177,7 +1177,7 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
             line(
                 w,
                 out,
-                "Queries wait for a verified contact endpoint and reachability.",
+                "Queries wait for a verified Organ endpoint and reachability.",
             );
         }
         if asks["enabled"] == true
@@ -1284,7 +1284,7 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
         p,
         w,
         out,
-        "Clear finished local contact-query history",
+        "Clear finished local Organ query history",
         action(json!({"command":"clear-asks"})),
         vec![],
         Some(
@@ -1298,7 +1298,7 @@ fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
     line(
         w,
         out,
-        "Gossip means passing along public announcements. Your device and each contact must opt in separately. It keeps the author's signature and expiry; it does not share private threads or profile images.",
+        "Gossip means passing along public announcements. Your device and each Organ must opt in separately. It keeps the author's signature and expiry; it does not share private threads or profile images.",
     );
     gated(
         p,
@@ -1308,7 +1308,7 @@ fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
         action(json!({"command":"configure-gossip","enabled":g["enabled"]})),
         vec![field(
             "/request/enabled",
-            "Allow contact gossip on this device",
+            "Allow Organ gossip on this device",
             boolean(),
             g["enabled"].clone(),
         )],
@@ -1343,14 +1343,14 @@ fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
                 contact["name"].as_str().unwrap_or("Organ"),
                 contact["endpoint"]
                     .as_str()
-                    .unwrap_or("Set and verify this Organ's endpoint in contact settings first")
+                    .unwrap_or("Set and verify this Organ's endpoint in Connection first")
             ),
         );
         if contact["unreachable"] == true {
             line(
                 w,
                 out,
-                "This contact is marked unreachable; forwarding waits for reachability.",
+                "Forwarding will resume when this Organ is reachable.",
             );
         }
         let choice = &contact["choice"];
@@ -1365,7 +1365,7 @@ fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
                 ),
                 vec![],
                 Some(
-                    "Clear this blocked or removed contact's retained consent? Sharing is already paused.",
+                    "Clear this blocked or removed Organ's retained consent? Sharing is already paused.",
                 ),
                 can_edit,
             );
@@ -1375,7 +1375,7 @@ fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
             p,
             w,
             out,
-            "Save separate contact gossip consent",
+            "Save separate Organ gossip consent",
             action(json!({"command":"set-gossip-contact","choice":choice})),
             vec![
                 field(
@@ -1775,9 +1775,9 @@ fn private_requests(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, requests: &[
                         w,
                         out,
                         if verification["contact_present"] == true {
-                            "Mutual consent and known contact are retained. Private replication remains separately controlled in contact settings."
+                            "Mutual consent and Organ pairing are retained. Private replication remains separately controlled in Connection."
                         } else {
-                            "Mutual consent is retained; this device is waiting for a verified known contact."
+                            "Mutual consent is retained; this device is waiting for a verified Organ."
                         },
                     );
                 } else if reveal["local_connect"] == true {
@@ -1793,11 +1793,11 @@ fn private_requests(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, requests: &[
                         p,
                         w,
                         out,
-                        "Connect as known contacts",
+                        "Connect Organs",
                         action(json!({"command":"connect-participant","conversation":root})),
                         vec![],
                         Some(
-                            "Connect to this verified Organ? Both people must consent. This creates a contact with private-data replication disabled and keeps this conversation's history.",
+                            "Connect to this verified Organ? Both people must consent. Pairing keeps this conversation and leaves private sync off.",
                         ),
                         can_edit && verification["can_connect"] == true,
                     );

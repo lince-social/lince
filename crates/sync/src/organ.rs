@@ -86,7 +86,7 @@ fn operation(payload: &Value) -> Option<(&'static str, &'static str)> {
         ("social", Some("open-request")) => {
             Some(("Open discovery request", "open a discovery request"))
         }
-        ("add-known-organ", _) => Some(("Add reviewed contact", "pair a contact")),
+        ("add-known-organ", _) => Some(("Pair reviewed Organ", "pair a contact")),
         ("roster-status", _) => Some(("Inspect devices", "inspect the devices")),
         ("mailbox-outbound", _) => Some(("Inspect outgoing mail", "inspect the mail")),
         _ => None,

@@ -100,7 +100,7 @@ async fn allowed(cell: &CellRuntime, payload: &Value) -> Result<(), String> {
                     .map_err(strerr)?
                     .is_some()
             {
-                return Err("Use local settings or contact settings for this Organ".into());
+                return Err("Use local settings or Connection for this Organ".into());
             }
             if payload["action"] == "edit-record-text"
                 && ["head", "body"]
@@ -108,6 +108,21 @@ async fn allowed(cell: &CellRuntime, payload: &Value) -> Result<(), String> {
                     .any(|key| payload[*key].as_str().is_none_or(|s| s.trim().is_empty()))
             {
                 return Err("Enter a name and address for this Organ".into());
+            }
+            Ok(())
+        }
+        "forget-organ-contact" => {
+            let uid = payload["target"].as_str().ok_or("Choose an Organ")?;
+            let current = store::organs::contact(&cell.store.pool, uid)
+                .await
+                .map_err(strerr)?
+                .ok_or("Organ is no longer paired")?;
+            let expected = &payload["expected_contact"];
+            if expected["head"] != current.head
+                || expected["node_id"].as_str() != current.node_id.as_deref()
+                || expected["trust"] != current.trust
+            {
+                return Err("This Organ changed. Review the connection again.".into());
             }
             Ok(())
         }
@@ -399,6 +414,7 @@ pub(super) async fn execute(
             allowed(cell, &payload).await?;
             if let Some(fields) = payload.as_object_mut() {
                 fields.remove("expected_address");
+                fields.remove("expected_contact");
             }
             if set_extension {
                 let chosen = payload["fds"]["path"].as_str().unwrap_or("").to_owned();

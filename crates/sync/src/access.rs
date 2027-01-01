@@ -37,6 +37,7 @@ type OpenProfile = Rc<dyn Fn(&mut W, &str, bool, bool)>;
 #[derive(Clone, Copy)]
 pub struct RoleNav {
     pub search: Signal<String>,
+    permission_query:Signal<String>,
     pub create: Signal<bool>,
     selected: Signal<Option<String>>,
     tab: Signal<usize>,
@@ -46,6 +47,7 @@ impl RoleNav {
     pub fn new(w: &mut W) -> Self {
         Self {
             search: w.signal(String::new()),
+            permission_query:w.signal(String::new()),
             create: w.signal(false),
             selected: w.signal(None),
             tab: w.signal(0),
@@ -53,6 +55,7 @@ impl RoleNav {
     }
     pub fn reset(self, w: &mut W) {
         w.set(self.search, String::new());
+        w.set(self.permission_query,String::new());
         w.set(self.create, false);
         w.set(self.selected, None);
         w.set(self.tab, 0);
@@ -802,7 +805,7 @@ fn assignments(w: &mut W, parent: Node, row: &Value, all: &[Value], open: OpenPr
     }
 }
 
-fn permission_list(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, all: &[Value]) {
+fn permission_list(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, all: &[Value],search:Signal<String>) {
     let Some(catalog) = all
         .iter()
         .find(|e| e["kind"] == "permission_catalog" && !rows(e, "keys").is_empty())
@@ -822,6 +825,7 @@ fn permission_list(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, all: &[V
         15.,
         look::MUTED,
     );
+    let initial=w.peek(search).unwrap_or_default();
     let query = look::input(
         w,
         head,
@@ -830,7 +834,7 @@ fn permission_list(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, all: &[V
             .pad(look::INPUT_PAD)
             .w(Sizing::Fill(1.)),
         look::tr_text("Search permissions"),
-        "",
+        &initial,
         256,
     );
     look::label(
@@ -850,8 +854,13 @@ fn permission_list(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, all: &[V
     }
     let list = look::column(w, parent, 4.);
     let p = p.clone();
+    w.effect(move |w| {
+        if let Some((text,_))=w.field_value(query) {
+           w.set(search,text.to_string());
+        }
+    });
     w.effect(move |w|{
-        let q=w.field_value(query).map_or_else(String::new,|(s,_)|s.trim().to_lowercase());
+        let q=w.get(search).trim().to_lowercase();
         let busy=w.get(p.busy);
         w.untrack(|w|{
             let mut groups=std::collections::BTreeMap::<&str,Vec<&str>>::new();
@@ -978,7 +987,7 @@ fn role(
             let all = w.get(catalog);
             w.untrack(|w| {
                 if tab == 0 {
-                    permission_list(&panel, w, parent, &entry, &all)
+                    permission_list(&panel, w, parent, &entry, &all,nav.permission_query)
                 } else {
                     assignments(w, parent, &entry, &all, open.clone())
                 }
@@ -1285,6 +1294,59 @@ fn grants(p: &Rc<Panel>, w: &mut W, parent: Node, policy: Node) {
 mod tests {
     use super::*;
     use crate::organ::testing::double;
+
+    #[test]
+    fn grant_search_and_policy_edits_survive_updates_and_withheld_permissions_show_no_switches() {
+        let saved=Rc::new(Cell::new(None));
+        let keep=saved.clone();
+        let mut d=double(move |w,item,root|{
+            let p=Panel::new(w,item,Page::Access);
+            let nav=RoleNav::new(w);
+            let catalog=w.signal(Rc::new(Vec::new()));
+            let ready=w.signal(true);
+            let reload=w.signal(0);
+            build(&p,w,root,catalog,ready,reload,nav,Rc::new(|_,_,_,_|{}));
+            keep.set(Some((nav,catalog)));
+        });
+        let (nav,catalog)=saved.get().unwrap();
+        let role=json!({"kind":"role","id":"1","name":"Writer","create":true,"update":true,"assign":true,"permissions":["record:read"],"revision":1});
+        let rights=json!({"kind":"permission_catalog","keys":["record:read","record:update"],"assignable":["record:read"]});
+        d.w().set(catalog,Rc::new(vec![role.clone(),rights.clone()]));
+        d.pump();
+        assert_eq!(d.w().peek(nav.selected).unwrap().as_deref(),Some("1"));
+        let search=d.find(Role::TextInput,"Search permissions").unwrap();
+        d.w().set_field_text(search,"update");
+        d.pump();
+        assert!(d.find(Role::CheckBox,"record:read").is_none());
+        let disabled=d.find(Role::CheckBox,"record:update").unwrap();
+        assert!(d.c.w.rows.semantics[&disabled].disabled);
+        d.click(Role::Button,"Record policy").unwrap();
+        let policy=d.find(Role::TextInput,"Policy").unwrap();
+        let text=r#"{"read":{"all":[]},"grants":[]}"#;
+        d.w().set_field_text(policy,text);
+        d.pump();
+        d.w().set(nav.search,"different".into());
+        d.pump();
+        assert_eq!(d.c.w.field_text(policy),Some(text));
+        d.click(Role::Button,"Permissions").unwrap();
+        let search=d.find(Role::TextInput,"Search permissions").unwrap();
+        assert_eq!(d.c.w.field_text(search),Some("update"));
+        d.click(Role::Button,"Record policy").unwrap();
+        let mut revised=role.clone();
+        revised["revision"]=2.into();
+        d.w().set(catalog,Rc::new(vec![revised,rights]));
+        d.pump();
+        let policy=d.find(Role::TextInput,"Policy").unwrap();
+        assert_eq!(d.c.w.field_text(policy),Some(text));
+        d.click(Role::Button,"Permissions").unwrap();
+        d.w().set(catalog,Rc::new(vec![role]));
+        d.pump();
+        assert!(d.find(Role::CheckBox,"record:update").is_none());
+        assert!(d.find(Role::TextInput,"Search permissions").is_none());
+        nav.new_role(d.w());
+        d.pump();
+        assert!(d.find(Role::Button,"Create Role").is_some());
+    }
 
     #[test]
     fn the_editors_show_the_old_standing_permissions_and_grants() {

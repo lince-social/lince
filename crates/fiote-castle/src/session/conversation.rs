@@ -502,8 +502,9 @@ fn menu(
                 .w(Sizing::Fill(1.))
                 .h(Sizing::Fill(1.))
                 .pad(4.)
+                .gap(4.)
                 .clip(),
-            Visual::NONE,
+            popover_look(),
         );
         let p = panel.clone();
         let (c, field) = (close.clone(), title);
@@ -682,13 +683,11 @@ fn menu_height(w: &World, item: ItemId, lines: usize) -> f32 {
     let (font, pad) = (theme.font(), theme.padding());
     let line = (look::BODY * font * look::LINE_HEIGHT + 2. * look::BUTTON_PAD[1] * pad)
         .max(look::BUTTON_MIN_H);
-    line * lines as f32 + 2. * 4. * pad + 2.
+    line * lines as f32 + (8. + 4. * lines.saturating_sub(1) as f32) * pad + 2.
 }
 
 fn menu_line(w: &mut World, col: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = plain(w, col, s, f);
-    w.set_layout(n, look::button_layout().w(Sizing::Fill(1.)));
-    n
+    option_button(w,col,s,f)
 }
 
 fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, under: PopoverAnchor) {

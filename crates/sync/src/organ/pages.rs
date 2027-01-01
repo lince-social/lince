@@ -80,7 +80,7 @@ fn qr_png(code: &str) -> Result<(u32, Vec<u8>), String> {
 pub(super) fn contact_settings(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     let uid = string(row, "uid").to_owned();
     let c = &row["contact"];
-    section(w, parent, "Contact settings");
+    section(w, parent, "Connection");
     form(
         p,
         w,
@@ -137,17 +137,6 @@ pub(super) fn contact_settings(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Val
             None,
         );
     }
-    form(
-        p,
-        w,
-        parent,
-        "Forget contact",
-        json!({"action":"forget-organ-contact","target":uid}),
-        vec![],
-        Some(
-            "Forget this Organ locally? Their original Record will not be deleted on their Organ.",
-        ),
-    );
 }
 
 pub(super) fn access(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {

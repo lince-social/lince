@@ -741,6 +741,13 @@ fn named(name: &str, fields: Value) -> Value {
         json!({(name):fields})
     }
 }
+fn option_button(w:&mut World,parent:NodeIdx,label:&str,select:impl Fn(&mut World)+'static)->NodeIdx{
+    let option=plain(w,parent,label,select);
+    w.set_layout(option,look::button_layout().w(Sizing::Fill(1.)));
+    look::menu_option(w,option,true);
+    option
+}
+
 fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let n = w.label(
         parent,

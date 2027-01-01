@@ -213,6 +213,7 @@ fn actor_row(p: &Rc<Panel>, w: &mut World, root: NodeIdx, id: &str, name: &str, 
     }
     look::paragraph(w, row, look::BODY, look::INK, name);
     p.actor_link(w, row, id, name, fiote);
+    look::hover_visual(w,row,Visual::NONE,Visual{fill:look::HOVER,radius:look::RADIUS,..Visual::NONE});
 }
 
 pub(super) fn actor_menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {

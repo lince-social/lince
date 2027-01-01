@@ -251,6 +251,7 @@ pub async fn pending_introductions(pool: &SqlitePool) -> Result<Vec<Contact>, St
 }
 
 pub async fn forget_contact(pool: &SqlitePool, organ_uid: &str) -> Result<(), StoreError> {
+    let mut transaction = pool.begin().await?;
     for child in [
         "DELETE FROM fact_concept WHERE fact_uid IN (SELECT uid FROM fact WHERE record_uid = ?)",
         "DELETE FROM fact_concept_event WHERE fact_uid IN (SELECT uid FROM fact WHERE record_uid = ?)",
@@ -265,8 +266,9 @@ pub async fn forget_contact(pool: &SqlitePool, organ_uid: &str) -> Result<(), St
         "DELETE FROM organ_contact WHERE record_uid = ?",
         "DELETE FROM record WHERE uid = ?",
     ] {
-        query(child).bind(organ_uid).execute(pool).await?;
+        query(child).bind(organ_uid).execute(&mut *transaction).await?;
     }
+    transaction.commit().await?;
     Ok(())
 }
 

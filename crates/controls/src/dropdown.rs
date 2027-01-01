@@ -451,7 +451,7 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
             .w(Sizing::Fill(1.0))
             .h(Sizing::Fill(1.0))
             .pad(FRAME_PAD),
-        look::floating_visual(),
+        Visual{fill:look::POPOVER,..look::floating_visual()},
     );
     look::block_input(w, frame);
     if all.len() > LONG_MENU {

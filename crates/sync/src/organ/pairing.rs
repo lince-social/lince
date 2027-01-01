@@ -60,7 +60,7 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node, show: Signal<Opt
                     }
                     w.set(status, format!("Added {}", label.trim()).into());
                 }
-                forms::line(w, root, &format!("Contact added · {uid}"));
+                forms::line(w, root, &format!("Organ paired · {uid}"));
             });
         }
     });

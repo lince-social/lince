@@ -230,6 +230,7 @@ async fn a_fiote_can_start_with_a_direct_role_and_rejects_an_outdated_selection(
         instructions: String::new(),
         initial_role: Some((role, revision)),
     };
+    assert!(request(revision).requires_operator());
     assert!(host.handle(request(revision + 1)).await.is_err());
     let created = host.handle(request(revision)).await.unwrap();
     let (direct, _) = store::person_roles::grants(pool, &created.record)

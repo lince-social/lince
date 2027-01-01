@@ -232,19 +232,19 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             look::tr_text("New thread"),
             [245., 200.],
             move |w, root, close| {
-                let menu = look::column(w, root, look::FOCUS_PAD);
+                let menu=w.node(root,NodeKind::Scroll,look::column_layout().h(Sizing::Fill(1.)).scroll_y().gap(4.).pad(6.),popover_look());
                 let done = close.clone();
-                plain(w, menu, "Rename", move |w| {
+                option_button(w, menu, "Rename", move |w| {
                     done(w);
                     w.focus_field(title_field);
                 });
                 let (p, done) = (panel.clone(), close.clone());
-                plain(w, menu, "Thread defaults", move |w| {
+                option_button(w, menu, "Thread defaults", move |w| {
                     done(w);
                     p.open_page(w, Page::Settings(Section::Threads));
                 });
                 let (p, done) = (panel.clone(), close.clone());
-                plain(w, menu, "Configure Fiotes", move |w| {
+                option_button(w, menu, "Configure Fiotes", move |w| {
                     done(w);
                     p.open_page(w, Page::Settings(Section::Fiotes));
                 });

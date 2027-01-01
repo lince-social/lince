@@ -637,19 +637,19 @@ fn open(
                             }
                             if state(s, &thread) == "Working" {
                                 let (q, id, c) = (p.clone(), thread.clone(), close.clone());
-                                plain(w, col, "Stop reply", move |w| {
+                                option_button(w, col, "Stop reply", move |w| {
                                     c(w);
                                     q.call(w, "Stop", json!({"thread":id}));
                                 });
                             }
                             let (q, c) = (p.clone(), close.clone());
-                            plain(w, col, "Thread details", move |w| {
+                            option_button(w, col, "Thread details", move |w| {
                                 c(w);
                                 q.open_page(w, Page::Details);
                             });
                             if !active(s).is_empty() {
                                 let (q, c, id) = (p.clone(), close.clone(), active(s).to_owned());
-                                plain(w, col, "Canvas and tool settings", move |w| {
+                                option_button(w, col, "Canvas and tool settings", move |w| {
                                     c(w);
                                     settings::open_fiote(&q, w, &id);
                                 });
@@ -697,7 +697,7 @@ fn choices(
                     close.clone(),
                     option["id"].clone(),
                 );
-                plain(w, body, &label, move |w| {
+                option_button(w, body, &label, move |w| {
                     c(w);
                     q.call(
                         w,
@@ -785,7 +785,7 @@ fn branches(
         &format!("{} · {}", request.current, request.directory),
     );
     let copy = request.current.clone();
-    plain(w, body, "Copy branch name", move |w| w.copy_text(&copy));
+    option_button(w, body, "Copy branch name", move |w| w.copy_text(&copy));
     let listing = w.run(
         Some(p.item),
         None,

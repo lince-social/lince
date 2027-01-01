@@ -798,7 +798,11 @@ pub(crate) fn paint_choice(
     over: bool,
     active: bool,
 ) {
-    let fill = choice_fill(chosen, over);
+    let fill = match (chosen,over) {
+        (true,_)=>PRESSED,
+        (false,true)=>OPTION_HOVER,
+        _=>OPTION,
+    };
     let theme = w.theme_of(w.rows.item[row as usize]);
     let ink = theme.readable_text_on(INK, if fill == 0 { SURFACE } else { fill });
     w.set_visual(
@@ -807,7 +811,7 @@ pub(crate) fn paint_choice(
             fill,
             radius: RADIUS,
             border: LINE,
-            border_colour: if active { ink } else { 0 },
+            border_colour: if active { ink } else if chosen||over {PRESSED}else{OPTION_HOVER},
             shadow: None,
         },
     );

@@ -306,6 +306,8 @@ pub(super) fn details(
                     }
                     if contact {
                         pages::contact_settings(p, w, body, row);
+                        let id=uid.clone();
+                        button(w,body,"Forget Organ…",move |w|nav.open(w,Route::Remove(id.clone())));
                     } else if !local {
                         address::editor(p, w, body, row, snap, &drafts);
                     }
@@ -423,15 +425,11 @@ fn card(
     }
     look::make_button(w, tile, Some(name.into()), open);
     w.set_navigates(tile, true);
-    look::hover_visual(
-        w,
-        tile,
-        look::control_visual(),
-        Visual {
-            fill: look::HOVER_TINT,
-            ..look::button_visual()
-        },
-    );
+    let over=look::hover_group(w,tile);
+    w.effect(move |w|{
+        let fill=if w.get(over){look::HOVER}else{look::CONTROL_FILL};
+        w.set_visual(tile,Visual{fill,..look::control_visual()});
+    });
     (tile, top)
 }
 
@@ -476,6 +474,7 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
             .filter(|r| {
                 let key = string(r, "node_id");
                 !key.is_empty()
+                    && r["known"] != true
                     && seen.insert(key)
                     && !organs.iter().any(|o| o["contact"]["node_id"] == key)
             })
@@ -646,13 +645,14 @@ pub(super) fn remove(
         return;
     };
     let name = string(row, "head");
-    note(
-        w,
-        body,
-        &format!("Remove {name} from this Cell? Data on the other Organ is preserved."),
-    );
+    let message=if row["contact"].is_object(){
+        format!("Forget {name}? This removes its local Organ Record, pairing, settings and queued deliveries. The other Organ keeps its data.")
+    }else{
+        format!("Delete the saved address for {name}? This only removes the local Record.")
+    };
+    note(w,body,&message);
     let request = if row["contact"].is_object() {
-        json!({"action":"forget-organ-contact","target":uid})
+        json!({"action":"forget-organ-contact","target":uid,"expected_contact":{"head":row["head"],"node_id":row["contact"]["node_id"],"trust":row["contact"]["trust"]}})
     } else {
         json!({"action":"delete-record","target":uid,"expected_address":{"head":row["head"],"body":row["body"]}})
     };

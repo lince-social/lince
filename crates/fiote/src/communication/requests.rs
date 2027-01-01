@@ -44,7 +44,7 @@ pub fn arguments() -> &'static Value {
             "AssistantContinue" => AssistantContinue {conversation:assistant::Conversation, request:assistant::EntryRequest},
             "AssistantInspect" => AssistantInspect {request_id:String},
             "Delete" => Delete {record:String},
-            "Create" => Create {head:String,instructions:String},
+            "Create" => Create {head:String,instructions:String,initial_role:Option<(i64,i64)>},
             "InspectThread" => InspectThread {thread:String},
             "Behavior" => Behavior {record:String, prompt_parent:Option<String>, run_assigned:bool},
             "WorkingDirectory" => WorkingDirectory {record:String, directory:PathBuf},

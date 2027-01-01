@@ -287,6 +287,7 @@ impl Request {
         matches!(
             self,
             Self::Behavior { .. }
+                | Self::Create { initial_role: Some(_), .. }
                 | Self::ContextSettings { .. }
                 | Self::ProjectAccess { .. }
                 | Self::WorkingDirectory { .. }

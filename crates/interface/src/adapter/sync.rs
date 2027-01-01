@@ -708,7 +708,142 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn organ_registration_is_address_only_and_round_trips_through_the_overview() {
+    async fn xeno_follows_role_ids_permissions_and_revisions_after_each_write() {
+        let cell = test_cell().await;
+        let role = act(
+            &cell,
+            Action::CreateRole {
+                name: "Editors".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let id = role["created"].as_str().unwrap().to_owned();
+        let find = |snapshot: Value| {
+            snapshot
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["kind"] == "role" && r["id"] == id)
+                .cloned()
+        };
+        let initial = snapshot(&cell, Page::Access, false).await.unwrap();
+        let catalog = initial
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["kind"] == "permission_catalog")
+            .unwrap();
+        assert_eq!(catalog["local"], true);
+        assert!(
+            catalog["assignable"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|key| key == "record:read")
+        );
+        let row = find(initial).unwrap();
+        assert!(row["assign"] == true && row["delete"] == true && row["update"] == true);
+        act(
+            &cell,
+            Action::GrantPermission {
+                role: "Editors".into(),
+                permission: "record:read".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let row = find(snapshot(&cell, Page::Access, false).await.unwrap()).unwrap();
+        assert!(
+            row["permissions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|key| key == "record:read")
+        );
+        let role = id.parse().unwrap();
+        act(
+            &cell,
+            Action::RenameRole {
+                role,
+                name: "Review".into(),
+                expected_revision: row["revision"].as_i64().unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+        let renamed = find(snapshot(&cell, Page::Access, false).await.unwrap()).unwrap();
+        assert_eq!(renamed["name"], "Review");
+        assert!(
+            act(
+                &cell,
+                Action::DeleteRole {
+                    role,
+                    expected_revision: row["revision"].as_i64().unwrap()
+                }
+            )
+            .await
+            .is_err()
+        );
+        act(
+            &cell,
+            Action::RevokePermission {
+                role: "Review".into(),
+                permission: "record:read".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let revoked = find(snapshot(&cell, Page::Access, false).await.unwrap()).unwrap();
+        assert!(
+            !revoked["permissions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|key| key == "record:read")
+        );
+        act(
+            &cell,
+            Action::DeleteRole {
+                role,
+                expected_revision: revoked["revision"].as_i64().unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(find(snapshot(&cell, Page::Access, false).await.unwrap()).is_none());
+    }
+
+    #[tokio::test]
+    async fn xeno_rechecks_a_paired_organ_before_removing_its_local_record() {
+        let cell = test_cell().await;
+        let pool = &cell.store.pool;
+        let sessions = Sessions::default();
+        let uid = nucleus::new_uid("r");
+        store::organs::add_contact(pool, &uid, None, "North", "https://north.example", 1)
+            .await
+            .unwrap();
+        let current = store::organs::contact(pool, &uid).await.unwrap().unwrap();
+        let forget = |head: &str| {
+            organ::execute(
+                &cell,
+                &sessions,
+                ui::organ::Command::Act(json!({
+                    "action":"forget-organ-contact","target":uid,
+                    "expected_contact":{"head":head,"node_id":current.node_id,"trust":current.trust}
+                })),
+                false,
+            )
+        };
+        assert!(forget("Old name").await.is_err());
+        assert!(store::organs::contact(pool, &uid).await.unwrap().is_some());
+        forget("North").await.unwrap();
+        assert!(store::organs::contact(pool, &uid).await.unwrap().is_none());
+        assert!(store::organs::local(pool).await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn xeno_registration_is_address_only_and_round_trips_through_the_overview() {
         let cell = test_cell().await;
         let sessions = Sessions::default();
         let run = |v| organ::execute(&cell, &sessions, ui::organ::Command::Act(v), false);

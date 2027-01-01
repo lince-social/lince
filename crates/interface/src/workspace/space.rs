@@ -9,6 +9,8 @@ pub(crate) use journey::pin_key;
 mod navigation;
 mod objects;
 mod portal;
+mod preferences;
+pub(super) use preferences::Choices;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -113,6 +115,9 @@ struct Surface {
     brush: Cell<Option<earth::Tool>>,
     profile: Cell<nucleus::canvas::declaration::space::BrushProfile>,
     radius: Cell<f64>,
+    display: Cell<Option<preferences::Display>>,
+    authored: Cell<preferences::Display>,
+    previews: Cell<bool>,
     alignment: Cell<lince_wire::scale::SurfaceAlignment>,
     doors: portal::Doors,
     islands: RefCell<std::collections::BTreeMap<usize, objects::Island>>,
@@ -232,7 +237,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 old.refresh(w);
             }
             if *old.raw.borrow() != *raw
-                && let Ok(s) = Space::decode(raw)
+                && let Ok(mut s) = Space::decode(raw)
             {
                 old.stop();
                 *old.raw.borrow_mut() = raw.clone();
@@ -248,6 +253,10 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 );
                 old.seek.set(true);
                 *old.camera.borrow_mut() = view;
+                old.authored.set(preferences::Display::read(&s.globe));
+                if let Some(personal) = old.display.get() {
+                    personal.apply(&mut s.globe);
+                }
                 old.update_islands(&s);
                 *old.data.borrow_mut() = s;
                 w.set(old.menu, Menu::None);
@@ -255,7 +264,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
             }
             continue;
         }
-        let Ok(data) = Space::decode(raw) else {
+        let Ok(mut data) = Space::decode(raw) else {
             continue;
         };
         let Some(item) = w.alloc_item() else {
@@ -269,6 +278,11 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
             }
             return;
         };
+        let authored = preferences::Display::read(&data.globe);
+        let choices = ws.earth_choices;
+        if let Some(choices) = choices {
+            choices.display.apply(&mut data.globe);
+        }
         let view = data
             .camera
             .clone()
@@ -301,7 +315,10 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 brush: Cell::new(None),
                 profile: Cell::default(),
                 radius: Cell::new(0.),
-                alignment: Cell::default(),
+                display: Cell::new(choices.map(|c| c.display)),
+                authored: Cell::new(authored),
+                previews: Cell::new(choices.is_none_or(|c| c.previews)),
+                alignment: Cell::new(choices.map(Choices::alignment).unwrap_or_default()),
                 doors: Default::default(),
                 islands: RefCell::default(),
                 visiting: w.signal(None),
@@ -316,8 +333,8 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 generation: w.signal(0),
                 motion: Cell::new(0),
                 moving: Cell::new(false),
-                speed: Cell::new(1.),
-                sensitivity: Cell::new(1.),
+                speed: Cell::new(choices.map_or(1., |c| c.speed)),
+                sensitivity: Cell::new(choices.map_or(1., |c| c.sensitivity)),
                 flat: Cell::new(false),
                 perspective: RefCell::new(None),
                 observers: RefCell::default(),
@@ -448,6 +465,7 @@ impl Surface {
     fn edit(&self, w: &mut World, change: impl FnOnce(&mut Space)) {
         self.stop();
         let mut next = self.data.borrow().clone();
+        self.authored.get().apply(&mut next.globe);
         change(&mut next);
         if let Err(e) = next.validate() {
             w.set(self.message, e);
@@ -476,9 +494,20 @@ impl Surface {
             ws.space = Some(raw.clone());
         }
         *self.raw.borrow_mut() = raw;
+        self.authored.set(preferences::Display::read(&next.globe));
+        if let Some(personal) = self.display.get() {
+            personal.apply(&mut next.globe);
+        }
         self.update_islands(&next);
         *self.data.borrow_mut() = next;
-        self.constrain();
+        if !self.flat.get() {
+            let before = self.camera.borrow().clone();
+            self.constrain();
+            if (navigation::eye(&before) - navigation::eye(&self.camera.borrow())).length() > 0.0001
+            {
+                self.seek.set(true);
+            }
+        }
         self.remember();
         self.refresh(w);
         w.set(self.message, "Saved in this workspace".into());
@@ -506,6 +535,33 @@ impl Surface {
         self.placing.set(None);
         w.set(self.menu, Menu::None);
         w.set(self.message, String::new());
+        if self.flat.get() {
+            let data = self.data.borrow();
+            if let Some(g) = ground::Ground::at(&data, &view)
+                && !data.diorama(view.node)
+            {
+                let [lat, lon, alt] = g.at;
+                let [x, y, _] = frame::pose(&data, &view, 1.).position;
+                let span = 200.
+                    * (alt - self.height(lat, lon)).max(6.)
+                    * (view.fov.to_radians() * 0.5).tan();
+                let [width, height] = w.item_size(self.item);
+                let wide = span * f64::from(width / height.max(1.));
+                w.camera(
+                    self.item,
+                    lince_wire::screen::CameraOp::Frame {
+                        rect: [x - wide * 0.5, y - span * 0.5, wide, span],
+                        margin: 0.,
+                        max_zoom: 1000.,
+                    },
+                );
+                *self.perspective.borrow_mut() = Some(view);
+            } else if let Some(sh) = w.ext::<Shared>() {
+                *self.perspective.borrow_mut() = Some(view);
+                super::set_spatial(w, &sh, &self.adder, self.stage, true);
+            }
+            return;
+        }
         self.seek.set(true);
         if w.ext::<Shared>()
             .is_some_and(|sh| sh.components.model().settings_now(w).reduced_motion)
@@ -550,6 +606,13 @@ impl Surface {
     }
 
     fn zoom(self: &Rc<Self>, w: &mut World, factor: f64) {
+        if self.flat.get() {
+            w.camera(
+                self.item,
+                lince_wire::screen::CameraOp::Zoom(factor.recip()),
+            );
+            return;
+        }
         self.change(w, |v| {
             if v.travel != Travel::Orbit {
                 self.orbit(v);

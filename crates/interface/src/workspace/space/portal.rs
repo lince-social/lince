@@ -449,7 +449,8 @@ impl Surface {
             let mut window = None;
             let area =
                 e.width * e.height / (4. * half * half * aspect * distance.powi(2)).max(0.001);
-            if e.depth > 0
+            if self.previews.get()
+                && e.depth > 0
                 && distance <= e.reveal
                 && (e.organ.is_empty()
                     || primary && self.doors.approved.borrow().as_ref() == Some(e))

@@ -359,6 +359,7 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                 button(w, row, label, h, move |h, w| {
                     h.sensitivity
                         .set((h.sensitivity.get() * step).clamp(0.25, 3.));
+                    h.save_choices(w);
                     h.refresh(w);
                     w.set_always(h.menu, Menu::Navigate)
                 });
@@ -380,6 +381,7 @@ fn menu(w: &mut World, area: NodeIdx, host: &Rc<Surface>, kind: Menu) {
                 };
                 button(w, row, &label, h, move |h, w| {
                     h.alignment.set(mode);
+                    h.save_choices(w);
                     h.refresh(w);
                     w.set_always(h.menu, Menu::Navigate);
                 });
@@ -831,6 +833,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             } else if let Some(previous) = c.perspective.borrow_mut().take() {
                 *c.camera.borrow_mut() = previous;
                 c.seek.set(true);
+                c.remember();
             }
         }
         w.fill(
@@ -1093,7 +1096,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             name.into()
         };
         button(w, row, &label, h, move |h, w| {
-            h.edit(w, |s| {
+            h.prefer(w, |s| {
                 s.globe.automatic = automatic;
                 s.globe.city = city;
             });
@@ -1113,12 +1116,15 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             name.into()
         };
         button(w, row, &label, h, move |h, w| {
-            h.edit(w, |s| match i {
-                0 => s.globe.relief = !on,
-                1 => s.globe.labels = !on,
-                2 => s.globe.fog = !on,
-                _ => s.globe.symbols = !on,
-            });
+            if i == 0 {
+                h.edit(w, |s| s.globe.relief = !on);
+            } else {
+                h.prefer(w, |s| match i {
+                    1 => s.globe.labels = !on,
+                    2 => s.globe.fog = !on,
+                    _ => s.globe.symbols = !on,
+                });
+            }
             w.set_always(h.menu, Menu::Layers);
         });
     }
@@ -1133,7 +1139,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         },
         h,
         move |h, w| {
-            h.edit(w, |s| {
+            h.prefer(w, |s| {
                 s.globe.tagged_heights = !s.globe.tagged_heights;
                 if s.globe.tagged_heights {
                     s.globe.buildings = true;
@@ -1152,7 +1158,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             &format!("{} {title}", if enabled { "✓" } else { "○" }),
             h,
             move |h, w| {
-                h.edit(w, |s| {
+                h.prefer(w, |s| {
                     if building {
                         s.globe.buildings = !enabled
                     } else {
@@ -1187,14 +1193,14 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         ("100 km", 100000),
     ] {
         button(w, row, title, h, move |h, w| {
-            h.edit(w, |s| s.globe.range = range);
+            h.prefer(w, |s| s.globe.range = range);
             w.set_always(h.menu, Menu::Layers);
         });
     }
     let row = look::row(w, panel, 4.);
     for (title, detail) in [("Coarse", 10), ("Local", 14), ("Street", 18)] {
         button(w, row, title, h, move |h, w| {
-            h.edit(w, |s| s.globe.detail = detail);
+            h.prefer(w, |s| s.globe.detail = detail);
             w.set_always(h.menu, Menu::Layers);
         });
     }
@@ -1407,7 +1413,14 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
     let row = look::row(w, panel, 4.);
     let lat = look::input(w, row, Layout::default().w(Fixed(88.)), "Latitude", "", 18);
     let lon = look::input(w, row, Layout::default().w(Fixed(88.)), "Longitude", "", 18);
-    let height = look::input(w, row, Layout::default().w(Fixed(92.)), "Clearance m", "", 14);
+    let height = look::input(
+        w,
+        row,
+        Layout::default().w(Fixed(92.)),
+        "Clearance m",
+        "",
+        14,
+    );
     button(w, row, "Go", h, move |h, w| {
         let coord = |n| {
             w.field_text(n)
@@ -1420,12 +1433,23 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             && a.abs() <= 90.
             && b.abs() <= 180.
         {
-            if w.field_text(height).is_none_or(|text| text.trim().is_empty()) {
+            if w.field_text(height)
+                .is_none_or(|text| text.trim().is_empty())
+            {
                 h.goto(w, a, b, 1800., Travel::Orbit);
             } else if let Some(z) = coord(height).filter(|z| (1.68..=100_000_000.).contains(z)) {
-                h.goto(w, a, b, z, if z == 1.68 { Travel::Walk } else { Travel::Fly });
+                h.goto(
+                    w,
+                    a,
+                    b,
+                    z,
+                    if z == 1.68 { Travel::Walk } else { Travel::Fly },
+                );
             } else {
-                w.set(h.message, "Clearance must be 1.68–100,000,000 metres. Leave it empty for orbit.".into());
+                w.set(
+                    h.message,
+                    "Clearance must be 1.68–100,000,000 metres. Leave it empty for orbit.".into(),
+                );
             }
         } else {
             w.set(h.message, "Enter a valid latitude and longitude".into());
@@ -1442,6 +1466,8 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
     for (name, k) in [("−", 0.5), ("+", 2.)] {
         button(w, row, name, h, move |h, w| {
             h.sensitivity.set((h.sensitivity.get() * k).clamp(0.25, 3.));
+            h.save_choices(w);
+            h.refresh(w);
             w.set_always(h.menu, Menu::Layers);
         });
     }
@@ -1451,6 +1477,25 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
     use lince_sync::{field, value};
     let s = h.data.borrow();
     let doors = &s.globe.entrances;
+    button(
+        w,
+        panel,
+        if h.previews.get() {
+            "Hide doorway previews"
+        } else {
+            "Show doorway previews"
+        },
+        h,
+        move |h, w| {
+            h.previews.set(!h.previews.get());
+            if !h.previews.get() {
+                h.doors.clear();
+            }
+            h.save_choices(w);
+            h.refresh(w);
+            w.set_always(h.menu, Menu::Portals(i));
+        },
+    );
     let row = look::row(w, panel, 4.);
     button(w, row, "Previous", h, move |h, w| {
         w.set(h.menu, Menu::Portals(i.saturating_sub(1)))

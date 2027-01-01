@@ -177,7 +177,9 @@ impl Surface {
             if self.flat.get() {
                 return;
             }
-            self.speed.set(p.speed);
+            if self.speed.replace(p.speed) != p.speed {
+                self.save_choices(w);
+            }
             apply(&self.data.borrow(), &mut next, p);
         } else {
             if !self.flat.get() {

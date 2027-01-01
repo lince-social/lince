@@ -133,7 +133,7 @@ impl Surface {
     ) {
         if let Some(v) = self.destination(lat, lon, distance, travel) {
             self.fly(w, v);
-            if travel == Travel::Fly {
+            if travel == Travel::Fly && !self.flat.get() {
                 self.arrival.set(Some([lat, lon, distance]));
             }
         }

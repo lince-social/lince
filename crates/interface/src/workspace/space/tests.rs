@@ -240,6 +240,13 @@ fn workspace_controls_interrupt_navigation_and_save_a_new_destination() {
     assert_eq!(Space::decode(&visitor).unwrap().camera, Some(active));
     assert_eq!(saved.destinations.last().unwrap().view, frozen);
     let sh = d.w().ext::<Shared>().unwrap();
+    surface.prefer(d.w(), |s| s.globe.fog = !saved.globe.fog);
+    surface.edit(d.w(), |s| s.markers = !s.markers);
+    assert_ne!(surface.data.borrow().globe.fog, saved.globe.fog);
+    assert_eq!(
+        Space::decode(&surface.raw.borrow()).unwrap().globe.fog,
+        saved.globe.fog
+    );
     d.click(Role::Button, "Earth settings").unwrap();
     d.click(Role::Button, "Edit").unwrap();
     let mut scene = saved.clone();

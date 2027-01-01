@@ -2,7 +2,7 @@ case scale_portal
 tags workspace scale
 output 1600x1000
 timeout 180
-patience 16
+patience 45
 data "scale-portal-workspace"
 
 edit on
@@ -30,14 +30,14 @@ wait for label "Spatial position" value "*Fly*"
 click button "Layers"
 click button "Porto Alegre"
 wait for label "Spatial position" value "*Earth*Orbit*"
-wait for label "Map coverage" value "City · z*"
-sleep 2
+wait for label "Map coverage" value "City · z15"
+settle 0.8
 snapshot "porto-alegre"
 hover button "Show controls"
 click button "Layers"
 click button "Terrain"
 click button "Close"
-wait for label "Map coverage" value "Terrain · z12"
-sleep 1.5
+wait for label "Map coverage" value "Terrain · z12*"
+settle 0.8
 snapshot "porto-alegre-photo"
 tree

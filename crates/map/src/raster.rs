@@ -183,7 +183,8 @@ impl Frame {
             outlines: Vec::new(),
             stats: Counters::new(),
         };
-        frame.draw_tile(tile, crate::source::normalize(data)?, layers)?;
+        let stroke_scale = 2_f32.powi(i32::from(tile.z + detail) - 15).clamp(0.5, 8.);
+        frame.draw_tile(tile, crate::source::normalize(data)?, layers, stroke_scale)?;
         let pixels = frame
             .image
             .data()
@@ -247,13 +248,14 @@ impl Frame {
         self.image.encode_png().map_err(|e| e.to_string())
     }
     pub fn tile(&mut self, tile: Tile, bytes: bytes::Bytes) -> Result<(), String> {
-        self.draw_tile(tile, bytes, SurfaceLayers::default())
+        self.draw_tile(tile, bytes, SurfaceLayers::default(), 1.)
     }
     fn draw_tile(
         &mut self,
         tile: Tile,
         bytes: bytes::Bytes,
         layers: SurfaceLayers,
+        stroke_scale: f32,
     ) -> Result<(), String> {
         if bytes.is_empty() {
             return Ok(());
@@ -395,7 +397,11 @@ impl Frame {
                                     &path,
                                     &fill,
                                     &Stroke {
-                                        width: line,
+                                        width: if matches!(name, "streets" | "bridges") {
+                                            line * stroke_scale
+                                        } else {
+                                            line
+                                        },
                                         ..Default::default()
                                     },
                                     Transform::identity(),

@@ -511,6 +511,40 @@ impl Map {
         })
     }
 
+    fn progress(&self, plan: &Plan, globe: &Globe, wanted: &[Key]) -> String {
+        let city = painted(globe, plan.origin);
+        let layer = if city { "City" } else { "Terrain" };
+        let kind = if city {
+            Kind::City(self.style)
+        } else {
+            Kind::Photo
+        };
+        let zoom = plan.patches.iter().map(|p| p.z).max().unwrap_or(1);
+        let target = if city { zoom } else { zoom.min(12) };
+        let focus = Patch::containing(plan.origin, zoom).0;
+        let mut total = 0;
+        let mut complete = 0;
+        let mut missing = 0;
+        for k in wanted.iter().filter(|k| k.0 == kind && k.1.z == target) {
+            total += 1;
+            if self.cache.contains_key(k) {
+                complete += 1;
+            } else if self.misses.contains_key(k) {
+                missing += 1;
+            }
+        }
+        if complete + missing < total {
+            return format!("{layer} · Refining z{target} · {complete}/{total}");
+        }
+        match self.image(focus, city) {
+            Some((p, _)) if p.z == target && missing == 0 => format!("{layer} · z{target}"),
+            Some((p, _)) if p.z == target => format!("{layer} · z{target} · partial"),
+            Some((p, _)) => format!("{layer} · z{} of z{target}", p.z),
+            None if missing > 0 => format!("{layer} · No local detail here"),
+            None => format!("{layer} · Loading"),
+        }
+    }
+
     fn demand(&mut self, plan: &Plan, globe: &Globe) -> Vec<Key> {
         let mut out = vec![];
         let mut seen = HashSet::new();
@@ -599,28 +633,7 @@ impl Surface {
         let Some(src) = w.ext::<Sources>() else {
             return;
         };
-        let city = painted(g, plan.origin);
-        let layer = if city { "City" } else { "Terrain" };
         let wanted = map.demand(plan, g);
-        let zoom = plan.patches.iter().map(|p| p.z).max().unwrap_or(1);
-        let focus = Patch::containing(plan.origin, zoom).0;
-        let target = if city { zoom } else { zoom.min(12) };
-        map.coverage = match map.image(focus, city) {
-            Some((p, _)) if p.z == target => format!("{layer} · z{target}"),
-            Some((p, _)) => format!("{layer} · z{} of z{target}", p.z),
-            None if map.misses.contains_key(&Key(
-                if city {
-                    Kind::City(map.style)
-                } else {
-                    Kind::Photo
-                },
-                focus.parent(target),
-            )) =>
-            {
-                format!("{layer} · No local detail here")
-            }
-            None => format!("{layer} · Loading"),
-        };
         let online = map.online;
         map.clock += 1;
         let generation = map.clock;
@@ -637,6 +650,7 @@ impl Surface {
         });
         map.misses
             .retain(|key, t| wanted.contains(key) && t.elapsed() < Duration::from_secs(30));
+        map.coverage = map.progress(plan, g, &wanted);
         if online && !map.misses.is_empty() && !map.retry {
             map.retry = true;
             let h = Rc::downgrade(self);
@@ -771,6 +785,55 @@ impl Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coverage_waits_for_neighbouring_tiles_and_distinguishes_missing_data() {
+        let mut space = super::super::tests::sample();
+        space.globe.city = true;
+        let v = space.camera.as_ref().unwrap();
+        let plan = Plan::new(&space, v, 1.6).unwrap();
+        let mut map = Map::default();
+        let wanted = map.demand(&plan, &space.globe);
+        let zoom = space.globe.detail;
+        let centre = Key(
+            Kind::City(map.style),
+            Patch::containing(plan.origin, zoom).0,
+        );
+        assert!(wanted.contains(&centre));
+        let image = || {
+            (
+                Data {
+                    pixels: Arc::default(),
+                    labels: vec![],
+                    outlines: vec![],
+                    heights: vec![],
+                },
+                0,
+            )
+        };
+        map.cache.insert(centre, image());
+        assert!(
+            map.progress(&plan, &space.globe, &wanted)
+                .contains("Refining")
+        );
+        for &key in &wanted {
+            if key != centre {
+                map.misses.insert(key, Instant::now());
+            }
+        }
+        assert!(
+            map.progress(&plan, &space.globe, &wanted)
+                .ends_with("partial")
+        );
+        map.misses.clear();
+        for &key in &wanted {
+            map.cache.insert(key, image());
+        }
+        assert_eq!(
+            map.progress(&plan, &space.globe, &wanted),
+            format!("City · z{zoom}")
+        );
+    }
 
     #[test]
     fn visible_detail_respects_display_density_the_layer_and_the_users_limit() {

@@ -34,7 +34,7 @@ snapshot "castle"
 click button "Workspaces"
 click button "New workspace"
 wait gone group "Fiote Castle"
-edit off
+wait for button "Show controls"
 wait gone group "Edit panel"
 
 camera 3000 0 zoom 0.58
@@ -43,6 +43,7 @@ place "Square"
 wait for group "Square" box 928 547 144 107 within 2
 edit on
 wait for group "Edit panel"
+wait for button "Save workspace now"
 wait rest
 drag group "Square" from 141 104 to 199 133 over 0.3
 wait for group "Square" box 928 547 202 136 within 2
@@ -59,6 +60,8 @@ snapshot "square"
 click button "Workspaces"
 click button "Graph"
 wait gone group "Square"
+wait for group "Edit panel"
+wait for button "New workspace"
 edit off
 wait gone group "Edit panel"
 wait rest

@@ -242,61 +242,72 @@ fn grouping(p: &Panel, w: &mut World, parent: NodeIdx) {
     let defaults = p.defaults;
     let anchor = Rc::new(Cell::new(parent));
     let toggle = anchor.clone();
-    let b = icon_plain(w, parent, Icon::Group, "Group threads", move |w| {
-        popover(
-            w,
-            toggle.get(),
-            "Group threads",
-            [228., 236.],
-            move |w, root, _| {
-                let body = w.node(
-                    root,
-                    NodeKind::Box,
-                    LayoutStyle::column()
-                        .w(Sizing::Fill(1.))
-                        .pad_xy(12., 10.)
-                        .gap(6.),
-                    popover_look(),
-                );
-                caption(w, body, "Group by");
-                w.effect(move |w| {
-                    let levels = groups(&w.get(defaults));
-                    w.untrack(|w| {
-                        for (i, name) in levels.iter().enumerate() {
-                            let mut next = levels.clone();
-                            next.remove(i);
-                            plain(w, body, &format!("{}. {name}  ×", i + 1), move |w| {
-                                settings::threads::set(w, defaults, "groups", json!(next))
-                            });
-                        }
-                        for name in DIMENSIONS {
-                            if levels.contains(&name) {
-                                continue;
+    let b = icon_plain(
+        w,
+        parent,
+        Icon::Group,
+        look::tr_text("Group threads"),
+        move |w| {
+            popover(
+                w,
+                toggle.get(),
+                look::tr_text("Group threads"),
+                [228., 236.],
+                move |w, root, _| {
+                    let body = w.node(
+                        root,
+                        NodeKind::Box,
+                        LayoutStyle::column()
+                            .w(Sizing::Fill(1.))
+                            .pad_xy(12., 10.)
+                            .gap(6.),
+                        popover_look(),
+                    );
+                    caption(w, body, look::tr_text("Group by"));
+                    w.effect(move |w| {
+                        let levels = groups(&w.get(defaults));
+                        w.untrack(|w| {
+                            for (i, name) in levels.iter().enumerate() {
+                                let mut next = levels.clone();
+                                next.remove(i);
+                                plain(
+                                    w,
+                                    body,
+                                    &format!("{}. {}  ×", i + 1, look::tr_text(name)),
+                                    move |w| {
+                                        settings::threads::set(w, defaults, "groups", json!(next))
+                                    },
+                                );
                             }
-                            if name == "Organ" && levels.contains(&"Actor") {
-                                caption(w, body, "Organ must precede Actor");
-                                continue;
+                            for name in DIMENSIONS {
+                                if levels.contains(&name) {
+                                    continue;
+                                }
+                                if name == "Organ" && levels.contains(&"Actor") {
+                                    caption(w, body, look::tr_text("Organ must precede Actor"));
+                                    continue;
+                                }
+                                let mut next = levels.clone();
+                                next.push(name);
+                                plain(w, body, &format!("+ {}", look::tr_text(name)), move |w| {
+                                    settings::threads::set(w, defaults, "groups", json!(next))
+                                });
                             }
-                            let mut next = levels.clone();
-                            next.push(name);
-                            plain(w, body, &format!("+ {name}"), move |w| {
-                                settings::threads::set(w, defaults, "groups", json!(next))
-                            });
-                        }
-                        if !levels.is_empty() {
-                            plain(w, body, "Clear grouping", move |w| {
-                                settings::threads::set(w, defaults, "groups", json!([]))
-                            });
-                        }
-                    })
-                });
-                body
-            },
-            None,
-        );
-    });
+                            if !levels.is_empty() {
+                                plain(w, body, look::tr_text("Clear grouping"), move |w| {
+                                    settings::threads::set(w, defaults, "groups", json!([]))
+                                });
+                            }
+                        })
+                    });
+                    body
+                },
+                None,
+            );
+        },
+    );
     anchor.set(b);
-    w.rows.handlers.entry(b).or_default().tooltip = Some("Group threads".into());
+    w.rows.handlers.entry(b).or_default().tooltip = Some(look::tr_text("Group threads").into());
 }
 
 fn related(rows: &[&Row]) -> Vec<Entry> {
@@ -1603,17 +1614,28 @@ pub(super) fn drawer_slot(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-pub(super) fn drawer_bar(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
-    let bar = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .pad_xy(8., 4.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    drawer_button(p, w, bar, name);
+pub(super) fn drawer_bar(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    narrow: Memo<bool>,
+) -> NodeIdx {
+    let layout = LayoutStyle::row()
+        .w(Sizing::Fill(1.))
+        .pad_xy(8., 4.)
+        .align(Align::Start, Align::Centre);
+    let empty = LayoutStyle::default().fixed(0., 0.).clip();
+    let bar = w.node(parent, NodeKind::Box, empty, Visual::NONE);
+    let panel = p.clone();
+    w.effect(move |w| {
+        let visible = w.read(narrow);
+        w.untrack(|w| {
+            w.set_layout(bar, if visible { layout } else { empty });
+            if visible {
+                drawer_button(&panel, w, bar, look::tr_text("Sections"));
+            }
+        });
+    });
     w.node(
         parent,
         NodeKind::Box,

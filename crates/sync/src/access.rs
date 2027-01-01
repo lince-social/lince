@@ -214,30 +214,38 @@ pub(super) fn organ_role(p: &Rc<Panel>, w: &mut W, parent: Node, uid: &str, all:
         .iter()
         .position(|(id, _)| Some(*id) == current)
         .map_or(0, |i| i + 1);
-    let mut names = vec![Arc::<str>::from("No default Role")];
+    let mut names = vec![Arc::<str>::from(look::tr_text("No default Role"))];
     names.extend(roles.iter().map(|(_, name)| name.clone()));
     let selected = w.signal(index);
-    look::label(w, parent, look::SECTION, look::INK, "Default Role");
+    look::label(
+        w,
+        parent,
+        look::SECTION,
+        look::INK,
+        look::tr_text("Default Role"),
+    );
     look::paragraph(
         w,
         parent,
         look::SMALL,
         look::MUTED,
-        "Applies to current and future Actors of this Organ. Direct Roles remain in place.",
+        look::tr_text(
+            "Applies to current and future Actors of this Organ. Direct Roles remain in place.",
+        ),
     );
     dropdown::dropdown(
         w,
         parent,
         DropdownDef {
             name: "Organ Role",
-            placeholder: "No default Role",
+            placeholder: look::tr_text("No default Role"),
         },
         move |_| names.clone(),
         move |w| Some(w.get(selected)),
         move |w, i| w.set(selected, i),
     );
     let (panel, organ) = (p.clone(), uid.to_owned());
-    button(w, parent, "Save default Role", move |w| {
+    button(w, parent, look::tr_text("Save default Role"), move |w| {
         let role = w
             .get(selected)
             .checked_sub(1)
@@ -337,7 +345,7 @@ pub(super) fn user(
         HEADING,
         look::INK,
         if create {
-            "New user"
+            look::tr_text("New user")
         } else if row["fiote"] == true {
             "Roles"
         } else {
@@ -497,6 +505,9 @@ pub(super) fn user(
             },
         );
     }
+    if create {
+        return;
+    }
     let record = caption_field(
         w,
         parent,
@@ -504,9 +515,6 @@ pub(super) fn user(
         "",
         128,
     );
-    if create {
-        return;
-    }
     let (panel, id, rev) = (
         p.clone(),
         uid.clone(),

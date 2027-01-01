@@ -545,7 +545,7 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                     Some(tile),
                     "…",
                     &format!("Options for {name}"),
-                    actions.clone(),
+                    actions.iter().map(|s| look::tr_text(*s)).collect(),
                     move |w, i| match actions[i] {
                         "Pin" | "Unpin" => {
                             let mut prefs = w.peek(nav.defaults).unwrap_or_default();
@@ -560,7 +560,7 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                 );
             }
             if shown == 0 && !data.is_null() {
-                note(w, saved, "No matching Organs");
+                note(w, saved, look::tr_text("No matching Organs"));
             }
             let filtered = others
                 .into_iter()
@@ -578,8 +578,9 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                 })
                 .collect::<Vec<_>>();
             let title = format!(
-                "{} Nearby · {}",
+                "{} {} · {}",
                 if expanded { "⌄" } else { "›" },
+                look::tr_text("Nearby"),
                 filtered.len()
             );
             button(w, nearby, &title, move |w| {
@@ -589,7 +590,7 @@ pub(super) fn organs(w: &mut W, root: Node, snap: Signal<Value>, nav: Nav) {
                 return;
             }
             if filtered.is_empty() {
-                note(w, nearby, "No nearby Cells found.");
+                note(w, nearby, look::tr_text("No nearby Cells found."));
                 button(w, nearby, "Proximity settings", move |w| {
                     nav.open(w, Route::Settings)
                 });

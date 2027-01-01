@@ -60,11 +60,15 @@ case "${1:-}" in
         run cargo test --locked -p engine --test multiple_roles --test auth_actions
         ;;
     xeno-native)
+        bash .github/actions/linux-build/ubuntu.sh mesa-vulkan-drivers
         cargo build --locked -p lince-interface --bin lince-interface
         mkdir -p target/xeno-walk
+        install -s -m755 "${CARGO_TARGET_DIR:-target}/debug/lince-interface" target/xeno-walk/lince
         run "${CARGO_TARGET_DIR:-target}/debug/lince-interface" drive --host headless \
             --pictures target/xeno-walk/frames --report target/xeno-walk/report.json \
-            crates/interface/cases/fiote-xeno.case
+            crates/interface/cases/fiote-xeno.case \
+            crates/interface/verification/design/organ-duplicate-names.case \
+            crates/interface/verification/design/organ-pt.case
         ;;
     xeno-profiles)
         run cargo test --locked -p lince-interface --lib -- \

@@ -437,13 +437,13 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                 }
                 Route::AddActor => {
                     if let Some(create) = actors.create.clone() {
-                        button(w, body, "New Fiote", move |w| {
+                        button(w, body, look::tr_text("New Fiote"), move |w| {
                             if !w.get(nav.local).is_empty() {
                                 create(w)
                             }
                         });
                     }
-                    button(w, body, "New user", move |w| {
+                    button(w, body, look::tr_text("New user"), move |w| {
                         if !w.get(nav.local).is_empty() {
                             nav.open(w, Route::NewUser)
                         }
@@ -467,7 +467,9 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                                 if let Some(profile) = &actors.profile {
                                     profile(w, body, uid, name, false)
                                 }
-                                pages::user_links(&panel, w, body, nav, uid);
+                                if row.is_none_or(|r| r["fiote"] != true) {
+                                    pages::user_links(&panel, w, body, nav, uid, actors.clone());
+                                }
                                 if let Some(row) = row {
                                     crate::access::user(&panel, w, body, Some(row), &all, None);
                                 } else {
@@ -498,7 +500,7 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                                 if let Some(build) = &hooks.fiotes {
                                     build(w, roster, &uid, local, &all)
                                 }
-                                section(w, roster, "Users");
+                                section(w, roster, look::tr_text("Users"));
                                 for row in all.iter().filter(|r| {
                                     r["kind"] == "user" && r["fiote"] != true && r["organ"] == uid
                                 }) {

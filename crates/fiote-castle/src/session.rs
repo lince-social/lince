@@ -1943,8 +1943,8 @@ impl Panel {
         if id.is_empty() || id == "automatic" {
             return;
         }
-        let agent = fiote
-            || self.data.borrow().as_ref().is_some_and(|s| {
+        let agent = self.settings.manages(w, id)
+            || self.data.borrow().as_ref().map_or(fiote, |s| {
                 array(&s.visible["fiotes"])
                     .iter()
                     .any(|f| text(f, "record") == id)
@@ -2580,11 +2580,7 @@ impl Panel {
                                 tokens: BTreeMap::new(),
                             })
                         });
-                        let page = if w.read(narrow) {
-                            sidebar::drawer_bar(&panel, w, body, "Sections")
-                        } else {
-                            body
-                        };
+                        let page = sidebar::drawer_bar(&panel, w, body, narrow);
                         settings::show(&panel, w, page, section, &shown);
                     }
                 });
@@ -2731,7 +2727,7 @@ fn xeno_keeps_a_draft_through_context_and_organ_navigation() {
         ),
         (
             SyncPage::Access,
-            json!([{"kind":"user","id":"a","name":"Ana","organ":"mine"},{"kind":"role","id":"1","name":"Owner"}]),
+            json!([{"kind":"user","id":"a","name":"Ana","organ":"mine"},{"kind":"user","id":"remote","name":"Rosa","organ":"away","fiote":true},{"kind":"role","id":"1","name":"Owner"}]),
         ),
     ] {
         let id = calls
@@ -2774,12 +2770,39 @@ fn xeno_keeps_a_draft_through_context_and_organ_navigation() {
     stage.pump();
     stage.click(Role::Button, "Outside").unwrap();
     assert!(stage.find(Role::Button, "Add Actor").is_none());
+    stage.click(Role::Button, "Open profile for Rosa").unwrap();
+    assert!(stage.find(Role::Button, "Save assigned Roles").is_some());
+    assert!(stage.find(Role::TextInput, "Password").is_none());
+    assert!(stage.find(Role::Button, "Add Actor").is_none());
     stage.click(Role::Button, "General").unwrap();
     stage.click(Role::Button, "Lince").unwrap();
     assert!(stage.find(Role::Button, "Open profile for Ana").is_some());
     stage.click(Role::Button, "Add Actor").unwrap();
     stage.click(Role::Button, "New user").unwrap();
-    assert!(stage.find(Role::TextInput, "Description").is_some());
+    let description = stage.find(Role::TextInput, "Description").unwrap();
+    stage.w().set_field_text(description, "Keep this profile");
+    for width in [360., 880.] {
+        stage.resize(1, [width, 660.]);
+        stage.pump();
+        assert_eq!(
+            stage.find(Role::Button, "Sections").is_some(),
+            width < NARROW
+        );
+        assert_eq!(stage.w().field_text(description), Some("Keep this profile"));
+    }
+    assert!(
+        stage
+            .find(
+                Role::TextInput,
+                "Record UID for effective authority preview"
+            )
+            .is_none()
+    );
+    stage.click(Role::Button, "General").unwrap();
+    stage.click(Role::Button, "Lince").unwrap();
+    stage.click(Role::Button, "Open profile for Ana").unwrap();
+    assert!(stage.find(Role::Button, "Trust and evidence").is_some());
+    assert!(stage.find(Role::Button, "Record and assertions").is_some());
     stage.click(Role::Button, "← New thread").unwrap();
     let input = stage.find(Role::TextInput, "Message").unwrap();
     assert_eq!(stage.w().field_text(input), Some("Keep my draft"));

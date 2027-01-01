@@ -98,6 +98,14 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn manages(&self, w: &World, id: &str) -> bool {
+        w.peek(self.list).flatten().is_some_and(|s| {
+            parts::array(&s.visible["fiotes"])
+                .iter()
+                .any(|f| text(f, "record") == id)
+        })
+    }
+
     pub(super) fn reset(&self, w: &mut World) {
         self.drafts.borrow_mut().clear();
         self.provider_action
@@ -209,7 +217,7 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
             let list = parts::section(w, root, "Fiotes");
             if local {
                 let p = agents.clone();
-                super::plain(w, list, "Manage Fiotes", move |w| {
+                super::plain(w, list, look::tr_text("Manage Fiotes"), move |w| {
                     w.set(p.settings.open, None);
                     p.open_page(w, Page::Settings(Section::Fiotes));
                 });
@@ -230,7 +238,7 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                     }
                     for (id, name) in &fiotes {
                         if shown.insert(id.clone()) {
-                            actor_row(&p, w, list, id, name, true);
+                            actor_row(&p, w, list, id, name, local);
                         }
                     }
                     for row in rows.iter().filter(|r| r.organ == organ) {
@@ -240,11 +248,11 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                             .find(|person| person.fiote() && person.id == row.actor)
                             && shown.insert(person.id.clone())
                         {
-                            actor_row(&p, w, list, &person.id, &person.name, true);
+                            actor_row(&p, w, list, &person.id, &person.name, local);
                         }
                     }
                     if shown.is_empty() {
-                        parts::note(w, list, "No visible Fiotes");
+                        parts::note(w, list, look::tr_text("No visible Fiotes"));
                     }
                 })
             });
@@ -311,7 +319,7 @@ fn actor_record(p: &Rc<Panel>, w: &mut World, root: NodeIdx, id: &str, fiote: bo
                 let total = data["total"].as_u64().unwrap_or_default() as usize;
                 w.untrack(|w| {
                     if rows.is_empty() {
-                        parts::note(w, list, "No visible threads");
+                        parts::note(w, list, look::tr_text("No visible threads"));
                     }
                     for row in rows {
                         let (p, source, thread) = (

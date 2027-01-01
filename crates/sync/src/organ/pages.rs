@@ -575,7 +575,14 @@ pub(super) fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     );
 }
 
-pub(super) fn user_links(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, uid: &str) {
+pub(super) fn user_links(
+    p: &Rc<Panel>,
+    w: &mut W,
+    root: Node,
+    nav: Nav,
+    uid: &str,
+    actors: Actors,
+) {
     let links = look::wrap_row(w, root);
     let (panel, id) = (p.clone(), uid.to_owned());
     button(w, links, "Record and assertions", move |w| {
@@ -605,18 +612,26 @@ pub(super) fn user_links(p: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, uid: &s
                 .filter(|r| rows(r, "parties").iter().any(|a| a["actor"] == id))
             {
                 found = true;
-                let parties = rows(transfer, "parties")
-                    .iter()
-                    .filter(|a| a["actor"] != id)
-                    .map(|a| string(a, "actor_head"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
                 let (target, p) = (string(transfer, "uid").to_owned(), panel.clone());
                 button(w, history, string(transfer, "head"), move |w| {
                     open_record(&p, w, &target)
                 });
+                for party in rows(transfer, "parties")
+                    .iter()
+                    .filter(|a| a["actor"] != id)
+                {
+                    let uid = string(party, "actor");
+                    let name = string(party, "actor_head");
+                    if !uid.is_empty()
+                        && !name.is_empty()
+                        && let Some(link) = &actors.profile
+                    {
+                        link(w, history, uid, name, true);
+                    } else if !name.is_empty() {
+                        line(w, history, name);
+                    }
+                }
                 let details = [
-                    parties.as_str(),
                     string(transfer, "created_at"),
                     string(transfer, "primary_status"),
                 ]

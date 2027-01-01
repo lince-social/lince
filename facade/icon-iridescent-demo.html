@@ -2338,6 +2338,8 @@
       const K_POLARIZATION = 22u;
       const K_SHADOW = 23u;
       const K_BLOOM = 24u;
+      const K_PAINTINESS = 25u;
+      const WAVE_COUNT = K_PAINTINESS + 1u;
       struct Dye {
         r: f32, g: f32, b: f32,
         dx: f32, dy: f32, phase: f32,
@@ -2373,7 +2375,7 @@
         wellY: f32,
         cellScale: f32,
         facetScale: f32,
-        waves: array<Wave, 25>,
+        waves: array<Wave, WAVE_COUNT>,
         dyes: array<Dye, 4>
       }
 
@@ -2459,7 +2461,7 @@
         let cellScale = scenes[tile].cellScale;
         let facetScale = scenes[tile].facetScale;
         var pigment: array<f32, 4>;
-        var weights: array<f32, 25>;
+        var weights: array<f32, WAVE_COUNT>;
         let z = sqrt(max(0, 1 - u * u - v * v));
         let depth = 1.11 - 0.2 * z;
         let axis = (u * ct + v * st) * depth;
@@ -2496,7 +2498,7 @@
         var slopeX = 0.0;
         var slopeY = 0.0;
         var pressure = 0.0;
-        for (var j = 0u; j < 25u; j++) {
+        for (var j = 0u; j < WAVE_COUNT; j++) {
           let w = scenes[tile].waves[j];
           let phaseX = w.kx * x + w.ky * y + w.phase;
           let envelope = w.sx * x + w.sy * y + w.bias + 0.51 * wind - 0.37 * tide;
@@ -2511,11 +2513,13 @@
           slopeY += w.ky * gradient;
         }
         let gain = 1 / (1 + 0.088 * pressure);
-        for (var j = 0u; j < 25u; j++) {
+        for (var j = 0u; j < WAVE_COUNT; j++) {
           weights[j] *= gain;
         }
         let mobility = (1 + 1.9 * (1 - transmission(weights[K_VISCOSITY]))) / (1 + 4.8 * drive(weights[K_VISCOSITY]));
-        let fine = transmission(weights[K_DETAIL]) * (0.5 + 0.5 * transmission(weights[K_DUST]));
+        let paint = tanh(3.2 * drive(weights[K_PAINTINESS]));
+        let texture = (0.23 + 0.77 * transmission(weights[K_PAINTINESS])) * (1 - 0.5 * paint);
+        let fine = transmission(weights[K_DETAIL]) * (0.5 + 0.5 * transmission(weights[K_DUST])) * texture;
         let roundness = transmission(weights[K_CELLS]) * transmission(weights[K_LOOPS]);
         let alignment = transmission(weights[K_CURVATURE]);
         let distortion = transmission(weights[K_REFRACTION]);
@@ -2531,11 +2535,11 @@
         let flare = drive(weights[K_INTENSITY]) * 5.4;
         let radius = 0.2 * transmission(weights[K_RADIUS]) + max(0, scenes[tile].waves[K_RADIUS].strength) * 0.82 + drive(weights[K_RADIUS]) * 0.67;
         let loops = drive(weights[K_LOOPS]) * 1.85 * transmission(weights[K_CELLS]);
-        let sparks = drive(weights[K_DUST]) * 2.5 * transmission(weights[K_INTENSITY]);
+        let sparks = drive(weights[K_DUST]) * 2.5 * transmission(weights[K_INTENSITY]) * texture;
         let twist = drive(weights[K_TWIST]) * curl * 9;
         let ribbons = drive(weights[K_RIBBONS]) * 1.65 * transmission(weights[K_FLUTING]);
         let eddy = drive(weights[K_TURBULENCE]) * 2.4 * mobility * swirl;
-        let detail = drive(weights[K_DETAIL]) * 2.1 * transmission(weights[K_DUST]);
+        let detail = drive(weights[K_DETAIL]) * 2.1 * transmission(weights[K_DUST]) * texture;
         let bend = drive(weights[K_CURVATURE]) * 2.5;
         let ripples = drive(weights[K_RIPPLES]) * 1.65 * roundness;
         let fluting = drive(weights[K_FLUTING]) * 1.9 * transmission(weights[K_FACETS]);
@@ -2588,6 +2592,49 @@
         let curlY = cloud(px * scale + 2.8 * turbulence * eddy, py * scale + 28);
         px += 0.15 * eddy * turbulence;
         py += 0.15 * eddy * curlY;
+        var drag = 0.0;
+        var relief = 0.0;
+        if (paint > 0) {
+          let along = gx * ca + gy * sa;
+          let across = gy * ca - gx * sa;
+          let turn = along + 0.12 * sin(3.8 * across + phase + 0.65 * h) + 0.07 * h;
+          let track = across + 0.13 * sin(3.9 * turn + phase + 0.94 * h) +
+            0.09 * noise(3.1 * turn + phase, 2.8 * across) + 0.075 * h;
+          let brushScale = 0.68 + 0.016 * ridges;
+          let bx = 4.9 * brushScale * turn;
+          let by = 9.8 * brushScale * track;
+          var deposit = 0.0;
+          for (var j = -1.0; j <= 1.0; j += 1.0) {
+            for (var i = -1.0; i <= 1.0; i += 1.0) {
+              let col = floor(bx) + i;
+              let row = floor(by) + j;
+              let index = bitcast<u32>(i32(col * 7 + row * 257)) & 65535u;
+              let slant = knots[noiseBase + index];
+              let colorLoad = knots[noiseBase + ((index + 1u) & 65535u)];
+              let cx = bx - col - 0.5;
+              let cy = by - row - 0.5;
+              let taper = 1.5 - max(abs(cx), abs(cy));
+              let dx = cx - 0.29 * knots[noiseBase + ((index + 2u) & 65535u)];
+              let dy = cy - 0.29 * knots[noiseBase + ((index + 3u) & 65535u)];
+              let run = dx + 0.31 * slant * dy;
+              let span = dy - 1.38 * slant * dx + 0.5 * colorLoad * dx * dx;
+              let tuft = noise(1.22 * run + col, 3 * span + 11 * row);
+              let hairline = 12 * span + 0.64 * tuft + 17 * row;
+              let bristle = noise(col + 1.87 * run, hairline);
+              let edge = noise(col + 1.87 * run, hairline - 0.51) - bristle;
+              let footprint = 0.85 * run * run + 1.28 * span * span;
+              let weight = taper * taper * exp(-17 * footprint + 2.3 * tuft + 1.6 * bristle);
+              deposit += weight;
+              drag += weight * (1.26 * colorLoad + 0.32 * tuft + 0.11 * bristle);
+              relief += weight * (0.87 * colorLoad + 0.75 * tuft + 1.05 * edge + 1.06 * span);
+            }
+          }
+          let strength = paint / max(deposit, 1e-25);
+          drag *= strength;
+          relief *= strength;
+          px += 0.12 * ca * drag;
+          py += 0.12 * sa * drag;
+        }
         let dx = px * ca + py * sa + offset;
         let dy = (py * ca - px * sa) * tilt;
         let dist = sqrt(dx * dx + dy * dy + 0.00001);
@@ -2605,6 +2652,7 @@
           (0.37 + 0.63 * alignment);
         let pressureLine = 0.31 * path + 0.52 * facing + 0.21 * ribbons * py + 0.11 * pulse * ripples;
         let coarse = (radialPull * height + foldPull * pressureLine) / (radialPull + foldPull) +
+          0.079 * drag +
           0.16 * h -
           0.37 * pocket +
           crystal * (0.84 * cutX + 0.46 * cutY - 0.62 * diagonal) +
@@ -2629,7 +2677,7 @@
         var polar = 0.0;
         for (var j = 0u; j < 4u; j++) {
           let dye = scenes[tile].dyes[j];
-          let affinity = px * dye.dx + py * dye.dy;
+          let affinity = px * dye.dx + py * dye.dy + 0.68 * drag * (ca * dye.dx + sa * dye.dy);
           let phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
           let resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + f32(j) * 1.5707963268);
           let balance = 1.45 * affinity +
@@ -2681,7 +2729,8 @@
         let terminator = 0.5 - 0.5 * tanh(3.1 * (gx * lc + gy * ls + 0.15 * z + 0.13 * facing));
         let absorption = 2.9 * terminator * weights[K_SHADOW] +
           1.4 * drive(weights[K_POLARIZATION]) * (1 - polarAxis * polarAxis);
-        let energy = 0.42 * glancing +
+        let energy = relief +
+          0.42 * glancing +
           0.44 * h +
           gloss * (0.43 + 0.78 * cos(3.2 * facing + film * 5)) +
           1.8 * glint +
@@ -3037,7 +3086,9 @@
             w.pass = 1 / (1 + 7 * max(0, -w.here));
           }
           const mobility = (1 + 1.9 * (1 - field.viscosity.pass)) / (1 + 4.8 * field.viscosity.drive);
-          const fine = field.detail.pass * (0.5 + 0.5 * field.dust.pass);
+          const paint = tanh(3.2 * field.paintiness.drive);
+          const texture = (0.23 + 0.77 * field.paintiness.pass) * (1 - 0.5 * paint);
+          const fine = field.detail.pass * (0.5 + 0.5 * field.dust.pass) * texture;
           const roundness = field.cells.pass * field.loops.pass;
           const align = field.curvature.pass;
           const distortion = field.refraction.pass;
@@ -3054,11 +3105,11 @@
             radius =
               0.2 * field.radius.pass + max(0, field.radius.strength) * 0.82 + field.radius.drive * 0.67,
             loops = field.loops.drive * 1.85 * field.cells.pass,
-            sparks = field.dust.drive * 2.5 * field.intensity.pass,
+            sparks = field.dust.drive * 2.5 * field.intensity.pass * texture,
             twist = field.twist.drive * curl * 9,
             ribbons = field.ribbons.drive * 1.65 * field.fluting.pass,
             eddy = field.turbulence.drive * 2.4 * mobility * swirl,
-            detail = field.detail.drive * 2.1 * field.dust.pass,
+            detail = field.detail.drive * 2.1 * field.dust.pass * texture,
             bend = field.curvature.drive * 2.5,
             ripples = field.ripples.drive * 1.65 * roundness,
             fluting = field.fluting.drive * 1.9 * field.facets.pass,
@@ -3113,6 +3164,52 @@
           const curlY = cloud(px * scale + 2.8 * turbulence * eddy, py * scale + 28);
           px += 0.15 * eddy * turbulence;
           py += 0.15 * eddy * curlY;
+          let drag = 0,
+            relief = 0;
+          if (paint > 0) {
+            const along = gx * ca + gy * sa;
+            const across = gy * ca - gx * sa;
+            const turn = along + 0.12 * sin(3.8 * across + phase + 0.65 * h) + 0.07 * h;
+            const track =
+              across +
+              0.13 * sin(3.9 * turn + phase + 0.94 * h) +
+              0.09 * noise(3.1 * turn + phase, 2.8 * across) +
+              0.075 * h;
+            const brushScale = 0.68 + 0.016 * ridges;
+            const bx = 4.9 * brushScale * turn;
+            const by = 9.8 * brushScale * track;
+            let deposit = 0;
+            for (let j = -1; j <= 1; j++) {
+              for (let i = -1; i <= 1; i++) {
+                const col = floor(bx) + i;
+                const row = floor(by) + j;
+                const index = (col * 7 + row * 257) & 65535;
+                const slant = knots[index];
+                const colorLoad = knots[(index + 1) & 65535];
+                const cx = bx - col - 0.5;
+                const cy = by - row - 0.5;
+                const taper = 1.5 - max(abs(cx), abs(cy));
+                const dx = cx - 0.29 * knots[(index + 2) & 65535];
+                const dy = cy - 0.29 * knots[(index + 3) & 65535];
+                const run = dx + 0.31 * slant * dy;
+                const span = dy - 1.38 * slant * dx + 0.5 * colorLoad * dx * dx;
+                const tuft = noise(1.22 * run + col, 3 * span + 11 * row);
+                const hairline = 12 * span + 0.64 * tuft + 17 * row;
+                const bristle = noise(col + 1.87 * run, hairline);
+                const edge = noise(col + 1.87 * run, hairline - 0.51) - bristle;
+                const footprint = 0.85 * run * run + 1.28 * span * span;
+                const weight = taper * taper * exp(-17 * footprint + 2.3 * tuft + 1.6 * bristle);
+                deposit += weight;
+                drag += weight * (1.26 * colorLoad + 0.32 * tuft + 0.11 * bristle);
+                relief += weight * (0.87 * colorLoad + 0.75 * tuft + 1.05 * edge + 1.06 * span);
+              }
+            }
+            const strength = paint / max(deposit, 1e-25);
+            drag *= strength;
+            relief *= strength;
+            px += 0.12 * ca * drag;
+            py += 0.12 * sa * drag;
+          }
           const dx = px * ca + py * sa + offset,
             dy = (py * ca - px * sa) * tilt;
           const distance = sqrt(dx * dx + dy * dy + 0.00001);
@@ -3133,6 +3230,7 @@
           const pressureLine = 0.31 * path + 0.52 * facing + 0.21 * ribbons * py + 0.11 * pulse * ripples;
           const coarse =
             (radialPull * height + foldPull * pressureLine) / (radialPull + foldPull) +
+            0.079 * drag +
             0.16 * h -
             0.37 * pocket +
             crystal * (0.84 * cutX + 0.46 * cutY - 0.62 * diagonal) +
@@ -3160,7 +3258,7 @@
             polar = 0;
           for (let j = 0; j < 4; j++) {
             const dye = dyes[j];
-            const affinity = px * dye.dx + py * dye.dy;
+            const affinity = px * dye.dx + py * dye.dy + 0.68 * drag * (ca * dye.dx + sa * dye.dy);
             const phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
             const resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + j * PI * 0.5);
             const balance =
@@ -3222,6 +3320,7 @@
             2.9 * terminator * field.shadow.here +
             1.4 * field.polarization.drive * (1 - polarAxis * polarAxis);
           const energy =
+            relief +
             0.42 * glancing +
             0.44 * h +
             gloss * (0.43 + 0.78 * cos(3.2 * facing + film * 5)) +
@@ -3469,6 +3568,13 @@
           24,
           "Spreads the light of a bright edge farther into the surrounding glass. Negative values cut the glow back to a thin edge.",
           1.05,
+        ],
+        [
+          "paintiness",
+          "Paintiness",
+          0,
+          "Drags colors and highlights into curved brushstrokes. Raise it to see individual bristle marks. Negative values smooth out the fine texture.",
+          1.12,
         ],
       ];
       const waveBands = controls.map(([key, , , , band]) => [key, band]);
@@ -4281,6 +4387,7 @@
             facets: { curvature: 38, fluting: 43, refraction: 53 },
             polarization: { ripples: 52, curvature: 58, gloss: 82 },
             shadow: { bloom: 37 },
+            paintiness: { turbulence: 46, curvature: 48, detail: 62, dispersion: 50 },
           };
           Object.assign(params, examples[key]);
           for (const weight of [minWeight, 0, maxWeight]) {

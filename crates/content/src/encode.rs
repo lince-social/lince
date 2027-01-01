@@ -579,7 +579,7 @@ fn emit_node(
     if own_box && w.pressed_button(n) {
         let scope = w.styles.scope_of(w.rows.item[i]);
         let tint = w.styles.intern_visual_in(scope, Visual {
-            fill: crate::theme::faded(crate::theme::colour(crate::theme::slot::ACCENT), 72),
+            fill: crate::theme::faded(crate::theme::colour(crate::theme::slot::PRESSED), 154),
             radius: w.styles.v_src(base).radius,
             ..Visual::NONE
         });

@@ -75,7 +75,7 @@ pub(super) fn dispatch(root: &Path, args: &[OsString]) -> Result<()> {
             println!("cargo xtask design serve <slug> [--port 6180]");
             println!("cargo xtask design check <slug>");
             println!(
-                "cargo xtask design tokens [--scheme Dark|Light|ComfyPink|Moss] [--theme path.json] [--kind Square|Text|EditableText|Record|TimeCastle] [--format css|json]"
+                "cargo xtask design tokens [--scheme Dark|Light|ComfyPink|Moss|CatppuccinMacchiato] [--theme path.json] [--kind Square|Text|EditableText|Record|TimeCastle] [--format css|json]"
             );
             Ok(())
         }

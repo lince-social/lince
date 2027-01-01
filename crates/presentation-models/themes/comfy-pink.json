@@ -47,7 +47,19 @@
     "MapRoad": "#9C6279",
     "MapBuilding": "#DBB7BE",
     "MapRoute": "#9F1354",
-    "MapLive": "#126049"
+    "MapLive": "#126049",
+    "Hover": "#F7E9EF",
+    "Selected": "#F1D8E3",
+    "ControlFill": "#FBF0F5",
+    "ControlEdge": "#B690A0",
+    "Divider": "#EEDBE3",
+    "Popover": "#F7E9EF",
+    "OptionFill": "#F1D8E3",
+    "OptionHover": "#E8CAD7",
+    "Pressed": "#DBBACA",
+    "Focus": "#B62261",
+    "Secondary": "#76514E",
+    "Success": "#366340"
   },
   "kinds": {
     "Text": { "SandBackground": "#00000000" },

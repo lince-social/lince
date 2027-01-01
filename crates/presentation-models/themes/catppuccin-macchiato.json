@@ -1,0 +1,80 @@
+{
+  "name": "Catppuccin Macchiato",
+  "scheme": "CatppuccinMacchiato",
+  "tokens": {
+    "Surface": "#24273A",
+    "Ink": "#CAD3F5",
+    "Accent": "#C6A0F6",
+    "Warning": "#EED49F",
+    "Error": "#ED8796",
+    "CanvasBackground": "#1E2030",
+    "CanvasGrid": "#363A4F",
+    "TableGrid": "#494D64",
+    "CanvasPattern": 100,
+    "SandBackground": "#24273A",
+    "SandBorder": "#5B6078",
+    "SandInk": "#CAD3F5",
+    "ClockTrack": "#494D64",
+    "ClockEvent": "#8BD5CA",
+    "ClockOverlap": "#C6A0F6",
+    "ClockPresent": "#F5A97F",
+    "ClockMuted": "#A5ADCB",
+    "ClockRangeWidth": 4,
+    "ClockLabelGap": 8,
+    "Connections": "#91D7E3",
+    "ConnectionFill": "#91D7E330",
+    "Width": 248,
+    "Height": 184,
+    "Roundness": 0,
+    "BorderWidth": 0,
+    "Spacing": 8,
+    "Padding": 8,
+    "FontSize": 16,
+    "IconSize": 24,
+    "IconPadding": 7,
+    "ControlRoundness": 4,
+    "ControlBorder": 1,
+    "PanelWidth": 420,
+    "CustomizationWidth": 720,
+    "TooltipWidth": 280,
+    "TooltipRoundness": 4,
+    "ControlsCornerColor": "#8087A2",
+    "ControlsCornerTransparency": 0,
+    "GridSpacing": 32,
+    "GridThickness": 1,
+    "MapWater": "#283F60",
+    "MapGreen": "#364F44",
+    "MapRoad": "#B8C0E0",
+    "MapBuilding": "#494D64",
+    "MapRoute": "#F5A97F",
+    "MapLive": "#8BD5CA",
+    "Hover": "#2D3045",
+    "Selected": "#363A4F",
+    "ControlFill": "#292C40",
+    "ControlEdge": "#5B6078",
+    "Divider": "#383B50",
+    "Popover": "#2D3045",
+    "OptionFill": "#363A4F",
+    "OptionHover": "#41445A",
+    "Pressed": "#494D64",
+    "Focus": "#B7BDF8",
+    "Secondary": "#B8C0E0",
+    "Success": "#A6DA95"
+  },
+  "kinds": {
+    "Text": {
+      "SandBackground": "#00000000"
+    },
+    "EditableText": {
+      "SandBackground": "#00000000"
+    },
+    "Record": {
+      "Width": 232,
+      "Height": 176
+    },
+    "TimeCastle": {
+      "Width": 420,
+      "Height": 420
+    }
+  }
+}

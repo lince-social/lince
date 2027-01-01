@@ -668,7 +668,7 @@ impl World {
             held_sig: None,
             focus_ring: Visual {
                 fill: 0,
-                border_colour: crate::theme::colour(crate::theme::slot::ACCENT),
+                border_colour: crate::theme::colour(crate::theme::slot::FOCUS),
                 border: 2.0,
                 radius: crate::theme::length(crate::theme::slot::CONTROL_ROUNDNESS),
                 shadow: None,

@@ -12,10 +12,17 @@ pub enum ColorScheme {
     Light,
     ComfyPink,
     Moss,
+    CatppuccinMacchiato,
 }
 
 impl ColorScheme {
-    pub const ALL: [Self; 4] = [Self::Dark, Self::Light, Self::ComfyPink, Self::Moss];
+    pub const ALL: [Self; 5] = [
+        Self::Dark,
+        Self::Light,
+        Self::ComfyPink,
+        Self::Moss,
+        Self::CatppuccinMacchiato,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -23,16 +30,22 @@ impl ColorScheme {
             Self::Light => "Lince Light",
             Self::ComfyPink => "Comfy Pink",
             Self::Moss => "Moss",
+            Self::CatppuccinMacchiato => "Catppuccin Macchiato",
         }
     }
 
     fn preset(self) -> Option<&'static ThemeSettings> {
         use std::sync::OnceLock;
         static PINK: OnceLock<ThemeSettings> = OnceLock::new();
+        static MACCHIATO: OnceLock<ThemeSettings> = OnceLock::new();
         static MOSS: OnceLock<ThemeSettings> = OnceLock::new();
         let (preset, source) = match self {
             Self::Dark | Self::Light => return None,
             Self::ComfyPink => (&PINK, include_str!("../themes/comfy-pink.json")),
+            Self::CatppuccinMacchiato => (
+                &MACCHIATO,
+                include_str!("../themes/catppuccin-macchiato.json"),
+            ),
             Self::Moss => (&MOSS, include_str!("../themes/moss.json")),
         };
         Some(preset.get_or_init(|| {
@@ -142,6 +155,18 @@ tokens! {
     MapBuilding, "Map footprints", Rgba([76,75,85,255]), Rgba([210,204,196,255]), None;
     MapRoute, "Map itinerary and stops", Rgba([245,185,74,255]), Rgba([122,45,181,255]), None;
     MapLive, "Map live location", Rgba([75,236,184,255]), Rgba([0,112,82,255]), None;
+    Hover, "Hover highlight", Rgba([30, 30, 33, 255]), Rgba([237, 240, 244, 255]), None;
+    Selected, "Current selection", Rgba([43, 43, 48, 255]), Rgba([222, 227, 235, 255]), None;
+    ControlFill, "Control background", Rgba([25, 25, 28, 255]), Rgba([241, 244, 248, 255]), None;
+    ControlEdge, "Control edge", Rgba([65, 65, 72, 255]), Rgba([169, 177, 191, 255]), None;
+    Divider, "Panel divider", Rgba([40, 40, 45, 255]), Rgba([224, 228, 234, 255]), None;
+    Popover, "Popover surface", Rgba([30, 30, 33, 255]), Rgba([237, 240, 244, 255]), None;
+    OptionFill, "Menu option", Rgba([43, 43, 48, 255]), Rgba([222, 227, 235, 255]), None;
+    OptionHover, "Menu hover and option edge", Rgba([56, 56, 63, 255]), Rgba([210, 216, 225, 255]), None;
+    Pressed, "Pressed control", Rgba([73, 73, 80, 255]), Rgba([192, 200, 212, 255]), None;
+    Focus, "Keyboard focus", Rgba([167, 175, 255, 255]), Rgba([69, 77, 164, 255]), None;
+    Secondary, "Secondary text", Rgba([182, 182, 190, 255]), Rgba([68, 72, 84, 255]), None;
+    Success, "Success", Rgba([145, 206, 174, 255]), Rgba([35, 114, 75, 255]), None;
 }
 
 impl Token {
@@ -154,7 +179,9 @@ impl Token {
         match scheme {
             ColorScheme::Dark => definition.dark,
             ColorScheme::Light => definition.light,
-            ColorScheme::ComfyPink | ColorScheme::Moss => scheme.preset().unwrap().global.0[&self],
+            ColorScheme::ComfyPink | ColorScheme::Moss | ColorScheme::CatppuccinMacchiato => {
+                scheme.preset().unwrap().global.0[&self]
+            }
         }
     }
 
@@ -276,6 +303,40 @@ impl ThemeSettings {
         }
         if let Some(value) = self.global.0.get(&token) {
             return (*value, "All Sands");
+        }
+        let weight = match token {
+            Token::ControlFill => 3,
+            Token::Hover | Token::Popover => 5,
+            Token::Divider => 9,
+            Token::Selected | Token::OptionFill => 11,
+            Token::OptionHover => 16,
+            Token::ControlEdge => 21,
+            Token::Pressed => 26,
+            Token::Secondary => 72,
+            _ => 0,
+        };
+        if weight != 0
+            && [Token::Surface, Token::Ink].iter().any(|key| {
+                self.global.0.contains_key(key)
+                    || overrides.0.contains_key(key)
+                    || kind
+                        .and_then(|k| self.kinds.get(&k))
+                        .is_some_and(|v| v.0.contains_key(key))
+            })
+        {
+            let (Rgba(base), Rgba(ink)) = (
+                self.resolve(Token::Surface, kind, overrides).0,
+                self.resolve(Token::Ink, kind, overrides).0,
+            ) else {
+                unreachable!()
+            };
+            return (
+                Rgba(std::array::from_fn(|i| {
+                    ((u32::from(base[i]) * (100 - weight) + u32::from(ink[i]) * weight + 50) / 100)
+                        as u8
+                })),
+                "Surface and ink",
+            );
         }
         if let Some(preset) = self.scheme.preset() {
             return (

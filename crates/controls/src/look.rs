@@ -14,18 +14,25 @@ pub use crate::theme::{faded, length, mixed, token};
 pub use lince_content::lang::{Token as Tr, tr, tr_text};
 
 pub const INK: u32 = token(Token::Ink);
-pub const MUTED: u32 = mixed(Token::Ink, Token::Surface, 2);
+pub const MUTED: u32 = token(Token::Secondary);
 pub const ACCENT: u32 = token(Token::Accent);
 pub const DANGER: u32 = token(Token::Error);
 pub const WARNING: u32 = token(Token::Warning);
 pub const PANEL: u32 = token(Token::Surface);
 pub const SURFACE: u32 = token(Token::Surface);
-pub const SELECTED: u32 = mixed(Token::Surface, Token::Ink, 3);
-pub const CONTROL_FILL: u32 = mixed(Token::SandBackground, Token::Ink, 1);
-pub const CONTROL_EDGE: u32 = mixed(Token::SandBackground, Token::Ink, 2);
+pub const HOVER: u32 = token(Token::Hover);
+pub const SELECTED: u32 = token(Token::Selected);
+pub const POPOVER: u32 = token(Token::Popover);
+pub const OPTION: u32 = token(Token::OptionFill);
+pub const OPTION_HOVER: u32 = token(Token::OptionHover);
+pub const PRESSED: u32 = token(Token::Pressed);
+pub const FOCUS: u32 = token(Token::Focus);
+pub const SUCCESS: u32 = token(Token::Success);
+pub const CONTROL_FILL: u32 = token(Token::ControlFill);
+pub const CONTROL_EDGE: u32 = token(Token::ControlEdge);
 pub const PRIMARY_FILL: u32 = mixed(Token::Surface, Token::Accent, 14);
 pub const BORDER: u32 = CONTROL_EDGE;
-pub const DIVIDER: u32 = mixed(Token::Surface, Token::Ink, 3);
+pub const DIVIDER: u32 = token(Token::Divider);
 pub const TRACK: u32 = token(Token::CanvasGrid);
 pub const TABLE: u32 = token(Token::TableGrid);
 pub const SAND_FILL: u32 = token(Token::SandBackground);
@@ -150,6 +157,96 @@ pub fn bind_button_selection(
             w.sem_dirty.insert(n);
         }
     });
+}
+
+pub fn field_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .pad_xy(4., 2.)
+            .gap(2.)
+            .align(Align::Start, Align::Centre),
+        field_visual(),
+    )
+}
+
+pub fn message_box(w: &mut World, parent: NodeIdx) -> (NodeIdx, NodeIdx) {
+    let container = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).pad(6.).gap(4.),
+        field_visual(),
+    );
+    let input = w.node(
+        container,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: Dir::Free,
+            ..LayoutStyle::default().w(Sizing::Fill(1.))
+        },
+        Visual::NONE,
+    );
+    let actions = row(w, container, 4.);
+    (input, actions)
+}
+
+pub fn field_action(w: &mut World, n: NodeIdx) {
+    hover_visual(
+        w,
+        n,
+        Visual::NONE,
+        Visual {
+            fill: SELECTED,
+            radius: RADIUS,
+            ..Visual::NONE
+        },
+    );
+}
+
+pub fn send_arrow(w: &mut World, b: NodeIdx, ready: impl Fn(&mut World) -> bool + 'static) {
+    field_action(w, b);
+    let ready = w.memo(ready);
+    w.effect(move |w| {
+        let on = w.read(ready);
+        w.untrack(|w| {
+            w.label(
+                b,
+                LayoutStyle::default(),
+                TextStyle {
+                    line_height: 1.,
+                    ..text(SECTION, if on { INK } else { MUTED })
+                },
+                "↑",
+            );
+            if let Some(sem) = w.rows.semantics.get_mut(&b) {
+                sem.disabled = !on;
+                w.sem_dirty.insert(b);
+            }
+        });
+    });
+}
+
+pub fn menu_option(w: &mut World, node: NodeIdx, border: bool) {
+    let rest = Visual {
+        fill: OPTION,
+        border: if border { LINE } else { 0. },
+        border_colour: OPTION_HOVER,
+        radius: RADIUS,
+        ..Visual::NONE
+    };
+    w.set_visual(node, rest);
+    hover_visual(
+        w,
+        node,
+        rest,
+        Visual {
+            fill: OPTION_HOVER,
+            border_colour: PRESSED,
+            ..rest
+        },
+    );
 }
 
 pub const fn field_visual() -> Visual {
@@ -576,7 +673,31 @@ pub fn make_button(
     );
 }
 
-pub const HOVER_TINT: u32 = faded(ACCENT, 36);
+pub const HOVER_TINT: u32 = HOVER;
+
+pub fn hover_group(w: &mut World, root: NodeIdx) -> lince_content::reactive::Signal<bool> {
+    fn bind(
+        w: &mut World,
+        n: NodeIdx,
+        hover: lince_content::reactive::Signal<bool>,
+        root: NodeIdx,
+    ) {
+        if n == root
+            || w.rows
+                .semantics
+                .get(&n)
+                .is_some_and(|s| s.role == Role::Button)
+        {
+            w.on_hover(n, move |w, _, over| w.set(hover, over));
+        }
+        for child in w.rows.children(n).collect::<Vec<_>>() {
+            bind(w, child, hover, root);
+        }
+    }
+    let hover = w.signal(false);
+    bind(w, root, hover, root);
+    hover
+}
 
 pub fn hover_visual(w: &mut World, n: NodeIdx, rest: Visual, hovered: Visual) {
     w.on_hover(n, move |w, n, on| {
@@ -599,7 +720,7 @@ pub fn flat_button(w: &mut World, n: NodeIdx, fill: u32) {
         n,
         rest,
         Visual {
-            fill: mixed(Token::Surface, Token::Accent, 5),
+            fill: HOVER,
             ..rest
         },
     );
@@ -614,13 +735,7 @@ pub fn flat_choice(w: &mut World, n: NodeIdx, selected: impl Fn(&mut World) -> b
         w.set_visual(
             n,
             Visual {
-                fill: if chosen {
-                    TINT
-                } else if over {
-                    SELECTED
-                } else {
-                    0
-                },
+                fill: choice_fill(chosen, over),
                 radius: RADIUS,
                 border: if chosen { EDGE } else { 0. },
                 border_colour: ACCENT,
@@ -638,9 +753,8 @@ pub fn flat_choice(w: &mut World, n: NodeIdx, selected: impl Fn(&mut World) -> b
 
 pub const fn choice_fill(chosen: bool, hovered: bool) -> u32 {
     match (chosen, hovered) {
-        (true, true) => mixed(Token::Surface, Token::Ink, 4),
-        (true, false) => SELECTED,
-        (false, true) => mixed(Token::Surface, Token::Ink, 1),
+        (true, _) => SELECTED,
+        (false, true) => HOVER,
         (false, false) => 0,
     }
 }

@@ -107,6 +107,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn interaction_states_move_away_from_the_surface_even_when_inverted() {
+        for scheme in ColorScheme::ALL {
+            let mut settings = ThemeSettings {
+                scheme,
+                ..Default::default()
+            };
+            for invert in [false, true] {
+                if invert {
+                    settings
+                        .global
+                        .set(Token::Surface, Token::Ink.default_value(scheme));
+                    settings
+                        .global
+                        .set(Token::Ink, Token::Surface.default_value(scheme));
+                }
+                let lightness = |token| {
+                    let TokenValue::Color([r, g, b, _]) =
+                        settings.resolve(token, None, &TokenOverrides::default()).0
+                    else {
+                        panic!()
+                    };
+                    i32::from(r) + i32::from(g) + i32::from(b)
+                };
+                let base = lightness(Token::Surface);
+                let direction = (lightness(Token::Ink) - base).signum();
+                let distance = |token| (lightness(token) - base) * direction;
+                assert!(
+                    0 < distance(Token::Hover)
+                        && distance(Token::Hover) < distance(Token::Selected)
+                );
+                assert!(
+                    0 < distance(Token::ControlFill)
+                        && distance(Token::ControlFill) < distance(Token::ControlEdge)
+                );
+                assert!(
+                    distance(Token::Popover) < distance(Token::OptionFill)
+                        && distance(Token::OptionFill) < distance(Token::OptionHover)
+                );
+                assert!(distance(Token::OptionHover) < distance(Token::Pressed));
+            }
+        }
+    }
+
+    #[test]
     fn export_round_trips_every_effective_token_and_kind_for_all_themes() {
         for scheme in ColorScheme::ALL {
             let mut settings = ThemeSettings {

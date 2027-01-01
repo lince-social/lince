@@ -848,19 +848,37 @@
       }
       .slider {
         display: grid;
-        grid-template-columns: 102px minmax(52px, 1fr) 24px 26px;
+        grid-template-columns: 102px minmax(48px, 1fr) 34px 26px;
         align-items: center;
         gap: 6px;
         min-height: 33px;
         font-size: 13px;
         color: color-mix(in srgb, var(--Ink) 79%, var(--Surface));
       }
-      .slider output {
+      .weightValue {
         text-align: right;
         font: 12px var(--mono);
         color: var(--quiet);
+        padding: 4px 2px;
+        border-radius: 4px;
+        appearance: textfield;
       }
-      .slider input {
+      .weightValue::-webkit-inner-spin-button,
+      .weightValue::-webkit-outer-spin-button {
+        appearance: none;
+      }
+      .weightValue:hover,
+      .weightValue:focus {
+        color: var(--Ink);
+        background: var(--highlight);
+      }
+      .slider[data-direction="suppress"] {
+        --fill: var(--ClockPresent);
+      }
+      .slider[data-direction="boost"] {
+        --fill: var(--Connections);
+      }
+      .slider input[type="range"] {
         appearance: none;
         min-width: 0;
         width: 100%;
@@ -870,10 +888,14 @@
         touch-action: pan-y;
         --rail: linear-gradient(
           90deg,
-          var(--Accent) 0 var(--progress),
-          var(--TableGrid) var(--progress) 100%
+          var(--TableGrid) var(--start),
+          var(--fill, var(--Accent)) var(--start) var(--end),
+          var(--TableGrid) var(--end)
         );
-        background: var(--rail) center/100% 3px no-repeat;
+        background:
+          linear-gradient(var(--quiet), var(--quiet)) var(--zero) center / 1px 9px no-repeat,
+          linear-gradient(var(--muted), var(--muted)) var(--normal) center / 1px 7px no-repeat,
+          var(--rail) center / 100% 3px no-repeat;
       }
       .slider input::-webkit-slider-thumb {
         appearance: none;
@@ -1150,7 +1172,7 @@
           padding: 0 17px;
         }
         .slider {
-          grid-template-columns: 96px minmax(50px, 1fr) 24px 26px;
+          grid-template-columns: 97px minmax(48px, 1fr) 34px 26px;
           gap: 5px;
         }
         .samples {
@@ -1430,6 +1452,21 @@
       #weights > .line {
         margin-bottom: 7px;
       }
+      .weightGuide {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+        color: var(--quiet);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .weightGuide span:first-child {
+        color: var(--ClockPresent);
+      }
+      .weightGuide span:last-child {
+        color: var(--Connections);
+      }
       .trait {
         justify-content: space-between;
         min-width: 0;
@@ -1451,7 +1488,7 @@
         color: var(--Ink);
         background: color-mix(in srgb, var(--Accent) 26%, var(--Surface));
       }
-      .slider:has(.lock[aria-pressed="true"]) output {
+      .slider:has(.lock[aria-pressed="true"]) .weightValue {
         color: var(--Ink);
       }
       #holdLine:has(:disabled) label {
@@ -1482,7 +1519,7 @@
       #help {
         position: fixed;
         z-index: 50;
-        width: min(268px, calc(100vw - 20px));
+        width: min(314px, calc(100vw - 20px));
         box-shadow: 0 9px 34px #0005;
         max-height: calc(100dvh - 16px);
         overflow: auto;
@@ -1505,20 +1542,21 @@
       }
       #compare {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px 16px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
         margin-top: 14px;
         justify-items: center;
       }
       #compare canvas {
-        width: 90px;
+        width: 100%;
+        aspect-ratio: 1;
       }
       #compare span {
         color: var(--quiet);
         font: 12px var(--mono);
       }
       #compare small {
-        grid-column: span 2;
+        grid-column: 1 / -1;
         color: var(--quiet);
         font-size: 12px;
       }
@@ -1585,8 +1623,8 @@
         padding: 3px 5px;
         border-radius: 4px;
         background: linear-gradient(
-          to right,
-          color-mix(in srgb, var(--Accent) 38%, transparent) var(--amount),
+          var(--direction, to right),
+          color-mix(in srgb, var(--meter, var(--Accent)) 38%, transparent) var(--amount),
           var(--highlight) var(--amount)
         );
       }
@@ -1720,7 +1758,7 @@
         flex: none;
       }
       .strengthRow {
-        grid-template-columns: 1.7fr 0.83fr 0.91fr 0.85fr 1.01fr;
+        grid-template-columns: minmax(94px, 1.7fr) 0.83fr 0.91fr 0.85fr minmax(51px, 1.01fr);
       }
       @media (max-width: 980px) {
         .strengthRow,
@@ -1771,7 +1809,7 @@
           font-size: 11px;
         }
         .strengthRow {
-          grid-template-columns: 1.76fr 0.8fr 0.91fr 0.86fr 0.93fr;
+          grid-template-columns: minmax(80px, 1.76fr) 0.8fr 0.91fr 0.86fr minmax(44px, 0.93fr);
         }
         .strengthRow .helpButton {
           width: 14px;
@@ -1835,8 +1873,11 @@
       <strong id="helpTitle"></strong>
       <p id="helpText"></p>
       <div id="compare">
-        <canvas id="level0"></canvas><canvas id="level100"></canvas><span>0</span><span>100</span
-        ><small>Same seed and palette</small>
+        <canvas id="level-100"></canvas>
+        <canvas id="level0"></canvas>
+        <canvas id="level200"></canvas>
+        <span>−100</span><span>0</span><span>200</span>
+        <small>Same seed and palette</small>
       </div>
     </div>
     <header>
@@ -1935,6 +1976,9 @@
               <div id="holdLine">
                 <label><input type="checkbox" id="hold" />Keep seeds</label>
               </div>
+            </div>
+            <div class="weightGuide">
+              <span>−100 Suppress</span><span>0 Neutral</span><span>200 Boost</span>
             </div>
           </div>
         </div>
@@ -2205,28 +2249,11 @@
       }
 
       function waveMix(seed, weights) {
-        const bands = {
-          saturation: 1.2,
-          dispersion: 2.8,
-          intensity: 1.1,
-          radius: 0.65,
-          loops: 2.7,
-          dust: 14,
-          twist: 0.68,
-          ribbons: 1.8,
-          turbulence: 3.5,
-          detail: 9,
-          curvature: 0.78,
-          ripples: 2.3,
-          fluting: 5.2,
-          refraction: 1.1,
-          gloss: 1.8,
-        };
         const random = seeded(seed ^ 0xb2481a36);
         const local = seeded(seed ^ 0x91c25a28);
         const waves = [];
         const strengths = {};
-        for (const [key, band] of Object.entries(bands)) {
+        for (const [key, band] of waveBands) {
           const draw = random(),
             strength = weights[key] * 0.01 * draw;
           const angle = random() * Math.PI * 2,
@@ -2254,6 +2281,12 @@
         const { sqrt, sin, cos, abs, floor, exp, min, max, PI, pow, tanh, asinh } = Math;
         const random = seeded(seed);
         const { waves } = waveMix(seed, params);
+        const field = Object.fromEntries(waves.map((wave) => [wave.key, wave]));
+        const symmetry = field.symmetry.strength;
+        const mirror = 1 - exp(-3.4 * max(0, symmetry) ** 2);
+        const shear = tanh(2.6 * max(0, -symmetry));
+        const gravity = tanh(1.6 * field.gravity.strength);
+        const calm = 1 / (1 + 5 * max(0, -field.turbulence.strength));
         const tau = PI * 2;
         const angle = random() * tau,
           ca = cos(angle),
@@ -2272,6 +2305,10 @@
           lc = cos(lightAngle),
           ls = sin(lightAngle);
         const tintAngle = random() * tau;
+        const wellX = 0.47 * st + 0.25 * focal,
+          wellY = 0.39 * ct - 0.19 * sa;
+        const cellScale = 5.6 + 4.8 * tilt;
+        const facetScale = 2.4 + 3.1 * offset;
         const dyes = colors.map((hex, j) => {
           const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
           const direction = tintAngle + (tau * (j + (random() - 0.5) * 0.56)) / 4;
@@ -2311,15 +2348,29 @@
             noise(8.7 * x, 8.7 * y) * 0.06
           );
         }
-        const local = new Float64Array(waves.length);
+        function plane(v) {
+          const scaled = v * facetScale;
+          const a = floor(scaled);
+          return (a + 0.5 + 0.5 * tanh((scaled - a - 0.5) * 9)) / facetScale;
+        }
         const pigment = new Float64Array(4);
         function sample(u, v, output, k) {
           const z = sqrt(max(0, 1 - u * u - v * v));
           const depth = 1.11 - 0.2 * z;
-          const gx = (u * ct + v * st) * depth,
-            gy = (v * ct - u * st) * depth;
-          const wind = cloud(1.78 * gx + 21, 1.78 * gy),
-            tide = cloud(1.78 * gx, 1.78 * gy + 52);
+          const axis = (u * ct + v * st) * depth;
+          const transverse = (v * ct - u * st) * depth;
+          const sx =
+            axis +
+            mirror * (sqrt(axis * axis + 0.00064) - 0.32 - axis) +
+            0.37 * shear * sin(3.6 * transverse + phase);
+          const sy = transverse + 0.34 * shear * axis;
+          const pullX = sx - wellX,
+            pullY = sy - wellY;
+          const attraction = gravity / (1 + 2.9 * (pullX * pullX + pullY * pullY));
+          const gx = sx + 1.48 * pullX * attraction;
+          const gy = sy + 1.48 * pullY * attraction;
+          const wind = calm * cloud(1.78 * gx + 21, 1.78 * gy),
+            tide = calm * cloud(1.78 * gx, 1.78 * gy + 52);
           let sum = 0,
             biasX = 0,
             biasY = 0;
@@ -2345,59 +2396,96 @@
             const w = waves[j];
             const phaseX = w.kx * x + w.ky * y + w.phase;
             const envelope = w.sx * x + w.sy * y + w.bias + 0.51 * wind - 0.37 * tide;
-            const amplitude = w.strength * (0.61 + 0.39 * sin(envelope + 0.39 * sin(phaseX)));
-            const carrier = amplitude * w.falloff;
+            const oscillation = sin(phaseX);
+            w.here = w.strength * (0.61 + 0.39 * sin(envelope + 0.39 * oscillation));
+            const drive = max(0, w.here);
+            const carrier = drive * w.falloff;
             const gradient = carrier * cos(phaseX);
-            local[j] = amplitude;
-            pressure += amplitude;
-            h += carrier * sin(phaseX);
+            pressure += drive;
+            h += carrier * oscillation;
             slopeX += w.kx * gradient;
             slopeY += w.ky * gradient;
           }
           const gain = 1 / (1 + 0.088 * pressure);
-          for (let j = 0; j < waves.length; j++) local[j] *= gain;
-          h *= gain;
-          slopeX = tanh(gain * slopeX);
-          slopeY = tanh(gain * slopeY);
-          const saturation = local[0],
-            iridescence = local[1] * 3.9,
-            flare = local[2] * 5.4,
-            radius = 0.2 + waves[3].strength * 0.82 + local[3] * 0.67,
-            loops = local[4] * 1.85,
-            sparks = local[5] * 2.5,
-            twist = local[6] * curl * 9,
-            ribbons = local[7] * 1.65,
-            eddy = local[8] * 2.4,
-            detail = local[9] * 2.1,
-            bend = local[10] * 2.5,
-            ripples = local[11] * 1.65,
-            fluting = local[12] * 1.9,
-            refraction = local[13] * 1.6,
-            gloss = local[14] * 2.4;
+          for (let j = 0; j < waves.length; j++) {
+            const w = waves[j];
+            w.here *= gain;
+            w.drive = max(0, w.here);
+            w.pass = 1 / (1 + 7 * max(0, -w.here));
+          }
+          const mobility = (1 + 1.9 * (1 - field.viscosity.pass)) / (1 + 4.8 * field.viscosity.drive);
+          const fine = field.detail.pass * (0.5 + 0.5 * field.dust.pass);
+          const roundness = field.cells.pass * field.loops.pass;
+          const align = field.curvature.pass;
+          const distortion = field.refraction.pass;
+          const swirl = field.twist.pass;
+          const sheen = field.gloss.pass;
+          const streak = field.intensity.pass;
+          const angleFilter = field.polarization.pass;
+          const colorShift = field.dispersion.pass;
+          const thermal = tanh(1.8 * field.heat.here);
+          const mixing = (1 + 2.8 * (1 - field.diffusion.pass)) / (1 + 4.7 * field.diffusion.drive);
+          const saturation = field.saturation.drive,
+            iridescence = field.dispersion.drive * 3.9,
+            flare = field.intensity.drive * 5.4,
+            radius =
+              0.2 * field.radius.pass + max(0, field.radius.strength) * 0.82 + field.radius.drive * 0.67,
+            loops = field.loops.drive * 1.85 * field.cells.pass,
+            sparks = field.dust.drive * 2.5 * field.intensity.pass,
+            twist = field.twist.drive * curl * 9,
+            ribbons = field.ribbons.drive * 1.65 * field.fluting.pass,
+            eddy = field.turbulence.drive * 2.4 * mobility * swirl,
+            detail = field.detail.drive * 2.1 * field.dust.pass,
+            bend = field.curvature.drive * 2.5,
+            ripples = field.ripples.drive * 1.65 * roundness,
+            fluting = field.fluting.drive * 1.9 * field.facets.pass,
+            refraction = field.refraction.drive * 1.6,
+            gloss = field.gloss.drive * 2.4 * streak;
+          h *= gain * align;
+          const smoothing = gain * align * (0.24 + 0.76 * field.facets.pass);
+          slopeX = tanh(smoothing * slopeX);
+          slopeY = tanh(smoothing * slopeY);
           const sweep = sin(frequency * gy + phase + 0.5 * h);
           const path = gx + focal + bend * (0.46 * sweep + 0.33 * gy * gy) + 0.22 * h;
           const fold = path / sqrt(0.024 + path * path) - 0.38 * gx;
           const pulse = sin(7 * sqrt(path * path + gy * gy * 0.72) + phase + h);
-          const nx =
+          const cellX = cellScale * (gx + 0.12 * wind + 0.08 * h) + phase;
+          const cellY = cellScale * (gy + 0.12 * tide - 0.06 * h) * 0.866;
+          const cells = 1.7 * field.cells.drive;
+          const cosCellX = cos(0.5 * cellX);
+          const sinCellX = sin(0.5 * cellX);
+          const cosCellY = cos(cellY);
+          const pocket = (cells * (2 * cosCellX * (cosCellX + cosCellY) - 1)) / 3;
+          const slopeA =
             0.39 * slopeX +
             0.21 * gx +
             0.64 * bend * fold +
             ripples * (0.84 * pulse + 0.46 * cos(gy * 5 + phase + gx * 2)) +
-            fluting * sin(path * ridges);
-          const ny =
+            fluting * sin(path * ridges) -
+            cells * 0.68 * sinCellX * (2 * cosCellX + cosCellY);
+          const slopeB =
             0.45 * slopeY +
             0.17 * gy +
             0.52 * bend * sin(gy * 2.8 + gx + phase) +
-            ripples * cos(6 * path + phase - gy);
-          const transport = refraction * (0.4 + 0.6 * z);
-          const rx = gx + transport * nx + 0.22 * h + 0.26 * bend * sweep + 0.1 * biasX;
-          const ry = gy + transport * ny - 0.1 * h + 0.17 * ripples * pulse + 0.1 * biasY;
+            ripples * cos(6 * path + phase - gy) -
+            cells * 1.18 * cosCellX * sin(cellY);
+          const crystal = 1 - exp(-6 * field.facets.drive ** 2);
+          const faceX = gx + 0.29 * gy + 0.074 * h;
+          const faceY = gy - 0.45 * gx + 0.057 * wind;
+          const cutX = plane(faceX) - faceX;
+          const cutY = plane(faceY) - faceY;
+          const diagonal = plane(faceX + faceY) - faceX - faceY;
+          const nx = slopeA + crystal * (1.8 * cutX + diagonal - 0.44 * slopeA);
+          const ny = slopeB + crystal * (1.8 * cutY + diagonal - 0.44 * slopeB);
+          const transport = refraction * (0.4 + 0.6 * z) * (0.52 + 0.48 * mobility);
+          const rx = gx + transport * nx + distortion * (0.22 * h + 0.26 * bend * sweep + 0.1 * biasX);
+          const ry = gy + transport * ny + distortion * (-0.1 * h + 0.17 * ripples * pulse + 0.1 * biasY);
           const theta = twist * (1.09 - sqrt(rx * rx + ry * ry));
           const cs = cos(theta),
             sn = sin(theta);
           let px = rx * cs - ry * sn + ribbons * 0.38 * sin(ry * 2.5 + phase);
-          let py = (rx * sn + ry * cs) * (1 - 0.28 * ribbons);
-          const scale = 0.94 + 2.8 * detail;
+          let py = ((rx * sn + ry * cs) * (1 - 0.28 * ribbons)) / (1 + field.viscosity.drive * 1.1);
+          const scale = (0.94 + 2.8 * detail) * (0.39 + 0.61 * fine) * sqrt(mobility);
           const turbulence = cloud(px * scale + 12, py * scale + 1.8 * h);
           const curlY = cloud(px * scale + 2.8 * turbulence * eddy, py * scale + 28);
           px += 0.15 * eddy * turbulence;
@@ -2409,21 +2497,37 @@
           const tangent = (dy * lc - dx * ls) / distance;
           const height = distance - radius;
           const facing = 0.66 * nx + 0.59 * ny + 0.29 * gy - 0.14 * gx;
-          const radialPull = 0.45 + flare + local[3] + loops + 0.24 * abs(twist);
+          const radialPull =
+            0.11 +
+            (0.34 + flare + field.radius.drive + loops + 0.24 * abs(twist)) *
+              field.radius.pass *
+              roundness *
+              (0.4 + 0.6 * field.symmetry.pass);
           const foldPull =
-            (0.78 * bend + 0.85 * refraction + 0.88 * gloss + ripples + fluting + ribbons) ** 2;
+            (0.78 * bend + 0.85 * refraction + 0.88 * gloss + ripples + fluting + ribbons) ** 2 *
+            field.ribbons.pass *
+            (0.37 + 0.63 * align);
           const pressureLine = 0.31 * path + 0.52 * facing + 0.21 * ribbons * py + 0.11 * pulse * ripples;
           const coarse =
             (radialPull * height + foldPull * pressureLine) / (radialPull + foldPull) +
-            0.16 * h +
-            0.082 * (biasX * nx + biasY * ny);
+            0.16 * h -
+            0.37 * pocket +
+            crystal * (0.84 * cutX + 0.46 * cutY - 0.62 * diagonal) +
+            0.082 * distortion * (biasX * nx + biasY * ny) +
+            0.21 * field.gravity.here * abs(attraction);
           const filament = sin(8 * coarse + 4 * py + phase + 2.8 * h);
           const vortex = sin(7 * tangent + 5 * coarse + phase + 1.3 * tide);
-          const thin = cloud(4 * px + 3 * curlY + 17, 4 * py + 3 * turbulence + phase);
+          const thin =
+            fine *
+            field.turbulence.pass *
+            (0.4 + 0.6 * swirl) *
+            cloud(4 * px + 3 * curlY + 17, 4 * py + 3 * turbulence + phase);
           const thickness =
             coarse + 0.079 * eddy * thin + 0.123 * loops * vortex + 0.137 * ribbons * filament;
           const pathLight =
             iridescence * (4.1 * facing + 2.4 * asinh(15 * thickness) + 0.74 * thin + 0.68 * h);
+          const polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
+          const polarFilter = field.polarization.drive * polarAxis;
           let r = 0,
             g = 0,
             b = 0,
@@ -2436,7 +2540,12 @@
             const affinity = px * dye.dx + py * dye.dy;
             const phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
             const resonance = sin(phaseDye + pathLight * (1 + 0.29 * dye.polar) + j * PI * 0.5);
-            const mass = pow(pigment[j], 0.6) * exp(1.45 * affinity + (1.01 + iridescence) * resonance);
+            const balance =
+              1.45 * affinity +
+              (1.01 * colorShift + iridescence) * resonance +
+              2.6 * polarFilter * dye.polar +
+              1.7 * thermal * (dye.r - dye.b);
+            const mass = pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh(balance / 12));
             pigment[j] = mass;
             total += mass;
             r += dye.r * mass;
@@ -2454,8 +2563,10 @@
           polar /= total;
           const concentration = sqrt(pressureX * pressureX + pressureY * pressureY);
           const bendTint =
-            0.061 * (pressureX * nx + pressureY * ny) + 0.043 * iridescence * (polar + 0.5 * concentration);
-          const micro = cloud(8 * px + 7 * thickness + pressureY, 8 * py + 6 * thin + pressureX);
+            colorShift *
+            distortion *
+            (0.061 * (pressureX * nx + pressureY * ny) + 0.043 * iridescence * (polar + 0.5 * concentration));
+          const micro = fine * cloud(8 * px + 7 * thickness + pressureY, 8 * py + 6 * thin + pressureX);
           const focus =
             thickness +
             bendTint +
@@ -2466,18 +2577,27 @@
           const glint = exp(-50 * (grain * grain + micro * micro)) * sparks;
           const strain = foldPull / (foldPull + radialPull);
           const optical = focus + 0.005 * detail * grain + 0.007 * glint + 0.036 * ribbons * twistLight;
-          const folds = sin(
-            (8.7 + 23 * fluting + 5 * ripples) * optical + 1.7 * h + 0.51 * pathLight + 0.32 * polar,
-          );
-          const film = optical * (1 + strain * folds * (0.82 + 0.39 * gloss)) + 0.043 * loops * folds;
-          const coherence = 1 - exp(-1.48 * flare - 0.91 * gloss - 0.37 * iridescence - 0.26 * strain);
+          const folds =
+            field.fluting.pass *
+            field.ribbons.pass *
+            sin((8.7 + 23 * fluting + 5 * ripples) * optical + 1.7 * h + 0.51 * pathLight + 0.32 * polar);
+          const film =
+            optical * (1 + strain * folds * (0.82 + 0.39 * gloss) * (0.54 + 0.46 * field.facets.pass)) +
+            0.043 * loops * folds;
+          const coherence =
+            sheen * (1 - exp(-1.48 * flare - 0.91 * gloss - 0.37 * iridescence - 0.26 * strain));
+          const bloom = (1 + 3.9 * field.bloom.drive) * (0.33 + 0.67 * field.bloom.pass);
           const width =
-            (0.021 * (1.24 + 0.49 * thin + 0.26 * radial + 0.27 * polar + 0.28 * gloss)) /
+            (0.021 * bloom * (1.24 + 0.49 * thin + 0.26 * radial + 0.27 * polar + 0.28 * gloss)) /
             (0.48 + 0.66 * coherence + 0.37 * flare);
           const gap = asinh(film / width);
-          const glancing = radial + 0.72 * wind + 0.59 * facing - 0.37 * polar;
-          const fringes = sin(gap * 5.1 + pathLight + 5 * thin);
+          const glancing = angleFilter * (radial + 0.72 * wind + 0.59 * facing - 0.37 * polar);
+          const fringes = field.ripples.pass * sin(gap * 5.1 + pathLight + 5 * thin);
           const concentrationLight = 1 / sqrt(1 + 1.2 * gap * gap);
+          const terminator = 0.5 - 0.5 * tanh(3.1 * (gx * lc + gy * ls + 0.15 * z + 0.13 * facing));
+          const absorption =
+            2.9 * terminator * field.shadow.here +
+            1.4 * field.polarization.drive * (1 - polarAxis * polarAxis);
           const energy =
             0.42 * glancing +
             0.44 * h +
@@ -2487,21 +2607,30 @@
             0.78 * twistLight * ribbons +
             0.36 * thin +
             0.37 * z +
-            1.74 * exp(-10 * z);
+            1.74 * sheen * exp(-10 * z);
+          const falloff = (0.47 + 0.21 * coherence) / sqrt(0.63 + 0.37 * bloom);
           const radiance =
-            (0.57 + 0.69 * coherence + 0.54 * flare) *
+            (0.57 + 0.69 * coherence + 0.54 * flare + 0.27 * (1 - streak)) *
             exp(
-              -(0.47 + 0.21 * coherence) * abs(gap) +
+              -falloff * abs(gap) -
+                absorption +
                 1.8 * tanh(energy * 0.55) +
-                (0.07 + 0.72 * coherence) * concentrationLight * concentrationLight,
+                (0.07 + 0.72 * coherence - 2.9 * (1 - streak)) * concentrationLight * concentrationLight,
             );
-          const richness = 1 - exp(-saturation * 8 * (1 + 0.64 * concentration + 0.43 * iridescence));
+          const richness =
+            field.saturation.pass ** 2 *
+            (1 - exp(-(0.66 + saturation * 7) * (1 + 0.64 * concentration + 0.43 * iridescence)));
           const white =
             0.021 +
             0.81 *
+              sheen *
+              streak *
               concentrationLight *
               (0.04 + flare) *
               exp(-3.85 * iridescence * concentration - 0.78 * polar);
+          const warmth = thermal * (0.54 + 0.79 * concentrationLight);
+          r *= exp(warmth);
+          b *= exp(-warmth);
           const neutral = (0.26 * r + 0.62 * g + 0.12 * b) * (1 - richness) + white;
           const factor = radiance / (1 + white);
           output[k] = 255 * (1 - exp(-factor * (neutral + richness * r)));
@@ -2512,7 +2641,7 @@
           const rgb = new Uint8ClampedArray(3);
           sample(u, v, rgb, 0);
           const total = pigment[0] + pigment[1] + pigment[2] + pigment[3];
-          return { rgb, strengths: Array.from(local), colors: Array.from(pigment, (m) => m / total) };
+          return { rgb, strengths: waves.map((w) => w.here), colors: Array.from(pigment, (m) => m / total) };
         }
         return { sample, probe };
       }
@@ -2541,98 +2670,186 @@
       );
       const label = (key) => key.replace(/([a-z])([A-Z])/g, (s, a, b) => a + " " + b.toLowerCase());
 
+      const minWeight = -100;
+      const maxWeight = 200;
       const controls = [
         [
           "saturation",
           "Saturation",
           98,
-          "Controls how vivid the four colors look. Zero makes a grayscale portrait, even with a bright palette.",
+          "Brings out the four palette colors. Move below zero to drain color from the whole surface, including its reflections.",
+          1.2,
         ],
         [
           "dispersion",
           "Iridescence",
           57,
-          "Shifts between palette colors as the surface tilts. Higher weights give tighter color changes along folds.",
+          "Shifts color as the glass tilts. Negative values hold the hue steady across folds that would otherwise change color.",
+          2.8,
         ],
         [
           "intensity",
           "Flare",
           72,
-          "Pulls light toward a bright, narrow streak. Where the colors exert a stronger pull, they can tint and bend the streak.",
+          "Concentrates light into a streak. Negative values dim the hot core, even where other waves focus light.",
+          1.1,
         ],
         [
           "radius",
           "Halo size",
           64,
-          "Moves the main ring away from its center. A high draw can push part of the ring beyond the edge of the portrait.",
+          "Pushes the glowing rim away from its center. Negative values shrink the halo and weaken the ring.",
+          0.65,
         ],
         [
           "loops",
           "Arcs",
           43,
-          "Curls the bright rim back on itself. Higher weights give the light more chances to bend into loops.",
+          "Curls the bright rim into loops. Negative values open the loops and suppress repeated arcs in the flow.",
+          2.7,
         ],
         [
           "dust",
           "Sparks",
           26,
-          "Concentrates light where small ripples meet. Higher weights make those tiny bright points more intense and change the edges around them.",
+          "Concentrates light where tiny ripples cross. Negative values soften the glints in textured areas.",
+          14,
         ],
         [
           "twist",
           "Twist",
           60,
-          "Rotates the center more than the edge, winding the image into a spiral. The seed sets its direction.",
+          "Winds the center into a spiral. The seed sets its direction. Negative values resist swirling from nearby currents.",
+          0.68,
         ],
         [
           "ribbons",
           "Ribbons",
           38,
-          "Pulls light into long flowing bands, with fine parallel strands inside them.",
+          "Draws light into long, parallel strands. Negative values weaken bands, including those made by folded glass.",
+          1.8,
         ],
         [
           "turbulence",
           "Turbulence",
           50,
-          "Stirs small eddies into the light. Lower values leave the edges smooth, while higher values create smoky curls.",
+          "Stirs irregular eddies into the flow. Negative values calm the currents that disturb color and light.",
+          3.5,
         ],
         [
           "detail",
           "Detail",
           53,
-          "Makes the texture finer. Higher weights pack more fine lines and smaller curls into the same area.",
+          "Fits smaller marks into the same area. Negative values smooth fine texture while keeping broad shapes.",
+          9,
         ],
         [
           "curvature",
           "Bend",
           66,
-          "Bows the surface into broad folds. Other waves can tighten a bend or smooth it out along the same streak.",
+          "Bows the surface into broad folds. Negative values straighten the paths that other waves bend.",
+          0.78,
         ],
         [
           "ripples",
           "Ripples",
           43,
-          "Adds curved waves radiating from a point. They create rounded pockets and repeated arcs of light.",
+          "Sends curved waves outward from a point. Negative values damp the small echoes around each crest.",
+          2.3,
         ],
         [
           "fluting",
           "Fluting",
           27,
-          "Adds closely spaced parallel ridges. Strong ridges stretch reflections into stripes like ribbed glass.",
+          "Cuts parallel ridges into the glass. Negative values smooth out repeated stripes in its reflections.",
+          5.2,
         ],
         [
           "refraction",
           "Refraction",
           56,
-          "Bends light as it passes through the surface. Higher weights stretch the color and the glint together around ridges.",
+          "Displaces light where it crosses a slope. Negative values keep colors and highlights closer to their original paths.",
+          1.1,
         ],
         [
           "gloss",
           "Gloss",
           62,
-          "Concentrates reflections on slopes that face the light. Low values look matte and high values look polished.",
+          "Brightens slopes that face the light. Negative values dull the reflections, giving the glass a matte finish.",
+          1.8,
+        ],
+        [
+          "gravity",
+          "Gravity",
+          32,
+          "Pulls the flow and its colors toward a point chosen by the seed. Negative values push material out of that well.",
+          0.54,
+        ],
+        [
+          "symmetry",
+          "Symmetry",
+          18,
+          "Makes opposite sides echo each other around a tilted axis. Negative values shear the two sides apart.",
+          0.72,
+        ],
+        [
+          "viscosity",
+          "Viscosity",
+          21,
+          "Thickens the flow so small currents slow down and stretch. Negative values release that drag and let eddies travel farther.",
+          1.3,
+        ],
+        [
+          "cells",
+          "Cells",
+          24,
+          "Packs the surface into rounded pockets like soap bubbles. Negative values break up pockets formed by rings and ripples.",
+          3.8,
+        ],
+        [
+          "facets",
+          "Facets",
+          20,
+          "Turns smooth slopes into flat crystal faces that catch different colors. Negative values soften angular transitions.",
+          2.1,
+        ],
+        [
+          "diffusion",
+          "Diffusion",
+          12,
+          "Lets pigment spread into neighboring colors. Negative values keep the colors apart, sharpening their boundaries.",
+          1.15,
+        ],
+        [
+          "heat",
+          "Heat",
+          14,
+          "Favors warm pigments in the current and heats the highlights toward amber. Negative values take out warmth and favor cool blue light.",
+          0.88,
+        ],
+        [
+          "polarization",
+          "Polarization",
+          23,
+          "Filters colors and glare according to the direction of each slope. Negative values reduce the effect of orientation on the light.",
+          1.55,
+        ],
+        [
+          "shadow",
+          "Shadow",
+          29,
+          "Darkens the side facing away from the light. Negative values fill in shadows, revealing color in the dimmer areas.",
+          0.43,
+        ],
+        [
+          "bloom",
+          "Bloom",
+          24,
+          "Spreads the light of a bright edge farther into the surrounding glass. Negative values cut the glow back to a thin edge.",
+          1.05,
         ],
       ];
+      const waveBands = controls.map(([key, , , , band]) => [key, band]);
       const explanations = {
         colors: [
           "Colors",
@@ -2640,7 +2857,7 @@
         ],
         weights: [
           "Weights",
-          "Each slider sets a wave’s maximum strength. Each photo gets its own random draw. The waves and colors then compete at every point. Lock a slider to keep its value during Randomize. You can still move it by hand.",
+          "Every photo draws a strength for each weight. Below 0, a wave resists that effect. At 0, it stays neutral. Above 100, it can push harder. Type a number for precision. Locks protect values during Randomize.",
         ],
         hold: [
           "Keep seeds",
@@ -2760,6 +2977,9 @@
       let worker;
       try {
         const source =
+          "const waveBands = " +
+          JSON.stringify(waveBands) +
+          ";\n" +
           [seeded, waveMix, material, renderPortrait].map((fn) => fn.toString()).join("\n") +
           "\nself.onmessage=({data})=>{const pixels=renderPortrait(data); self.postMessage(pixels,[pixels.buffer])}";
         const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
@@ -2913,6 +3133,7 @@
         tip.hidden = false;
         if (isWave) {
           const params = {
+            ...Object.fromEntries(controls.map(([id]) => [id, 0])),
             saturation: 100,
             dispersion: 31,
             intensity: 57,
@@ -2939,14 +3160,20 @@
             key === "dispersion"
               ? ["#FF6744", "#3ECEEC", "#7339EA", "#FFCD2B"]
               : ["#6655FF", "#2BDCE4", "#EDB3FF", "#FF6255"];
-          if (key === "dispersion") {
-            params.gloss = 84;
-            params.curvature = 54;
-            params.ripples = 52;
-          }
-          for (const weight of [0, 100]) {
+          const examples = {
+            dispersion: { gloss: 84, curvature: 54, ripples: 52 },
+            dust: { detail: 63, turbulence: 37 },
+            twist: { turbulence: 76, refraction: 50, intensity: 80 },
+            ribbons: { curvature: 66, fluting: 43, refraction: 42 },
+            ripples: { detail: 58, dispersion: 57, loops: 42 },
+            facets: { curvature: 38, fluting: 43, refraction: 53 },
+            polarization: { ripples: 52, curvature: 58, gloss: 82 },
+            shadow: { bloom: 37 },
+          };
+          Object.assign(params, examples[key]);
+          for (const weight of [minWeight, 0, maxWeight]) {
             params[key] = weight;
-            preview($("level" + weight), { keys, params, seed }, 168);
+            preview($("level" + weight), { keys, params, seed }, 130);
           }
         }
         placeInfo();
@@ -3045,7 +3272,13 @@
         update();
         return button;
       }
+      function trackPosition(value) {
+        const fraction = (value - minWeight) / (maxWeight - minWeight);
+        return "calc(" + fraction * 100 + "% + " + (6 - fraction * 12) + "px)";
+      }
       function setupWeights() {
+        $("weights").style.setProperty("--zero", trackPosition(0));
+        $("weights").style.setProperty("--normal", trackPosition(100));
         for (const [key, [, text]] of Object.entries(explanations)) {
           const note = document.createElement("span");
           note.className = "sr";
@@ -3063,14 +3296,35 @@
           const slider = document.createElement("input");
           slider.id = id;
           slider.type = "range";
-          slider.min = "0";
-          slider.max = "100";
+          slider.min = minWeight;
+          slider.max = maxWeight;
           slider.step = "1";
           slider.setAttribute("aria-label", name);
           slider.setAttribute("aria-describedby", "explanation-" + id);
-          const output = document.createElement("output");
-          output.setAttribute("for", id);
+          const output = document.createElement("input");
           output.id = id + "Value";
+          output.type = "number";
+          output.className = "weightValue";
+          output.min = minWeight;
+          output.max = maxWeight;
+          output.step = 1;
+          output.title = "Type a weight from " + minWeight + " to " + maxWeight;
+          output.setAttribute("aria-label", name + " value");
+          output.onfocus = () => output.select();
+          output.onkeydown = (event) => {
+            if (event.key === "Escape") output.value = settings[id];
+            if (event.key === "Enter" || event.key === "Escape") output.blur();
+          };
+          output.onchange = () => {
+            const value = Math.round(output.valueAsNumber);
+            const next = Number.isFinite(value)
+              ? Math.max(minWeight, Math.min(maxWeight, value))
+              : settings[id];
+            output.value = next;
+            if (settings[id] === next) return;
+            settings[id] = next;
+            generate("weights");
+          };
           slider.oninput = () => {
             settings[id] = slider.valueAsNumber;
             if (settings[id] === selection.batch.settings[id]) {
@@ -3120,9 +3374,12 @@
           });
         for (const [key] of controls) {
           const slider = $(key);
-          slider.value = settings[key];
-          slider.style.setProperty("--progress", settings[key] + "%");
-          $(key + "Value").value = settings[key];
+          const value = settings[key];
+          slider.value = value;
+          slider.parentElement.dataset.direction = value < 0 ? "suppress" : value > 100 ? "boost" : "normal";
+          slider.style.setProperty("--start", trackPosition(Math.min(0, value)));
+          slider.style.setProperty("--end", trackPosition(Math.max(0, value)));
+          $(key + "Value").value = value;
         }
         for (const select of document.querySelectorAll("#parameters select")) {
           select.parentElement.querySelector("span").textContent = select.selectedOptions[0].textContent;
@@ -3191,7 +3448,7 @@
         $("roll").onclick = () => {
           for (const [id] of controls) {
             if (locks.has(id)) continue;
-            const draw = Math.floor(unit() * 100);
+            const draw = minWeight + Math.floor(unit() * (maxWeight - minWeight));
             settings[id] = draw < settings[id] ? draw : draw + 1;
           }
           generate("weights");
@@ -3428,8 +3685,18 @@
         }
         for (const [j, strength] of values.strengths.entries()) {
           const meter = $("strengths").children[j].lastChild;
-          meter.textContent = strength > 0 && strength < 0.001 ? "<0.1" : (100 * strength).toFixed(1);
-          meter.style.setProperty("--amount", strength * 100 + "%");
+          const value = strength * 100;
+          meter.textContent =
+            value && Math.abs(value) < 0.1 ? (value < 0 ? ">−0.1" : "<0.1") : value.toFixed(1);
+          meter.style.setProperty("--direction", value < 0 ? "to left" : "to right");
+          meter.style.setProperty(
+            "--meter",
+            value < 0 ? "var(--ClockPresent)" : value > 100 ? "var(--Connections)" : "var(--Accent)",
+          );
+          meter.style.setProperty(
+            "--amount",
+            100 * Math.abs(value / (value < 0 ? minWeight : maxWeight)) + "%",
+          );
         }
       }
       function probeMode() {

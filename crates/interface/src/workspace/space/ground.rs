@@ -214,17 +214,22 @@ impl Surface {
         v.distance = distance;
         v.travel = travel;
         v.selected = None;
-        v.offset = frame
-            .apply(if travel == Travel::Walk {
-                V::Y * 1.12
-            } else {
-                V::ZERO
-            })
-            .to_array();
+        v.offset = frame.trans.to_array();
         set_rotation(
             &mut v,
-            frame.rot * navigation::angles([if travel == Travel::Walk { 8. } else { 78. }, 0., 0.]),
+            frame.rot
+                * navigation::angles([if travel == Travel::Orbit { 78. } else { 8. }, 0., 0.]),
         );
+        if travel != Travel::Orbit {
+            let height = if travel == Travel::Walk {
+                1.68
+            } else {
+                distance.max(1.68)
+            };
+            let q = rotation(&v);
+            v.distance = 4.;
+            place(&mut v, frame.apply(V::Y * height), q);
+        }
         drop(s);
         self.fly(w, v);
     }

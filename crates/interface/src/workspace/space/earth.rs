@@ -134,6 +134,7 @@ impl Drop for Map {
 pub(super) struct Data {
     pub pixels: Arc<[u32]>,
     pub labels: Vec<Label>,
+    pub outlines: Vec<lince_map::raster::HeightOutline>,
     heights: Vec<f32>,
 }
 
@@ -152,11 +153,12 @@ impl Data {
                     *slot = colour.to_le_bytes()
                 }
             }
-            let (pixels, labels) =
+            let (pixels, labels, outlines) =
                 Frame::themed_surface(tile, extra, p, bytes, colors, theme.layers)?;
             return Ok(Self {
                 pixels,
                 labels,
+                outlines,
                 heights: vec![],
             });
         }
@@ -172,6 +174,7 @@ impl Data {
         let mut out = Self {
             pixels: Arc::default(),
             labels: vec![],
+            outlines: vec![],
             heights: vec![],
         };
         if kind == Kind::Elevation {
@@ -382,9 +385,8 @@ impl Map {
                 }
             }
         }
-        if !field.effects.is_empty()
-            && let Some(a) = s.nodes.iter().rev().find_map(|n| n.surface)
-        {
+        if !field.effects.is_empty() {
+            let a = s.globe.floor_origin;
             let [x, y] = metres(lat, lon, a[0], a[1]);
             h += field.height(x * 100., y * 100.) / 100.;
         }
@@ -396,6 +398,14 @@ impl Map {
         }
         h
     }
+    pub fn building_ink(&self) -> u32 {
+        self.style
+            .layers
+            .footprint
+            .map(u32::from_le_bytes)
+            .unwrap_or(self.theme[1])
+    }
+
     pub fn image(&self, p: Patch, city: bool) -> Option<(Patch, &Data)> {
         let kind = if city {
             Kind::City(self.style)
@@ -468,6 +478,7 @@ impl Surface {
                     .filter(|v| *v != 0)
                     .map(u32::to_le_bytes),
                 hide_buildings: !g.buildings,
+                tagged_heights: g.tagged_heights,
                 hide_places: !g.places,
                 hide_streets: !g.labels,
             },

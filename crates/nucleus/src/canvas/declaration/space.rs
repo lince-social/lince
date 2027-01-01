@@ -136,10 +136,12 @@ pub struct Node {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Globe {
+    pub floor_origin: [f64; 2],
     pub city: bool,
     pub relief: bool,
     pub labels: bool,
     pub buildings: bool,
+    pub tagged_heights: bool,
     pub places: bool,
     pub detail: u8,
     pub fog: bool,
@@ -151,10 +153,12 @@ pub struct Globe {
 impl Default for Globe {
     fn default() -> Self {
         Self {
+            floor_origin: [0., 0.],
             city: true,
             relief: true,
             labels: true,
             buildings: true,
+            tagged_heights: false,
             places: true,
             detail: 17,
             fog: false,
@@ -221,7 +225,9 @@ impl Space {
         if g.entrances.len() > 32 || g.entrances.iter().any(|e| !e.valid()) {
             return Err("Invalid portal dimensions, target or preview budget.".into());
         }
-        if !(6..=18).contains(&g.detail)
+        if !(-90.0..=90.).contains(&g.floor_origin[0])
+            || !(-180.0..=180.).contains(&g.floor_origin[1])
+            || !(6..=18).contains(&g.detail)
             || !(g.range == 0 || (500..=100000).contains(&g.range))
             || g.strokes.len() > 256
             || g.strokes.iter().any(|s| {

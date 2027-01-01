@@ -76,6 +76,10 @@ fn pin(pin: &Value, size: [f32; 2]) -> Option<[f32; 4]> {
 }
 
 pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selection: Node) {
+    draw_near(w,root,layout,change,selection,None)
+}
+
+pub(super) fn draw_near(w:&mut W,root:Node,layout:&Value,change:Node,selection:Node,arrival:Option<[f32;3]>){
     let elements = rows(layout, "elements");
     let style = |e: &Value| &layout["presentation"][string(e, "id")];
     let pinned = |e: &Value| !style(e)["pinned"].is_null();
@@ -95,6 +99,14 @@ pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selectio
     if elements.is_empty() {
         note(w, root, "No permitted elements");
         return;
+    }
+    if let Some([x,y,radius])=arrival{
+        let r=radius.clamp(1.,5000.);
+        let extent=r*VIEW[1]/VIEW[0];
+        left=x-r;
+        right=x+r;
+        top=y-extent;
+        bottom=y+extent;
     }
     let scale = (VIEW[0] / (right - left).max(1.))
         .min(VIEW[1] / (bottom - top).max(1.))
@@ -141,6 +153,7 @@ pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selectio
                 height * scale,
             ]
         };
+        if arrival.is_some() && (x>=viewport[0] || y>=viewport[1] || x+width<0. || y+height<0.){continue}
         let body = &e["component"]["state"];
         let is_text = string(body, "kind") == "text";
         let fill = colour(&style["tokens"]["SandBackground"]).filter(|_| is_text);

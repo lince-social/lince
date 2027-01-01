@@ -974,6 +974,25 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         });
     }
     let row = look::row(w, panel, 5.);
+    button(
+        w,
+        row,
+        if g.tagged_heights {
+            "✓ Heights"
+        } else {
+            "○ Heights"
+        },
+        h,
+        move |h, w| {
+            h.edit(w, |s| {
+                s.globe.tagged_heights = !s.globe.tagged_heights;
+                if s.globe.tagged_heights {
+                    s.globe.buildings = true;
+                }
+            });
+            w.set_always(h.menu, Menu::Layers);
+        },
+    );
     for (building, title, enabled) in [
         (true, "Footprints", g.buildings),
         (false, "Places", g.places),
@@ -1379,6 +1398,14 @@ fn visitor(w: &mut World, area: NodeIdx, h: &Rc<Surface>) {
             w.set(h.visiting, None)
         });
         look::label(w, row, 15., MINT, &format!("{}  ·  {}", e.name, e.organ));
-        lince_sync::workspace::visit(w, panel, h.item, e.organ, e.target);
+        let exit = h.clone();
+        let at = [e.arrival[0] as f32, e.arrival[1] as f32, e.radius as f32];
+        lince_sync::workspace::visit(w, panel, h.item, e.organ, e.target, at, move |w| {
+            w.set(exit.visiting, None);
+            w.set(
+                exit.message,
+                "Workspace unavailable. Check the Organ session and your access.".into(),
+            );
+        });
     });
 }

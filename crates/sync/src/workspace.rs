@@ -589,26 +589,39 @@ mod tests {
     }
 }
 
-pub fn visit(w:&mut W,root:Node,item:ItemId,host:String,workspace:String){
-    let current=w.signal(Value::Null);
-    let panel=Panel::new(w,item,Page::Workspace);
-    let request=Command::Follow{host,workspace:workspace.clone(),permitted:false};
-    panel.follow(w,Request::Workspace(request),move|w,v|{
-        let data=v.get("workspace").unwrap_or(v);
-        if data["hosted_workspace"].as_str()==Some(workspace.as_str()) && data["revision"].as_u64().is_some_and(|v|v>0) {
-            w.set(current,data["layout"].clone());
-        }else{
+pub fn visit(w: &mut W,root: Node,item: ItemId,host: String,workspace: String,arrival:[f32;3],leave:impl Fn(&mut W) + 'static) {
+    let current = w.signal(Value::Null);
+    let panel = Panel::new(w,item,Page::Workspace);
+    let request = Command::Follow { host,workspace:workspace.clone(),permitted:false };
+    let exit = Rc::new(leave);
+    let lost = exit.clone();
+    panel.follow(w,Request::Workspace(request),move |w,v| {
+        let data = v.get("workspace").unwrap_or(v);
+        let revision=data["revision"].as_u64().unwrap_or_default();
+        if revision==0 || data["hosted_workspace"].as_str()!=Some(workspace.as_str()) || !data["layout"]["elements"].is_array() {
             w.set(current,Value::Null);
+            lost(w);
+            return;
         }
+        if let Some(previous)=w.peek(current) && revision<previous["revision"].as_u64().unwrap_or_default(){return}
+        w.set(current,data.clone());
     });
+    w.after(10_000_000_000,move|w|{
+        if w.peek(current).is_some_and(|v|v.is_null()){exit(w);}
+    });
+    let local=w.signal(true);
+    let row=look::row(w,root,6.);
+    look::button(w,row,"Arrival",move|w|w.set(local,true));
+    look::button(w,row,"Fit workspace",move|w|w.set(local,false));
     w.effect(move|w|{
-        let layout=w.get(current);
-        if layout.is_null(){
+        let scene=w.get(current);
+        if scene.is_null(){
             note(w,root,"Waiting for access. Check your Organ session and workspace permissions.");
             return;
         }
         let selection=field(w,root,"Hosted selection","",128);
         let change=field(w,root,"Proposed change","",4096);
-        replica::draw(w,root,&layout,change,selection);
+        let area=w.get(local).then_some(arrival);
+        replica::draw_near(w,root,&scene["layout"],change,selection,area);
     });
 }

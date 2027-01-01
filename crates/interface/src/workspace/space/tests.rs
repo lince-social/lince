@@ -284,6 +284,10 @@ fn topology_and_geographic_brush_share_support_across_the_dateline() {
         effects: vec![Effect::preset(Preset::Hill, [0., 0.], 250., [500., 500.])],
     };
     assert_eq!(map.height(&s, &field, 51.1789, -1.8262), 2.5);
+    let mut mount = s.nodes.last().unwrap().clone();
+    mount.surface = Some([10., 10., 0.]);
+    s.nodes.push(mount);
+    assert_eq!(map.height(&s, &field, 51.1789, -1.8262), 2.5);
     s.globe.strokes.push(Brush {
         latitude: 0.,
         longitude: -179.99999,

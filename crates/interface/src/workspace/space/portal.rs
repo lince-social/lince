@@ -28,7 +28,8 @@ pub(super) struct Frame {
 fn host(w: &World, pid: Pid) -> Option<Rc<Surface>> {
     w.ext::<Surfaces>()?
         .mounted
-        .try_borrow().ok()?
+        .try_borrow()
+        .ok()?
         .iter()
         .find(|h| h.pid == pid)
         .cloned()
@@ -182,6 +183,8 @@ impl Surface {
             })
         };
         if let Some(i) = crossed {
+            *self.camera.borrow_mut() = before.clone();
+            self.refresh(w);
             self.enter(w, i)
         }
     }
@@ -227,6 +230,13 @@ impl Surface {
             if e.target == "square" {
                 self.edit(w, |s| s.globe.entrances[i].target = dest.ulid());
             }
+            if host(w, dest).is_some() && (e.arrival[0].abs() > 90. || e.arrival[1].abs() > 180.) {
+                w.set(
+                    self.message,
+                    "Use latitude, longitude and clearance for a globe arrival".into(),
+                );
+                return;
+            }
             self.remember();
             crate::workspace::show(w, dest);
             if let Some(target) = host(w, dest) {
@@ -234,8 +244,12 @@ impl Surface {
                     w,
                     e.arrival[0],
                     e.arrival[1],
-                    e.arrival[2].max(1.),
-                    Travel::Walk,
+                    e.arrival[2].max(1.68),
+                    if e.arrival[2] > 1.68 {
+                        Travel::Fly
+                    } else {
+                        Travel::Walk
+                    },
                 );
             } else if let Some(all) = w.ext::<Surfaces>()
                 && let Some(r) = all
@@ -293,13 +307,18 @@ impl Surface {
         };
         let s = self.data.borrow();
         let mut frames = Vec::new();
+        let [width, height] = w.item_size(self.item);
+        let half = (self.camera.borrow().fov.to_radians() * 0.5).tan();
+        let aspect = f64::from(width / height.max(1.));
         let mut request = None;
         let sh = w.ext::<Shared>();
         for (index, e) in s.globe.entrances.iter().enumerate() {
             let site = plan.frame.compose(&self.site(e, plan.body));
             let centre = site.apply(V::Y * (e.height * 0.5));
             let distance = centre.length();
-            if distance > plan.range.min(5000.)
+            if centre.x.abs() > -centre.z * half * aspect + e.width
+                || centre.y.abs() > -centre.z * half + e.height
+                || distance > plan.range.min(5000.)
                 || centre.z >= e.width
                 || site.inverse().trans.z < -0.01
             {
@@ -392,8 +411,12 @@ impl Surface {
         }
         drop(s);
         if let Some(e) = request {
-            if self.doors.epoch.get() == 0 {self.request(w,e)}
-        } else {self.doors.clear();}
+            if self.doors.epoch.get() == 0 {
+                self.request(w, e)
+            }
+        } else {
+            self.doors.clear();
+        }
         *self.doors.frames.borrow_mut() = frames;
     }
 

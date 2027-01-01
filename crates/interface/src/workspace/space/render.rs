@@ -780,7 +780,7 @@ fn earth_mesh(
             ..instances[0].clone()
         });
     }
-    if let Some((_, overlay)) = h.journey.borrow().as_ref() {
+    {
         let path_point = |c: lince_map::Coordinate| {
             let p = point(c);
             p + (p - plan.frame.trans).normalize_or_zero() * (0.12 + p.length() * 0.0001)
@@ -814,46 +814,93 @@ fn earth_mesh(
                 i,
             ]);
         };
-        for segment in overlay.path.windows(2) {
-            let a = path_point(segment[0]);
-            let b = path_point(segment[1]);
-            if a.length().min(b.length()) > plan.range || a.z.min(b.z) > 0. {
-                continue;
-            }
-            let offset = a.cross(b).normalize_or_zero()
-                * (a.length().min(b.length()) * 2. / focal).max(0.18);
-            add([a - offset, a + offset, b + offset, b - offset], ink);
-        }
-        for (i, c) in overlay
-            .stops
-            .iter()
-            .copied()
-            .chain(
-                overlay
-                    .live
-                    .filter(|(_, until)| *until > std::time::Instant::now())
-                    .map(|x| x.0),
-            )
-            .enumerate()
-        {
-            let p = path_point(c);
-            if p.length() > plan.range || p.z >= 0. {
-                continue;
-            }
-            let u = V::Y * (-p.z * 9. / focal);
-            let v = V::X * (-p.z * 7. / focal);
-            add(
-                [p, p + u + v, p + u * 2., p + u - v],
-                if i == overlay.stops.len() {
-                    if map.live != 0 {
-                        map.live
-                    } else {
-                        pack(rgb(0x38d68c))
+        if s.globe.buildings && s.globe.tagged_heights {
+            let mut visited = std::collections::HashSet::new();
+            let mut remaining = if moving { 1000 } else { 4000 };
+            let [r, g, b, _] = map.building_ink().to_le_bytes();
+            let colour = V::new(r as f64, g as f64, b as f64);
+            'height: for &patch in &plan.patches {
+                let Some((parent, tile)) = map.image(patch, true) else {
+                    continue;
+                };
+                if !visited.insert(parent) {
+                    continue;
+                }
+                for outline in &tile.outlines {
+                    let Some(first) = outline.path.first() else {
+                        continue;
+                    };
+                    let at = |[x, y]: [f32; 2]| parent.at(x as f64 / 256., y as f64 / 256.);
+                    let c = at(*first);
+                    if !painted(&s.globe, c) {
+                        continue;
                     }
-                } else {
-                    ink
-                },
-            );
+                    let start = point(c);
+                    let scale = outline.metres;
+                    if start.length() > plan.range.min(5000.)
+                        || start.z > scale + 100.
+                        || scale * focal < start.length() * 1.5
+                    {
+                        continue;
+                    }
+                    let up = (start - plan.frame.trans).normalize_or_zero();
+                    let mut a = start;
+                    for &p in outline.path.iter().skip(1) {
+                        if remaining == 0 {
+                            break 'height;
+                        }
+                        remaining -= 1;
+                        let b = point(at(p));
+                        let normal = (b - a).cross(up).normalize_or_zero();
+                        let shade = 0.68 + 0.32 * normal.dot(V::X).abs();
+                        add([a, b, b + up * scale, a + up * scale], pack(colour * shade));
+                        a = b;
+                    }
+                }
+            }
+        }
+        if let Some((_, overlay)) = h.journey.borrow().as_ref() {
+            for segment in overlay.path.windows(2) {
+                let a = path_point(segment[0]);
+                let b = path_point(segment[1]);
+                if a.length().min(b.length()) > plan.range || a.z.min(b.z) > 0. {
+                    continue;
+                }
+                let offset = a.cross(b).normalize_or_zero()
+                    * (a.length().min(b.length()) * 2. / focal).max(0.18);
+                add([a - offset, a + offset, b + offset, b - offset], ink);
+            }
+            for (i, c) in overlay
+                .stops
+                .iter()
+                .copied()
+                .chain(
+                    overlay
+                        .live
+                        .filter(|(_, until)| *until > std::time::Instant::now())
+                        .map(|x| x.0),
+                )
+                .enumerate()
+            {
+                let p = path_point(c);
+                if p.length() > plan.range || p.z >= 0. {
+                    continue;
+                }
+                let u = V::Y * (-p.z * 9. / focal);
+                let v = V::X * (-p.z * 7. / focal);
+                add(
+                    [p, p + u + v, p + u * 2., p + u - v],
+                    if i == overlay.stops.len() {
+                        if map.live != 0 {
+                            map.live
+                        } else {
+                            pack(rgb(0x38d68c))
+                        }
+                    } else {
+                        ink
+                    },
+                );
+            }
         }
         if !faces.is_empty() {
             instances.push(ScaleInstance {

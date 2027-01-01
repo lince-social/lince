@@ -67,14 +67,24 @@ mod tests {
         let mut layers = crate::raster::SurfaceLayers {
             footprint: Some(colour),
             hide_places: true,
+            tagged_heights: true,
             hide_streets: true,
             ..Default::default()
         };
-        let (styled, names) = Frame::themed_surface(t, 0, [0, 0], bytes, palette, layers).unwrap();
+        let (styled, names, outlines) =
+            Frame::themed_surface(t, 0, [0, 0], bytes, palette, layers).unwrap();
         assert!(styled.contains(&u32::from_le_bytes(colour)));
         assert!(names.is_empty());
+        assert!(!outlines.is_empty() && outlines.len() <= 45);
+        assert!(
+            outlines
+                .iter()
+                .all(|p| p.path.first() == p.path.last() && p.metres > 0.)
+        );
         layers.hide_buildings = true;
-        let (without, _) = Frame::themed_surface(t, 0, [0, 0], bytes, palette, layers).unwrap();
+        let (without, _, outlines) =
+            Frame::themed_surface(t, 0, [0, 0], bytes, palette, layers).unwrap();
+        assert!(outlines.is_empty());
         assert!(!without.contains(&u32::from_le_bytes(colour)));
         assert!(Frame::surface(t, 3, [8, 1], bytes, palette).is_err());
     }

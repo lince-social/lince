@@ -80,10 +80,17 @@ pub struct Label {
 pub struct SurfaceLayers {
     pub footprint: Option<[u8; 4]>,
     pub hide_buildings: bool,
+    pub tagged_heights: bool,
     pub hide_places: bool,
     pub hide_streets: bool,
 }
+#[derive(Clone, Debug)]
+pub struct HeightOutline {
+    pub metres: f64,
+    pub path: Vec<[f32; 2]>,
+}
 pub struct Frame {
+    outlines: Vec<HeightOutline>,
     image: Pixmap,
     route: Option<Path>,
     camera: Camera,
@@ -124,6 +131,7 @@ impl Frame {
             camera,
             palette,
             labels: Vec::new(),
+            outlines: Vec::new(),
             stats: Counters::new(),
         })
     }
@@ -142,6 +150,7 @@ impl Frame {
             palette,
             SurfaceLayers::default(),
         )
+        .map(|(pixels, labels, _)| (pixels, labels))
     }
 
     pub fn themed_surface(
@@ -151,7 +160,7 @@ impl Frame {
         data: &[u8],
         palette: Palette,
         layers: SurfaceLayers,
-    ) -> Result<(Arc<[u32]>, Vec<Label>), String> {
+    ) -> Result<(Arc<[u32]>, Vec<Label>, Vec<HeightOutline>), String> {
         if !tile.valid() || detail > 4 || quadrant.iter().any(|i| *i >= 1 << detail) {
             return Err("Invalid map patch".into());
         }
@@ -171,6 +180,7 @@ impl Frame {
             palette,
             route: None,
             labels: Vec::new(),
+            outlines: Vec::new(),
             stats: Counters::new(),
         };
         frame.draw_tile(tile, crate::source::normalize(data)?, layers)?;
@@ -180,7 +190,11 @@ impl Frame {
             .chunks_exact(4)
             .map(|c| u32::from_le_bytes([c[0], c[1], c[2], 255]))
             .collect();
-        Ok((pixels, std::mem::take(&mut frame.labels)))
+        Ok((
+            pixels,
+            std::mem::take(&mut frame.labels),
+            std::mem::take(&mut frame.outlines),
+        ))
     }
 
     pub fn route(&mut self, points: &[Coordinate]) {
@@ -392,6 +406,33 @@ impl Frame {
                         MvtGeometry::Polygon(polygons) => {
                             for poly in polygons.polygons() {
                                 for contour in poly.iter_contours() {
+                                    if name == "buildings"
+                                        && layers.tagged_heights
+                                        && self.outlines.len() < 128
+                                        && let Some(metres) = f
+                                            .properties
+                                            .get("height")
+                                            .and_then(|h| h.to_string().parse::<f64>().ok())
+                                            .filter(|h| (0.1..=1200.).contains(h))
+                                    {
+                                        let mut ring = Contour::iter_points(contour)
+                                            .take(258)
+                                            .map(location)
+                                            .collect::<Vec<_>>();
+                                        if (3..=257).contains(&ring.len()) {
+                                            if ring.first() != ring.last() {
+                                                ring.push(ring[0]);
+                                            }
+                                            let centre = ring
+                                                .iter()
+                                                .fold([0f32; 2], |[x, y], p| [x + p[0], y + p[1]])
+                                                .map(|t| t / ring.len() as f32);
+                                            if centre.iter().all(|v| (0.0..256.).contains(v)) {
+                                                self.outlines
+                                                    .push(HeightOutline { metres, path: ring });
+                                            }
+                                        }
+                                    }
                                     for (i, p) in Contour::iter_points(contour).enumerate() {
                                         let [px, py] = location(p);
                                         if i == 0 {

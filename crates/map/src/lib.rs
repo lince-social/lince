@@ -4,6 +4,8 @@ pub mod navigation;
 pub mod pack;
 #[cfg(feature = "software")]
 pub mod raster;
+#[cfg(feature = "software")]
+pub mod vector;
 pub mod region;
 pub mod region_cover;
 mod region_resume;

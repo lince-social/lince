@@ -588,10 +588,6 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
             SUB,
             "© OpenStreetMap contributors · VersaTiles · Mapterhorn · Copernicus / NASA",
         );
-        for (text, x, y) in &map.labels {
-            let tag = block(w, parent, free(x * width, y * height).pad(3.));
-            look::label(w, tag, 12., INK, text);
-        }
     }
     let focal = 0.5 * height as f64 / (v.fov.to_radians() * 0.5).tan();
     if s.markers && !s.grids[1] {
@@ -1019,6 +1015,7 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
         (0, "Relief", g.relief),
         (1, "Street names", g.labels),
         (2, "Fog", g.fog),
+        (3, "Symbols", g.symbols),
     ] {
         let label = if on {
             format!("✓ {name}")
@@ -1029,7 +1026,8 @@ fn layers(w: &mut World, panel: NodeIdx, h: &Rc<Surface>) {
             h.edit(w, |s| match i {
                 0 => s.globe.relief = !on,
                 1 => s.globe.labels = !on,
-                _ => s.globe.fog = !on,
+                2 => s.globe.fog = !on,
+                _ => s.globe.symbols = !on,
             });
             w.set_always(h.menu, Menu::Layers);
         });

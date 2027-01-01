@@ -7,7 +7,7 @@ license.workspace = true
 [features]
 default = ["renderer"]
 renderer = ["dep:galileo", "dep:wgpu"]
-software = ["dep:tiny-skia", "dep:galileo-types"]
+software = ["dep:lyon_tessellation", "dep:ttf-parser", "dep:tiny-skia", "dep:galileo-types"]
 
 [dependencies]
 blake3 = "=1.8.7"
@@ -16,6 +16,8 @@ bytes = "1"
 flate2 = "1"
 futures.workspace = true
 galileo = { workspace = true, optional = true }
+lyon_tessellation = { version = "=1.0.22", optional = true }
+ttf-parser = { version = "=0.25.1", optional = true }
 tiny-skia = { version = "=0.12.0", optional = true }
 galileo-types = { workspace = true, optional = true }
 galileo-mvt.workspace = true

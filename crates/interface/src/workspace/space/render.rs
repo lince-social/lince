@@ -443,7 +443,6 @@ pub(super) fn scene(
         Some(h),
     );
     let mut map = h.earth.borrow_mut();
-    map.labels.clear();
     if plan.is_none() {
         map.range = 0.;
     }
@@ -695,6 +694,8 @@ fn earth_mesh(
         .sum::<usize>();
     let globe = map.style_for(&s.globe);
     let mut labels: Vec<(String, f32, f32)> = vec![];
+    let mut details = Vec::<Vertex>::new();
+    let mut triangles = Vec::new();
     let [width, height] = view.size.map(f64::from);
     let focal = height * 0.5 / (h.camera.borrow().fov.to_radians() * 0.5).tan();
     let point = |p: lince_map::Coordinate| {
@@ -869,8 +870,41 @@ fn earth_mesh(
             continue;
         }
         if city
-            && (s.globe.labels || s.globe.places)
-            && !moving
+            && !mixed
+            && let Some((parent, tile)) = image
+            && parent == patch
+            && !tile.mesh.indices.is_empty()
+        {
+            let mut layer = 0.;
+            let mut previous = None;
+            let centre = point(patch.at(0.5, 0.5));
+            let offset = (centre.length() * 0.000006).clamp(0.006, 0.03);
+            if centre.length() < 2400. && details.len() + tile.mesh.vertices.len() < 24000 {
+                let start = details.len() as u32;
+                for &([x, y], colour) in &tile.mesh.vertices {
+                    if previous != Some(colour) {
+                        layer = (layer + 0.0002_f64).min(0.004);
+                        previous = Some(colour)
+                    }
+                    let p = point(patch.at(
+                        (x as f64 / 256.).clamp(0., 1.),
+                        (y as f64 / 256.).clamp(0., 1.),
+                    ));
+                    let p = p + (p - plan.frame.trans).normalize_or_zero() * (offset + layer);
+                    details.push(Vertex {
+                        pos: (p / view.metres_per_unit).as_vec3().to_array(),
+                        colour,
+                        ..Default::default()
+                    });
+                }
+                for t in tile.mesh.indices.chunks_exact(3) {
+                    let [a, b, c] = [t[0], t[1], t[2]].map(|i| i + start);
+                    triangles.extend([a, b, c, c, b, a]);
+                }
+            }
+        }
+        if city
+            && (s.globe.labels || s.globe.places || s.globe.symbols)
             && labels.len() < 32
             && let Some((parent, tile)) = image
         {
@@ -901,6 +935,55 @@ fn earth_mesh(
                 }) {
                     continue;
                 }
+                let up = (p - plan.frame.trans).normalize_or_zero();
+                let cosine = (-up.dot(p.normalize_or_zero())).max(0.);
+                let metre = 40_075_017. * c.latitude.to_radians().cos()
+                    / f64::from(1u32 << parent.z)
+                    / 256.;
+                let size = metre * if l.symbol { 11. } else { 14. };
+                let pixels = size * focal / -p.z;
+                if cosine * pixels < 6. || pixels > 400. || details.len() > 36000 {
+                    continue;
+                }
+                let (sin, cos) = (l.angle as f64).sin_cos();
+                let length = l.name.chars().count() as f64 * 0.3 * size / metre;
+                let site = |dx: f64, dy: f64| {
+                    parent.at(
+                        (l.at[0] as f64 + cos * dx - sin * dy) / 256.,
+                        (l.at[1] as f64 + sin * dx + cos * dy) / 256.,
+                    )
+                };
+                if [-length, length].into_iter().any(|end| {
+                    let q = site(end, 0.);
+                    let d = point(q);
+                    d.z >= -0.05
+                        || !painted(&globe, q)
+                        || d.x.abs() * focal > -0.5 * width * d.z
+                        || d.y.abs() * focal > -0.5 * height * d.z
+                        || h.doors.obscures(&s, d)
+                }) {
+                    continue;
+                }
+                let text = lince_map::vector::lettering(&l.name);
+                let start = details.len() as u32;
+                let colour = if l.symbol { map.theme[2] } else { map.theme[1] } | 0xff000000;
+                let lift = (p.length() * 0.00004).clamp(0.045, 0.8);
+                let axes = [point(site(1., 0.)) - p, point(site(0., 1.)) - p];
+                for &([u, v], _) in &text.vertices {
+                    let q = p
+                        + axes[0] * (u as f64 * size / metre)
+                        + axes[1] * (v as f64 * size / metre)
+                        + up * lift;
+                    details.push(Vertex {
+                        pos: (q / view.metres_per_unit).as_vec3().to_array(),
+                        colour,
+                        ..Default::default()
+                    });
+                }
+                for t in text.indices.chunks_exact(3) {
+                    let [a, b, c] = [t[0], t[1], t[2]].map(|i| i + start);
+                    triangles.extend([a, b, c, c, b, a]);
+                }
                 labels.push((l.name.clone(), x, y));
                 if labels.len() == 32 {
                     break;
@@ -919,6 +1002,21 @@ fn earth_mesh(
                 indices: faces.into(),
             }),
             index: i as u32 + 1,
+            ..instances[0].clone()
+        });
+    }
+    if !triangles.is_empty()
+        && indices + triangles.len() < MAX_INDICES
+        && vertices + details.len() < 299999
+    {
+        indices += triangles.len();
+        vertices += details.len();
+        instances.push(ScaleInstance {
+            mesh: Arc::new(ScaleMesh {
+                vertices: details.into(),
+                indices: triangles.into(),
+            }),
+            index: u32::MAX - 2,
             ..instances[0].clone()
         });
     }
@@ -1055,6 +1153,5 @@ fn earth_mesh(
             });
         }
     }
-    map.labels = labels;
     view.instances = instances.into();
 }

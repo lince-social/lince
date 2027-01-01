@@ -184,7 +184,6 @@ pub(super) struct Map {
     pub live: u32,
     style: Style,
     clock: u64,
-    pub labels: Vec<(String, f32, f32)>,
     pub range: f64,
     pub online: bool,
     pub city_mix: u8,
@@ -200,6 +199,7 @@ impl Drop for Map {
 pub(super) struct Data {
     pub pixels: Arc<[u32]>,
     pub labels: Vec<Label>,
+    pub mesh: lince_map::vector::Mesh,
     pub outlines: Vec<lince_map::raster::HeightOutline>,
     heights: Vec<f32>,
 }
@@ -219,11 +219,16 @@ impl Data {
                     *slot = colour.to_le_bytes()
                 }
             }
-            let (pixels, labels, outlines) =
-                Frame::themed_surface(tile, extra, p, bytes, colors, theme.layers)?;
+            let lince_map::vector::Ground {
+                pixels,
+                labels,
+                outlines,
+                mesh,
+            } = Frame::ground(tile, extra, p, bytes, colors, theme.layers)?;
             return Ok(Self {
                 pixels,
                 labels,
+                mesh,
                 outlines,
                 heights: vec![],
             });
@@ -240,6 +245,7 @@ impl Data {
         let mut out = Self {
             pixels: Arc::default(),
             labels: vec![],
+            mesh: Default::default(),
             outlines: vec![],
             heights: vec![],
         };
@@ -647,6 +653,7 @@ impl Surface {
                 hide_buildings: !g.buildings,
                 tagged_heights: g.tagged_heights,
                 hide_places: !g.places,
+                hide_symbols: !g.symbols,
                 hide_streets: !g.labels,
             },
         };
@@ -835,6 +842,7 @@ mod tests {
                 Data {
                     pixels: Arc::default(),
                     labels: vec![],
+                    mesh: Default::default(),
                     outlines: vec![],
                     heights: vec![],
                 },

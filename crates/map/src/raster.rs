@@ -75,6 +75,8 @@ fn land() -> Result<&'static [Path], String> {
 pub struct Label {
     pub name: String,
     pub at: [f32; 2],
+    pub angle: f32,
+    pub symbol: bool,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SurfaceLayers {
@@ -82,6 +84,7 @@ pub struct SurfaceLayers {
     pub hide_buildings: bool,
     pub tagged_heights: bool,
     pub hide_places: bool,
+    pub hide_symbols: bool,
     pub hide_streets: bool,
 }
 #[derive(Clone, Debug)]
@@ -90,6 +93,7 @@ pub struct HeightOutline {
     pub path: Vec<[f32; 2]>,
 }
 pub struct Frame {
+    vector: Option<crate::vector::Mesh>,
     outlines: Vec<HeightOutline>,
     image: Pixmap,
     route: Option<Path>,
@@ -131,6 +135,7 @@ impl Frame {
             camera,
             palette,
             labels: Vec::new(),
+            vector: None,
             outlines: Vec::new(),
             stats: Counters::new(),
         })
@@ -161,6 +166,18 @@ impl Frame {
         palette: Palette,
         layers: SurfaceLayers,
     ) -> Result<(Arc<[u32]>, Vec<Label>, Vec<HeightOutline>), String> {
+        Self::ground(tile, detail, quadrant, data, palette, layers)
+            .map(|g| (g.pixels, g.labels, g.outlines))
+    }
+
+    pub fn ground(
+        tile: Tile,
+        detail: u8,
+        quadrant: [u32; 2],
+        data: &[u8],
+        palette: Palette,
+        layers: SurfaceLayers,
+    ) -> Result<crate::vector::Ground, String> {
         if !tile.valid() || detail > 4 || quadrant.iter().any(|i| *i >= 1 << detail) {
             return Err("Invalid map patch".into());
         }
@@ -180,9 +197,13 @@ impl Frame {
             palette,
             route: None,
             labels: Vec::new(),
+            vector: None,
             outlines: Vec::new(),
             stats: Counters::new(),
         };
+        if tile.z + detail >= 16 {
+            frame.vector = Some(Default::default());
+        }
         let stroke_scale = 2_f32.powi(i32::from(tile.z + detail) - 15).clamp(0.5, 8.);
         frame.draw_tile(tile, crate::source::normalize(data)?, layers, stroke_scale)?;
         let pixels = frame
@@ -191,11 +212,12 @@ impl Frame {
             .chunks_exact(4)
             .map(|c| u32::from_le_bytes([c[0], c[1], c[2], 255]))
             .collect();
-        Ok((
+        Ok(crate::vector::Ground {
             pixels,
-            std::mem::take(&mut frame.labels),
-            std::mem::take(&mut frame.outlines),
-        ))
+            labels: std::mem::take(&mut frame.labels),
+            outlines: std::mem::take(&mut frame.outlines),
+            mesh: frame.vector.take().unwrap_or_default(),
+        })
     }
 
     pub fn route(&mut self, points: &[Coordinate]) {
@@ -317,7 +339,8 @@ impl Frame {
                 ("pois", palette.ink, 0.),
             ] {
                 if (layers.hide_buildings && name == "buildings")
-                    || (layers.hide_places && matches!(name, "place_labels" | "pois"))
+                    || (layers.hide_places && name == "place_labels")
+                    || (layers.hide_symbols && name == "pois")
                     || (layers.hide_streets && name == "street_labels")
                 {
                     continue;
@@ -349,6 +372,8 @@ impl Frame {
                                     self.labels.push(Label {
                                         name: value.to_string().chars().take(100).collect(),
                                         at,
+                                        angle: 0.,
+                                        symbol: name == "pois",
                                     });
                                 }
                             }
@@ -358,11 +383,12 @@ impl Frame {
                         {
                             if let Some(value) = f.properties.get("name") {
                                 for line in lines.contours() {
-                                    let mut it = line.iter_points();
-                                    let Some(first) = it.next() else { continue };
-                                    let a = location(first);
-                                    let b = it.last().map(location).unwrap_or(a);
-                                    let at = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+                                    let points = line.iter_points().map(location);
+                                    let Some((at, angle)) =
+                                        crate::vector::label_position(points, size)
+                                    else {
+                                        continue;
+                                    };
                                     if at[0] >= 0.
                                         && at[1] >= 0.
                                         && at[0] < size[0] as f32
@@ -375,6 +401,8 @@ impl Frame {
                                         self.labels.push(Label {
                                             name: value.to_string().chars().take(80).collect(),
                                             at,
+                                            angle,
+                                            symbol: false,
                                         });
                                         break;
                                     }
@@ -393,15 +421,28 @@ impl Frame {
                                 }
                             }
                             if let Some(path) = path.finish() {
+                                let stroke = if matches!(name, "streets" | "bridges") {
+                                    let metres_per_px = crate::geometry::WORLD_METERS
+                                        * self.camera.center.latitude.to_radians().cos()
+                                        / world;
+                                    f.properties
+                                        .get("width")
+                                        .and_then(|v| v.to_string().parse::<f32>().ok())
+                                        .filter(|m| (0.2..=100.).contains(m))
+                                        .map_or(line * stroke_scale, |m| m / metres_per_px as f32)
+                                } else {
+                                    line
+                                };
+                                if let Some(mesh) = &mut self.vector {
+                                    mesh.path(&path, c, stroke);
+                                }
                                 self.image.stroke_path(
                                     &path,
                                     &fill,
                                     &Stroke {
-                                        width: if matches!(name, "streets" | "bridges") {
-                                            line * stroke_scale
-                                        } else {
-                                            line
-                                        },
+                                        width: stroke,
+                                        line_join: tiny_skia::LineJoin::Round,
+                                        line_cap: tiny_skia::LineCap::Round,
                                         ..Default::default()
                                     },
                                     Transform::identity(),
@@ -451,6 +492,9 @@ impl Frame {
                                 }
                             }
                             if let Some(path) = path.finish() {
+                                if let Some(mesh) = &mut self.vector {
+                                    mesh.path(&path, c, 0.);
+                                }
                                 self.image.fill_path(
                                     &path,
                                     &fill,

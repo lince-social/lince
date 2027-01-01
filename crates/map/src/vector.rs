@@ -1,0 +1,219 @@
+use crate::raster::{HeightOutline, Label};
+use lyon_tessellation::{
+    BuffersBuilder, FillOptions, FillTessellator, FillVertex, LineCap, LineJoin, StrokeOptions,
+    StrokeTessellator, StrokeVertex, VertexBuffers, math::point, path::Path,
+};
+use std::sync::Arc;
+use tiny_skia::{PathBuilder, PathSegment};
+
+pub struct Ground {
+    pub pixels: Arc<[u32]>,
+    pub mesh: Mesh,
+    pub labels: Vec<Label>,
+    pub outlines: Vec<HeightOutline>,
+}
+
+#[derive(Default)]
+pub struct Mesh {
+    pub vertices: Vec<([f32; 2], u32)>,
+    pub indices: Vec<u32>,
+}
+
+fn clip(mut line: [[f32; 2]; 2], size: [u32; 2]) -> Option<[[f32; 2]; 2]> {
+    for axis in 0..2 {
+        for limit in [0., size[axis] as f32] {
+            let [a, b] = line.map(|p| {
+                if limit == 0. {
+                    p[axis]
+                } else {
+                    limit - p[axis]
+                }
+            });
+            if a < 0. && b < 0. {
+                return None;
+            }
+            if a < 0. || b < 0. {
+                line[usize::from(b < 0.)] =
+                    std::array::from_fn(|i| line[0][i] + (line[1][i] - line[0][i]) * a / (a - b));
+            }
+        }
+    }
+    Some(line)
+}
+
+pub fn label_position(
+    mut points: impl Iterator<Item = [f32; 2]>,
+    size: [u32; 2],
+) -> Option<([f32; 2], f32)> {
+    let mut previous = points.next()?;
+    let mut longest = 2.;
+    let mut result = None;
+    for p in points {
+        let start = std::mem::replace(&mut previous, p);
+        let Some([[a, b], [x, y]]) = clip([start, p], size) else {
+            continue;
+        };
+        let length = (x - a).hypot(y - b);
+        if length > longest {
+            longest = length;
+            let angle = if a <= x {
+                (y - b).atan2(x - a)
+            } else {
+                (b - y).atan2(a - x)
+            };
+            result = Some(([(a + x) * 0.5, (b + y) * 0.5], angle));
+        }
+    }
+    result
+}
+
+impl Mesh {
+    pub(crate) fn path(&mut self, p: &tiny_skia::Path, colour: [u8; 4], width: f32) {
+        let r = p.bounds();
+        if self.vertices.len() > 12000
+            || r.right() + width < 0.
+            || r.left() - width > 256.
+            || r.bottom() + width < 0.
+            || r.top() - width > 256.
+        {
+            return;
+        }
+        let mut path = Path::builder();
+        let mut open = false;
+        for s in p.segments() {
+            match s {
+                PathSegment::MoveTo(a) => {
+                    if open {
+                        path.end(false)
+                    }
+                    path.begin(point(a.x, a.y));
+                    open = true;
+                }
+                PathSegment::LineTo(a) => {
+                    path.line_to(point(a.x, a.y));
+                }
+                PathSegment::QuadTo(a, b) => {
+                    path.quadratic_bezier_to(point(a.x, a.y), point(b.x, b.y));
+                }
+                PathSegment::CubicTo(a, b, c) => {
+                    path.cubic_bezier_to(point(a.x, a.y), point(b.x, b.y), point(c.x, c.y));
+                }
+                PathSegment::Close => {
+                    path.end(true);
+                    open = false;
+                }
+            }
+        }
+        if open {
+            path.end(false)
+        }
+        let path = path.build();
+        let mut output: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
+        let ok = if width > 0. {
+            StrokeTessellator::new().tessellate_path(
+                &path,
+                &StrokeOptions::default()
+                    .with_line_width(width)
+                    .with_line_cap(LineCap::Round)
+                    .with_line_join(LineJoin::Round),
+                &mut BuffersBuilder::new(&mut output, |v: StrokeVertex| v.position().to_array()),
+            )
+        } else {
+            FillTessellator::new().tessellate_path(
+                &path,
+                &FillOptions::default(),
+                &mut BuffersBuilder::new(&mut output, |v: FillVertex| v.position().to_array()),
+            )
+        };
+        if ok.is_err() || output.vertices.len() > 16000 {
+            return;
+        }
+        let colour = u32::from_le_bytes(colour) | 0xff000000;
+        let start = self.vertices.len() as u32;
+        self.vertices
+            .extend(output.vertices.into_iter().map(|p| (p, colour)));
+        self.indices
+            .extend(output.indices.into_iter().map(|i| i + start));
+    }
+}
+
+struct Outline {
+    path: PathBuilder,
+    x: f32,
+    scale: f32,
+}
+
+impl ttf_parser::OutlineBuilder for Outline {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.path
+            .move_to(self.x + x * self.scale, 128. - y * self.scale)
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.path
+            .line_to(self.x + x * self.scale, 128. - y * self.scale)
+    }
+    fn quad_to(&mut self, a: f32, b: f32, x: f32, y: f32) {
+        self.path.quad_to(
+            self.x + a * self.scale,
+            128. - b * self.scale,
+            self.x + x * self.scale,
+            128. - y * self.scale,
+        )
+    }
+    fn curve_to(&mut self, a: f32, b: f32, c: f32, d: f32, x: f32, y: f32) {
+        self.path.cubic_to(
+            self.x + a * self.scale,
+            128. - b * self.scale,
+            self.x + c * self.scale,
+            128. - d * self.scale,
+            self.x + x * self.scale,
+            128. - y * self.scale,
+        )
+    }
+    fn close(&mut self) {
+        self.path.close()
+    }
+}
+
+pub fn lettering(name: &str) -> Mesh {
+    let font = ttf_parser::Face::parse(
+        include_bytes!("../../../institute/assets/fonts/Lato/Lato-Bold.ttf"),
+        0,
+    )
+    .expect("bundled Lato");
+    let mut out = Outline {
+        path: PathBuilder::new(),
+        x: 0.,
+        scale: 24. / f32::from(font.units_per_em()),
+    };
+    for ch in name.chars().take(64) {
+        if let Some(g) = font.glyph_index(ch) {
+            font.outline_glyph(g, &mut out);
+            out.x += f32::from(font.glyph_hor_advance(g).unwrap_or(0)) * out.scale;
+        }
+    }
+    let mut mesh = Mesh::default();
+    if let Some(path) = out.path.finish() {
+        mesh.path(&path, [255; 4], 0.);
+        for (p, _) in &mut mesh.vertices {
+            p[0] = (p[0] - out.x * 0.5) / 24.;
+            p[1] = (p[1] - 120.) / 24.;
+        }
+    }
+    mesh
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn labels_follow_the_visible_piece_of_a_road() {
+        let pts = [[-10., -10.], [300., 300.]];
+        let (at, angle) = label_position(pts.into_iter(), [256; 2]).unwrap();
+        assert_eq!(at, [128., 128.]);
+        assert!((angle - std::f32::consts::FRAC_PI_4).abs() < 1e-5);
+        let text = lettering("Avenida Ipiranga");
+        assert!(text.indices.len() > 90);
+        assert!(text.vertices.iter().all(|(p, _)| p[1].abs() < 1.));
+    }
+}

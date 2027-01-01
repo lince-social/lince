@@ -7975,6 +7975,7 @@ dependencies = [
  "galileo-types",
  "geojson",
  "geozero",
+ "lyon_tessellation",
  "pmtiles",
  "reqwest",
  "serde",
@@ -7983,6 +7984,7 @@ dependencies = [
  "tempfile",
  "tiny-skia",
  "tokio",
+ "ttf-parser",
  "wgpu",
 ]
 

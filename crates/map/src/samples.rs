@@ -67,6 +67,7 @@ mod tests {
         let mut layers = crate::raster::SurfaceLayers {
             footprint: Some(colour),
             hide_places: true,
+            hide_symbols: true,
             tagged_heights: true,
             hide_streets: true,
             ..Default::default()
@@ -87,5 +88,14 @@ mod tests {
         assert!(outlines.is_empty());
         assert!(!without.contains(&u32::from_le_bytes(colour)));
         assert!(Frame::surface(t, 3, [8, 1], bytes, palette).is_err());
+        let close = Frame::ground(t, 3, [4, 3], bytes, palette, Default::default()).unwrap();
+        assert!(!close.mesh.indices.is_empty());
+        assert!(
+            close
+                .mesh
+                .indices
+                .iter()
+                .all(|&i| (i as usize) < close.mesh.vertices.len())
+        );
     }
 }

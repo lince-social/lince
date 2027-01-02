@@ -132,6 +132,29 @@ def image_check(path):
     return report
 
 
+def motion_quality(samples):
+    if not any("world_draws" in s for s in samples):
+        return None
+    columns = ["single_sample", "multisampled"]
+    tiers = ["native", "native_lighter_shadows", "85%", "70%", "50%"]
+    summary = {}
+    for view in ("primary", "portals"):
+        counts = [[0, 0] for _ in tiers]
+        for sample in samples:
+            data = sample.get("world_draws", {})
+            rows = data.get(view + "_by_tier")
+            require(data.get("columns") == columns and isinstance(rows, list) and len(rows) == len(tiers),
+                    "Missing or incompatible world sampling data")
+            for totals, row in zip(counts, rows):
+                require(isinstance(row, list) and len(row) == 2 and all(type(n) is int and n >= 0 for n in row),
+                        "Invalid world sampling counts")
+                for index, n in enumerate(row):
+                    totals[index] += n
+        summary[view] = dict(draws=sum(map(sum, counts)), native=sum(map(sum, counts[:2])),
+                             multisampled=sum(row[1] for row in counts), by_tier=dict(zip(tiers, counts)))
+    return dict(columns=columns, **summary)
+
+
 def desktop_check(data, scored=False):
     suite = data.get("cases", [data])
     cases = {case["case"]: case for case in suite}
@@ -178,6 +201,7 @@ def desktop_check(data, scored=False):
     late = sum(s["stage_presentations"]["late"] for s in samples)
     unknown = sum(s["stage_presentations"]["unknown"] for s in samples)
     skipped = sum(s["skipped"] for s in samples)
+    quality = motion_quality(samples)
     failures = []
     if scored:
         require(seconds >= 10 and all("process" in s for s in samples),
@@ -188,10 +212,15 @@ def desktop_check(data, scored=False):
             failures.append("unknown or skipped presentations")
         if max(release_ms) > 100:
             failures.append("delayed key release")
+        if quality is not None:
+            if not quality["primary"]["draws"]:
+                failures.append("no world draws during motion")
+            if 'snapshot "earth-to-earth"' in pictures and not quality["portals"]["draws"]:
+                failures.append("no portal draws during motion")
     return dict(scenario="application replay", cases=len(cases), live_clocks=clocks["live"],
                 submitted_instances=models["instances"], visible_instances=models["visible"],
                 moving_seconds=round(seconds, 3), shown=shown, late=late, unknown=unknown,
-                skipped=skipped, scored=scored, fps=round(shown / seconds, 2),
+                skipped=skipped, scored=scored, fps=round(shown / seconds, 2), world_draws=quality,
                 release_p95_ms=round(p95(release_ms), 3),
                 release_max_ms=round(max(release_ms), 3), failures=failures)
 
@@ -207,6 +236,17 @@ def self_test():
         {"step": "sample 5", "detail": {"shown": 0, "seconds": 5}},
         {"step": "press D"}, {"step": "sample 10", "detail": sample}, {"step": "release D", "ms": 2}]}
     require(desktop_check(grid, True)["fps"] == 60, "Idle samples influenced motion")
+    sample["world_draws"] = dict(columns=["single_sample", "multisampled"],
+                                primary_by_tier=[[0, 100], [0, 50], [0, 50], [400, 0], [0, 0]],
+                                portals_by_tier=[[0, 0]] * 5)
+    quality = motion_quality([sample, sample])
+    primary = quality["primary"]
+    require(primary["draws"] == 1200 and primary["native"] == 300 and primary["multisampled"] == 400
+            and quality["portals"]["draws"] == 0, "Incorrect world sampling counts")
+    grid["steps"].append({"step": 'snapshot "earth-to-earth"', "detail": {"picture": True}})
+    require(desktop_check(grid, True)["failures"] == ["no portal draws during motion"],
+            "An inactive portal passed")
+    grid["steps"].pop()
     grid["steps"][-1]["ms"] = 40000
     require(desktop_check(grid, True)["failures"] == ["delayed key release"], "Held key went undetected")
     grid["steps"][-1]["ms"] = 2

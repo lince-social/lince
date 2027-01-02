@@ -405,10 +405,10 @@ impl View {
             self.vis[i >> 6] |= 1 << (i & 63);
             let level = face.lod;
             let rescale = self.demand[i] == level as u8;
-            let scale = if level < Lod::Summary {
-                0.
-            } else if rescale && moving {
+            let scale = if moving && self.demand_scale[i] > 0. {
                 self.demand_scale[i]
+            } else if level < Lod::Summary {
+                0.
             } else {
                 (f32::from(q) / 8.).exp2()
             };
@@ -916,6 +916,11 @@ mod tests {
         changes.clear();
         assert!(!main.update_spatial(66, face(Lod::Live, 8), true, &mut changes));
         assert!(changes.is_empty());
+        assert!(main.update_spatial(66, face(Lod::Summary, -8), true, &mut changes));
+        assert_eq!(changes[0].scale, 1.);
+        assert!(!main.update_spatial(66, face(Lod::Summary, -8), false, &mut changes));
+        assert_eq!(changes[1].scale, 0.5);
+        main.update_spatial(66, face(Lod::Live, 0), false, &mut changes);
         door.update_spatial(66, face(Lod::Live, 8), false, &mut changes);
         assert_eq!(
             View::shared_demand([&door, &main].into_iter(), 65),

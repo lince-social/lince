@@ -34,6 +34,13 @@ fn click(d: &mut StageDouble, label: &str) {
     d.pump();
 }
 
+fn click_menu_item(d: &mut StageDouble, label: &str, left: f32) {
+    let popup = *lince_controls::popup::open_popups().last().unwrap();
+    d.place(popup, [left, 12.], [340., 480.], Lod::Live);
+    d.pump();
+    click(d, label);
+}
+
 fn stopped(w: &mut World, run: u64) {
     assert!(w.run_state(run).is_none());
     assert_eq!(
@@ -273,7 +280,7 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
     use lince_fiote_castle::session::{PREFIX, Status, WATCH};
     let (content, block) =
         headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
-    let mut d = StageDouble::new(content, block, [1400., 2800.]);
+    let mut d = StageDouble::new(content, block, [1720., 2800.]);
     install(d.w());
     d.w().set_ext(Rc::new(lince_fiote_castle::session::ThreadPage {
         show: Rc::new(|_, controls, _, record, thread, _| {
@@ -332,7 +339,7 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
     });
     d.pump();
     click(&mut d, "Thread menu");
-    click(&mut d, "Thread details");
+    click_menu_item(&mut d, "Thread details", 1360.);
     for label in [
         "Read files",
         "Choose project folder",
@@ -407,7 +414,7 @@ fn fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread() {
     use lince_fiote_castle::session::{Status, WATCH};
     let (content, block) =
         headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
-    let mut d = StageDouble::new(content, block, [480., 580.]);
+    let mut d = StageDouble::new(content, block, [800., 580.]);
     install(d.w());
     let scope = d.w().kept_scope(ITEM);
     let panel = d
@@ -456,7 +463,7 @@ fn fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread() {
             "provider_label":"Local model","used_by":["Design"],"state":"ready"}),
     );
     click(&mut d, "Fiote settings");
-    click(&mut d, "Reply options");
+    click_menu_item(&mut d, "Reply options", 430.);
     for (language, label) in [
         (Language::English, "Chat only for Design"),
         (Language::PortugueseBrazil, "Só conversa para Design"),

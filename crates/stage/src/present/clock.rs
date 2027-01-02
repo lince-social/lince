@@ -214,6 +214,12 @@ pub struct GpuQueue {
 }
 
 impl GpuQueue {
+    pub fn submit_frame(&mut self, now: Ns, class: FrameClass, lead: &LeadEstimator) -> u32 {
+        let duration = lead.gpu_p95[class as usize];
+        self.submitted(now, duration);
+        duration
+    }
+
     pub fn submitted(&mut self, now: Ns, predicted_ns: u32) {
         self.free_at = self.free_at.max(now) + predicted_ns as u64;
         self.in_flight_ns += predicted_ns as u64;
@@ -1771,6 +1777,28 @@ mod tests {
             e.lead(FrameClass::Spatial, 0, 0, P),
             300_000 + 3_000_000 + 1_000_000
         );
+    }
+
+    #[test]
+    fn a_nested_spatial_frame_reserves_the_safety_lead_only_once() {
+        let mut c = clock(600, 13_000);
+        c.present_latency_ns = P;
+        c.needs_frame = true;
+        let t = c.last_vblank + P;
+        let mut q = GpuQueue::default();
+        let class = FrameClass::Spatial;
+        let duration = q.submit_frame(t - 15 * MS, class, &c.lead);
+        assert_eq!(duration, 13_000_000);
+        assert_eq!(c.lead.gpu_estimate(class, 0), 19_500_000);
+        let mut input = ctx(t - 4 * MS, class);
+        input.gpu_free_at = q.free_at;
+        assert_eq!(c.on_flip(t, &input), TimerAction::Set(t + MS));
+        assert_eq!(c.target(), Some(t + P));
+        q.submitted(t - 4 * MS, 4_000_000);
+        input.gpu_free_at = q.free_at;
+        assert_eq!(c.pick(&input, t + 1).1, t + 2 * P);
+        q.completed(t - 3 * MS, duration);
+        assert_eq!(q.free_at, t + MS);
     }
 
     #[test]

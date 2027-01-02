@@ -1178,8 +1178,9 @@ impl<H: Host> Stage<H> {
         let t_committed = now_ns();
 
         let out = &mut self.outputs[o];
-        let predicted = out.clock.lead.gpu_estimate(class, 0);
-        self.gpu_queue.submitted(t_committed, predicted);
+        let predicted = self
+            .gpu_queue
+            .submit_frame(t_committed, class, &out.clock.lead);
         if let ClockState::Armed { latch, target, .. } = out.clock.state {
             out.clock.state = ClockState::Armed {
                 latch,

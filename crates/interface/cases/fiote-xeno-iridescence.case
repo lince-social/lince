@@ -27,7 +27,13 @@ click field "Preset name" in "Xeno"
 key Ctrl+A
 type "Rose glass"
 click button "Save preset" in "Xeno"
+wait for field "Scale value" in "Xeno" value "100"
+click button "Done" in "Xeno"
 wait for field "Find a slider" in "Xeno"
+wait for image "Pattern" in "Xeno" shown
+wait for image "3D lynx" in "Xeno" shown
+wait rest
+snapshot "editor"
 click button "Presets" in "Xeno"
 wait for button "Rose glass" in "Xeno"
 click button "Rose glass" in "Xeno"

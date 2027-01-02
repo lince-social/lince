@@ -2190,8 +2190,18 @@ impl<'a> FrameEncoder<'a> {
                 height: extent[1].max(1),
             },
         };
+        let crop = layer
+            .crop
+            .filter(|c| !c.is_empty())
+            .map_or(area, |c| vk::Rect2D {
+                offset: vk::Offset2D { x: c.x0, y: c.y0 },
+                extent: vk::Extent2D {
+                    width: c.width() as u32,
+                    height: c.height() as u32,
+                },
+            });
         let info = vk::RenderingInfo::default()
-            .render_area(area)
+            .render_area(crop)
             .layer_count(1)
             .color_attachments(&colour)
             .depth_attachment(&depth);
@@ -2216,7 +2226,7 @@ impl<'a> FrameEncoder<'a> {
             let dev = &self.pool.shared.device;
             dev.cmd_begin_rendering(self.cb, &info);
             dev.cmd_set_viewport(self.cb, 0, &vp);
-            dev.cmd_set_scissor(self.cb, 0, &[area]);
+            dev.cmd_set_scissor(self.cb, 0, &[crop]);
             if let OpaquePass::Surface {
                 set,
                 indices,

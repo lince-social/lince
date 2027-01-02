@@ -259,6 +259,22 @@ impl<H: Host> Stage<H> {
         (t.is_finite() && t >= 0.).then(|| (cam.pos + dir.as_dvec3() * t).to_array())
     }
 
+    fn prepare_floor(&mut self) {
+        self.gfx.want_world_pipelines();
+        let layers = &mut self.spatial.scale;
+        if layers.gpu.is_none()
+            && layers.wait.is_none()
+            && matches!(self.gfx, crate::stage::gfx::Gfx::Vulkan(_))
+        {
+            let memory = &mut self.spatial.memory;
+            memory.want_ring();
+            layers.wait = Some(memory.ask(memory::Job::World(scale::CAP), crate::time::now_ns()));
+            if !memory::worker_on() {
+                self.make_queued_now()
+            }
+        }
+    }
+
     pub(crate) fn set_workspace_surface(
         &mut self,
         workspace: u8,
@@ -303,6 +319,7 @@ impl<H: Host> Stage<H> {
                     sv.layer_shows = None;
                     sv.over_shows = None;
                     self.spatial.scale.secondary.insert(v, frame);
+                    self.prepare_floor();
                     self.damage_output(self.shell.views[v as usize].output as usize);
                     self.arm_dirty(crate::time::now_ns());
                 }
@@ -320,20 +337,7 @@ impl<H: Host> Stage<H> {
                 return;
             }
             settle = !seek && !first;
-            self.gfx.want_world_pipelines();
-            let layers = &mut self.spatial.scale;
-            if layers.gpu.is_none()
-                && layers.wait.is_none()
-                && matches!(self.gfx, crate::stage::gfx::Gfx::Vulkan(_))
-            {
-                let memory = &mut self.spatial.memory;
-                memory.want_ring();
-                layers.wait =
-                    Some(memory.ask(memory::Job::World(scale::CAP), crate::time::now_ns()));
-                if !memory::worker_on() {
-                    self.make_queued_now()
-                }
-            }
+            self.prepare_floor();
             for &v in &views {
                 let Some(current) = self.spatial.view(v).map(|sv| sv.camera) else {
                     continue;

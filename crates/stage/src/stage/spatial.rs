@@ -877,6 +877,10 @@ impl std::fmt::Debug for Spatial {
 }
 
 impl Spatial {
+    pub(super) fn door_bounds(&self, view: u32) -> Option<crate::geom::IRect> {
+        self.view(view)?.through.map(|p| p.bounds)
+    }
+
     pub(crate) fn view(&self, v: u32) -> Option<&SpatialView> {
         self.views.iter().find(|s| s.view == v)
     }
@@ -2810,6 +2814,18 @@ pub(super) fn record_world(
             ((target.height() as f32 * s).round() as u32).max(1),
         ];
         let mut params = ViewParams::new(sv.camera, [0.0, 0.0, extent[0] as f32, extent[1] as f32]);
+        layer.crop = sv.through.map(|p| {
+            let b = p.bounds;
+            let left = |v: i32| (v as f32 * s - 1.).floor() as i32;
+            let right = |v: i32| (v as f32 * s + 1.).ceil() as i32;
+            crate::geom::IRect::new(
+                left(b.x0 - target.x0),
+                left(b.y0 - target.y0),
+                right(b.x1 - target.x0),
+                right(b.y1 - target.y0),
+            )
+            .intersect(&crate::geom::IRect::from_size(extent[0], extent[1]))
+        });
         let clip = portal::clip(sv.through);
         let surface = scale::ground(enc, scale, sv.world, sv.view, sv.camera, extent, clip)?;
         params.ground = surface.is_none();

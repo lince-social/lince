@@ -717,6 +717,7 @@ pub struct WorldLayerGpu {
     pub tex_depth: u32,
     pub tex_over: u32,
     pub(crate) sky: [f32; 4],
+    pub(crate) crop: Option<crate::geom::IRect>,
     pub(crate) ready: bool,
     pub(crate) over_ready: bool,
 }
@@ -838,6 +839,7 @@ impl WorldLayerGpu {
             tex_depth,
             tex_over,
             sky: SKY,
+            crop: None,
             ready: false,
             over_ready: false,
         })

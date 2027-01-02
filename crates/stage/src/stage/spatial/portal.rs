@@ -107,6 +107,26 @@ impl Doorway {
         Some(dist)
     }
 
+    fn bounds(self, camera: Camera, target: crate::geom::IRect) -> crate::geom::IRect {
+        let origin = V::from_array(self.entrance) - camera.pos;
+        let half = turn(self.yaw).rotate_d(V::X * (self.width * 0.5));
+        let mut result = crate::geom::IRect::new(target.x1, target.y1, target.x0, target.y0);
+        for base in [origin - half, origin + half] {
+            for corner in [base, base + V::Z * self.height] {
+                let Some([x, y, _]) = camera.project(corner.as_vec3()) else {
+                    return target;
+                };
+                let x = target.x0 as f32 + (x + 1.) * 0.5 * target.width() as f32;
+                let y = target.y0 as f32 + (y + 1.) * 0.5 * target.height() as f32;
+                result.x0 = result.x0.min((x - 1.).floor() as i32);
+                result.y0 = result.y0.min((y - 1.).floor() as i32);
+                result.x1 = result.x1.max((x + 1.).ceil() as i32);
+                result.y1 = result.y1.max((y + 1.).ceil() as i32);
+            }
+        }
+        result.intersect(&target)
+    }
+
     fn mask(self, camera: Camera) -> [[f32; 4]; 3] {
         let inv = turn(-self.yaw);
         let p = self.local(camera.pos).as_vec3();
@@ -133,6 +153,7 @@ pub(super) struct Through {
     pub door: Doorway,
     pub level: u8,
     pub mask: [[f32; 4]; 3],
+    pub bounds: crate::geom::IRect,
 }
 
 #[derive(Default)]
@@ -222,10 +243,15 @@ impl<H: Host> Stage<H> {
                                 || d.to == p.door.from
                         })
                 })
-                .filter_map(|d| Some((d.visible(source)?, d)))
+                .filter_map(|d| {
+                    let distance = d.visible(source)?;
+                    let bounds = d.bounds(source, target);
+                    let bounds = previous.map_or(bounds, |p| bounds.intersect(&p.bounds));
+                    (!bounds.is_empty()).then_some((distance, d, bounds))
+                })
                 .collect();
             candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for (_, door) in candidates.into_iter().take(1 + limit - queue.len()) {
+            for (_, door, bounds) in candidates.into_iter().take(1 + limit - queue.len()) {
                 let Some(world) = self.records_world(door.to) else {
                     continue;
                 };
@@ -270,6 +296,7 @@ impl<H: Host> Stage<H> {
                     door,
                     level: previous.map_or(1, |p| p.level + 1),
                     mask: door.mask(source),
+                    bounds,
                 });
                 queue.push(view);
             }
@@ -285,8 +312,16 @@ impl<H: Host> Stage<H> {
         };
         let camera = through.door.mapped(parent.camera);
         through.mask = through.door.mask(parent.camera);
+        let target = self.shell.views[through.parent as usize].target;
+        through.bounds = through.door.bounds(parent.camera, target);
+        if let Some(up) = parent.through {
+            through.bounds = through.bounds.intersect(&up.bounds);
+        }
         let travel = parent.ctl.travel;
         let sv = &mut self.spatial.views[k];
+        if sv.through.is_some_and(|old| old.bounds != through.bounds) {
+            sv.layer_shows = None;
+        }
         sv.through = Some(through);
         sv.ctl.travel = travel;
         if !same_camera(&camera, &sv.camera) {
@@ -513,6 +548,87 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_flat_destination_has_a_live_3d_view_only_inside_the_frame_and_reveal_range() {
+        use crate::harness::{NullStageConfig, spawn_null};
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let a = s.add_workspace();
+            let b = s.add_workspace();
+            let c = s.add_workspace();
+            let v = s.add_view(0, a);
+            let start = Camera::from_yaw_pitch(V::new(0., 450., 168.), 0., 0., 1., 0.1, 1.6);
+            let world = s.world_install(a, Default::default());
+            let room = s.world_install(b, Default::default());
+            s.world_install(c, Default::default());
+            s.set_workspace_spatial(a, Some((world, start)));
+            let first = Doorway {
+                owner: a,
+                from: a,
+                to: b,
+                ..doorway()
+            };
+            let second = Doorway {
+                owner: b,
+                from: b,
+                to: c,
+                entrance: [100., -200., 30.],
+                ..doorway()
+            };
+            s.set_doorways(vec![
+                first,
+                second,
+                Doorway {
+                    owner: c,
+                    from: c,
+                    to: a,
+                    ..second
+                },
+            ]);
+            s.place_doorways(0);
+            assert_eq!(s.spatial.views.len(), 3);
+            let preview = s.spatial.views.iter().find(|sv| sv.world == room).unwrap();
+            let child = preview.view;
+            let bounds = preview.through.unwrap().bounds;
+            assert!(bounds.area() > 0);
+            assert!(bounds.area() < s.shell.views[child as usize].target.area());
+            let rect = s.shell.views[child as usize].target;
+            assert!(s.through_pixel(
+                child,
+                [rect.width() as f64 * 0.5, rect.height() as f64 * 0.5]
+            ));
+            assert!(!s.through_pixel(child, [0., 0.]));
+            assert!(s.workspace_spatial_camera(b).is_none());
+            assert_eq!(s.shown_workspace(0), Some(a));
+            s.set_doorways(vec![Doorway { depth: 1, ..first }, second]);
+            s.place_doorways(0);
+            assert_eq!(s.spatial.views.len(), 2);
+            s.set_spatial_camera(
+                v,
+                Camera {
+                    pos: V::new(0., 1501., 168.),
+                    ..start
+                },
+            );
+            s.place_doorways(0);
+            assert_eq!(s.spatial.views.len(), 1);
+            assert!(s.workspace_spatial_camera(b).is_none());
+            s.set_spatial_camera(v, start);
+            s.set_workspace_spatial(b, Some((room, start)));
+            let landing = first.landing(pose(s.spatial.view(v).unwrap()), false);
+            assert!(s.enter_door(v, a, b, landing));
+            assert_eq!(s.shown_workspace(0), Some(b));
+            assert_eq!(
+                s.spatial_camera(v).unwrap().pos.to_array(),
+                landing.position
+            );
+            assert!(!s.enter_door(v, a, b, landing));
+        })
+        .unwrap();
+        stage.stop().unwrap();
+    }
+
     #[test]
     fn a_side_step_reveals_different_parts_of_the_room() {
         let d = doorway();
@@ -567,6 +683,17 @@ mod tests {
         assert!(d.hit(V::new(101., 4., 168.), -V::Y).is_none());
         assert!(d.hit(V::new(0., 4., 301.), -V::Y).is_none());
         assert!(d.hit(V::new(0., -4., 168.), V::Y).is_none());
+        let from = SurfacePose {
+            position: [120., 200., 170.],
+            ..p
+        };
+        let end = SurfacePose {
+            position: [-120., -200., 170.],
+            ..p
+        };
+        let contact = d.contact(from, end);
+        assert!(contact.position[0].abs() < 0.001);
+        assert!(contact.position[1] > 0.);
         d.two_sided = true;
         assert_eq!(d.hit(V::new(0., -4., 168.), V::Y), Some(4.));
         d.depth = 0;

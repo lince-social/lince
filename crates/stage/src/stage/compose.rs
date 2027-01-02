@@ -3504,7 +3504,8 @@ impl<H: Host> Stage<H> {
                 let Some(vf) = vf else {
                     continue;
                 };
-                let clip = s.intersect(&vf.target);
+                let bounds = spatial.door_bounds(vf.id).unwrap_or(vf.target);
+                let clip = s.intersect(&bounds);
                 if clip.is_empty() {
                     continue;
                 }

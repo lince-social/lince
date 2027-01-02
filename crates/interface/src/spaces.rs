@@ -55,7 +55,7 @@ impl Load {
     }
 
     pub fn with_world(mut self, scene: &Scene, assets: &std::path::Path) -> Load {
-        self.spatial = crate::world3d::load(scene, self.pid, assets);
+        self.spatial = crate::world3d::records(scene, self.pid, assets);
         self
     }
 }
@@ -118,7 +118,7 @@ pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
         load.spatial.is_some(),
         &placed,
     );
-    let world = load.spatial.as_ref().map(|s| {
+    let world = load.spatial.as_ref().filter(|_| load.cameras.dim == Dim::Spatial).map(|s| {
         crate::world3d::place_carriers(stage, ws, &s.carriers);
         let world = stage.world_install(ws, s.records.clone());
         for change in s.index.drive_changes() {
@@ -170,6 +170,7 @@ struct Space {
     cameras: Cameras,
     held: Option<Load>,
     world: Option<(usize, crate::world3d::Index)>,
+    waiting: Option<crate::world3d::SpatialLoad>,
 }
 
 #[derive(Debug, Default)]
@@ -188,6 +189,7 @@ impl Spaces {
                 cameras: Cameras::default(),
                 held: None,
                 world: None,
+                waiting: None,
             }],
             world_rev: 0,
             readings: HashMap::new(),
@@ -207,11 +209,15 @@ impl Spaces {
                 cameras,
                 held: None,
                 world: None,
+                waiting: None,
             }),
         }
     }
 
     pub fn set_world(&mut self, pid: Pid, world: Option<usize>, load: &Load) {
+        if world.is_none() && let Some(s) = self.spaces.iter_mut().find(|s| s.pid == pid) {
+            s.waiting = load.spatial.clone();
+        }
         if let (Some(s), Some(world), Some(sp)) = (
             self.spaces.iter_mut().find(|s| s.pid == pid),
             world,
@@ -230,6 +236,7 @@ impl Spaces {
                 cameras: load.cameras,
                 held: Some(load),
                 world: None,
+                waiting: None,
             });
         }
     }
@@ -244,7 +251,7 @@ impl Spaces {
     pub fn has_world(&self, stage: u8) -> bool {
         self.spaces
             .iter()
-            .any(|s| s.stage == Some(stage) && s.world.is_some())
+            .any(|s| s.stage == Some(stage) && s.cameras.dim == Dim::Spatial && s.world.is_some())
     }
 
     pub fn world_rev(&self) -> u64 {
@@ -391,6 +398,20 @@ impl Spaces {
         Some((placed, load.programs))
     }
 
+    pub(crate) fn prepare_world<H: Host>(&mut self, stage:&mut Stage<H>, ws:u8, assets:&std::path::Path) {
+        let Some(s)=self.spaces.iter_mut().find(|s| s.stage==Some(ws) && s.world.is_none()) else { return; };
+        let (records,index)=if let Some(load)=s.waiting.take() {
+            crate::world3d::place_carriers(stage, ws, &load.carriers);
+            (load.records,load.index)
+        } else {
+            (lince_world::records::WorkspaceRecords { assets: assets.to_path_buf(), ..Default::default() },crate::world3d::Index::default())
+        };
+        let world=stage.world_install(ws,records);
+        for change in index.drive_changes() { stage.world_change(ws,change); }
+        s.world=Some((world,index));
+        self.world_rev+=1;
+    }
+
     pub fn set_spatial<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -399,6 +420,9 @@ impl Spaces {
         assets: &std::path::Path,
     ) -> Option<SceneOp> {
         let a = aspect(stage);
+        if spatial {
+            self.prepare_world(stage, self.stage_of(pid)?, assets);
+        }
         let s = self
             .spaces
             .iter_mut()
@@ -419,18 +443,7 @@ impl Spaces {
             };
         }
         if spatial {
-            let world = match &s.world {
-                Some((w, _)) => *w,
-                None => {
-                    let records = lince_world::records::WorkspaceRecords {
-                        assets: assets.to_path_buf(),
-                        ..Default::default()
-                    };
-                    let w = stage.world_install(ws, records);
-                    s.world = Some((w, crate::world3d::Index::default()));
-                    w
-                }
-            };
+            let world = s.world.as_ref()?.0;
             stage.set_workspace_spatial(
                 ws,
                 Some((world, lince_world::records::camera(&s.cameras.spatial, a))),

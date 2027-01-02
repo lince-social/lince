@@ -686,6 +686,7 @@ impl<H: Host> Stage<H> {
         self.latch_surfaces(t_present);
 
         self.atlas_begin_frame();
+        self.place_doorways(o);
 
         let tier = self.outputs[o].governor.settings();
         let text_mode = self.config().text_mode as u32;
@@ -905,6 +906,7 @@ impl<H: Host> Stage<H> {
             }
             self.flat_splats_frame(vi, t_latch);
         }
+        self.report_doorways();
         for vf in views.iter().flatten() {
             let wsi = self.shell.views[vf.id as usize].workspace as usize;
             self.overlay_tick(wsi);

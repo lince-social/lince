@@ -34,13 +34,8 @@ use std::{
 
 pub(crate) const FRAME: &str = "workspace.spatial-frame";
 
-pub(super) fn square_clock(workspace:Pid) -> SceneOp {
-    use lince_scene::{Placement, Content, NewPlacement, WorldPos, ZAt};
-    let kind=crate::life::TIME_CASTLE;
-    let mut placement=Placement::new(Pid::generate(),workspace,Content::Native{kind:kind.into()},WorldPos::ORIGIN,[400.,400.]);
-    placement.summary.title="Time Castle".into();
-    SceneOp::AddPlacement(Box::new(NewPlacement{placement,at:ZAt::Top,area:None,settings:crate::life::starting_settings(kind)}))
-}
+mod square;
+pub(super) use square::studio;
 
 pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
     let definition = nucleus::canvas::declaration::Definition::parse(include_str!(
@@ -68,7 +63,7 @@ pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
     workspace.cameras = cameras(&scale);
     let raw = serde_json::to_string(&scale).map_err(|e| e.to_string())?;
     Space::decode(&raw)?;
-    Ok(vec![
+    let mut ops=vec![
         SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace {
             workspace,
             settings: vec![(KEY.into(), Value::Text(raw.into()))],
@@ -77,8 +72,9 @@ pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
             workspace: lince_scene::Workspace::new(square, "Square", 1),
             settings: Vec::new(),
         })),
-        square_clock(square),
-    ])
+    ];
+    ops.extend(studio(square));
+    Ok(ops)
 }
 
 pub(crate) fn source(scene: &Scene, pid: Pid) -> Option<Text> {
@@ -107,6 +103,7 @@ struct Surfaces {
     mounted: RefCell<Vec<Rc<Surface>>>,
     waiting_for_items: Cell<bool>,
     returns: RefCell<Vec<portal::Return>>,
+    links: RefCell<Vec<lince_stage::stage::spatial::Doorway>>,
 }
 
 struct Surface {
@@ -145,6 +142,7 @@ struct Surface {
     flat: Cell<bool>,
     perspective: RefCell<Option<View>>,
     observers: RefCell<Arc<[lince_wire::scale::SurfaceObserver]>>,
+    door_observers: RefCell<Arc<[lince_wire::scale::SurfaceObserver]>>,
     editing: Cell<bool>,
     seek: Cell<bool>,
     revision: Cell<u64>,
@@ -347,6 +345,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 flat: Cell::new(false),
                 perspective: RefCell::new(None),
                 observers: RefCell::default(),
+                door_observers: RefCell::default(),
                 editing: Cell::new(false),
                 seek: Cell::new(true),
                 revision: Cell::new(0),

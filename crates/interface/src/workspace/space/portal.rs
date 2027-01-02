@@ -1,6 +1,8 @@
 mod opening;
 mod window;
-pub(super) use opening::{mounted, single_door, views, visible};
+use lince_stage::stage::spatial::Doorway;
+use lince_wire::{scale::SurfacePose, screen::SpatialTravel};
+pub(super) use opening::{mounted, single_door, visible};
 
 use super::*;
 use lince_sync::{Page, Panel, Request, workspace::Command};
@@ -13,6 +15,7 @@ pub(super) struct Return {
     stage: u8,
     item: ItemId,
     door: Entrance,
+    at: [f64; 3],
 }
 
 #[derive(Default)]
@@ -23,7 +26,7 @@ pub(super) struct Doors {
     preparing: Cell<bool>,
     queued: Cell<bool>,
     pub colours: Cell<[u32; 3]>,
-    pub lenses: RefCell<std::collections::HashMap<usize, f64>>,
+
     rearm: Cell<bool>,
     preview: RefCell<Option<(Entrance, Vec<[f64; 4]>)>>,
     epoch: Cell<u64>,
@@ -58,81 +61,139 @@ pub(super) fn local(ws: &super::super::Saved, e: &Entrance, resolve_square: bool
                 && ws.space.is_none())
 }
 
+fn anchor(h: &Surface, [lat, lon]: [f64; 2], clearance: f64) -> [f64; 3] {
+    let [a, b] = h.data.borrow().globe.floor_origin;
+    let [x, y] = earth::metres(lat, lon, a, b);
+    [
+        x * 100.,
+        y * 100.,
+        (h.height(lat, lon) + (clearance - 1.68).max(0.)) * 100.,
+    ]
+}
+
+fn link(h: &Surface, index: usize, e: &Entrance, to: u8, target: Option<&Surface>) -> Doorway {
+    let [lat, lon, z] = e.arrival;
+    Doorway {
+        owner: h.stage,
+        index,
+        reverse: false,
+        from: h.stage,
+        to,
+        entrance: anchor(h, e.site, 1.68),
+        exit: target.map_or(e.arrival, |t| anchor(t, [lat, lon], z)),
+        yaw: -e.heading.to_radians() as f32,
+        exit_yaw: 0.,
+        width: e.width * 100.,
+        height: e.height * 100.,
+        reveal: e.reveal * 100.,
+        range: e.radius * if target.is_some() { 100. } else { 1. },
+        depth: if h.previews.get() { e.depth } else { 0 },
+        manual: e.manual_only,
+        two_sided: e.two_sided,
+        globe: target.is_some(),
+    }
+}
+
+fn reversed(d: Doorway, range: f64) -> Doorway {
+    Doorway {
+        from: d.to,
+        to: d.from,
+        entrance: d.exit,
+        exit: d.entrance,
+        yaw: d.exit_yaw + std::f32::consts::PI,
+        exit_yaw: d.yaw + std::f32::consts::PI,
+        reverse: true,
+        globe: true,
+        range: range * 100.,
+        ..d
+    }
+}
+
 pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
     let mut want = Vec::new();
+    let mut links = Vec::new();
     {
         let feed = sh.feed.borrow();
-        for h in surfaces.mounted.borrow().iter() {
-            for e in &h.data.borrow().globe.entrances {
-                if e.one_way {
-                    continue;
-                }
-                if let Some(ws) = feed
+        let mounted = surfaces.mounted.borrow();
+        for h in mounted.iter() {
+            for (index, e) in h.data.borrow().globe.entrances.iter().enumerate() {
+                let Some(ws) = feed
                     .workspaces
                     .iter()
                     .find(|ws| local(ws, e, !h.temporary.get()))
-                    && let Some(stage) = ws.stage
-                    && ws.pid != h.pid
+                else {
+                    continue;
+                };
+                let Some(stage) = ws.stage else {
+                    continue;
+                };
+                let target = mounted.iter().find(|t| t.pid == ws.pid);
+                if ws.space.is_some()
+                    && (target.is_none() || e.arrival[0].abs() > 90. || e.arrival[1].abs() > 180.)
                 {
-                    want.push((h.pid, ws.pid, stage, e.clone(), ws.space.is_some()));
+                    continue;
+                }
+                let d = link(h, index, e, stage, target.map(|t| t.as_ref()));
+                links.push(d);
+                if !e.one_way
+                    && (d.from != d.to
+                        || (V::from_array(d.entrance) - V::from_array(d.exit)).length() > d.width)
+                {
+                    links.push(reversed(d, e.radius));
+                    want.push((h.pid, ws.pid, stage, e.clone(), d.exit));
                 }
             }
         }
     }
+    if *surfaces.links.borrow() != links && sh.adder.doorways(links.clone()) {
+        *surfaces.links.borrow_mut() = links;
+    }
     let mut current = surfaces.returns.borrow_mut();
     current.retain(|r| {
-        let keep = want
-            .iter()
-            .any(|(s, d, t, e, _)| r.source == *s && r.dest == *d && r.stage == *t && r.door == *e);
+        let keep = want.iter().any(|(s, d, t, e, p)| {
+            r.source == *s && r.dest == *d && r.stage == *t && r.door == *e && r.at == *p
+        });
         if !keep {
             w.remove(&[r.item]);
         }
         keep
     });
-    for (source, dest, stage, door, globe) in want {
+    for (source, dest, stage, door, at) in want {
         if current
             .iter()
             .any(|r| r.source == source && r.dest == dest && r.door == door)
         {
             continue;
         }
-        let Some(item) = w.alloc_item() else { break };
-        let [x, y, _] = door.arrival;
+        let Some(item) = w.alloc_item() else {
+            break;
+        };
+        let [x, y, z] = at;
         let exit = door.clone();
-        let landing = host(w, source).and_then(|h| h.return_pose(&door));
-        let size = opening::RETURN_SIZE;
-        let model = sh.components.model();
+        let size = [
+            (door.width * 100. + 16.) as f32,
+            (door.height * 100. + 66.) as f32,
+        ];
+        let pose = Pose {
+            pos: [x, y + 0.2, z + f64::from(size[1]) * 0.5 - 8.],
+            rot: [
+                0.,
+                std::f32::consts::FRAC_1_SQRT_2,
+                -std::f32::consts::FRAC_1_SQRT_2,
+                0.,
+            ],
+            scale: 1.,
+        };
         w.within(w.rt.root(), |w| {
             w.declare(
                 item,
                 "Return through portal",
                 Rc::new(move |w, _, root| {
-                    let door = exit.clone();
-                    if !globe
-                        && !door.manual_only
-                        && let Some(position) = landing
-                    {
-                        let mut area = lince_workspace::areas::Spec::new(
-                            lince_workspace::areas::Outline::Square,
-                        );
-                        area.name = "Return to Earth".into();
-                        area.depth = Some((door.height * 100.) as f32);
-                        area.navigation.destination =
-                            Some(lince_wire::cards::AreaDestination::Workspace(
-                                source.ulid().into(),
-                                position,
-                            ));
-                        area.navigation.rotation = Some([door.heading, 0., 0.]);
-                        w.areas(item, vec![crate::areas::def(&area, size, None)]);
-                    }
-                    opening::return_view(w, root, item, source, stage, door, model.workspaces);
+                    opening::return_view(w, root, source, exit.clone());
                 }),
                 DeclareAt {
                     workspace: stage,
-                    pose: Pose::flat(
-                        if globe { 0. } else { x + 426. },
-                        if globe { 0. } else { y },
-                    ),
+                    pose,
                     size,
                     layer: 1,
                 },
@@ -144,6 +205,7 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
             stage,
             item,
             door,
+            at,
         });
     }
 }
@@ -307,7 +369,7 @@ impl Surface {
             self.doors.rearm.set(true);
             *self.camera.borrow_mut() = before.clone();
             self.refresh(w);
-            self.enter(w, i)
+            self.travel_through(w, i, true)
         }
     }
 
@@ -322,6 +384,50 @@ impl Surface {
     }
 
     pub(super) fn enter(self: &Rc<Self>, w: &mut World, i: usize) {
+        self.travel_through(w, i, false);
+    }
+
+    pub(super) fn through_view(&self, p: SurfacePose) -> Option<View> {
+        let [lat, lon, _] = super::frame::coordinates(&self.data.borrow(), p.position);
+        let mut view = self.destination(lat, lon, 1.68, Travel::Walk)?;
+        super::frame::apply(&self.data.borrow(), &mut view, p);
+        Some(view)
+    }
+
+    fn receive(&self, w: &mut World, mut p: SurfacePose) -> bool {
+        let [lat, lon, alt] = super::frame::coordinates(&self.data.borrow(), p.position);
+        let floor = self.height(lat, lon);
+        if alt < floor + 1.68 || p.travel == SpatialTravel::Walk {
+            p.position[2] = (floor + 1.68) * 100.;
+        }
+        let Some(v) = self.through_view(p) else {
+            return false;
+        };
+        self.speed.set(p.speed);
+        if !self.land(w, v) {
+            return false;
+        }
+        self.perspective.borrow_mut().take();
+        if self.flat.get() {
+            self.adder.spatial(self.pid, true, None);
+            crate::workspace::mark_spatial(w, self.stage, true);
+        }
+        true
+    }
+
+    pub(super) fn return_through(&self, w: &mut World, index: usize, from: u8, pose: SurfacePose) {
+        let allowed = w.ext::<Surfaces>().is_some_and(|s| {
+            s.links
+                .borrow()
+                .iter()
+                .any(|d| d.reverse && d.from == from && d.owner == self.stage && d.index == index)
+        });
+        if allowed && self.receive(w, pose) {
+            crate::workspace::show(w, self.pid);
+        }
+    }
+
+    fn travel_through(self: &Rc<Self>, w: &mut World, i: usize, walking: bool) {
         let Some(e) = self.data.borrow().globe.entrances.get(i).cloned() else {
             return;
         };
@@ -357,19 +463,25 @@ impl Surface {
                 return;
             }
             let target = host(w, dest);
+            let Some(to) = sh
+                .feed
+                .borrow()
+                .workspaces
+                .iter()
+                .find(|s| s.pid == dest)
+                .and_then(|s| s.stage)
+            else {
+                return;
+            };
+            let d = link(self, i, &e, to, target.as_deref());
+            let pose =
+                super::frame::pose(&self.data.borrow(), &self.camera.borrow(), self.speed.get());
+            let mut landing = d.landing(pose, walking);
             if let Some(target) = &target {
-                let [lat, lon, z] = e.arrival;
-                let travel = if z >= 100. {
-                    Travel::Orbit
-                } else if z > 1.68 {
-                    Travel::Fly
-                } else {
-                    Travel::Walk
-                };
-                if !target
-                    .destination(lat, lon, z.max(1.68), travel)
-                    .is_some_and(|v| target.land(w, v))
-                {
+                if e.arrival[2] > 1.68 {
+                    landing.travel = SpatialTravel::Fly;
+                }
+                if !target.receive(w, landing) {
                     w.set(self.message,"This entrance has no clear landing. Move the exit or clear the obstruction.".into());
                     return;
                 }
@@ -381,7 +493,7 @@ impl Surface {
                 crate::workspace::show(w, dest);
             } else if !sh
                 .adder
-                .arrive(self.pid, dest, w.location.output, e.arrival, w.poster())
+                .arrive(self.pid, dest, w.location.output, landing, w.poster())
             {
                 w.set(self.message, "Cannot reach this workspace.".into());
             }

@@ -104,6 +104,7 @@ struct ViewGpu {
     text_mode: u32,
     // Spatial views: device px of the view → texels of its world layer (the layer's scale `s`).
     world_scale: f32,
+    door: array<vec4<f32>, 6>,
 }
 
 // ── bindings (set 0; numbers shared with src/gpu/bindings.rs) ──────────────────────────────────
@@ -1512,7 +1513,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let slope = vec2<f32>(dpdx(in.pos.z), dpdy(in.pos.z));
         let face_depth = in.pos.z + dot(slope, centre - pixel);
         let wd = textureLoad(surface_tex[view.depth_tex], t, 0).r;
-        if face_depth < wd - wd * 0.00006103515625 {
+        if face_depth < wd - wd * 0.00006103515625 || !through_door(in.pos.xy, in.pos.z) {
             discard;
         }
     }

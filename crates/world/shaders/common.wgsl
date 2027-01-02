@@ -58,6 +58,7 @@ struct WorldViewGpu {
     holes: vec4<f32>,
     lights: array<LightGpu, 8>,
     shadows: array<ShadowGpu, 2>,
+    door: vec4<f32>,
 };
 
 struct ShadowViewGpu {

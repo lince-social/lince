@@ -287,6 +287,8 @@ pub enum UiEvent {
         zoom: f64,
         tiled: bool,
     },
+    DoorReturn { workspace:u8, index:usize, from:u8, pose:crate::scale::SurfacePose },
+    DoorObservers { workspace:u8, views: std::sync::Arc<[crate::scale::SurfaceObserver]> },
     SurfaceAim {workspace:u8, target:Option<[f32;2]>},
     SurfaceObservers { workspace:u8, views: std::sync::Arc<[crate::scale::SurfaceObserver]> },
     SurfaceView { workspace:u8, pose: Option<crate::scale::SurfacePose>, centre:[f64;2], zoom:f64 },

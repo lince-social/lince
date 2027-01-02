@@ -30,6 +30,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 mod camera;
+mod portal;
+pub use portal::Doorway;
 mod clock;
 mod effect;
 mod flat;
@@ -572,6 +574,9 @@ pub(crate) struct OverKey {
 }
 
 pub struct SpatialView {
+    through: Option<portal::Through>,
+    through_meshes: cull::Culled,
+    through_instances: instances::InstanceCulled,
     pub view: u32,
     pub world: usize,
     pub camera: Camera,
@@ -843,6 +848,7 @@ fn splat_log() -> bool {
 
 #[derive(Default)]
 pub(crate) struct Spatial {
+    portals: portal::Portals,
     pub(crate) scale: scale::Layers,
     pub(crate) worlds: Vec<WorldScene>,
     pub(crate) views: Vec<SpatialView>,
@@ -1073,6 +1079,9 @@ impl<H: Host> Stage<H> {
             })
             .unwrap_or(lince_world::gpu::HOLE_SLOTS - 1);
         self.spatial.views.push(SpatialView {
+            through: None,
+            through_meshes: Default::default(),
+            through_instances: Default::default(),
             view,
             world,
             camera,
@@ -1899,7 +1908,9 @@ impl<H: Host> Stage<H> {
         }
         let (cam_now, world_now) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         self.records_frame(world_now, &cam_now, now);
-        if self.spatial.views[k].path.is_none() {
+        if let Some(through) = self.spatial.views[k].through {
+            self.aim_doorway(k, through, now);
+        } else if self.spatial.views[k].path.is_none() {
             self.camera_frame(
                 k,
                 vi,
@@ -1909,7 +1920,12 @@ impl<H: Host> Stage<H> {
                 [target.width() as f32, target.height() as f32],
             );
         }
-        self.report_surface(vi, k, workspace);
+        if self.spatial.views[k].through.is_none() {
+            if cam_now.pos != self.spatial.views[k].camera.pos && self.output_mode(o) == crate::input::gesture::Mode::Normal {
+                self.return_door(vi, Some(cam_now.pos));
+            }
+            self.report_surface(vi, k, workspace);
+        }
         self.ensure_world_gpu(k, target);
         let submitted = self.serial;
         self.splats_settle(k, submitted);
@@ -1926,13 +1942,19 @@ impl<H: Host> Stage<H> {
             ..
         } = &mut self.spatial;
         let scene = worlds.get_mut(world_i)?;
+        let sv = &mut views[k];
+        let (culled, inst_culled) = if sv.through.is_some() {
+            (&mut sv.through_meshes, &mut sv.through_instances)
+        } else {
+            (&mut scene.culled, &mut scene.inst_culled)
+        };
         cull::cull_view(
             &scene.world,
             &scene.meshes,
             &cam,
             target.height() as f32,
             &mut scene.scratch,
-            &mut scene.culled,
+            culled,
         );
         instances::cull_view(
             &scene.world,
@@ -1940,17 +1962,16 @@ impl<H: Host> Stage<H> {
             &cam,
             target.height() as f32,
             &mut scene.inst_scratch,
-            &mut scene.inst_culled,
+            inst_culled,
         );
-        let mut triangles = scene.culled.triangles;
-        for (t, i) in triangles.iter_mut().zip(scene.inst_culled.triangles) {
+        let mut triangles = culled.triangles;
+        for (t, i) in triangles.iter_mut().zip(inst_culled.triangles) {
             *t += i;
         }
-        let covered = scene.culled.covered_px + scene.inst_culled.covered_px;
+        let covered = culled.covered_px + inst_culled.covered_px;
         let overdraw = (covered / view_px.max(1.0)).clamp(1.0, 4.0);
         let serials = scene.world.serials;
         let uploads = scene.uploads;
-        let sv = &mut views[k];
         let mut load: SplatLoad = [(0.0, 0.0); 5];
         for vc in &sv.clouds {
             if let Some(f) = &vc.latest {
@@ -1966,7 +1987,7 @@ impl<H: Host> Stage<H> {
         let mut shadow_ns = 0.0;
         let (mut caster_triangles, mut map_texels) = (0.0f64, 0.0f64);
         let frame = self.serial + 1;
-        if shadows_enabled() && scene.gpu.is_some() {
+        if sv.through.is_none() && shadows_enabled() && scene.gpu.is_some() {
             let plans = lince_world::shadow::plan(&scene.world, &cam, &ShadowSettings::default());
             let mut planned = [false; MAX_SHADOWS];
             let mut claimed: Vec<usize> = Vec::with_capacity(MAX_SHADOWS);
@@ -2058,6 +2079,11 @@ impl<H: Host> Stage<H> {
         } else {
             best
         };
+        let tier = if let Some(p) = sv.through {
+            let distance = (cam.pos - lince_world::math::DVec3::from_array(p.door.exit)).length();
+            let span = p.door.height * f64::from(cam.focal()) / distance.max(1.);
+            tier.max(if p.level > 1 || span < 0.5 { 4 } else if span < 1.2 { 2 } else { 0 })
+        } else { tier };
         sv.tier = tier;
         sv.predicted = sv
             .governor
@@ -2229,6 +2255,7 @@ impl<H: Host> Stage<H> {
             _reserved: [0; 29],
         };
         gpu.set_world_scale(scale);
+        portal::mask_view(&self.spatial, vi, &mut gpu);
         let _ = o;
         Some((gpu, target))
     }
@@ -2773,7 +2800,8 @@ pub(super) fn record_world(
             ((target.height() as f32 * s).round() as u32).max(1),
         ];
         let mut params = ViewParams::new(sv.camera, [0.0, 0.0, extent[0] as f32, extent[1] as f32]);
-        let surface = scale::ground(enc, scale, sv.world, sv.view, sv.camera)?;
+        let clip = portal::clip(sv.through);
+        let surface = scale::ground(enc, scale, sv.world, sv.view, sv.camera, extent, clip)?;
         params.ground = surface.is_none();
         params.ground_scale = s;
         params.lights_per_object = lights;
@@ -2803,11 +2831,15 @@ pub(super) fn record_world(
         if let Some((_, window)) = holes {
             params.holes = window;
         }
-        let block = scene.world.view_gpu(&params);
+        let mut block = scene.world.view_gpu(&params);
+        block.door = clip;
         let view_off = enc.staging().push_pod(std::slice::from_ref(&block), 256)?;
-        scene
-            .culled
-            .commands(sv.tier, &scene.meshes, &mut scene.cmds);
+        let (culled, inst_culled) = if sv.through.is_some() {
+            (&sv.through_meshes, &sv.through_instances)
+        } else {
+            (&scene.culled, &scene.inst_culled)
+        };
+        culled.commands(sv.tier, &scene.meshes, &mut scene.cmds);
         let (index_cap, object_cap) = (
             wb.indices.size() / 4,
             wb.objects.size() / size_of::<lince_world::gpu::ObjectGpu>() as u64,
@@ -2820,7 +2852,7 @@ pub(super) fn record_world(
             debug_assert!(ok, "a world draw past its buffers: {c:?}");
             ok
         });
-        scene.inst_culled.commands(
+        inst_culled.commands(
             sv.tier,
             &scene.meshes,
             object_cap.min(u32::MAX as u64) as u32,
@@ -2837,7 +2869,7 @@ pub(super) fn record_world(
         #[cfg(feature = "measure")]
         if let Some(p) = &mut scene.population {
             p.draw(
-                scene.inst_culled.visible,
+                inst_culled.visible,
                 scene.inst_cmds.iter().map(|c| c.instance_count).sum(),
             );
         }

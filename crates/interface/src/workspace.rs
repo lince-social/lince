@@ -780,7 +780,7 @@ fn create_scoped(w: &mut World, name: &str, temporary: bool, square: bool, then:
     };
     let mut ops = ops;
     if square {
-        ops.push(space::square_clock(pid));
+        ops.extend(space::studio(pid));
     }
     place_created(w, &sh.adder, ops, then);
     set_workspaces(w, &sh);

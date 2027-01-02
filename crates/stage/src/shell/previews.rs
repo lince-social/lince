@@ -446,7 +446,7 @@ impl<H: Host> Stage<H> {
         out
     }
 
-    fn preview_view(&mut self, o: usize, ws: u8) -> u32 {
+    pub(crate) fn preview_view(&mut self, o: usize, ws: u8) -> u32 {
         let v = match self.shell.previews.free.pop() {
             Some(v) => {
                 self.point_view(v, ws);
@@ -482,7 +482,7 @@ impl<H: Host> Stage<H> {
         v
     }
 
-    fn retire_preview_view(&mut self, v: u32, o: usize) {
+    pub(crate) fn retire_preview_view(&mut self, v: u32, o: usize) {
         if let Some(out) = self.outputs.get_mut(o) {
             out.views.retain(|&x| x != v);
         }

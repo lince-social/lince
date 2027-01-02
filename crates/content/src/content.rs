@@ -578,6 +578,8 @@ impl Content {
                 zoom,
                 tiled,
             }),
+            UiEvent::DoorReturn {workspace,index,from,pose} => self.w.shell_event(&crate::world::ShellEvent::DoorReturn{workspace,index,from,pose}),
+            UiEvent::DoorObservers {workspace,views} => self.w.shell_event(&crate::world::ShellEvent::DoorObservers{workspace,views}),
             UiEvent::SurfaceAim {workspace,target}=>self.w.shell_event(&crate::world::ShellEvent::SurfaceAim{workspace,target}),
             UiEvent::SurfaceObservers { workspace, views } => self
                 .w.shell_event(&crate::world::ShellEvent::SurfaceObservers {workspace,views}),

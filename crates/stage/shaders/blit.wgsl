@@ -20,6 +20,13 @@ struct BlitParams {
 @group(0) @binding(11) var atlas_samp: sampler;
 @group(0) @binding(16) var surface_tex: binding_array<texture_2d<f32>, 4096>;
 
+struct DoorView {
+    prefix: array<vec4<f32>, 6>,
+    viewport: vec4<f32>,
+    settings: array<vec4<f32>, 2>,
+    door: array<vec4<f32>, 6>,
+}
+@group(0) @binding(12) var<uniform> view: DoorView;
 var<immediate> blit: BlitParams;
 
 @vertex
@@ -31,6 +38,7 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
 
 @fragment
 fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
+    if !through_door(frag.xy, 0.0) { discard; }
     let uv = (frag.xy - blit.viewport.xy) / blit.viewport.zw * blit.uv_max;
     return textureSampleLevel(surface_tex[blit.tex], atlas_samp, uv, 0.0);
 }

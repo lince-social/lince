@@ -105,6 +105,7 @@ pub struct WorldViewGpu {
     pub holes: [f32; 4],
     pub lights: [LightGpu; MAX_LIGHTS],
     pub shadows: [ShadowGpu; MAX_SHADOWS],
+    pub door: [f32; 4],
 }
 
 pub mod world_view_flags {
@@ -197,7 +198,7 @@ mod tests {
         assert_eq!(size_of::<MaterialGpu>(), 64);
         assert_eq!(size_of::<LightGpu>(), 64);
         assert_eq!(size_of::<ShadowGpu>(), 80);
-        assert_eq!(size_of::<WorldViewGpu>(), 848);
+        assert_eq!(size_of::<WorldViewGpu>(), 864);
         assert_eq!(size_of::<ShadowViewGpu>(), 96);
         assert_eq!(size_of::<Vertex>(), 28);
         assert_eq!(size_of::<DrawIndexed>(), 20, "VkDrawIndexedIndirectCommand");

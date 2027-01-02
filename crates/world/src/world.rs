@@ -887,6 +887,7 @@ impl World {
             holes: view.holes,
             lights,
             shadows: view.shadows,
+            door: [0.; 4],
         }
     }
 }

@@ -76,7 +76,7 @@ pub(crate) fn cameras(s: &Space) -> lince_scene::Cameras {
     cameras
 }
 
-fn apply(s: &Space, v: &mut View, p: SurfacePose) {
+pub(super) fn apply(s: &Space, v: &mut View, p: SurfacePose) {
     let [r, d, b] = Quat::from_array(p.rotation)
         .normalize()
         .to_basis()

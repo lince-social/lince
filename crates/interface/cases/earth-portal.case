@@ -21,13 +21,12 @@ click button "Portals"
 click button "Porto Alegre"
 click button "Save"
 wait for button "Enter Porto Alegre  ·  F"
-wait for button "Focus Porto Alegre"
 sleep 2.5
 snapshot "earth-to-earth"
 key F
 settle 1.2
 click button "Earth settings"
-wait for label "Spatial position" value "*Orbit*"
+wait for label "Spatial position" value "*Fly*"
 wait for label "Map coverage" value "City · z1*"
 click button "Close"
 settle 1.2

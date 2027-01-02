@@ -847,6 +847,33 @@ impl<H: Host> Stage<H> {
         changed
     }
 
+    pub fn enter_door(&mut self, view: u32, from: u8, to: u8, pose: lince_wire::scale::SurfacePose) -> bool {
+        if !pose.position.iter().all(|a|a.is_finite()) || !pose.rotation.iter().all(|a|a.is_finite())
+            || !(0.001..std::f32::consts::PI).contains(&pose.fov)
+            || self.shell.views.get(view as usize).is_none_or(|v| v.workspace!=from) {
+            return false;
+        }
+        let Some(mut camera) = self.workspace_spatial_camera(to) else {return false};
+        camera.pos = DVec3::from_array(pose.position);
+        camera.orient = Quat::from_array(pose.rotation).normalize();
+        camera.fov_y = pose.fov;
+        let mut drive=DVec3::ZERO;
+        let (linear,angular)=self.spatial.view(view).map_or((DVec3::ZERO,DVec3::ZERO),|sv| {
+            let q=camera.orient*sv.camera.orient.conjugate();
+            drive=q.rotate_d(sv.ctl.drive);
+            (q.rotate_d(sv.ctl.linear),q.rotate_d(sv.ctl.angular))
+        });
+        if !self.apply_area_jump(AreaJump { view, from, to, camera, linear, angular, level_roll:false }) {
+            return false;
+        }
+        self.spatial_travel(view, pose.travel, pose.speed);
+        if let Some(sv) = self.spatial.view_mut(view) {
+            sv.ctl.accept_pose();
+            sv.ctl.drive=drive;
+        }
+        true
+    }
+
     pub fn enter_workspace_at(
         &mut self,
         view: u32,

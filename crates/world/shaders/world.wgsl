@@ -429,12 +429,19 @@ fn map_colour(in: WorldOut, start: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f3
     return vec4<f32>(select(regional, rgb * in.colour.rgb, mode == 4u), 1.0);
 }
 
+fn outside_exit(clip: vec4<f32>) -> bool {
+    if view.door.w == 0.0 { return false; }
+    let ray = vec3<f32>(2.0 * clip.xy / view.viewport.zw - vec2<f32>(1.0), 1.0);
+    return clip.z > dot(view.door.xyz, ray) || clip.z < view.door.w;
+}
+
 @fragment
 fn fs_main(in: WorldOut) -> Surface {
     // Derivatives first, in uniform control flow.
     let duvdx = dpdx(in.uv);
     let duvdy = dpdy(in.uv);
     let upp = grid_units_per_pixel(in.rel.xy);
+    if outside_exit(in.clip) { discard; }
     let o = objects[in.object];
     if (o.material_flags & 16777216u) != 0u {
         return Surface(map_colour(in,o.lights,duvdx,duvdy),in.clip.z);
@@ -509,7 +516,7 @@ fn in_hole(rel: vec2<f32>) -> bool {
 fn fs_ground(in: GroundOut) -> @location(0) vec4<f32> {
     let rel = in.ray * (view.ground.x / min(in.ray.z, -1e-6));
     let upp = grid_units_per_pixel(rel.xy);
-    if in_hole(rel.xy) {
+    if outside_exit(in.clip) || in_hole(rel.xy) {
         discard;
     }
     let m = materials[view.params.z];

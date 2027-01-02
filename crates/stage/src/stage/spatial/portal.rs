@@ -1,0 +1,532 @@
+use super::*;
+use lince_wire::{
+    scale::{SurfaceObserver, SurfacePose},
+    screen::SpatialTravel,
+};
+use lince_world::math::{DVec3 as V, Quat, Vec3};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Doorway {
+    pub owner: u8,
+    pub index: usize,
+    pub reverse: bool,
+    pub from: u8,
+    pub to: u8,
+    pub entrance: [f64; 3],
+    pub exit: [f64; 3],
+    pub yaw: f32,
+    pub exit_yaw: f32,
+    pub width: f64,
+    pub height: f64,
+    pub reveal: f64,
+    pub range: f64,
+    pub depth: u8,
+    pub manual: bool,
+    pub two_sided: bool,
+    pub globe: bool,
+}
+
+fn turn(yaw: f32) -> Quat {
+    Quat::from_axis_angle(Vec3::Z, yaw)
+}
+
+impl Doorway {
+    fn local(self, pos: V) -> V {
+        turn(-self.yaw).rotate_d(pos - V::from_array(self.entrance))
+    }
+
+    fn mapped(self, camera: Camera) -> Camera {
+        Camera {
+            pos: V::from_array(self.exit) + turn(self.exit_yaw).rotate_d(self.local(camera.pos)),
+            orient: (turn(self.exit_yaw - self.yaw) * camera.orient).normalize(),
+            ..camera
+        }
+    }
+
+    pub fn landing(self, mut p: SurfacePose, walking: bool) -> SurfacePose {
+        let local = self.local(V::from_array(p.position));
+        let side = if self.two_sided && local.y < 0. {
+            -1.
+        } else {
+            1.
+        };
+        let offset = if walking {
+            V::new(local.x, -side * 6., local.z.max(168.))
+        } else {
+            V::new(0., -side * 46., 168.)
+        };
+        p.position = (V::from_array(self.exit) + turn(self.exit_yaw).rotate_d(offset)).to_array();
+        let mut heading =
+            (turn(self.exit_yaw - self.yaw) * Quat::from_array(p.rotation)).normalize();
+        let dir = turn(self.exit_yaw).rotate(-Vec3::Y) * side as f32;
+        if !walking && heading.rotate(-Vec3::Z).dot(dir) < 0.75 {
+            heading = Quat::from_basis(Vec3::Z.cross(dir), -Vec3::Z, -dir);
+        }
+        p.rotation = heading.to_array();
+        if p.travel == SpatialTravel::Orbit {
+            p.travel = SpatialTravel::Walk;
+        }
+        p
+    }
+
+    fn hit(self, pos: V, dir: V) -> Option<f64> {
+        let p = self.local(pos);
+        let d = turn(-self.yaw).rotate_d(dir);
+        if (!self.two_sided && p.y <= 0.) || p.y * d.y >= 0. {
+            return None;
+        }
+        let t = -p.y / d.y;
+        let q = p + d * t;
+        (q.x.abs() <= self.width * 0.5 && (0. ..=self.height).contains(&q.z)).then_some(t)
+    }
+
+    fn visible(self, camera: Camera) -> Option<f64> {
+        let p = self.local(camera.pos);
+        let centre = V::from_array(self.entrance) + V::Z * (0.5 * self.height) - camera.pos;
+        let dist = centre.length();
+        if self.depth == 0
+            || dist > self.reveal
+            || p.y.abs() < 0.01
+            || (!self.two_sided && p.y < 0.)
+            || !camera.frustum().sphere(
+                centre.as_vec3(),
+                (0.5 * self.width.hypot(self.height)) as f32,
+            )
+        {
+            return None;
+        }
+        Some(dist)
+    }
+
+    fn mask(self, camera: Camera) -> [[f32; 4]; 3] {
+        let inv = turn(-self.yaw);
+        let p = self.local(camera.pos).as_vec3();
+        let [r, d, f] = camera.view_rows().map(|v| inv.rotate(v));
+        let mut mask = [[0.; 4]; 3];
+        for (i, a) in [r * (camera.aspect / camera.focal()), d / camera.focal(), f]
+            .into_iter()
+            .enumerate()
+        {
+            let depth = -camera.near * a.y / p.y;
+            mask[0][i] = (p.x * depth + a.x * camera.near) / (self.width as f32 * 0.5);
+            mask[1][i] = ((p.z - self.height as f32 * 0.5) * depth + a.z * camera.near)
+                / (self.height as f32 * 0.5);
+            mask[2][i] = depth;
+        }
+        mask[2][3] = camera.near / (self.range + p.y.abs() as f64).max(1.) as f32;
+        mask
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Through {
+    pub parent: u32,
+    pub door: Doorway,
+    pub level: u8,
+    pub mask: [[f32; 4]; 3],
+}
+
+#[derive(Default)]
+pub(super) struct Portals {
+    doors: Vec<Doorway>,
+    observers: HashMap<u8, Arc<[SurfaceObserver]>>,
+}
+
+impl<H: Host> Stage<H> {
+    pub fn set_doorways(&mut self, doors: Vec<Doorway>) {
+        if self.spatial.portals.doors != doors {
+            self.spatial.portals.doors = doors;
+            for o in 0..self.outputs.len() {
+                self.damage_output(o);
+            }
+        }
+    }
+
+    fn close_door_view(&mut self, view: u32, output: usize) {
+        let ws = self.shell.views[view as usize].workspace;
+        self.set_flat(view);
+        self.retire_preview_view(view, output);
+        if self.shell.workspaces[ws as usize].spatial.is_none()
+            && !self
+                .spatial
+                .views
+                .iter()
+                .any(|v| self.shell.views[v.view as usize].workspace == ws)
+        {
+            self.project_plan(ws, true);
+        }
+    }
+
+    pub(crate) fn place_doorways(&mut self, output: usize) {
+        let mut pending: Vec<u32> = self
+            .spatial
+            .views
+            .iter()
+            .filter(|v| {
+                v.through.is_some() && self.shell.views[v.view as usize].output as usize == output
+            })
+            .map(|v| v.view)
+            .collect();
+        if pending.is_empty() && self.spatial.portals.doors.is_empty() {
+            return;
+        }
+        let mut queue = Vec::new();
+        if let Some(parent) = self.canvas_view(output)
+            && self.is_spatial(parent)
+            && self.output_mode(output) == crate::input::gesture::Mode::Normal
+        {
+            queue.push(parent);
+        }
+        let limit = 3.min(
+            crate::shell::previews::MAX_SHOWN.saturating_sub(
+                self.shell
+                    .previews
+                    .list
+                    .iter()
+                    .filter(|p| p.view.is_some_and(|(_, o)| o == output))
+                    .count(),
+            ),
+        );
+        let mut next = 0;
+        while let Some(&parent) = queue.get(next) {
+            next += 1;
+            if queue.len() > limit {
+                break;
+            }
+            let parent_view = &self.shell.views[parent as usize];
+            let (from, target) = (parent_view.workspace, parent_view.target);
+            let sv = self.spatial.view(parent).unwrap();
+            let (source, previous) = (sv.camera, sv.through);
+            if previous.is_some_and(|p| p.level >= 2 || p.door.depth < 2) {
+                continue;
+            }
+            let mut candidates: Vec<_> = self
+                .spatial
+                .portals
+                .doors
+                .iter()
+                .copied()
+                .filter(|d| {
+                    d.from == from
+                        && !previous.is_some_and(|p| {
+                            (p.door.owner, p.door.index) == (d.owner, d.index)
+                                || d.to == p.door.from
+                        })
+                })
+                .filter_map(|d| Some((d.visible(source)?, d)))
+                .collect();
+            candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, door) in candidates.into_iter().take(1 + limit - queue.len()) {
+                let Some(world) = self.records_world(door.to) else {
+                    continue;
+                };
+                let camera = door.mapped(source);
+                let found = pending.iter().position(|&v| {
+                    self.spatial.view(v).is_some_and(|s| {
+                        s.world == world
+                            && s.through.is_some_and(|p| {
+                                p.parent == parent
+                                    && (p.door.owner, p.door.index, p.door.reverse)
+                                        == (door.owner, door.index, door.reverse)
+                            })
+                    })
+                });
+                let view = if let Some(at) = found {
+                    pending.swap_remove(at)
+                } else {
+                    let v = self.preview_view(output, door.to);
+                    let slot = &mut self.shell.views[v as usize];
+                    slot.target = target;
+                    slot.builds = true;
+                    slot.portal = true;
+                    self.project_plan(door.to, false);
+                    self.set_spatial(v, world, camera);
+                    v
+                };
+                let list = &mut self.outputs[output].views;
+                list.retain(|&v| v != view);
+                let pos = list.iter().position(|&v| v == parent).unwrap() + 1;
+                list.insert(pos, view);
+                let dest = &mut self.shell.views[view as usize];
+                if dest.target != target {
+                    dest.target = target;
+                    dest.placements_changed = true;
+                }
+                let sv = self.spatial.view_mut(view).unwrap();
+                if sv.through.is_some_and(|t| t.door != door) {
+                    sv.layer_shows = None;
+                }
+                sv.through = Some(Through {
+                    parent,
+                    door,
+                    level: previous.map_or(1, |p| p.level + 1),
+                    mask: door.mask(source),
+                });
+                queue.push(view);
+            }
+        }
+        for v in pending {
+            self.close_door_view(v, output);
+        }
+    }
+
+    pub(super) fn aim_doorway(&mut self, k: usize, mut through: Through, now: Ns) {
+        let Some(parent) = self.spatial.view(through.parent) else {
+            return;
+        };
+        let camera = through.door.mapped(parent.camera);
+        through.mask = through.door.mask(parent.camera);
+        let travel = parent.ctl.travel;
+        let sv = &mut self.spatial.views[k];
+        sv.through = Some(through);
+        sv.ctl.travel = travel;
+        if !same_camera(&camera, &sv.camera) {
+            sv.camera = camera;
+            sv.last_move = now;
+        }
+    }
+
+    pub(crate) fn report_doorways(&mut self) {
+        let mut observers: HashMap<u8, Vec<SurfaceObserver>> = HashMap::new();
+        for sv in &self.spatial.views {
+            if let Some(p) = sv.through
+                && p.door.globe
+            {
+                let target = self.shell.views[sv.view as usize].target;
+                observers
+                    .entry(p.door.to)
+                    .or_default()
+                    .push(SurfaceObserver {
+                        view: sv.view,
+                        size: [target.width() as u32, target.height() as u32],
+                        pose: pose(sv),
+                    });
+            }
+        }
+        let previous = &mut self.spatial.portals.observers;
+        if observers.is_empty() && previous.is_empty() {
+            return;
+        }
+        let mut updates: Vec<(u8, Arc<[SurfaceObserver]>)> = Vec::new();
+        for &workspace in previous.keys() {
+            if !observers.contains_key(&workspace) {
+                updates.push((workspace, Arc::from([])));
+            }
+        }
+        for (workspace, views) in observers {
+            if previous.get(&workspace).map(|v| v.as_ref()) != Some(views.as_slice()) {
+                updates.push((workspace, Arc::from(views)));
+            }
+        }
+        for (workspace, views) in updates {
+            if views.is_empty() {
+                self.spatial.portals.observers.remove(&workspace);
+            } else {
+                self.spatial
+                    .portals
+                    .observers
+                    .insert(workspace, views.clone());
+            }
+            self.send_ui(UiEvent::DoorObservers { workspace, views });
+        }
+    }
+
+    pub(crate) fn through_pixel(&self, v: u32, pos: [f64; 2]) -> bool {
+        let Some(sv) = self.spatial.view(v) else {
+            return true;
+        };
+        let Some(p) = sv.through else {
+            return true;
+        };
+        let Some(parent) = self.spatial.view(p.parent) else {
+            return false;
+        };
+        let (origin, dir) = pick::ray(
+            &parent.camera,
+            self.shell.views[p.parent as usize].target,
+            pos,
+        );
+        let Some(t) = p.door.hit(origin, dir.as_dvec3()) else {
+            return false;
+        };
+        if self.spatial.worlds[parent.world]
+            .colliders
+            .as_ref()
+            .is_some_and(|c| c.ray_hit(origin, dir, t).is_some())
+        {
+            return false;
+        }
+        self.through_pixel(p.parent, pos)
+    }
+
+    pub(crate) fn return_door(&mut self, view: u32, previous: Option<V>) -> bool {
+        let Some(sv) = self.spatial.view(view) else {
+            return false;
+        };
+        if sv.through.is_some() {
+            return false;
+        }
+        let workspace = self.shell.views[view as usize].workspace;
+        let cam = sv.camera;
+        let eye = previous.unwrap_or(cam.pos);
+        let dir = if previous.is_some() {
+            cam.pos - eye
+        } else {
+            cam.forward().as_dvec3()
+        };
+        let nearest = self
+            .spatial
+            .portals
+            .doors
+            .iter()
+            .copied()
+            .filter(|d| d.reverse && d.from == workspace && !(previous.is_some() && d.manual))
+            .filter_map(|d| {
+                let t = d.hit(eye, dir)?;
+                (t <= if previous.is_some() {
+                    1.
+                } else {
+                    d.reveal.max(1200.)
+                })
+                .then_some((t, d))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, d)) = nearest else {
+            return false;
+        };
+        let mut start = pose(sv);
+        start.position = eye.to_array();
+        let landing = d.landing(start, previous.is_some());
+        self.send_ui(UiEvent::DoorReturn {
+            workspace: d.owner,
+            index: d.index,
+            from: workspace,
+            pose: landing,
+        });
+        true
+    }
+}
+
+fn pose(sv: &SpatialView) -> SurfacePose {
+    let (travel, speed) = sv.ctl.travel.unwrap_or((SpatialTravel::Walk, 1.));
+    SurfacePose {
+        position: sv.camera.pos.to_array(),
+        rotation: sv.camera.orient.to_array(),
+        fov: sv.camera.fov_y,
+        travel,
+        speed,
+    }
+}
+
+pub(super) fn mask_view(spatial: &Spatial, view: u32, gpu: &mut ViewGpu) {
+    let mut current = spatial.view(view);
+    for i in 0..2 {
+        let Some(mut p) = current.and_then(|v| v.through) else {
+            break;
+        };
+        current = spatial.view(p.parent);
+        if let Some(src) = current
+            && let Some(layer) = &src.layer
+        {
+            p.mask[0][3] = layer.tex_depth as f32;
+            p.mask[1][3] = SPATIAL_TIERS[src.tier].0;
+        }
+        for (dst, x) in gpu._reserved[1 + i * 12..]
+            .iter_mut()
+            .zip(p.mask.into_iter().flatten())
+        {
+            *dst = x.to_bits();
+        }
+    }
+}
+
+pub(super) fn clip(p: Option<Through>) -> [f32; 4] {
+    p.map_or([0.; 4], |p| p.mask[2])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn doorway() -> Doorway {
+        Doorway {
+            owner: 1,
+            index: 0,
+            reverse: false,
+            from: 1,
+            to: 2,
+            entrance: [0.; 3],
+            exit: [100., 200., 30.],
+            yaw: 0.,
+            exit_yaw: 0.,
+            width: 200.,
+            height: 300.,
+            reveal: 1500.,
+            range: 900.,
+            depth: 2,
+            manual: false,
+            two_sided: false,
+            globe: false,
+        }
+    }
+
+    #[test]
+    fn a_side_step_reveals_different_parts_of_the_room() {
+        let d = doorway();
+        let mut rays = Vec::new();
+        for x in [-200., 0., 200.] {
+            let cam = Camera::from_yaw_pitch(V::new(x, 450., 168.), 0.24, -0.11, 1., 0.1, 1.6);
+            let dest = d.mapped(cam);
+            let frame = cam.project((V::Z * 150. - cam.pos).as_vec3()).unwrap();
+            let clock = dest
+                .project((V::from_array(d.exit) + V::new(0., -300., 150.) - dest.pos).as_vec3())
+                .unwrap();
+            rays.push(clock[0] - frame[0]);
+            let m = d.mask(cam);
+            for (px, py) in [(-100., 0.), (100., 300.), (0., 150.)] {
+                let [x, y, depth] = cam
+                    .project((V::new(px, 0., py) - cam.pos).as_vec3())
+                    .unwrap();
+                let [u, v, t] = m.map(|r| r[0] * x + r[1] * y + r[2]);
+                assert!((u / t - px as f32 / 100.).abs() < 0.00001);
+                assert!((v / t - (py as f32 - 150.) / 150.).abs() < 0.00001);
+                assert!((depth - t).abs() < 0.00001);
+            }
+        }
+        assert!(rays[0] < -0.05 && rays[1].abs() < 0.01 && rays[2] > 0.05);
+    }
+
+    #[test]
+    fn crossing_matches_the_virtual_eye_and_preserves_the_stride() {
+        let mut d = doorway();
+        d.exit_yaw = 1.5;
+        let c = Camera::from_yaw_pitch(V::new(35., 4., 170.), 0.1, -0.18, 1., 0.1, 1.6);
+        let mapped = d.mapped(c);
+        let p = d.landing(
+            SurfacePose {
+                position: c.pos.to_array(),
+                rotation: c.orient.to_array(),
+                fov: c.fov_y,
+                travel: SpatialTravel::Walk,
+                speed: 1.25,
+            },
+            true,
+        );
+        assert!(
+            (V::from_array(p.position) - mapped.pos - turn(d.exit_yaw).rotate_d(-V::Y * 10.))
+                .length()
+                < 0.0001
+        );
+        assert_eq!(p.rotation, mapped.orient.to_array());
+        assert_eq!(p.travel, SpatialTravel::Walk);
+        assert_eq!(p.speed, 1.25);
+        assert_eq!(d.hit(c.pos, -V::Y), Some(4.));
+        assert!(d.hit(V::new(101., 4., 168.), -V::Y).is_none());
+        assert!(d.hit(V::new(0., 4., 301.), -V::Y).is_none());
+        assert!(d.hit(V::new(0., -4., 168.), V::Y).is_none());
+        d.two_sided = true;
+        assert_eq!(d.hit(V::new(0., -4., 168.), V::Y), Some(4.));
+        d.depth = 0;
+        assert!(d.visible(c).is_none());
+    }
+}

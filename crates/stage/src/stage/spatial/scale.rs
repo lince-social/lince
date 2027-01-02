@@ -950,6 +950,8 @@ pub(super) fn ground(
     world: usize,
     observer: u32,
     camera: Camera,
+    extent: [u32; 2],
+    clip: [f32; 4],
 ) -> GpuResult<Option<OpaquePass>> {
     let Some(frame) = layers
         .secondary
@@ -978,6 +980,8 @@ pub(super) fn ground(
     params.shadows_on = false;
     params.ground = false;
     let mut block = lighting.view_gpu(&params);
+    block.door = clip;
+    block.viewport = [0., 0., extent[0] as f32, extent[1] as f32];
     block.cell = view.cell;
     block.off = view.off;
     block.rel_to_clip = view.projection;

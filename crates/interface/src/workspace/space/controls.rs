@@ -837,6 +837,13 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         }
         if let Some(c) = surface.upgrade() {
             match *event {
+                ShellEvent::DoorReturn { workspace,index,from,pose } if workspace==c.stage => {
+                    c.return_through(w,index,from,pose);
+                }
+                ShellEvent::DoorObservers { workspace, ref views } if workspace == c.stage => {
+                    *c.door_observers.borrow_mut() = views.clone();
+                    c.refresh(w);
+                }
                 ShellEvent::SurfaceAim { workspace, target } if workspace == c.stage => {
                     c.aim(w, target)
                 }
@@ -871,14 +878,15 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     let drawn = w.signal(false);
     let c = h.clone();
     w.effect(move |w| {
-        if w.item_demand(c.item).0 == lince_wire::Lod::Hidden || w.get(c.visiting).is_some() {
+        w.get(c.generation);
+        let active = w.item_demand(c.item).0 != lince_wire::Lod::Hidden;
+        if (!active && c.door_observers.borrow().is_empty()) || w.get(c.visiting).is_some() {
             w.set(drawn, false);
             c.doors.suspend();
             c.earth.borrow_mut().pause();
             c.stop();
             return;
         }
-        w.get(c.generation);
         w.track_theme();
         let [x, y] = w.item_size(c.item);
         let factor = (2048. / x.max(y)).min(1.);
@@ -894,9 +902,14 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             f64::from(size[1]),
         );
         let mut other = Vec::new();
-        if !c.flat.get() {
-            for observer in c.observers.borrow().iter() {
-                let camera = c.observer(observer.pose);
+        {
+            let observers=c.observers.borrow();
+            let doors=c.door_observers.borrow();
+            for (observer,door) in observers.iter().filter(|_| !c.flat.get()).map(|o|(o,false)).chain(doors.iter().map(|o|(o,true))) {
+                let camera = if door {
+                    let Some(v)=c.through_view(observer.pose) else {continue;};
+                    v
+                } else {c.observer(observer.pose)};
                 let floor = ground::Ground::at(&c.data.borrow(), &camera)
                     .map_or(0., |g| c.height(g.at[0], g.at[1]));
                 let [x, y] = observer.size;
@@ -912,15 +925,17 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
                 other.push((*observer, camera, size, view_plan));
             }
         }
-        c.inspect(w, plan.as_ref(), &c.camera.borrow(), size, true);
-        let doors = portal::views(&c);
-        if other.is_empty() && doors.is_empty() {
+        if active { c.inspect(w, plan.as_ref(), &c.camera.borrow(), size, true); }
+        if let (Some(surfaces), Some(sh)) = (w.ext::<Surfaces>(), w.ext::<Shared>()) {
+            w.untrack(|w| portal::returns(w, &surfaces, &sh));
+        }
+        if other.is_empty() {
             c.stream(w, plan.as_ref());
         } else {
             let plans = plan
                 .iter()
+                .filter(|_| active)
                 .chain(other.iter().filter_map(|e| e.3.as_ref()))
-                .chain(doors.iter())
                 .collect::<Vec<_>>();
             let joint = earth::Plan::union(&plans);
             c.stream(w, joint.as_ref());
@@ -936,6 +951,11 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
                 *c.doors.frames.borrow_mut() = primary_frames;
             }
             c.earth.borrow_mut().city_mix = primary_mix;
+        }
+        if !active {
+            w.set(drawn,false);
+            c.doors.suspend();
+            return;
         }
         c.earth
             .borrow_mut()
@@ -1674,7 +1694,7 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
         w.set_field_text(dest, &h.pid.ulid());
         w.set_field_text(organ, "");
         w.set_field_text(name, "Porto Alegre");
-        w.set_field_text(at, "-30.03953 -51.17429 650");
+        w.set_field_text(at, "-30.03953 -51.17429 24");
         w.set(modes[2], false);
     });
     let span = field(

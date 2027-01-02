@@ -165,11 +165,12 @@ enum Job {
         item: Option<ItemId>,
         output: Option<u8>,
     },
+    Doorways(Vec<lince_stage::stage::spatial::Doorway>),
     Arrive {
         from: Pid,
         to: Pid,
         output: u8,
-        position: [f64; 3],
+        pose: lince_wire::scale::SurfacePose,
         poster: Poster,
     },
     Order(Vec<Pid>),
@@ -518,8 +519,12 @@ impl Adder {
         self.job(Job::Show { workspace, item, output })
     }
 
-    pub fn arrive(&self, from: Pid, to: Pid, output: u8, position: [f64; 3], poster: Poster) -> bool {
-        self.job(Job::Arrive { from, to, output, position, poster })
+    pub fn doorways(&self, doors: Vec<lince_stage::stage::spatial::Doorway>) -> bool {
+        self.job(Job::Doorways(doors))
+    }
+
+    pub fn arrive(&self, from: Pid, to: Pid, output: u8, pose: lince_wire::scale::SurfacePose, poster: Poster) -> bool {
+        self.job(Job::Arrive { from, to, output, pose, poster })
     }
 
     pub fn order(&self, order: Vec<Pid>) -> bool {
@@ -1822,13 +1827,37 @@ impl Ext {
                 Job::Show { workspace, item, output } => {
                     self.spaces.show(stage, workspace, item, output);
                 }
-                Job::Arrive { from, to, output, position, poster } => {
+                Job::Doorways(doors) => {
+                    for door in &doors {
+                        if door.depth != 0 {
+                            self.spaces.prepare_world(stage, door.to, &self.assets);
+                        }
+                    }
+                    stage.set_doorways(doors);
+                }
+                Job::Arrive { from, to, output, pose, poster } => {
                     let entered = if let (Some(view), Some(source), Some(target)) = (
                         stage.canvas_view(usize::from(output)),
                         self.spaces.stage_of(from),
                         self.spaces.stage_of(to),
                     ) {
-                        stage.enter_workspace_at(view, source, target, position)
+                        if stage.shown_workspace(usize::from(output)) != Some(source) {
+                            false
+                        } else {
+                            let op = self.spaces.set_spatial(stage, to, true, &self.assets);
+                            let entered = stage.enter_door(view, source, target, pose);
+                            if entered {
+                                if let (Some(op),Some(sink))=(op,self.sink.as_mut()) {
+                                    let group = self.next_group;
+                                    self.next_group+=1;
+                                    sink.push(Batch { group, ops:vec![op] });
+                                }
+                                poster.post(move |w: &mut World| crate::workspace::mark_spatial(w,target,true));
+                            } else if op.is_some() {
+                                self.spaces.set_spatial(stage,to,false,&self.assets);
+                            }
+                            entered
+                        }
                     } else {
                         false
                     };
@@ -1846,10 +1875,10 @@ impl Ext {
                     done,
                 } => {
                     let placed = (self.spaces.count() < crate::spaces::MAX_PLACED).then(|| {
-                        if load.cameras.dim==lince_scene::Dim::Spatial && load.spatial.is_none() {
+                        if load.spatial.is_none() && (load.cameras.dim==lince_scene::Dim::Spatial || ops.iter().any(|op|matches!(op,SceneOp::SetSpatial{..}) || matches!(op, SceneOp::AddPlacement(p) if p.placement.orientation.is_some() || p.placement.depth!=lince_scene::Placement::DEFAULT_DEPTH))) {
                             let mut scene=Scene::new();
                             for op in &ops {let _=scene.apply(op);}
-                            load.spatial=crate::world3d::load(&scene,load.pid,&self.assets);
+                            load.spatial=crate::world3d::records(&scene,load.pid,&self.assets);
                         }
                         if let Some(sink) = self.sink.as_mut() {
                             let group = self.next_group;

@@ -292,7 +292,7 @@ impl<H: Host> Stage<H> {
             }
             if let Some(v) = frame.observer {
                 if Some(v) != active
-                    && views.contains(&v)
+                    && (views.contains(&v) || self.spatial.view(v).is_some_and(|s| s.through.is_some_and(|t| t.door.to == workspace && t.door.globe)))
                     && let Some(sv) = self.spatial.view_mut(v)
                     && sv.world == world
                 {
@@ -388,7 +388,7 @@ impl<H: Host> Stage<H> {
                 self.spatial
                     .views
                     .iter()
-                    .find(|s| s.world == world)
+                    .find(|s| s.world == world && s.through.is_none())
                     .map(|s| s.view)
             });
         if self.spatial.views.len() > 1 || self.spatial.scale.observers.contains_key(&world) {
@@ -396,7 +396,7 @@ impl<H: Host> Stage<H> {
                 .spatial
                 .views
                 .iter()
-                .filter(|v| v.world == world && Some(v.view) != active)
+                .filter(|v| v.world == world && v.through.is_none() && Some(v.view) != active)
                 .map(|v| {
                     let target = self.shell.views[v.view as usize].target;
                     let (travel, speed) = v

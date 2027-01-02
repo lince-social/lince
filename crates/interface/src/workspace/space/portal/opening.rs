@@ -1,6 +1,6 @@
 use super::*;
 use lince_content::{
-    rows::{NodeIdx, NodeKind, Role, Semantics},
+    rows::{NodeIdx, NodeKind},
     style::{
         Align, Dir, LayoutStyle as Layout,
         Sizing::{Fill, Fit, Fixed},
@@ -11,8 +11,6 @@ use lince_controls::{
     icon::{Icon, glyph},
     look,
 };
-
-pub(super) const RETURN_SIZE: [f32; 2] = [364., 464.];
 
 fn plaque(
     w: &mut World,
@@ -144,114 +142,6 @@ fn free(x: f32, y: f32) -> Layout {
     }
 }
 
-fn image_size([width, height]: [f32; 2]) -> [u32; 2] {
-    let factor = (680. / width.max(height)).min(1.4);
-    [width, height].map(|a| (factor * a).round().clamp(16., 680.) as u32)
-}
-
-fn local_lens(h: &Surface, e: &Entrance, index: usize) -> f64 {
-    let scale = h.doors.lenses.borrow().get(&index).copied().unwrap_or(1.);
-    (scale * e.arrival[2]).clamp(1.68, e.radius.max(1.68))
-}
-
-fn viewpoint(
-    h: &Surface,
-    at: [f64; 2],
-    height: f64,
-    size: [u32; 2],
-    radius: f64,
-) -> Option<(View, Option<earth::Plan>)> {
-    let mut view = h.destination(
-        at[0],
-        at[1],
-        height,
-        if height >= 100. {
-            Travel::Orbit
-        } else if height > 1.68 {
-            Travel::Fly
-        } else {
-            Travel::Walk
-        },
-    )?;
-    view.fov = 52.;
-    let mut plan = earth::Plan::above(
-        &h.data.borrow(),
-        &view,
-        size[0] as f64 / size[1] as f64,
-        h.height(at[0], at[1]),
-        size[1] as f64,
-    );
-    if let Some(plan) = &mut plan {
-        plan.range = plan.range.min(radius.hypot(plan.clearance));
-    }
-    Some((view, plan))
-}
-
-pub(in crate::workspace::space) fn views(h: &Surface) -> Vec<earth::Plan> {
-    let data = h.data.borrow();
-    h.doors
-        .frames
-        .borrow()
-        .iter()
-        .filter(|f| f.local.is_some_and(|(pid, _)| pid == h.pid))
-        .filter_map(|f| {
-            let e = data.globe.entrances.get(f.index)?;
-            viewpoint(
-                h,
-                [e.arrival[0], e.arrival[1]],
-                local_lens(h, e, f.index),
-                [380, 516],
-                e.radius,
-            )?
-            .1
-        })
-        .take(2)
-        .collect()
-}
-
-fn paint(
-    w: &mut World,
-    node: NodeIdx,
-    h: &Rc<Surface>,
-    at: [f64; 2],
-    height: f64,
-    size: [u32; 2],
-    radius: f64,
-    background: bool,
-) -> bool {
-    let Some((view, plan)) = viewpoint(h, at, height, size, radius) else {
-        return false;
-    };
-    let (mix, range) = {
-        let m = h.earth.borrow();
-        (m.city_mix, m.range)
-    };
-    if background && w.item_demand(h.item).0 == lince_wire::Lod::Hidden {
-        h.stream(w, plan.as_ref());
-    }
-    h.earth
-        .borrow_mut()
-        .set_mix(&h.data.borrow().globe, plan.as_ref());
-    let layer = render::scene_pass(h, &view, size, false, plan.as_ref(), false);
-    let detailed = {
-        let mut m = h.earth.borrow_mut();
-        let globe = m.style_for(&h.data.borrow().globe);
-        let detailed = plan.as_ref().is_none_or(|p| {
-            p.patches.iter().take(4).all(|&patch| {
-                let city = earth::painted(&globe, patch.at(0.5, 0.5));
-                let level = patch.z.min(if city { 14 } else { 12 });
-                m.image(patch, city)
-                    .is_some_and(|(tile, _)| tile.z >= level)
-            })
-        });
-        m.city_mix = mix;
-        m.range = range;
-        detailed
-    };
-    w.update_scale_view(node, layer);
-    detailed
-}
-
 #[derive(Clone, PartialEq)]
 pub(in crate::workspace::space) struct Opening {
     index: usize,
@@ -292,90 +182,11 @@ pub(in crate::workspace::space) fn mounted(
     opening: &Opening,
     screen: [f32; 2],
 ) {
-    let [left, top, width, height] = opening.rect;
+    let [left, top, width, _] = opening.rect;
     let index = opening.index;
     let e = &opening.entry;
-    if let Some((pid, stage)) = opening.local
-        && width >= 50.
-        && height >= 60.
-    {
-        let inset = w.node(
-            parent,
-            NodeKind::Box,
-            free(left, top).fixed(width, height).clip(),
-            Visual {
-                fill: look::SAND_FILL,
-                ..Visual::NONE
-            },
-        );
-        if let Some(child) = host(w, pid) {
-            let size = image_size([width, height]);
-            let node = w.scale_layer(inset, size);
-            w.set_layout(node, Layout::default().w(Fill(1.)).h(Fill(1.)));
-            let [a, b, _] = e.arrival;
-            let range = e.radius;
-            let other = pid != h.pid;
-            let owner = h.clone();
-            look::make_button(
-                w,
-                node,
-                Some(format!("Focus {}", e.name).into()),
-                move |w| owner.enter(w, index),
-            );
-            let owner = h.clone();
-            let entry = e.clone();
-            let readiness = Cell::new(None);
-            w.effect(move |w| {
-                w.get(owner.generation);
-                if other {
-                    w.get(child.generation);
-                }
-                let distance = local_lens(&owner, &entry, index);
-                let ready = paint(w, node, &child, [a, b], distance, size, range, other);
-                if readiness.replace(Some(ready)) != Some(ready) {
-                    let name = if ready {
-                        format!("Focus {}", entry.name)
-                    } else {
-                        format!("Open {} · limited detail", entry.name)
-                    };
-                    w.semantics(
-                        node,
-                        Semantics {
-                            role: Role::Button,
-                            name: Some(name.into()),
-                            ..Default::default()
-                        },
-                    );
-                }
-            });
-            let owner = h.clone();
-            w.rows.handlers.entry(node).or_default().wheel = Some(Rc::new(move |w, _, [_, dy]| {
-                let mut lenses = owner.doors.lenses.borrow_mut();
-                let lens = lenses.entry(index).or_insert(1.);
-                *lens = (*lens * 2_f64.powf(f64::from(dy) * 0.22)).clamp(0.08, 12.);
-                drop(lenses);
-                owner.refresh(w);
-            }));
-        } else {
-            let aspect = width / height;
-            let span = (e.radius as f32 * 2.).min(820.);
-            let dy = span / (1. + aspect * aspect).sqrt();
-            let dx = dy * aspect;
-            w.untrack(|w| {
-                w.within(w.rt.root(), |w| crate::spaces::declare_pending(w, stage));
-            });
-            w.portal_part(
-                inset,
-                index as u32,
-                stage,
-                [
-                    e.arrival[0] as f32 - dx * 0.5,
-                    e.arrival[1] as f32 - dy * 0.5,
-                    dx,
-                    dy,
-                ],
-            );
-        }
+    if let Some((_, stage)) = opening.local.filter(|_| !h.flat.get()) {
+        w.untrack(|w| w.within(w.rt.root(), |w| crate::spaces::declare_pending(w, stage)));
     }
     let coords = opening.coordinates.then_some(e.arrival);
     let span = if e.arrival.iter().any(|a| a.fract().abs() > 0.00001) {
@@ -398,93 +209,34 @@ pub(in crate::workspace::space) fn mounted(
     );
 }
 
-pub(super) fn return_view(
-    w: &mut World,
-    root: NodeIdx,
-    item: ItemId,
-    source: Pid,
-    stage: u8,
-    door: Entrance,
-    workspaces: Signal<Vec<lince_workspace::model::WorkspaceRow>>,
-) {
-    w.set_layout(
-        root,
-        Layout::column().w(Fill(1.)).h(Fill(1.)).pad(9.).gap(8.),
-    );
+pub(super) fn return_view(w: &mut World, root: NodeIdx, source: Pid, door: Entrance) {
+    w.set_layout(root, Layout::column().w(Fill(1.)).h(Fill(1.)).pad(6.));
     w.set_visual(
         root,
         Visual {
             fill: look::SAND_FILL,
             border: 1.,
             border_colour: look::BORDER,
-            radius: 9.,
             ..Visual::NONE
         },
     );
     let [lat, lon] = door.site;
-    let (depth, reveal, radius) = (door.depth, door.reveal, door.radius);
-    let go = move |w: &mut World| {
-        if let Some(h) = host(w, source) {
-            if h.arrive(w, &door) {
-                crate::workspace::show(w, source);
-            } else {
-                w.notices.push("The return point is blocked.".into());
-            }
-        }
-    };
-    let enter = go.clone();
     plaque(
         w,
         root,
-        Layout::row().w(Fill(1.)).h(Fit),
+        Layout::row().w(Fill(1.)).h(Fixed(48.)),
         "Earth",
         "↩  Return to Earth".into(),
         Some([lat, lon, 1.68]),
-        "↵",
-        enter,
-    );
-    let slot = w.node(
-        root,
-        NodeKind::Box,
-        Layout::column().w(Fill(1.)).h(Fill(1.)).clip(),
-        Visual {
-            fill: look::PANEL,
-            ..Visual::NONE
+        "F",
+        move |w| {
+            if let Some(h) = host(w, source) {
+                if h.arrive(w, &door) {
+                    crate::workspace::show(w, source);
+                } else {
+                    w.notices.push("The return point is blocked.".into());
+                }
+            }
         },
     );
-    let zoom = w.signal(14_000_000_f64);
-    w.effect(move |w| {
-        let (level, scale) = w.item_demand(item);
-        let active = w.with(workspaces, |rows| {
-            rows.iter().any(|r| r.active && r.stage == Some(stage))
-        });
-        if !active
-            || level == lince_wire::Lod::Hidden
-            || depth == 0
-            || reveal * f64::from(scale) < 3.
-        {
-            return;
-        }
-        let Some(h) = host(w, source) else {
-            return;
-        };
-        w.get(h.generation);
-        if !h.previews.get() {
-            return;
-        }
-        let size = [432, 480];
-        let node = w.scale_layer(slot, size);
-        w.set_layout(node, Layout::default().w(Fill(1.)).h(Fill(1.)));
-        let height = w.get(zoom);
-        paint(w, node, &h, [lat, lon], height, size, radius, true);
-        let go = go.clone();
-        look::make_button(w, node, Some("Enter Earth".into()), go);
-        w.rows.handlers.entry(node).or_default().wheel = Some(Rc::new(move |w, _, [_, dy]| {
-            let scale = w.get(zoom);
-            w.set(
-                zoom,
-                (scale * 2_f64.powf(f64::from(dy) * 0.45)).clamp(120., 24_000_000.),
-            );
-        }));
-    });
 }

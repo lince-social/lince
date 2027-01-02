@@ -3,9 +3,9 @@ use crate::scene::types as t;
 use naga::back::spv;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
-pub const PRIM_WGSL: &str = include_str!("../../shaders/prim.wgsl");
+pub const PRIM_WGSL: &str = concat!(include_str!("../../shaders/prim.wgsl"), "\n", include_str!("../../shaders/door.wgsl"));
 pub const GRID_WGSL: &str = include_str!("../../shaders/grid.wgsl");
-pub const BLIT_WGSL: &str = include_str!("../../shaders/blit.wgsl");
+pub const BLIT_WGSL: &str = concat!(include_str!("../../shaders/blit.wgsl"), "\n", include_str!("../../shaders/door.wgsl"));
 
 pub mod prim_class {
     pub const ALL: u32 = 0;

@@ -194,6 +194,7 @@ fn main() -> ExitCode {
         return match Gpu::new(DeviceConfig {
             wsi: nested,
             validation: opts.validation,
+            world_msaa: None,
         }) {
             Ok(gpu) => {
                 println!(

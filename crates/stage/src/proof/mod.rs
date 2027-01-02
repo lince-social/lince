@@ -557,6 +557,7 @@ impl Rig {
                 let gpu = match Gpu::new(DeviceConfig {
                     wsi,
                     validation: start.cfg.validation,
+                    world_msaa: None,
                 }) {
                     Ok(g) => g,
                     Err(e) => return Err(fail(&start, e.to_string())),

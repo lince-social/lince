@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 pub struct DeviceConfig {
     pub wsi: bool,
     pub validation: bool,
+    pub world_msaa: Option<u8>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -452,7 +453,10 @@ impl Gpu {
                         vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
                     ),
                 resolve.supported_depth_resolve_modes,
-                std::env::var("LINCE_STAGE_MSAA").ok().as_deref(),
+                std::env::var("LINCE_STAGE_MSAA")
+                    .ok()
+                    .or_else(|| cfg.world_msaa.map(|n| n.to_string()))
+                    .as_deref(),
             );
             (
                 instance.get_physical_device_memory_properties(picked.pdev),

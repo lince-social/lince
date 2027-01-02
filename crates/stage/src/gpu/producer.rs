@@ -59,6 +59,7 @@ impl SyntheticProducer {
         let gpu = Gpu::new(DeviceConfig {
             wsi: false,
             validation: false,
+            world_msaa: None,
         })?;
         if !gpu.shared.info.dmabuf_import {
             return Err(GpuError::Missing("dmabuf export".into()));

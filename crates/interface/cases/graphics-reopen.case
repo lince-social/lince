@@ -1,0 +1,29 @@
+case graphics_reopen
+after "graphics"
+tags workspace scale
+output 1600x1200
+patience 20
+timeout 90
+data "world-graphics"
+
+relaunch
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for button "Graphics"
+click button "Graphics"
+wait for combo "Quality preset" value "Economy"
+expect combo "World resolution" value "70%"
+expect combo "Edge smoothing" value "Off"
+click combo "World resolution"
+wait for button "85%"
+click button "85%"
+click button "Apply graphics"
+wait for label "Graphics settings" value "Graphics settings saved"
+click button "Reset graphics"
+wait for label "Graphics settings" value "Saved. Restart*"
+expect combo "Quality preset" value "Balanced"
+expect combo "World resolution" value "Adaptive"
+expect combo "Edge smoothing" value "Automatic"
+snapshot "defaults"
+edit off

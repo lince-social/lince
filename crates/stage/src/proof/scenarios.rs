@@ -2132,6 +2132,7 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     let device = crate::gpu::DeviceConfig {
         wsi: matches!(opts.host, HostChoice::Nested(_)),
         validation: opts.validation,
+        world_msaa: None,
     };
     let cfg = StageConfig {
         unpaced: opts.unpaced,

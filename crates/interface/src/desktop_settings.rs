@@ -20,6 +20,8 @@ use crate::desktop::{Action, Program};
 use crate::input_settings::InputSettings;
 
 pub(crate) mod arrangement;
+mod graphics;
+pub use graphics::Graphics;
 mod rules;
 
 const OWN_SCALE: f32 = 1.0;
@@ -61,6 +63,7 @@ pub(crate) fn outputs_changed(w: &mut World, outputs: &[Output]) {
 }
 
 pub trait StageSide {
+    fn graphics(&mut self, apply: Option<Graphics>) -> Vec<lince_stage::stage::spatial::ViewQuality>;
     fn watch_kanban_column(
         &mut self,
         owner: lince_wire::ItemId,
@@ -112,6 +115,13 @@ pub trait StageSide {
 pub type StageJob = Box<dyn FnOnce(&mut dyn StageSide) + Send>;
 
 impl<H: Host> StageSide for Stage<H> {
+    fn graphics(&mut self, apply: Option<Graphics>) -> Vec<lince_stage::stage::spatial::ViewQuality> {
+        if let Some(graphics) = apply {
+            self.set_world_tier(graphics.tier());
+        }
+        self.world_quality()
+    }
+
     fn watch_kanban_column(
         &mut self,
         owner: lince_wire::ItemId,
@@ -362,6 +372,7 @@ impl<H: Host> StageSide for Stage<H> {
 
 pub struct Installed {
     component: Component,
+    graphics: graphics::Controls,
     adder: Option<Adder>,
     data: PathBuf,
     physical: bool,
@@ -405,10 +416,16 @@ pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool)
     component.set_notes(w, Notes { physical });
     let page = component.clone();
     w.set_ext(Rc::new(lince_component_hosts::DesktopSettings(Rc::new(
-        move |w: &mut World, parent| page.page(w, parent),
+        move |w: &mut World, parent| {
+            if let Some(me) = w.ext::<Installed>() {
+                me.graphics.page(w, parent);
+            }
+            page.page(w, parent);
+        },
     ))));
     let installed = Rc::new(Installed {
         component,
+        graphics: graphics::Controls::new(w),
         adder,
         data: data.to_path_buf(),
         physical,

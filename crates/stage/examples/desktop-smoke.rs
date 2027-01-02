@@ -63,6 +63,7 @@ fn device(wsi: bool) -> io::Result<Gpu> {
     Gpu::new(DeviceConfig {
         wsi,
         validation: false,
+        world_msaa: None,
     })
     .map_err(io::Error::other)
 }

@@ -397,6 +397,7 @@ impl PointerSettings {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
+    pub graphics: crate::desktop_settings::Graphics,
     pub pointer: PointerSettings,
     pub external: External,
     pub terminal: Option<Description>,
@@ -619,6 +620,10 @@ pub struct Desktop {
 
 pub fn lock_flag(w: &World) -> Option<Arc<AtomicBool>> {
     w.ext::<Desktop>().map(|desktop| desktop.locked.clone())
+}
+
+pub(crate) fn graphics(w: &World) -> crate::desktop_settings::Graphics {
+    w.ext::<Desktop>().map(|d| d.settings.graphics).unwrap_or_default()
 }
 
 pub fn install(

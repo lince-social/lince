@@ -1,0 +1,22 @@
+case graphics
+tags workspace scale
+output 1600x1200
+patience 20
+timeout 90
+data "world-graphics"
+
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for button "Graphics"
+click button "Graphics"
+wait for combo "Quality preset" value "Balanced"
+click combo "Quality preset"
+wait for button "Economy"
+click button "Economy"
+expect combo "World resolution" value "70%"
+expect combo "Edge smoothing" value "Off"
+click button "Apply graphics"
+wait for label "Graphics settings" value "Saved. Restart*"
+snapshot "economy"
+edit off

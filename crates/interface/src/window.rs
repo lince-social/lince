@@ -234,6 +234,7 @@ type SavedMember = (
 type RelationArea = ([f64; 2], [f32; 2], u32, Pid, lince_scene::PlacementFlags);
 
 struct StageSetup {
+    world_tier: Option<usize>,
     #[cfg(feature = "measure")]
     presses: PressTraces,
     centre: [f64; 2],
@@ -349,6 +350,7 @@ fn run_stage<H: lince_stage::host::Host>(
     ),
     String,
 > {
+    stage.set_world_tier(s.world_tier);
     let ws = start_canvas(&mut stage, s.centre, s.zoom);
     let mut placed: HashMap<Pid, u32> = HashMap::new();
     let area = s
@@ -980,7 +982,10 @@ fn run_window(
     let (started_tx, started_rx) = mpsc::channel();
     #[cfg(feature = "measure")]
     let presses = PressTraces::default();
+    let (desktop_settings, desktop_problem) = crate::desktop::Settings::read(&config.data_dir);
+    let graphics = desktop_settings.graphics;
     let setup = StageSetup {
+        world_tier: graphics.tier(),
         #[cfg(feature = "measure")]
         presses: presses.clone(),
         centre,
@@ -1063,7 +1068,6 @@ fn run_window(
         .as_ref()
         .map(|d| (d.picture, d.case.size, d.case.scale));
     let on_displays = opts.host == crate::config::Host::Drm;
-    let (desktop_settings, desktop_problem) = crate::desktop::Settings::read(&config.data_dir);
     let display_choices = crate::desktop_settings::display_choices(&config.data_dir);
     let saved_magnifications = crate::desktop_settings::magnifications(&display_choices);
     let canvas_looks = crate::background::Looks::of(&scene);
@@ -1090,7 +1094,7 @@ fn run_window(
         if let Some((picture, [width, height], scale)) = driven {
             let out = lince_stage::host::headless::HeadlessOutput { name: "driven".into(), width, height, period_ns: DRIVE_PERIOD_NS, scale, phase_offset_ns: 0 };
             if picture {
-                let gpu = Gpu::new(DeviceConfig { wsi: false, validation: false }).map_err(|e| e.to_string())?;
+                let gpu = Gpu::new(DeviceConfig { wsi: false, validation: false, world_msaa: graphics.msaa() }).map_err(|e| e.to_string())?;
                 let host = lince_stage::host::headless::HeadlessHost::new(&gpu, &[out]).map_err(|e| e.to_string())?;
                 let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
                 return run_stage(stage, grants, setup);
@@ -1101,7 +1105,7 @@ fn run_window(
         }
         #[cfg(feature = "measure")]
         if let Some((width, height)) = back_to_back {
-            let gpu = Gpu::new(DeviceConfig { wsi: false, validation: false }).map_err(|e| e.to_string())?;
+            let gpu = Gpu::new(DeviceConfig { wsi: false, validation: false, world_msaa: graphics.msaa() }).map_err(|e| e.to_string())?;
             let out = lince_stage::host::headless::HeadlessOutput { name: "back-to-back".into(), width, height, period_ns: 1_000_000, scale: 1.0, phase_offset_ns: 0 };
             let host = lince_stage::host::headless::HeadlessHost::new(&gpu, &[out]).map_err(|e| e.to_string())?;
             let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
@@ -1116,18 +1120,18 @@ fn run_window(
             let mut cfg = lince_host_drm::DrmConfig::from_env().map_err(|e| said(format!("LINCE_DRM_*: {e}")))?;
             pointer_settings.apply(&mut cfg.input);
             crate::desktop_settings::apply_displays(&display_choices, &mut cfg);
-            let (gpu, host) = lince_host_drm::open(cfg, DeviceConfig { wsi: false, validation: false }).map_err(|e| said(e.to_string()))?;
+            let (gpu, host) = lince_host_drm::open(cfg, DeviceConfig { wsi: false, validation: false, world_msaa: graphics.msaa() }).map_err(|e| said(e.to_string()))?;
             let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| said(e.to_string()))?;
             run_stage(stage, grants, setup)
         } else {
-            let gpu = Gpu::new(DeviceConfig { wsi: true, validation: false }).map_err(|e| e.to_string())?;
+            let gpu = Gpu::new(DeviceConfig { wsi: true, validation: false, world_msaa: graphics.msaa() }).map_err(|e| e.to_string())?;
             let host = NestedHost::new(&gpu, nested).map_err(|e| e.to_string())?;
             let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
             run_stage(stage, grants, setup)
         }
         #[cfg(not(target_os = "linux"))]
         {
-            let gpu = Gpu::new(DeviceConfig { wsi: true, validation: false }).map_err(|e| e.to_string())?;
+            let gpu = Gpu::new(DeviceConfig { wsi: true, validation: false, world_msaa: graphics.msaa() }).map_err(|e| e.to_string())?;
             let host = lince_stage::host::native::NativeHost::new(&gpu, connection).map_err(|e| e.to_string())?;
             let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
             run_stage(stage, grants, setup)

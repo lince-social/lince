@@ -901,6 +901,7 @@ fn splat_log() -> bool {
 
 #[derive(Default)]
 pub(crate) struct Spatial {
+    fixed_tier: Option<usize>,
     portals: portal::Portals,
     pub(crate) scale: scale::Layers,
     pub(crate) worlds: Vec<WorldScene>,
@@ -1925,6 +1926,36 @@ impl<H: Host> Stage<H> {
         true
     }
 
+    pub fn set_world_tier(&mut self, tier: Option<usize>) {
+        let next = tier.filter(|&t| t < SPATIAL_TIERS.len());
+        if next == self.spatial.fixed_tier {
+            return;
+        }
+        self.spatial.fixed_tier = next;
+        for sv in &mut self.spatial.views {
+            if let Some(view) = self.shell.views.get(sv.view as usize) {
+                sv.governor =
+                    SpatialGovernor::new(self.outputs[view.output as usize].clock.period_ns);
+                let output = &mut self.outputs[view.output as usize];
+                output.damage.add_full();
+                output.dirty = true;
+            }
+        }
+    }
+
+    pub fn world_quality(&self) -> Vec<ViewQuality> {
+        self.spatial
+            .views
+            .iter()
+            .map(|sv| ViewQuality {
+                view: sv.view,
+                portal: sv.through.is_some(),
+                scale: (SPATIAL_TIERS[sv.tier].0 * 100.).round() as u32,
+                samples: sv.layer.as_ref().and_then(|l| l.last_samples),
+            })
+            .collect()
+    }
+
     pub fn is_spatial(&self, v: u32) -> bool {
         self.spatial.view(v).is_some()
     }
@@ -1993,6 +2024,7 @@ impl<H: Host> Stage<H> {
         let resting = !moving;
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         let stationary_floor = resting && self.spatial.scale.floors.contains_key(&world_i);
+        let fixed = fixed_world_tier().or(self.spatial.fixed_tier);
         let view_px = target.width() as f64 * target.height() as f64;
         let Spatial {
             worlds,
@@ -2123,9 +2155,7 @@ impl<H: Host> Stage<H> {
         } else {
             0
         });
-        let tier = if sv.through.is_none()
-            && let Some(fixed) = fixed_world_tier()
-        {
+        let tier = if let Some(fixed) = fixed {
             fixed
         } else if resting {
             let refined = sv
@@ -2722,10 +2752,19 @@ impl<H: Host> Stage<H> {
             .sum();
         for &vi in views {
             if let Some(sv) = self.spatial.view_mut(vi) {
-                sv.governor.observe_output(serial, total_ns as f64, predicted);
+                sv.governor
+                    .observe_output(serial, total_ns as f64, predicted);
             }
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewQuality {
+    pub view: u32,
+    pub portal: bool,
+    pub scale: u32,
+    pub samples: Option<u32>,
 }
 
 pub(super) const MAX_DOOR_VIEWS: usize = 3;

@@ -829,6 +829,7 @@ impl WorldScratch {
 
 pub struct WorldLayerGpu {
     scratch: Option<Arc<WorldScratch>>,
+    pub(crate) last_samples: Option<u32>,
     colour: LayerImage,
     depth: LayerImage,
     over: LayerImage,
@@ -955,6 +956,7 @@ impl WorldLayerGpu {
         };
         Ok(WorldLayerGpu {
             scratch,
+            last_samples: None,
             colour,
             depth,
             over,

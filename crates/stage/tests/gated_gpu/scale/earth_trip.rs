@@ -270,7 +270,10 @@ fn render_mixed(steps: u64) {
         let frames = &trace[..=last];
         let tail_ns = trace.last().unwrap().t_flip - trace[last].t_flip;
         let switches = frames.windows(2).filter(|p| p[0].tier != p[1].tier).count();
-        let unique = 1 + frames.windows(2).filter(|p| p[0].covers_turn != p[1].covers_turn).count();
+        let unique = 1 + frames
+            .windows(2)
+            .filter(|p| p[0].covers_turn != p[1].covers_turn)
+            .count();
         eprintln!(
             "Moving turns={unique}/{} tier changes={switches} refinement frames={} tail ns={tail_ns}",
             steps - 1,

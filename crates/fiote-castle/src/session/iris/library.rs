@@ -117,7 +117,7 @@ impl Studio {
         let owner = h.owner.borrow().clone();
         let target = e.target(&owner);
         let mut value = h.current(&target);
-        let r = e.draft.recipe.clone().applied();
+        let r = e.draft.recipe.clone();
         if e.fiote || e.destination != Destination::Lynx {
             value.portrait = Some(r.clone())
         }

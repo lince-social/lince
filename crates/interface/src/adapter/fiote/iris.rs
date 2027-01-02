@@ -2,14 +2,16 @@ use super::{Outcome, Reply};
 use crate::adapter::sync::granted;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use engine::file_grants::{Mode, Scope};
-use lince_fiote_castle::session::iris::{Appearance, LIBRARY, Library, Request, Response, SCHEMA};
+use lince_fiote_castle::session::iris::{
+    Appearance, LIBRARY, Library, Preset, Request, Response, SCHEMA,
+};
 use std::sync::Arc;
 
 fn err(e: impl std::fmt::Display) -> Arc<str> {
     e.to_string().into()
 }
 
-pub(super) async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
+pub(in crate::adapter) async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
     if body.len() > 4 * 1024 * 1024 {
         return Err("Appearance request is too large.".into());
     }
@@ -48,13 +50,25 @@ pub(super) async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         return Err("Unknown actor.".into());
     }
     let library = || async {
-        let v = store::records::get_extension(pool, &owner, LIBRARY)
-            .await
-            .map_err(err)?;
-        let lib = match v {
-            Some(v) => serde_json::from_value::<Library>(v).map_err(err)?,
-            None => Library::default(),
-        };
+        let prefix = format!("{LIBRARY}.preset.");
+        let rows=store::sqlx::query_as::<_,(String,String)>(
+            "SELECT namespace, fds FROM record_extension WHERE record_uid=? AND (namespace=? OR namespace GLOB ?) ORDER BY rowid DESC"
+        ).bind(&owner).bind(LIBRARY).bind(format!("{prefix}*")).fetch_all(pool).await.map_err(err)?;
+        let mut lib = Library::default();
+        for (namespace, fields) in rows {
+            if namespace == LIBRARY {
+                let prefs: Library = serde_json::from_str(&fields).map_err(err)?;
+                lib.animate = prefs.animate;
+                lib.expensive = prefs.expensive;
+                lib.revision = prefs.revision;
+            } else {
+                let preset: Preset = serde_json::from_str(&fields).map_err(err)?;
+                if namespace.strip_prefix(&prefix) != Some(preset.id.as_str()) {
+                    return Err(Arc::<str>::from("Inconsistent preset identifier."));
+                }
+                lib.entries.push(preset);
+            }
+        }
         if !lib.valid() {
             return Err(Arc::<str>::from("Unsupported local preset library."));
         }
@@ -83,17 +97,57 @@ pub(super) async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         Request::Library { library: lib, .. } => {
             static WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
             let _guard = WRITE.lock().await;
-            if !lib.valid() || library().await?.revision.checked_add(1) != Some(lib.revision) {
+            let previous = library().await?;
+            if !lib.valid() || previous.revision.checked_add(1) != Some(lib.revision) {
                 return Err("The preset library changed. Reopen Xeno before saving.".into());
             }
-            store::records::set_extension_raw(
-                pool,
-                &owner,
-                LIBRARY,
-                &serde_json::to_value(&lib).map_err(err)?,
+            let mut tx = pool.begin().await.map_err(err)?;
+            let prefs = Library {
+                entries: vec![],
+                animate: lib.animate,
+                expensive: lib.expensive,
+                revision: lib.revision,
+            };
+            let revision = store::sqlx::query(
+                "INSERT INTO record_extension(record_uid,namespace,fds) VALUES(?,?,?)
+                 ON CONFLICT(record_uid,namespace) DO UPDATE SET fds=excluded.fds,version=version+1
+                 WHERE json_extract(fds,'$.revision')=?",
             )
+            .bind(&owner)
+            .bind(LIBRARY)
+            .bind(serde_json::to_string(&prefs).map_err(err)?)
+            .bind(previous.revision as i64)
+            .execute(&mut *tx)
             .await
             .map_err(err)?;
+            if revision.rows_affected() != 1 {
+                return Err("The library changed on this device.".into());
+            }
+            let mut old = previous
+                .entries
+                .iter()
+                .map(|p| (&p.id, p))
+                .collect::<std::collections::BTreeMap<_, _>>();
+            for entry in lib.entries.iter().rev() {
+                if old.remove(&entry.id) == Some(entry) {
+                    continue;
+                }
+                store::sqlx::query(
+                    "INSERT INTO record_extension(record_uid,namespace,fds) VALUES(?,?,?)
+                     ON CONFLICT(record_uid,namespace) DO UPDATE SET fds=excluded.fds,version=version+1"
+                ).bind(&owner).bind(format!("{LIBRARY}.preset.{}",entry.id)).bind(serde_json::to_string(entry).map_err(err)?).execute(&mut *tx).await.map_err(err)?;
+            }
+            for id in old.keys() {
+                store::sqlx::query(
+                    "DELETE FROM record_extension WHERE record_uid=? AND namespace=?",
+                )
+                .bind(&owner)
+                .bind(format!("{LIBRARY}.preset.{id}"))
+                .execute(&mut *tx)
+                .await
+                .map_err(err)?;
+            }
+            tx.commit().await.map_err(err)?;
             result.library = Some(lib);
         }
         req => {

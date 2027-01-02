@@ -1,5 +1,5 @@
 use super::*;
-use lince_components::lynx::{Coat, Painter, coat_mask};
+use lince_components::lynx::{Coat, Painter};
 use portraits::Surface;
 use std::sync::Mutex;
 
@@ -33,12 +33,23 @@ pub(super) struct Views {
 #[derive(Clone)]
 struct Images {
     square: Pixels,
+    outlined: Option<Pixels>,
     coat: Pixels,
     side: usize,
 }
 impl Images {
     fn show(&self, w: &mut World, views: &Views, ms: u64) {
-        if let Some(v) = views.square.as_ref().or(views.avatar.as_ref()) {
+        if let Some(v) = &views.square {
+            v.show(
+                w,
+                self.side,
+                self.outlined.as_ref().unwrap_or(&self.square).clone(),
+                ms,
+            );
+        }
+        if (views.square.is_none() || self.outlined.is_some())
+            && let Some(v) = &views.avatar
+        {
             v.show(w, self.side, self.square.clone(), ms)
         }
         if let Some(v) = &views.lynx {
@@ -48,10 +59,11 @@ impl Images {
 }
 fn outline(pixels: &mut [u8], p: &Placement, side: usize) {
     let mut mask = vec![false; side * side];
-    let map = p.project(side);
-    let size = side.max((side * p.scale as usize / 100).min(1024));
-    let map = if size == side { map } else { p.project(size) };
-    for n in coat_mask(size) {
+    let size = (side * p.scale as usize / 100)
+        .clamp(256, 1024)
+        .next_power_of_two();
+    let map = p.project(size);
+    for &n in data::mask(size).iter() {
         let [x, y] = map(n).map(|x| (x * (side - 1) as f32).round() as usize);
         mask[y * side + x] = true;
     }
@@ -151,12 +163,14 @@ impl Renderer {
             body.resize(4 * side * side, 0);
             self.painter.preview(lie, angle, side, &mut body);
         }
-        let mut pixels = square;
-        if mapping {
-            outline(Arc::make_mut(&mut pixels), &place, side)
-        }
+        let outlined = mapping.then(|| {
+            let mut pixels = square.clone();
+            outline(Arc::make_mut(&mut pixels), &place, side);
+            pixels
+        });
         Images {
-            square: pixels,
+            square,
+            outlined,
             coat: body.into(),
             side,
         }
@@ -191,7 +205,7 @@ impl Studio {
             return;
         }
         let mut e = self.state.borrow_mut();
-        let live = e.playing && e.sweep.is_none();
+        let live = e.playing && e.sweep.is_none() && e.placing.is_none();
         let fast = w.ext::<Hub>().is_some_and(|h| h.library.borrow().expensive);
         let gpu = lince_iridescence::backend() != "CPU";
         let interval = if !gpu {
@@ -241,7 +255,7 @@ impl Studio {
             cached,
             show: views.lynx.is_some(),
             mapping: e.mapping,
-            drag: e.sweep.is_some(),
+            drag: e.sweep.is_some() || e.placing.is_some(),
             live,
             zoom: e.zoom,
             angle: e.angle,

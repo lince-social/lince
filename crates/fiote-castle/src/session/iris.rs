@@ -23,8 +23,10 @@ mod preview;
 mod tests;
 mod ui;
 pub(super) use data::Hub;
-pub use data::{Appearance, LIBRARY, Library, PREFIX, Recipe, Request, Response, SCHEMA, install};
-use data::{Placement, Preset, request};
+pub use data::{
+    Appearance, LIBRARY, Library, PREFIX, Preset, Recipe, Request, Response, SCHEMA, install,
+};
+use data::{Placement, request};
 pub(super) use portraits::attach;
 use portraits::thumbnail;
 pub use portraits::{dress, resting};
@@ -102,6 +104,7 @@ impl Draft {
         } else {
             (0..n).map(|_| fastrand::u32(0..0x1000000)).collect()
         };
+        self.motion.constrain(r);
     }
     fn fresh(&mut self, colors: &[u32]) {
         let seed = fastrand::u32(..);
@@ -137,6 +140,7 @@ struct Edit {
     zoom: f32,
     lie: bool,
     mapping: bool,
+    placing: Option<Draft>,
     filters: String,
     group: Option<usize>,
     folded: BTreeSet<usize>,
@@ -171,6 +175,7 @@ impl Default for Edit {
             zoom: 1.,
             lie: false,
             mapping: false,
+            placing: None,
             filters: String::new(),
             group: None,
             folded: (1..GROUPS.len()).chain([101]).collect(),
@@ -287,6 +292,7 @@ impl Studio {
         if route != Route::Gallery {
             e.loop_ms = None
         }
+        e.placing = None;
         if e.sweep.take().is_some() {
             self.key_edit.take();
         }
@@ -409,6 +415,15 @@ impl Studio {
             let e = self.state.borrow();
             (e.route, e.loop_ms.is_some())
         };
+        {
+            let mut e = self.state.borrow_mut();
+            if let Some(saved) = e.placing.take() {
+                e.draft = saved;
+                drop(e);
+                self.repaint(w);
+                return;
+            }
+        }
         if self.cancel_sweep(w) {
             return;
         }
@@ -492,6 +507,21 @@ impl Studio {
             w.effect(move |w| {
                 w.get(studio.layout);
                 let size = w.item_size(studio.item);
+                if w.item_demand(studio.item).0 != lince_content::vocab::Lod::Live {
+                    studio.start.set(0);
+                    studio.canvases.take();
+                    studio.generation.set(studio.generation.get() + 1);
+                    studio.gallery.set(studio.gallery.get() + 1);
+                    let mut e = studio.state.borrow_mut();
+                    e.media.stop();
+                    if let Some(sweep) = e.sweep.take() {
+                        e.remember(sweep.before)
+                    }
+                    if let Some(saved) = e.placing.take() {
+                        e.remember(saved)
+                    }
+                    return;
+                }
                 w.untrack(|w| {
                     studio.canvases.take();
                     studio.generation.set(studio.generation.get() + 1);
@@ -500,7 +530,10 @@ impl Studio {
             });
         });
         let s = self.clone();
-        w.on_cleanup(move |w| s.close(w));
+        w.on_cleanup(move |w| {
+            s.state.borrow_mut().media.stop();
+            s.close(w)
+        });
     }
 }
 

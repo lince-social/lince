@@ -312,3 +312,24 @@ fn library_roundtrips_and_deletion_is_independent() {
         h.current("rme").portrait.unwrap()
     );
 }
+
+#[test]
+fn export_retains_the_square_seed_and_drift() {
+    let mut r = Recipe::seeded(42);
+    r.drift = 0.125;
+    let bytes = png(&r).unwrap();
+    let image = image::load_from_memory(&bytes).unwrap().into_rgba8();
+    assert_eq!(image.dimensions(), (1024, 1024));
+    for (x, y) in [(0, 0), (0, 1023), (1023, 0), (1023, 1023), (494, 330)] {
+        let pixel = image.get_pixel(x, y);
+        let local = lince_iridescence::probe(&r.frame(), [x, y].map(|p| (p as f32 + 0.5) / 1024.));
+        assert_eq!(pixel.0[3], 255);
+        assert!(
+            local
+                .rgb
+                .iter()
+                .zip(&pixel.0)
+                .all(|(a, b)| a.abs_diff(*b) < 5)
+        );
+    }
+}

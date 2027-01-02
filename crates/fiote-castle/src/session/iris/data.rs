@@ -335,19 +335,34 @@ impl Hub {
         );
     }
 }
-pub(super) fn atlas(frame: &lince_iridescence::Frame, place: &Placement, side: usize) -> Coat {
-    use lince_iridescence::{PixelMap, render, rgb};
+pub(super) fn mask(side: usize) -> Arc<[usize]> {
     static MASK: std::sync::OnceLock<std::sync::Mutex<BTreeMap<usize, Arc<[usize]>>>> =
         std::sync::OnceLock::new();
-    let mask = MASK
-        .get_or_init(Default::default)
+    MASK.get_or_init(Default::default)
         .lock()
         .unwrap()
         .entry(side)
         .or_insert_with(|| lince_components::lynx::coat_mask(side).into())
-        .clone();
-    let project = place.project(side);
-    let points = mask.iter().map(|i| PixelMap::point(project(*i))).collect();
+        .clone()
+}
+pub(super) fn atlas(frame: &lince_iridescence::Frame, place: &Placement, side: usize) -> Coat {
+    use lince_iridescence::{PixelMap, render, rgb};
+    let mask = mask(side);
+    type Projection = ((usize, i16, i16, u16, i16), Arc<[u32]>);
+    static UV: std::sync::Mutex<VecDeque<Projection>> = std::sync::Mutex::new(VecDeque::new());
+    let key = (side, place.x, place.y, place.scale, place.angle);
+    let points = {
+        let mut cache = UV.lock().unwrap();
+        let points = if let Some(n) = cache.iter().position(|(k, _)| *k == key) {
+            cache.remove(n).unwrap().1
+        } else {
+            let project = place.project(side);
+            mask.iter().map(|i| PixelMap::point(project(*i))).collect()
+        };
+        cache.push_front((key, points.clone()));
+        cache.truncate(4);
+        points
+    };
     let pixels = render(frame, &PixelMap::Surface(points));
     let mut map = vec![0; side * side * 4];
     for (&i, pixel) in mask.iter().zip(pixels.chunks_exact(4)) {

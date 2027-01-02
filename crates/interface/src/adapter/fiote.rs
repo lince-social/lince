@@ -1,6 +1,6 @@
 pub(in crate::adapter) mod acoustic;
 mod entry;
-mod iris;
+pub(super) mod iris;
 mod setup;
 pub(super) use entry::Entries;
 pub(in crate::adapter) use listening::Event;

@@ -664,6 +664,7 @@ async fn blobs(cell: &CellRuntime, cmd: ui::blobs::Command) -> Result<Value, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod xeno_iris;
     async fn test_cell() -> CellRuntime {
         let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
         store::organs::ensure_local(&engine.store.pool, "http://local")
@@ -690,6 +691,11 @@ mod tests {
             "profile":{"revision":0,"description":"Editor"}
         })).await.unwrap();
         let user = created["created"].as_str().unwrap();
+        use lince_fiote_castle::session::iris::{Appearance, SCHEMA};
+        let saved = store::records::get_extension(&cell.store.pool, user, SCHEMA)
+            .await.unwrap().unwrap();
+        let generated = serde_json::from_value::<Appearance>(saved.clone()).unwrap();
+        assert!(generated.valid() && generated.portrait.is_some());
         let actor = actors::record(&cell, &json!({"person":user})).await.unwrap();
         assert!(!actor.to_string().contains("hunter2"));
         let find = |list:Value|list.as_array().unwrap().iter().find(|r|r["id"]==user).unwrap().clone();
@@ -703,6 +709,7 @@ mod tests {
         actors::save(&cell, change.clone()).await.unwrap();
         assert!(actors::save(&cell,change).await.is_err());
         let row = find(snapshot(&cell, Page::Access, false).await.unwrap());
+        assert_eq!(store::records::get_extension(&cell.store.pool, user, SCHEMA).await.unwrap(), Some(saved));
         assert_eq!(row["description"],"Designer");
         assert_eq!(row["profile_revision"],2);
     }

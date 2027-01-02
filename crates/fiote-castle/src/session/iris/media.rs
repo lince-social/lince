@@ -567,7 +567,17 @@ mod tests {
         assert!(result.success());
         let src = source(path.clone()).unwrap();
         let bytes = convert(src.path.as_deref(), 0.6, 1.2, false, src.process.clone());
+        let still = convert(src.path.as_deref(), 1., 1., true, src.process.clone());
+        let mut stopped = Source::default();
+        let cancelled = stopped.process.clone();
+        stopped.stop();
+        let aborted = convert(src.path.as_deref(), 0., 1., false, cancelled);
         std::fs::remove_file(path).unwrap();
+        assert!(aborted.is_err());
+        assert_eq!(
+            image::load_from_memory(&still.unwrap()).unwrap().width(),
+            512
+        );
         assert!((src.duration - 3.).abs() < 0.1);
         let seq = decode(&bytes.unwrap(), 64, true).unwrap();
         assert!((11..=13).contains(&seq.len()));

@@ -76,6 +76,7 @@ pub(super) fn tint(
     look::tip(w, n, title, false);
 }
 pub(super) fn palette(w: &mut World) -> Vec<u32> {
+    let mut used = BTreeSet::new();
     [
         Token::Accent,
         Token::Warning,
@@ -93,6 +94,7 @@ pub(super) fn palette(w: &mut World) -> Vec<u32> {
         let [r, g, b, _] = theme::literal(w, look::token(t)).to_le_bytes();
         lince_iridescence::from_rgb([r, g, b])
     })
+    .filter(|c| used.insert(*c))
     .collect()
 }
 pub(super) fn preferences(w: &mut World, parent: NodeIdx, item: ItemId) {
@@ -495,6 +497,7 @@ impl Studio {
         let avatar = views
             .square
             .clone()
+            .filter(|_| !mapping)
             .unwrap_or_else(|| portraits::Surface::new(w, views.side, live));
         for n in [64., 40., 28., 20.] {
             avatar.attach(w, foot, n, n / 2.);
@@ -595,6 +598,9 @@ impl Studio {
             Rc::new(move |w, _, position, phase| {
                 let mut e = s.state.borrow_mut();
                 if phase == ValuePhase::Begin {
+                    if fit {
+                        e.placing = Some(e.draft.clone())
+                    }
                     anchor.replace(Some((position, e.draft.clone(), e.angle)));
                 }
                 if let Some((start, before, yaw)) = &*anchor.borrow() {
@@ -605,6 +611,7 @@ impl Studio {
                         p.x = (before.placement.x + (dx * 200.).round() as i16).clamp(-100, 100);
                         p.y = (before.placement.y + (dy * 200.).round() as i16).clamp(-100, 100);
                         if phase == ValuePhase::End {
+                            e.placing = None;
                             e.remember(before.clone());
                         }
                     } else {
@@ -678,8 +685,6 @@ impl Studio {
                 continue;
             };
             let s = self.clone();
-            let held = Rc::new(RefCell::new(None));
-            let begin = held.clone();
             let a = self.clone();
             let h = w.rows.handlers.entry(node).or_default();
             if let Some((spec, old)) = h.value.take() {
@@ -687,15 +692,18 @@ impl Studio {
                     spec,
                     Rc::new(move |w, n, pos, phase| {
                         if phase == ValuePhase::Begin {
-                            *begin.borrow_mut() = Some(a.state.borrow().draft.clone());
+                            let mut e = a.state.borrow_mut();
+                            e.placing = Some(e.draft.clone());
                         }
                         old(w, n, pos, phase);
                         if phase == ValuePhase::End {
                             let a = a.clone();
-                            let begin = begin.clone();
-                            w.after(1, move |_| {
-                                if let Some(before) = begin.take() {
-                                    a.state.borrow_mut().remember(before)
+                            w.after(1, move |w| {
+                                let mut e = a.state.borrow_mut();
+                                if let Some(saved) = e.placing.take() {
+                                    e.remember(saved);
+                                    drop(e);
+                                    a.render(w)
                                 }
                             });
                         }
@@ -716,7 +724,7 @@ impl Studio {
                 if e.draft == before {
                     return;
                 }
-                if held.borrow().is_none() {
+                if e.placing.is_none() {
                     e.remember(before)
                 }
                 drop(e);

@@ -12,6 +12,8 @@ pub(super) struct Device {
     seed: Option<u32>,
     pixels: Buffer,
     input: Buffer,
+    uploaded: Option<std::sync::Weak<[u32]>>,
+    bindings: Option<wgpu::BindGroup>,
     download: Buffer,
 }
 fn buffer(device: &wgpu::Device, size: u64, usage: Use) -> Buffer {
@@ -66,6 +68,8 @@ impl Device {
             seed: None,
             pixels,
             input,
+            uploaded: None,
+            bindings: None,
             download,
         })
     }
@@ -74,12 +78,20 @@ impl Device {
         let bytes = 4 * u64::from(count);
         let d = &self.device;
         if self.pixels.size() < bytes {
+            self.bindings = None;
             let size = bytes.next_power_of_two();
             self.pixels = buffer(d, size, Use::STORAGE | Use::COPY_SRC);
             self.download = buffer(d, size, Use::MAP_READ | Use::COPY_DST);
         }
-        if let PixelMap::Surface(points) = map {
+        if let PixelMap::Surface(points) = map
+            && self
+                .uploaded
+                .as_ref()
+                .is_none_or(|uv| !std::ptr::eq(uv.as_ptr(), Arc::as_ptr(points)))
+        {
+            self.uploaded = Some(Arc::downgrade(points));
             if self.input.size() < bytes {
+                self.bindings = None;
                 self.input = buffer(d, bytes.next_power_of_two(), Use::STORAGE | Use::COPY_DST)
             }
             self.queue
@@ -92,24 +104,26 @@ impl Device {
                 .write_buffer(&self.noise, 0, bytemuck::cast_slice(s.knots.as_ref()));
             self.seed = Some(s.seed);
         }
-        let entries = [&self.scene, &self.noise, &self.input, &self.pixels]
-            .into_iter()
-            .enumerate()
-            .map(|(i, b)| wgpu::BindGroupEntry {
-                binding: i as u32,
-                resource: b.as_entire_binding(),
+        let group = self.bindings.get_or_insert_with(|| {
+            let entries = [&self.scene, &self.noise, &self.input, &self.pixels]
+                .into_iter()
+                .enumerate()
+                .map(|(i, b)| wgpu::BindGroupEntry {
+                    binding: i as u32,
+                    resource: b.as_entire_binding(),
+                })
+                .collect::<Vec<_>>();
+            d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.pipeline.get_bind_group_layout(0),
+                entries: &entries,
             })
-            .collect::<Vec<_>>();
-        let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &self.pipeline.get_bind_group_layout(0),
-            entries: &entries,
         });
         let mut encoder = d.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &group, &[]);
+            pass.set_bind_group(0, &*group, &[]);
             pass.dispatch_workgroups(count.div_ceil(64).min(1024), count.div_ceil(65536), 1);
         }
         encoder.copy_buffer_to_buffer(&self.pixels, 0, &self.download, 0, bytes);

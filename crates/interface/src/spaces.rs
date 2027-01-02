@@ -397,10 +397,7 @@ impl Spaces {
         let load = s.held.take()?;
         let placed = place(stage, &load);
         s.stage = Some(placed.stage);
-        if let (Some(world), Some(sp)) = (placed.world, load.spatial.as_ref()) {
-            s.world = Some((world, sp.index.clone()));
-            self.world_rev += 1;
-        }
+        self.set_world(pid, placed.world, &load);
         Some((placed, load.programs))
     }
 

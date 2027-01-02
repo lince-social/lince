@@ -408,8 +408,11 @@ impl<H: Host> Stage<H> {
         let Some((t, _)) = self.door_interval(v, pos) else {
             return false;
         };
-        let start = self.door_interval(p.parent, pos).map_or(0., |i| i.0);
+        let (start, end) = self
+            .door_interval(p.parent, pos)
+            .unwrap_or((0., f64::INFINITY));
         if t < start
+            || t > end
             || self.spatial.worlds[parent.world]
                 .colliders
                 .as_ref()
@@ -595,10 +598,25 @@ mod tests {
             assert!(bounds.area() > 0);
             assert!(bounds.area() < s.shell.views[child as usize].target.area());
             let rect = s.shell.views[child as usize].target;
-            assert!(s.through_pixel(
-                child,
-                [rect.width() as f64 * 0.5, rect.height() as f64 * 0.5]
-            ));
+            let centre = [rect.width() as f64 * 0.5, rect.height() as f64 * 0.5];
+            assert!(s.through_pixel(child, centre));
+            let nested = s
+                .spatial
+                .views
+                .iter()
+                .find(|sv| sv.through.is_some_and(|p| p.level == 2))
+                .unwrap()
+                .view;
+            assert!(s.through_pixel(nested, centre));
+            s.set_doorways(vec![
+                Doorway {
+                    range: 200.,
+                    ..first
+                },
+                second,
+            ]);
+            s.place_doorways(0);
+            assert!(!s.through_pixel(nested, centre));
             assert!(!s.through_pixel(child, [0., 0.]));
             assert!(s.workspace_spatial_camera(b).is_none());
             assert_eq!(s.shown_workspace(0), Some(a));
@@ -618,7 +636,12 @@ mod tests {
             s.set_spatial_camera(v, start);
             s.set_workspace_spatial(b, Some((room, start)));
             let landing = first.landing(pose(s.spatial.view(v).unwrap()), false);
+            s.seat.camera3d.view = Some(v);
+            s.seat.camera3d.held = camera::FORWARD;
+            s.spatial.view_mut(v).unwrap().ctl.drive = -V::Y * 210.;
             assert!(s.enter_door(v, a, b, landing));
+            assert_eq!(s.seat.camera3d.held, camera::FORWARD);
+            assert_eq!(s.spatial.view(v).unwrap().ctl.drive, -V::Y * 210.);
             assert_eq!(s.shown_workspace(0), Some(b));
             assert_eq!(
                 s.spatial_camera(v).unwrap().pos.to_array(),

@@ -658,8 +658,10 @@ impl Surface {
                             .find(|ws| local(ws, e, !self.temporary.get()))
                         {
                             local_target = ws.stage.map(|stage| (ws.pid, stage));
-                            if let Some(child) = host(w, ws.pid)
+                            if self.flat.get()
+                                && primary
                                 && ws.pid != self.pid
+                                && let Some(child) = host(w, ws.pid)
                             {
                                 window = window::preview(
                                     &child,
@@ -675,16 +677,7 @@ impl Surface {
                                     &mut budget,
                                 );
                             }
-                            shapes = Some(if window.is_some() {
-                                Vec::new()
-                            } else {
-                                ws.preview
-                                    .iter()
-                                    .copied()
-                                    .filter(|p| inside(e, *p))
-                                    .take(64)
-                                    .collect()
-                            });
+                            shapes = Some(Vec::new());
                         } else if e.target == "square" {
                             if primary
                                 && !self.doors.pending.get()

@@ -371,8 +371,30 @@ fn fresh_desktop_starts_facing_a_named_square_with_a_stable_link() {
     assert_eq!(spaces.len(), 2);
     assert_eq!(&*spaces[0].name, "Earth");
     assert_eq!(&*spaces[1].name, "Square");
-    assert!(scene.placements.values().any(|p|p.workspace==spaces[1].pid &&
-        matches!(&p.content,lince_scene::Content::Native { kind } if &**kind==crate::life::TIME_CASTLE)));
+    let square = spaces[1];
+    assert_eq!(square.cameras.dim, lince_scene::Dim::Flat);
+    let load = crate::spaces::Load::of(&scene, square.pid, Pid::NIL)
+        .with_world(&scene, std::path::Path::new("/assets"));
+    let clock = load.restored.iter().map(|n| &n.placement).find(|p| {
+        matches!(&p.content, lince_scene::Content::Native { kind } if &**kind == crate::life::TIME_CASTLE)
+    }).unwrap();
+    let normal = lince_world::math::Quat::from_array(clock.orientation.unwrap())
+        .rotate(lince_world::math::Vec3::Z);
+    assert!(normal.y > 0.99);
+    let slabs = &load.spatial.as_ref().unwrap().carriers;
+    assert!(
+        slabs.iter().any(|p| p.summary.title.as_ref() == "Floor"
+            && p.pos.to_units()[2] == 0.
+            && p.depth > 0.)
+    );
+    assert!(slabs.iter().any(|p| p.summary.title.as_ref() == "Ceiling"
+        && p.pos.to_units()[2] - f64::from(p.depth) > clock.pos.to_units()[2]));
+    assert!(
+        slabs
+            .iter()
+            .any(|p| p.summary.title.as_ref() == "Gallery wall"
+                && p.pos.to_units()[1] < clock.pos.to_units()[1])
+    );
     let data = Space::decode(&source(&scene, spaces[0].pid).unwrap()).unwrap();
     assert!(data.diorama(data.destinations[21].view.node));
     assert!(!data.diorama(data.camera.as_ref().unwrap().node));

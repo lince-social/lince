@@ -891,6 +891,15 @@ impl<H: Host> Stage<H> {
             angular,
             level_roll: false,
         });
+        if entered {
+            self.spatial_travel(view, pose.travel, pose.speed);
+            if let Some(sv) = self.spatial.view_mut(view) {
+                sv.ctl.accept_pose();
+                sv.ctl.drive = drive;
+                sv.ctl.linear = linear;
+                sv.ctl.angular = angular;
+            }
+        }
         if let Some(mut input) = input {
             if entered {
                 input.looking = false;
@@ -901,15 +910,7 @@ impl<H: Host> Stage<H> {
             }
             self.seat.camera3d = input;
         }
-        if !entered {
-            return false;
-        }
-        self.spatial_travel(view, pose.travel, pose.speed);
-        if let Some(sv) = self.spatial.view_mut(view) {
-            sv.ctl.accept_pose();
-            sv.ctl.drive = drive;
-        }
-        true
+        entered
     }
 
     pub fn enter_workspace_at(

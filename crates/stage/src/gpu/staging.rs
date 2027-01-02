@@ -162,6 +162,15 @@ impl StagingRing {
         Ok(true)
     }
 
+    pub(super) fn reserve_views(&mut self, bytes: u64) -> GpuResult<bool> {
+        let bytes = pinned_size(bytes);
+        if self.buffer.size() >= bytes {
+            return Ok(false);
+        }
+        self.replace(bytes)?;
+        Ok(true)
+    }
+
     pub fn pin_with(&mut self, buffer: Buffer) -> bool {
         if self.pinned {
             return false;
@@ -386,6 +395,9 @@ mod tests {
             !ring.fit(1 << 20, 0).expect("fit"),
             "a need it holds changes nothing"
         );
+        assert!(ring.reserve_views(32 << 20).expect("second view"));
+        assert!(!ring.reserve_views(16 << 20).expect("single view"));
+        assert_eq!(ring.ring_bytes(), (32 << 20) - FIXED_BYTES);
         ring.begin_frame();
         let at = ring.slice().push_pod(&[7u32; 1024], 64).expect("push");
         assert!(u64::from(at) + 4096 <= ring.ring_bytes());

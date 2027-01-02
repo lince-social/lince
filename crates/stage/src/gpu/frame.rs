@@ -407,6 +407,17 @@ impl FramePool {
         Ok(())
     }
 
+    pub(crate) fn reserve_views(
+        &mut self,
+        bytes: u64,
+        bindings: &mut SceneBindings,
+    ) -> GpuResult<()> {
+        if self.staging.reserve_views(bytes)? {
+            bindings.set_staging(self.staging.buffer.handle);
+        }
+        Ok(())
+    }
+
     pub fn pin_staging_with(
         &mut self,
         buffer: super::memory::Buffer,

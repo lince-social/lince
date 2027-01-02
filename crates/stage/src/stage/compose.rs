@@ -2989,7 +2989,11 @@ impl<H: Host> Stage<H> {
             None
         };
         let mut world_bytes = 0u64;
+        let mut doors = 0;
         for vf in views.iter().flatten() {
+            if spatial.door_bounds(vf.id).is_some() {
+                doors += 1;
+            }
             let Some(sv) = spatial.views.iter_mut().find(|s| s.view == vf.id) else {
                 continue;
             };
@@ -3019,6 +3023,9 @@ impl<H: Host> Stage<H> {
                 + 64 * 1024;
         }
 
+        if doors > 0 {
+            frames.reserve_views(WORLD_STAGING_BYTES * (1 + doors), bindings)?;
+        }
         let text_budget = if text.has_pending() {
             (frames.staging_free() / 4).clamp(256 << 10, UPLOAD_BUDGET_BYTES as u64)
         } else {

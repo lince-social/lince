@@ -24,7 +24,7 @@ wait for group "Time Castle"
 settle 1.2
 snapshot "square"
 press W
-sleep 0.75
+sleep 1.42
 release W
 settle 0.4
 press Right

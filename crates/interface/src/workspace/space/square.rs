@@ -38,30 +38,30 @@ pub(crate) fn studio(workspace: Pid) -> Vec<SceneOp> {
     let plaster = 0xc5bfb2ff;
     let mut slab = |name: &str, at, size, tint| add(name, Content::Empty, at, size, tint, false);
     slab("Floor", [0., -310., 0.], [840., 620., 12.], 0x8b7560ff);
-    slab("Ceiling", [0., -310., 358.], [840., 620., 18.], plaster);
-    slab("Gallery wall", [0., -610., 340.], [840., 20., 340.], slate);
+    slab("Ceiling", [0., -310., 392.], [840., 620., 18.], plaster);
+    slab("Gallery wall", [0., -610., 374.], [840., 20., 374.], slate);
     for side in [-1., 1.] {
         slab(
             "Side wall",
-            [side * 410., -300., 340.],
-            [20., 600., 340.],
+            [side * 410., -300., 374.],
+            [20., 600., 374.],
             plaster,
         );
         slab(
             "Door surround",
-            [side * 265., -9., 340.],
-            [310., 18., 340.],
+            [side * 265., -9., 374.],
+            [310., 18., 374.],
             plaster,
         );
         slab("Skirting", [side * 396., -308., 14.], [8., 580., 14.], oak);
     }
-    slab("Lintel", [0., -9., 340.], [220., 18., 40.], plaster);
+    slab("Lintel", [0., -9., 374.], [220., 18., 16.], plaster);
     slab("Console", [-100., -559., 67.], [516., 80., 10.], oak);
     for x in [-336., -100., 136.] {
         slab("Console leg", [x, -560., 57.], [9., 65., 57.], slate);
     }
     for x in [214., 252., 290., 328., 366.] {
-        slab("Acoustic fin", [x, -588., 340.], [14., 24., 340.], oak);
+        slab("Acoustic fin", [x, -588., 374.], [14., 24., 374.], oak);
     }
     slab("Bench", [278., -288., 48.], [124., 218., 14.], oak);
     for y in [-376., -200.] {

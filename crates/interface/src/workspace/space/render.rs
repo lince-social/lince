@@ -821,6 +821,14 @@ fn clip_face(points: &mut [V; 8], length: usize, plane: V) -> usize {
 const MAP_BIAS: f64 = 0.0004;
 const MAP_BIAS_LIMIT: f64 = 0.001;
 
+fn ground_outcode([u, v, z]: [f32; 3], [x, y]: [f32; 2]) -> u8 {
+    u8::from(z > 0.)
+        | (u8::from(u < z * x) << 1)
+        | (u8::from(u > -z * x) << 2)
+        | (u8::from(v < z * y) << 3)
+        | (u8::from(v > -z * y) << 4)
+}
+
 fn drape(
     base: &[Vertex],
     columns: &[f64],
@@ -832,17 +840,10 @@ fn drape(
     frustum: Option<[f32; 2]>,
 ) -> bool {
     let cols = columns.len();
-    let outside: Vec<u8> = frustum.map_or_else(Vec::new, |[x, y]| {
+    let outside: Vec<u8> = frustum.map_or_else(Vec::new, |limits| {
         base.iter()
             .take(cols * rows.len())
-            .map(|v| {
-                let [u, v, z] = v.pos;
-                u8::from(z > 0.)
-                    | (u8::from(u < z * x) << 1)
-                    | (u8::from(u > -z * x) << 2)
-                    | (u8::from(v < z * y) << 3)
-                    | (u8::from(v > -z * y) << 4)
-            })
+            .map(|v| ground_outcode(v.pos, limits))
             .collect()
     });
     let mut remaining = 12000usize;
@@ -892,6 +893,11 @@ fn drape(
                     (1, [V::Y, V::Z - V::X, V::X - V::Y]),
                     (columns.len(), [V::X, V::Z - V::Y, V::Y - V::X]),
                 ] {
+                    if !outside.is_empty()
+                        && outside[index] & outside[index + dx] & outside[index + cols + 1] != 0
+                    {
+                        continue;
+                    }
                     polygon[..3].copy_from_slice(&local);
                     let n = planes
                         .into_iter()
@@ -899,13 +905,23 @@ fn drape(
                     if n < 3 {
                         continue;
                     }
+                    let b = at(index + dx);
+                    for q in &mut polygon[..n] {
+                        *q = a * (1. - q.x.max(q.y)) + b * (q.x - q.y).abs() + d * q.x.min(q.y);
+                    }
+                    if let Some(limits) = frustum
+                        && outside[index] | outside[index + dx] | outside[index + cols + 1] != 0
+                        && polygon[..n].iter().fold(u8::MAX, |mask, p| {
+                            mask & ground_outcode(p.as_vec3().to_array(), limits)
+                        }) != 0
+                    {
+                        continue;
+                    }
                     if points.len() + n > budget {
                         return false;
                     }
                     let first = points.len() as u32;
-                    let b = at(index + dx);
-                    for q in &polygon[..n] {
-                        let p = a * (1. - q.x.max(q.y)) + b * (q.x - q.y).abs() + d * q.x.min(q.y);
+                    for &p in &polygon[..n] {
                         points.push(Vertex {
                             pos: (p * (1. - bias)).as_vec3().to_array(),
                             colour,
@@ -1689,6 +1705,41 @@ fn a_vector_crossing_a_ridge_follows_the_ground_and_falls_back_as_one_patch() {
         assert!((p.z - (1. - (2. * p.x - 1.).abs())).abs() < 0.0001);
     }
     assert!((area - 0.5_f64).abs() < 0.0001);
+}
+
+#[test]
+fn offscreen_buildings_in_a_visible_cell_leave_room_for_a_crossing_street() {
+    let base = [[-8., -8.], [8., -8.], [-8., 8.], [8., 8.]].map(|[x, y]| Vertex {
+        pos: [x, y, -1.],
+        ..Default::default()
+    });
+    let mut mesh = lince_map::vector::Mesh {
+        vertices: vec![
+            ([220., 70.], 1),
+            ([235., 70.], 1),
+            ([235., 88.], 1),
+            ([110., 92.], 2),
+            ([180., 126.], 2),
+            ([124., 122.], 2),
+        ],
+        indices: [0, 1, 2].repeat(100),
+    };
+    mesh.indices.extend([3, 4, 5]);
+    let mut points = Vec::new();
+    let mut faces = Vec::new();
+    assert!(drape(
+        &base,
+        &[0., 1.],
+        &[0., 1.],
+        &mesh,
+        &mut points,
+        &mut faces,
+        3,
+        Some([1., 1.])
+    ));
+    assert_eq!(points.len(), 3);
+    assert!(points.iter().all(|p| p.colour == 2));
+    assert_eq!(faces.len(), 6);
 }
 
 #[test]

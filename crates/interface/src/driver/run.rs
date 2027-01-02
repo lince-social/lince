@@ -1993,6 +1993,38 @@ impl Run<'_> {
         Ok((total / samples.max(1) as f64, worst))
     }
 
+    fn stress_instances(&mut self, count: usize) -> Told {
+        use lince_stage::stage::spatial::WorldCtl;
+        use std::sync::mpsc;
+        if !self.r.picture {
+            return Err("Scene stress requires a headless desktop replay".into());
+        }
+        let (reply, rx) = mpsc::channel();
+        self.send(StageCtl::World(WorldCtl::ProbePopulation {
+            view: 0,
+            count,
+            reply,
+        }));
+        let world = rx
+            .recv_timeout(self.timeout)
+            .map_err(|e| e.to_string())?
+            .ok_or("Expected an Earth surface with no previous instance table")?;
+        let visible = self.until(|r| {
+            let (reply, rx) = mpsc::channel();
+            r.send(StageCtl::World(WorldCtl::Probe { world, reply }));
+            let p = rx.recv_timeout(r.timeout).map_err(|e| e.to_string())?;
+            (p.instances == count && p.visible_instances > 0)
+                .then_some(p.visible_instances)
+                .ok_or_else(|| {
+                    format!(
+                        "Expected {count} retained models, found {} with {} visible",
+                        p.instances, p.visible_instances
+                    )
+                })
+        })?;
+        Ok(Some(json!({"instances":count, "visible":visible})))
+    }
+
     fn stress_grid(&mut self, name: &str, cols: u16, rows: u16) -> Told {
         let entry = Self::kind(name)?;
         let count = usize::from(cols) * usize::from(rows);
@@ -2462,6 +2494,7 @@ impl Run<'_> {
             }
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::StressGrid(name, cols, rows) => self.stress_grid(name, *cols, *rows),
+            Step::StressInstances(count) => self.stress_instances(*count),
             Step::Components => self.components(),
             Step::Advance(seconds) => self.advance(*seconds),
             Step::Committed(name, expected) => self.committed(name, *expected),

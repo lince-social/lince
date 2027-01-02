@@ -40,6 +40,9 @@ settle 0.4
 stress grid "Time Castle" 20 15
 settle 0.65
 snapshot "grid"
+stress instances 3000
+settle 0.6
+snapshot "populated"
 press D
 sample 0.5
 release D

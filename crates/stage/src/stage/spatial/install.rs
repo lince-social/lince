@@ -38,6 +38,11 @@ pub enum WorldCtl {
         world: usize,
         reply: mpsc::Sender<WorldProbe>,
     },
+    ProbePopulation {
+        view: u32,
+        count: usize,
+        reply: mpsc::Sender<Option<usize>>,
+    },
     Camera {
         view: u32,
         reset: bool,
@@ -79,6 +84,8 @@ pub enum WorldCtl {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WorldProbe {
+    pub instances: usize,
+    pub visible_instances: u32,
     pub slabs: usize,
     pub models: usize,
     pub tiles: usize,
@@ -783,6 +790,8 @@ impl<H: Host> Stage<H> {
         };
         let c = scene.colliders.as_deref();
         Some(WorldProbe {
+            instances: scene.world.instances().occurrences(),
+            visible_instances: scene.inst_culled.visible,
             slabs: count(&|k| k == ObjectKind::Slab),
             models: count(&|k| k == ObjectKind::Model),
             tiles: count(&|k| matches!(k, ObjectKind::Terrain { .. })),
@@ -844,6 +853,51 @@ impl<H: Host> Stage<H> {
         })
     }
 
+    fn probe_population(&mut self, view: u32, count: usize) -> Option<usize> {
+        if !(1..=4096).contains(&count) {
+            return None;
+        }
+        let sv = self.spatial.view(view)?;
+        let k = sv.world;
+        let floor = self.spatial.scale.floors.get(&k)?;
+        let scene = self.spatial.worlds.get(k)?;
+        if scene.world.instances().occurrences() != 0 {
+            return None;
+        }
+        let camera = sv.camera;
+        let eye = camera.pos;
+        let height = (eye.z - super::surface::height(floor, eye)).clamp(300., 10000.);
+        let f = camera.forward();
+        let forward = DVec3::new(f64::from(f.x), f64::from(f.y), 0.).normalize_or_zero();
+        let focus = eye + forward * (height * 3.0);
+        let width = (count as f64).sqrt().ceil() * 12.;
+        let scale = height * 3.5 / width;
+        let mut field = lince_world::population::occurrences(count, 0x0019);
+        for o in &mut field {
+            let v = o.pose.pos;
+            let mut pos = focus + DVec3::new(v.x - width * 0.5, v.y - width * 0.5, 0.) * scale;
+            pos.z = super::surface::height(floor, pos) + v.z * scale;
+            o.pose.pos = pos;
+            o.pose.scale *= scale as f32;
+        }
+        let scene = self.spatial.worlds.get_mut(k)?;
+        let mesh = scene.meshes.add(&lince_world::population::rock(1));
+        let material = scene
+            .world
+            .add_material(Material::lit([0.62, 0.58, 0.52], 0.8));
+        let table = scene
+            .world
+            .add_instances(mesh, material, field, &scene.meshes);
+        #[cfg(feature = "measure")]
+        scene.observe_population(table);
+        let rows = scene.world.instances().rows_of(table)?;
+        if rows.len() != count {
+            return None;
+        }
+        self.damage_world(k);
+        Some(k)
+    }
+
     pub(crate) fn on_world_ctl(&mut self, c: WorldCtl) {
         match c {
             WorldCtl::Install {
@@ -866,6 +920,9 @@ impl<H: Host> Stage<H> {
             WorldCtl::Remove { workspace } => self.world_remove(workspace),
             WorldCtl::Probe { world, reply } => {
                 let _ = reply.send(self.world_probe(world).unwrap_or_default());
+            }
+            WorldCtl::ProbePopulation { view, count, reply } => {
+                let _ = reply.send(self.probe_population(view, count));
             }
             WorldCtl::Camera { view, reset, reply } => {
                 let _ = reply.send(self.camera_probe(view));

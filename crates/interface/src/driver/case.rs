@@ -15,6 +15,11 @@ mod tests {
         for dims in ["0 20", "20 0", "512 2", "65535 65535"] {
             assert!(parse("grid.case", &format!("stress grid \"Square\" {dims}\n")).is_err());
         }
+        let scene = parse("scene.case", "stress instances 3000\n").unwrap();
+        assert_eq!(scene.steps[0].step, Step::StressInstances(3000));
+        for n in [0, 4097] {
+            assert!(parse("scene.case", &format!("stress instances {n}\n")).is_err());
+        }
     }
 
     #[test]

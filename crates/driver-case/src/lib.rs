@@ -143,6 +143,7 @@ pub enum Step {
     Workload(String, bool),
     Stress(String, f64, usize),
     StressGrid(String, u16, u16),
+    StressInstances(usize),
     Components,
     Advance(f64),
     Committed(String, Option<(f64, f64)>),
@@ -1181,6 +1182,13 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     other => return Err(at(format!("workload {other}: write workload begin or workload end"))),
                 };
                 Some(Step::Workload(r.text("the Ailuros workload's identifier").map_err(at)?, begins))
+            }
+            "stress" if r.word("instances") => {
+                let count = r.number::<usize>("instance count").map_err(at)?;
+                if !(1..=4096).contains(&count) {
+                    return Err(at("A stress scene needs 1 to 4096 instances".into()));
+                }
+                Some(Step::StressInstances(count))
             }
             "stress" if r.word("grid") => {
                 let name = r.text("the store's name of a kind").map_err(at)?;

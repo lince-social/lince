@@ -74,9 +74,12 @@ fn wait_applied(stage: &StageHandle, content: &mut ContentEnds, n: u64) {
 fn stage_cpu_ns(stage: &StageHandle) -> u64 {
     let tid = stage.stats.tid.load(Ordering::Relaxed);
     std::fs::read_to_string(format!("/proc/self/task/{tid}/schedstat"))
-        .ok()
-        .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok()))
-        .unwrap_or(0)
+        .expect("Stage task scheduling statistics")
+        .split_whitespace()
+        .next()
+        .expect("Stage CPU time")
+        .parse()
+        .expect("nanoseconds of Stage CPU time")
 }
 
 fn run(doc: &Doc, per_txn: u32, txns: u32) -> f64 {
@@ -169,8 +172,9 @@ fn run(doc: &Doc, per_txn: u32, txns: u32) -> f64 {
         }
         n += u64::from(burst);
         wait_applied(&stage, &mut content, n);
-        cpu += stage_cpu_ns(&stage) - c0;
         assert!(stage.settle(Duration::from_millis(10), PATIENCE), "at rest");
+        assert_eq!(applied(&stage), n);
+        cpu += stage_cpu_ns(&stage) - c0;
     }
     stage.stop().expect("clean stop");
     cpu as f64 / f64::from(txns) / 1_000.0

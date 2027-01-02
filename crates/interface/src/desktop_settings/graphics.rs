@@ -273,7 +273,7 @@ impl Controls {
             ui::note(
                 w,
                 body,
-                "Adaptive follows the GPU budget. Fixed resolutions also apply inside portals. Text and controls keep their display resolution.",
+                "Adaptive can reduce detail and automatic smoothing during motion. Fixed resolutions also apply inside portals. Text and controls keep their display resolution.",
             );
             ui::note(
                 w,

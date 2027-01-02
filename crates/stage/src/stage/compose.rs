@@ -1095,6 +1095,7 @@ impl<H: Host> Stage<H> {
         } else {
             FrameClass::Partial
         };
+        let mut moving_world = false;
         for vf in views.iter().flatten() {
             let super::spatial::Spatial {
                 worlds,
@@ -1106,6 +1107,15 @@ impl<H: Host> Stage<H> {
                     sv.governor.submitted(serial, sv.predicted);
                 }
                 if sv.redraw_layer {
+                    moving_world |= sv.drew_moving;
+                    #[cfg(feature = "measure")]
+                    if let Some((_, samples)) =
+                        sv.layer.as_ref().and_then(|layer| layer.last_render)
+                    {
+                        self.status.world_draws[usize::from(vf.depth > 0)][sv.tier]
+                            [usize::from(samples > 1)]
+                        .fetch_add(1, Ordering::Relaxed);
+                    }
                     sv.layer_shows = Some((
                         sv.camera,
                         sv.tier,
@@ -1196,6 +1206,7 @@ impl<H: Host> Stage<H> {
             .record_cpu(class, (t_committed - t_latch).min(u32::MAX as u64) as u32);
         out.recent.push(super::Composed {
             serial,
+            moving_world,
             covers_turn: self.covers_turn,
             target_vblank,
             t_submitted,
@@ -1410,6 +1421,7 @@ impl<H: Host> Stage<H> {
         let out = &mut self.outputs[o];
         out.recent.push(super::Composed {
             serial,
+            moving_world: false,
             covers_turn: self.covers_turn,
             target_vblank,
             t_submitted: t_committed,
@@ -2005,6 +2017,7 @@ impl<H: Host> Stage<H> {
         let out = &mut self.outputs[o];
         out.recent.push(super::Composed {
             serial,
+            moving_world: false,
             covers_turn: self.covers_turn,
             target_vblank,
             t_submitted: t_committed,

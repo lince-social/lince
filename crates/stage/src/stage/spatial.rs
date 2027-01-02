@@ -108,6 +108,60 @@ pub struct SpatialGovernor {
 
 pub type SplatLoad = [(f64, f64); 5];
 
+#[derive(Default)]
+pub(super) struct MotionBudget {
+    last: Ns,
+    misses: u8,
+    level: u8,
+    retry: Ns,
+    probe: Ns,
+    backoff: u8,
+}
+
+impl MotionBudget {
+    const IDLE: Ns = 1_000_000_000;
+    const RETRY: Ns = 2_000_000_000;
+
+    pub(super) fn presented(&mut self, now: Ns, late: bool) {
+        if now <= self.last {
+            return;
+        }
+        if now - self.last > Self::IDLE {
+            *self = Self::default();
+        }
+        self.last = now;
+        self.misses = (self.misses << 1) | u8::from(late);
+        if self.misses.count_ones() >= 2 {
+            self.level = (self.level + 1).min(4);
+            self.misses = 0;
+            self.backoff = if self.probe != 0 && now - self.probe < 500_000_000 {
+                (self.backoff + 1).min(3)
+            } else {
+                0
+            };
+            self.probe = 0;
+            self.retry = now.saturating_add(Self::RETRY << self.backoff);
+        } else if self.level > 0 && self.misses == 0 && now >= self.retry {
+            self.level -= 1;
+            self.probe = now;
+            self.retry = now.saturating_add(Self::RETRY);
+        }
+    }
+
+    fn limits(&self, now: Ns, adaptive_motion: bool) -> (usize, bool) {
+        if !adaptive_motion || now.saturating_sub(self.last) > Self::IDLE {
+            return (0, false);
+        }
+        match self.level {
+            0 => (0, false),
+            1 => (2, false),
+            2 => (3, false),
+            3 => (3, true),
+            _ => (4, true),
+        }
+    }
+}
+
 impl SpatialGovernor {
     pub fn new(period_ns: u64) -> SpatialGovernor {
         SpatialGovernor {
@@ -1970,6 +2024,9 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.spatial.fixed_tier = next;
+        for output in &mut self.outputs {
+            output.motion_budget = MotionBudget::default();
+        }
         for sv in &mut self.spatial.views {
             if let Some(view) = self.shell.views.get(sv.view as usize) {
                 sv.governor =
@@ -2088,6 +2145,9 @@ impl<H: Host> Stage<H> {
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         let stationary_floor = resting && self.spatial.scale.floors.contains_key(&world_i);
         let fixed = fixed_world_tier().or(self.spatial.fixed_tier);
+        let (minimum_tier, reduce_samples) = self.outputs[o]
+            .motion_budget
+            .limits(now, moving && fixed.is_none());
         let view_px = coverage.area() as f64;
         let Spatial {
             worlds,
@@ -2252,6 +2312,7 @@ impl<H: Host> Stage<H> {
                 overrun,
             )
         };
+        let tier = tier.max(minimum_tier);
         sv.governor.previous_tier = tier;
         sv.tier = tier;
         sv.predicted = sv
@@ -2268,6 +2329,10 @@ impl<H: Host> Stage<H> {
             }
             None => true,
         };
+        if let Some(layer) = sv.layer.as_mut() {
+            sv.redraw_layer |= layer.reduce_samples != reduce_samples;
+            layer.reduce_samples = reduce_samples;
+        }
         if SPATIAL_TIERS[tier].3 > 0 {
             for (p, l) in &stale {
                 sv.shadow_layer[(p.layer as usize).min(MAX_SHADOWS - 1)] = Some(*l);
@@ -3449,6 +3514,35 @@ pub(super) fn output_is_spatial(spatial: &Spatial, out: &OutputState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_camera_frames_back_off_without_affecting_fixed_or_settled_views() {
+        let mut budget = MotionBudget::default();
+        let frame = 16_666_667;
+        for i in 1..=10 {
+            budget.presented(i * frame, i == 1 || i == 10);
+        }
+        assert_eq!(budget.limits(10 * frame, true), (0, false));
+        budget.presented(11 * frame, true);
+        assert_eq!(budget.limits(11 * frame, true), (2, false));
+        for i in 12..=15 {
+            budget.presented(i * frame, true);
+        }
+        assert_eq!(budget.limits(15 * frame, true), (3, true));
+        assert_eq!(budget.limits(15 * frame, false), (0, false));
+        for i in 16..=135 {
+            budget.presented(i * frame, false);
+        }
+        assert_eq!(budget.limits(135 * frame, true), (3, false));
+        budget.presented(136 * frame, true);
+        budget.presented(137 * frame, true);
+        assert_eq!(budget.retry, 137 * frame + MotionBudget::RETRY * 2);
+        assert_eq!(budget.limits(137 * frame, true), (3, true));
+        let later = 137 * frame + MotionBudget::IDLE + 1;
+        assert_eq!(budget.limits(later, true), (0, false));
+        budget.presented(later, true);
+        assert_eq!(budget.limits(later, true), (0, false));
+    }
 
     #[test]
     fn idle_clock_swings_do_not_reduce_pixel_count_on_a_steady_pan() {

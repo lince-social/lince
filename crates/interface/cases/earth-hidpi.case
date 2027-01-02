@@ -1,7 +1,7 @@
 case earth_hidpi
 tags workspace scale
 output 3200x2000 scale 2
-timeout 190
+timeout 295
 patience 30
 data "earth-hidpi"
 

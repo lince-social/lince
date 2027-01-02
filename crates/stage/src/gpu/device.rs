@@ -95,6 +95,7 @@ pub struct DeviceShared {
     pub(crate) queue_family: u32,
     pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
     pub(super) world_samples: vk::SampleCountFlags,
+    pub(super) automatic_msaa: bool,
     pub(super) world_depth_resolve: vk::ResolveModeFlags,
     pub(super) world_scratch: Mutex<std::sync::Weak<super::world::WorldScratch>>,
     #[cfg(target_os = "linux")]
@@ -423,6 +424,9 @@ impl Gpu {
         // SAFETY: family and index 0 were requested at device creation.
         let queue = unsafe { device.get_device_queue(picked.queue_family, 0) };
         // SAFETY: plain query on a valid physical device.
+        let requested_msaa = std::env::var("LINCE_STAGE_MSAA")
+            .ok()
+            .or_else(|| cfg.world_msaa.map(|n| n.to_string()));
         let (mem_props, world_samples, world_depth_resolve) = unsafe {
             let mut resolve = vk::PhysicalDeviceDepthStencilResolveProperties::default();
             let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut resolve);
@@ -453,10 +457,7 @@ impl Gpu {
                         vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
                     ),
                 resolve.supported_depth_resolve_modes,
-                std::env::var("LINCE_STAGE_MSAA")
-                    .ok()
-                    .or_else(|| cfg.world_msaa.map(|n| n.to_string()))
-                    .as_deref(),
+                requested_msaa.as_deref(),
             );
             (
                 instance.get_physical_device_memory_properties(picked.pdev),
@@ -524,6 +525,7 @@ impl Gpu {
                 queue_family: picked.queue_family,
                 mem_props,
                 world_samples,
+                automatic_msaa: requested_msaa.is_none(),
                 world_depth_resolve,
                 world_scratch: Mutex::default(),
                 #[cfg(target_os = "linux")]

@@ -2152,6 +2152,7 @@ impl<'a> FrameEncoder<'a> {
         };
         let multisample = layer
             .multisample_targets()
+            .filter(|_| !(layer.reduce_samples && self.pool.shared.automatic_msaa))
             .filter(|_| world.geometry[1].ground != vk::Pipeline::null());
         let geometry = &world.geometry[usize::from(multisample.is_some())];
         let depth_stages = S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS;

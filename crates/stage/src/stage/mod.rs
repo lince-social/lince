@@ -200,6 +200,8 @@ pub struct SnapshotImage {
 #[derive(Debug, Default)]
 pub struct StageStatus {
     pub frames: [AtomicU64; MAX_OUTPUTS],
+    #[cfg(feature = "measure")]
+    pub world_draws: [[[AtomicU64; 2]; 5]; 2],
     pub flips: [AtomicU64; MAX_OUTPUTS],
     pub shown: [AtomicU64; MAX_OUTPUTS],
     pub idle: [AtomicBool; MAX_OUTPUTS],
@@ -286,6 +288,7 @@ impl Sweep {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Composed {
     pub serial: u64,
+    pub moving_world: bool,
     pub covers_turn: u64,
     pub target_vblank: Ns,
     pub t_submitted: Ns,
@@ -373,6 +376,7 @@ pub struct OutputState {
     pub damage: OutputDamage,
     pub views: Vec<u32>,
     pub governor: FlatGovernor,
+    motion_budget: spatial::MotionBudget,
     pub(crate) recent: RecentFrames,
     #[cfg(feature = "measure")]
     pub recs: Ring<FrameRec>,
@@ -403,6 +407,7 @@ impl OutputState {
             #[cfg(feature = "measure")]
             local_latch: None,
             governor: FlatGovernor::new(desc.period_ns, 1.0),
+            motion_budget: spatial::MotionBudget::default(),
             recent: RecentFrames::default(),
             #[cfg(feature = "measure")]
             recs: Ring::new(8192),
@@ -1873,10 +1878,13 @@ impl<H: Host> Stage<H> {
         if self.session_locked && out.lock.first.is_some_and(|first| serial >= first) {
             out.lock.presented = true;
         }
-        let late = out
-            .recent
-            .find(32, serial)
-            .map(|c| out.clock.on_presented(c.target_vblank, ts));
+        let late = out.recent.find(32, serial).map(|c| {
+            let late = out.clock.on_presented(c.target_vblank, ts);
+            if c.moving_world {
+                out.motion_budget.presented(ts, late);
+            }
+            late
+        });
         #[cfg(feature = "measure")]
         self.presented_records(o, serial, ts, late);
         presentation_meter::presented(late);

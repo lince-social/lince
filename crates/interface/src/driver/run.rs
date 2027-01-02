@@ -208,15 +208,33 @@ impl Stillness {
 
 type Told = Result<Option<serde_json::Value>, String>;
 
+#[cfg(feature = "measure")]
+type WorldDraws = [[[u64; 2]; 5]; 2];
+
 struct Sample {
     started: Instant,
     deadlines: lince_stage::stage::presentation_meter::Deadlines,
     counters: [u64; 8],
     #[cfg(feature = "measure")]
+    world_draws: WorldDraws,
+    #[cfg(feature = "measure")]
     process: crate::window::measure::ProcSample,
 }
 
 impl Sample {
+    #[cfg(feature = "measure")]
+    fn draws(s: &StageStatus, previous: &WorldDraws) -> WorldDraws {
+        std::array::from_fn(|view| {
+            std::array::from_fn(|tier| {
+                std::array::from_fn(|aa| {
+                    s.world_draws[view][tier][aa]
+                        .load(Ordering::Relaxed)
+                        .wrapping_sub(previous[view][tier][aa])
+                })
+            })
+        })
+    }
+
     fn counters(s: &StageStatus) -> [u64; 8] {
         [
             &s.frames[0],
@@ -236,6 +254,8 @@ impl Sample {
             #[cfg(feature = "measure")]
             process: crate::window::measure::ProcSample::take(),
             counters: Self::counters(s),
+            #[cfg(feature = "measure")]
+            world_draws: Self::draws(s, &WorldDraws::default()),
             deadlines: lince_stage::stage::presentation_meter::Deadlines::now(),
             started: Instant::now(),
         }
@@ -267,6 +287,12 @@ impl Sample {
         #[cfg(feature = "measure")]
         {
             result["process"] = crate::window::measure::ProcSample::take().since(&self.process);
+            let [primary, portals] = Self::draws(s, &self.world_draws);
+            result["world_draws"] = json!({
+                "columns": ["single_sample", "multisampled"],
+                "primary_by_tier": primary,
+                "portals_by_tier": portals
+            });
         }
         result
     }

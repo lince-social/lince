@@ -1910,7 +1910,7 @@ impl Ext {
                             for op in &ops {
                                 let _ = scene.apply(op);
                             }
-                            load.spatial = crate::world3d::records(&scene, load.pid, &self.assets);
+                            load.spatial = crate::world3d::load(&scene, load.pid, &self.assets);
                         }
                         if let Some(sink) = self.sink.as_mut() {
                             let group = self.next_group;

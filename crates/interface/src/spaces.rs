@@ -55,7 +55,7 @@ impl Load {
     }
 
     pub fn with_world(mut self, scene: &Scene, assets: &std::path::Path) -> Load {
-        self.spatial = crate::world3d::records(scene, self.pid, assets);
+        self.spatial = crate::world3d::load(scene, self.pid, assets);
         self
     }
 }

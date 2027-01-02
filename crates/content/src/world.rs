@@ -407,6 +407,7 @@ pub enum ShellEvent {
     },
     CanvasView { workspace: u8, zoom: f64, tiled: bool },
     DoorReturn {
+        output: u8,
         workspace: u8,
         index: usize,
         from: u8,

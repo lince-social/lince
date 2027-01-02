@@ -476,6 +476,7 @@ impl<H: Host> Stage<H> {
         }
         let landing = d.landing(start, previous.is_some());
         self.send_ui(UiEvent::DoorReturn {
+            output: self.shell.views[view as usize].output,
             workspace: d.owner,
             index: d.index,
             from: workspace,

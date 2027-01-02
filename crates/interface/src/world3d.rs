@@ -45,18 +45,11 @@ pub struct SpatialLoad {
     pub index: Index,
 }
 
-pub fn load(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
-    if !is_spatial(scene, ws) {
-        return None;
-    }
-    records(scene, ws, assets)
-}
-
 pub(crate) fn has_pose(p: &Placement) -> bool {
     p.orientation.is_some() || p.depth != Placement::DEFAULT_DEPTH || p.pos.to_units()[2] != 0.
 }
 
-pub(crate) fn records(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
+pub(crate) fn load(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
     let placements: Vec<&Placement> = scene
         .placements
         .values()
@@ -365,7 +358,7 @@ mod tests {
         let (s, graph, room, lamp) = room_scene();
         assert!(
             load(&s, graph, Path::new("/a")).is_none(),
-            "a flat workspace has no World"
+            "an empty flat workspace needs no World"
         );
         let mut l = load(&s, room, Path::new("/a")).expect("the room is spatial");
         assert_eq!(l.records.assets, Path::new("/a"));

@@ -579,11 +579,13 @@ impl Content {
                 tiled,
             }),
             UiEvent::DoorReturn {
+                output,
                 workspace,
                 index,
                 from,
                 pose,
             } => self.w.shell_event(&crate::world::ShellEvent::DoorReturn {
+                output,
                 workspace,
                 index,
                 from,

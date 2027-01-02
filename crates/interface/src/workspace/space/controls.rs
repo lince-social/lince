@@ -838,12 +838,13 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         if let Some(c) = surface.upgrade() {
             match *event {
                 ShellEvent::DoorReturn {
+                    output,
                     workspace,
                     index,
                     from,
                     pose,
                 } if workspace == c.stage => {
-                    c.return_through(w, index, from, pose);
+                    c.return_through(w, output, index, from, pose);
                 }
                 ShellEvent::DoorObservers {
                     workspace,

@@ -407,36 +407,62 @@ impl Surface {
         Some(view)
     }
 
-    fn receive(&self, w: &mut World, mut p: SurfacePose) -> bool {
+    fn receive(&self, w: &mut World, mut p: SurfacePose) -> Option<SurfacePose> {
         let [lat, lon, alt] = super::frame::coordinates(&self.data.borrow(), p.position);
         let floor = self.height(lat, lon);
         if alt < floor + 1.68 || p.travel == SpatialTravel::Walk {
             p.position[2] = (floor + 1.68) * 100.;
         }
-        let Some(v) = self.through_view(p) else {
-            return false;
-        };
-        self.speed.set(p.speed);
+        let v = self.through_view(p)?;
         if !self.land(w, v) {
-            return false;
+            return None;
         }
+        self.speed.set(p.speed);
         self.perspective.borrow_mut().take();
         if self.flat.get() {
             self.adder.spatial(self.pid, true, None);
             crate::workspace::mark_spatial(w, self.stage, true);
         }
-        true
+        Some(p)
     }
 
-    pub(super) fn return_through(&self, w: &mut World, index: usize, from: u8, pose: SurfacePose) {
+    pub(super) fn return_through(
+        &self,
+        w: &mut World,
+        output: u8,
+        index: usize,
+        from: u8,
+        pose: SurfacePose,
+    ) {
         let allowed = w.ext::<Surfaces>().is_some_and(|s| {
             s.links
                 .borrow()
                 .iter()
                 .any(|d| d.reverse && d.from == from && d.owner == self.stage && d.index == index)
         });
-        if allowed && self.receive(w, pose) {
-            crate::workspace::show(w, self.pid);
+        if !allowed {
+            return;
+        }
+        let Some(source) = w.ext::<Shared>().and_then(|sh| {
+            sh.feed
+                .borrow()
+                .workspaces
+                .iter()
+                .find(|ws| ws.stage == Some(from) && ws.trashed.is_none())
+                .map(|ws| ws.pid)
+        }) else {
+            return;
+        };
+        let Some(landing) = self.receive(w, pose) else {
+            w.notices.push("The return point is blocked.".into());
+            return;
+        };
+        if self.pid != source
+            && !self
+                .adder
+                .arrive(source, self.pid, output, landing, w.poster())
+        {
+            w.notices.push("Cannot reach this workspace.".into());
         }
     }
 
@@ -494,16 +520,15 @@ impl Surface {
                 if e.arrival[2] > 1.68 {
                     landing.travel = SpatialTravel::Fly;
                 }
-                if !target.receive(w, landing) {
-                    w.set(self.message,"This entrance has no clear landing. Move the exit or clear the obstruction.".into());
+                let Some(pose) = target.receive(w, landing) else {
+                    w.set(self.message, "This entrance has no clear landing. Move the exit or clear the obstruction.".into());
                     return;
-                }
+                };
+                landing = pose;
             }
             self.remember();
             if dest == self.pid {
                 self.refresh(w);
-            } else if target.is_some() {
-                crate::workspace::show(w, dest);
             } else if !sh
                 .adder
                 .arrive(self.pid, dest, w.location.output, landing, w.poster())

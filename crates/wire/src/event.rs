@@ -288,6 +288,7 @@ pub enum UiEvent {
         tiled: bool,
     },
     DoorReturn {
+        output: u8,
         workspace: u8,
         index: usize,
         from: u8,

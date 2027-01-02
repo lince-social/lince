@@ -4,10 +4,10 @@ use lince_wire::scale::{AtomCloud, ScaleInstance, ScaleMesh, ScaleView};
 use lince_world::scale::{atom_visibility, inspect, render::Layer};
 use std::sync::{Arc, mpsc};
 
-#[path = "scale/earth_trip.rs"]
-mod earth_trip;
 #[path = "scale/atoms.rs"]
 mod atoms;
+#[path = "scale/earth_trip.rs"]
+mod earth_trip;
 #[path = "routes.rs"]
 mod routes;
 #[path = "tiles.rs"]
@@ -187,10 +187,15 @@ fn workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer() {
     let mut eye = cam;
     eye.pos = cam.pos / 100.;
     let (grid, off) = eye.split();
-    for (revision, colour, count) in [(1, 0xff00ff00, 65536), (2, 0xff0000ff, 1024)] {
+    let green: Arc<[u32]> = vec![0xff00ff00; 65536].into();
+    let red = vec![0xff0000ff; 65536].into();
+    let small = vec![0xff0000ff; 1024].into();
+    let mut previous = 0;
+    for (revision, texels) in [(1, green.clone()), (2, green), (3, red), (4, small)] {
+        let bytes = size_of_val(&*texels);
         let view = ScaleView {
             instances: vec![ScaleInstance {
-                texels: vec![colour; count].into(),
+                texels,
                 unlit: true,
                 frame: revision,
                 index: 0,
@@ -211,7 +216,7 @@ fn workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer() {
             off,
         };
         let frame = WorkspaceSurface {
-            observer:None,
+            observer: None,
             view: Arc::new(view),
             pose: SurfacePose {
                 position: cam.pos.to_array(),
@@ -238,13 +243,22 @@ fn workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer() {
         let img = settled(&mut stage, "earth-floor");
         let [r, g, b] = px(&img, W / 2, H / 2);
         assert!(
-            if revision == 1 {
+            if revision <= 2 {
                 g > r && g > b
             } else {
                 r > g && r > b
             },
             "revision {revision} · {r} {g} {b}"
         );
+        let uploads = submitted(&mut stage, 0).tile_uploads;
+        let changed = &uploads[previous..];
+        assert!(!changed.is_empty());
+        assert_eq!(
+            changed.iter().any(|&(_, len)| len >= bytes),
+            revision != 2,
+            "revision {revision} uploads {changed:?}"
+        );
+        previous = uploads.len();
     }
     stop(stage);
 }

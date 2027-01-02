@@ -66,6 +66,8 @@ pub(crate) struct Layers {
     submitted_surface: SurfaceSource,
     recorded_surface: SurfaceSource,
     prepared_surface: SurfaceSource,
+    submitted_pages: Arc<[MapPage]>,
+    recorded_pages: Arc<[MapPage]>,
 }
 
 pub(crate) struct Entry {
@@ -348,6 +350,7 @@ impl Layers {
 
     pub(crate) fn committed(&mut self, serial: u64, latch: u64) {
         self.submitted_surface = std::mem::take(&mut self.recorded_surface);
+        self.submitted_pages = std::mem::take(&mut self.recorded_pages);
         self.atoms = self.recorded_atoms.take();
         if self.recorded_bytes != 0 {
             if self.uploaded.len() == 4096 {
@@ -562,10 +565,23 @@ impl<H: Host> Stage<H> {
     }
 }
 
+#[derive(Clone)]
+struct MapPage {
+    start: usize,
+    pixels: Arc<[u32]>,
+}
+
+impl MapPage {
+    fn end(&self) -> usize {
+        self.start + self.pixels.len().div_ceil(7)
+    }
+}
+
 #[derive(Default)]
 struct Batch {
     atom_layout: Option<AtomLayout>,
     vertices: Vec<Vertex>,
+    pages: Vec<MapPage>,
     packed: Vec<u32>,
     short: Vec<u16>,
     indices: Vec<u32>,
@@ -712,7 +728,27 @@ impl Batch {
     }
 
     fn prepare(&mut self, view: &ScaleView) -> bool {
+        self.pack(view, false)
+    }
+
+    fn geometry_start(&self) -> usize {
+        self.pages.last().map_or(0, MapPage::end)
+    }
+
+    fn changed_pages<'a>(&'a self, previous: &'a [MapPage]) -> impl Iterator<Item = &'a MapPage> {
+        self.pages.iter().enumerate().filter_map(|(i, page)| {
+            previous
+                .get(i)
+                .is_none_or(|old| {
+                    old.start != page.start || !Arc::ptr_eq(&old.pixels, &page.pixels)
+                })
+                .then_some(page)
+        })
+    }
+
+    fn pack(&mut self, view: &ScaleView, separate_pages: bool) -> bool {
         self.vertices.clear();
+        self.pages.clear();
         self.packed.clear();
         self.short.clear();
         self.indices.clear();
@@ -907,6 +943,18 @@ impl Batch {
                     let key = instance.texels.as_ptr() as usize;
                     if let Some(&base) = self.texel_offsets.get(&key) {
                         lights = base;
+                    } else if separate_pages {
+                        let start = self.geometry_start();
+                        let page = MapPage {
+                            start,
+                            pixels: instance.texels.clone(),
+                        };
+                        if page.end() + self.vertices.len() > CAP[0] as usize {
+                            return false;
+                        }
+                        self.pages.push(page);
+                        lights = (start * 7) as u32 | code;
+                        self.texel_offsets.insert(key, lights);
                     } else {
                         let start = self.vertices.len();
                         let end = start + instance.texels.len().div_ceil(7);
@@ -933,6 +981,15 @@ impl Batch {
                     lights,
                     tint: instance.tint,
                 });
+            }
+        }
+        let prefix = self.geometry_start();
+        if prefix != 0 {
+            if prefix + self.vertices.len() > CAP[0] as usize {
+                return false;
+            }
+            for cmd in &mut self.commands {
+                cmd.vertex_offset += prefix as i32;
             }
         }
         true
@@ -994,7 +1051,7 @@ pub(super) fn ground(
     let key = SurfaceSource::of(view);
     if !layers.prepared_surface.matches(&key) {
         layers.prepared_surface = SurfaceSource::Empty;
-        if !b.prepare(view) || b.commands.is_empty() {
+        if !b.pack(view, true) || b.commands.is_empty() {
             return Ok(None);
         }
         layers.prepared_surface = key.clone();
@@ -1024,9 +1081,27 @@ pub(super) fn ground(
         .gpu(),
     ];
     if !layers.recorded_surface.matches(&key) {
+        let mut regions = Vec::with_capacity(b.pages.len() + 1);
+        for page in b.changed_pages(&layers.recorded_pages) {
+            let len = size_of_val(&*page.pixels);
+            regions.push(CopyRegion {
+                src: enc.staging().push_pod(&page.pixels, 16)?,
+                dst: (page.start * size_of::<Vertex>()) as u64,
+                len: len as u32,
+            });
+            layers.recorded_bytes += len;
+        }
+        if !b.vertices.is_empty() {
+            regions.push(CopyRegion {
+                src: enc.staging().push_pod(&b.vertices, 16)?,
+                dst: (b.geometry_start() * size_of::<Vertex>()) as u64,
+                len: size_of_val(b.vertices.as_slice()) as u32,
+            });
+        }
+        enc.copy_into(&wb.vertices, &regions)?;
+        layers.recorded_pages = b.pages.as_slice().into();
         for (dst, bytes) in [
-            (&wb.vertices, bytemuck::cast_slice::<_, u8>(&b.vertices)),
-            (&wb.indices, bytemuck::cast_slice(&b.indices)),
+            (&wb.indices, bytemuck::cast_slice::<_, u8>(&b.indices)),
             (&wb.objects, bytemuck::cast_slice(&b.objects)),
             (&wb.materials, bytemuck::cast_slice(&material)),
         ] {
@@ -1077,6 +1152,7 @@ pub(crate) fn record(
     layers.recorded_bytes = 0;
     layers.recorded_atoms = layers.atoms.clone();
     layers.recorded_surface = layers.submitted_surface.clone();
+    layers.recorded_pages = layers.submitted_pages.clone();
     for (&slot, entry) in layers.views.iter_mut().filter(|(_, e)| e.dirty) {
         if entry.submitted.is_none() && entry.recording.is_some() {
             surfaces.write(slot, SurfaceGpu::default());
@@ -1097,6 +1173,7 @@ pub(crate) fn record(
         let view = &entry.target;
         layers.prepared_surface = SurfaceSource::Empty;
         layers.recorded_surface = SurfaceSource::Empty;
+        layers.recorded_pages = Arc::default();
         if !b.prepare(view) {
             eprintln!("lince-stage: invalid mesh or scale layer capacity exceeded");
             continue;
@@ -1345,6 +1422,37 @@ mod tests {
                 indices: vec![0, 1, 2].into(),
             }),
         }
+    }
+
+    #[test]
+    fn revised_geometry_keeps_map_pages_until_their_content_or_offset_changes() {
+        let mut view = band_view(1);
+        view.atoms = None;
+        let mut tiles = vec![sample_tile(), sample_tile(), sample_tile()];
+        tiles[2].texels = tiles[1].texels.clone();
+        view.instances = tiles.into();
+        let mut batch = Batch::default();
+        assert!(batch.pack(&view, true));
+        let old = batch.pages.clone();
+        assert_eq!(old.len(), 2);
+        let pitch = 65536usize.div_ceil(7);
+        assert_eq!(batch.geometry_start(), 2 * pitch);
+        assert_eq!(batch.vertices.len(), 9);
+        assert_eq!(batch.objects[0].lights, 0);
+        assert_eq!(batch.objects[1].lights, (pitch * 7) as u32);
+        assert_eq!(batch.objects[1].lights, batch.objects[2].lights);
+        assert_eq!(batch.commands[2].vertex_offset, (2 * pitch + 6) as i32);
+        Arc::make_mut(&mut view.instances)[0].mesh = sample_tile().mesh;
+        assert!(batch.pack(&view, true));
+        assert_eq!(batch.changed_pages(&old).count(), 0);
+        Arc::make_mut(&mut view.instances)[0].texels = vec![0; 65536].into();
+        assert!(batch.pack(&view, true));
+        assert_eq!(batch.changed_pages(&old).count(), 1);
+        Arc::make_mut(&mut view.instances)[0].texels = vec![0; 1024].into();
+        assert!(batch.pack(&view, true));
+        assert_eq!(batch.changed_pages(&old).count(), 2);
+        assert!(batch.prepare(&view));
+        assert_eq!(batch.geometry_start(), 0);
     }
 
     #[test]

@@ -193,6 +193,10 @@ fn render_mixed(steps: u64) {
         let view = Arc::make_mut(&mut frame.view);
         view.cell = cell;
         view.off = off;
+        if tick % 20 == 1 {
+            let cells = if tick % 40 == 1 { 20 } else { 16 };
+            Arc::make_mut(&mut view.instances)[0].mesh = patch([-4., 0.], 8., 0., cells);
+        }
         let before = stage.status.frames[0].load(Ordering::Acquire);
         content.push(
             std::mem::take(&mut updates),

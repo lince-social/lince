@@ -62,7 +62,7 @@ The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Click your a
 
 ## Weight controls and temporary caching
 
-- [x] Provide all 91 signed controls listed below. Each has a label above a wide slider, editable number, help, lock and indicator for suppression, neutral or boost. Support integer values from −100 to +100, with zero neutral. Double-click resets to zero or the nearest allowed endpoint.
+- [x] Provide all 89 signed controls listed below. Each has a label above a wide slider, editable number, help, lock and indicator for suppression, neutral or boost. Support integer values from −100 to +100, with zero neutral. Double-click resets to zero or the nearest allowed endpoint.
 - [x] Give each weight an editable inclusive minimum and maximum. Show custom limits beside the property. Start at −100 and +100. Allow equal limits for a fixed value, reject reversed or invalid limits and offer a full-range reset. Clamp the current value and cancel pending moves for that weight when the range changes.
 - [x] Apply the same limits to numeric entry, pointer and keyboard control, Randomize, Loop, live playback and held-slider caching. Scale the whole track to the allowed interval. Keep locks independent of limits. Preserve limits through generation history, undo, redo, presets, Copy and applied patterns.
 - [x] Allow each slider group to expand or collapse independently. Filter by group and search terms, update the active count for the palette and provide a no-results state. Open matching groups during filtering and restore the prior layout when filters clear. Preserve hidden weights and locks. Keep Brushwork last.
@@ -176,7 +176,6 @@ Each row is a separately editable and lockable field. Initial values are the gen
 | Frost | `frost` | 0 | Scatters highlights into cloudy, frosted patches. Negative values sharpen the transparent areas. |
 | Hammered | `hammer` | 0 | Dimples the surface with broad, uneven metal-like dents. Negative values raise the dents into bumps. |
 | Strata | `strata` | 0 | Cuts terraces into the material at regular depths. Negative values soften changes in depth. |
-| Fibers | `fibers` | 0 | Pulls tiny uneven filaments through the surface. Negative values press them into the grain. |
 
 ### Optics
 
@@ -192,7 +191,6 @@ Each row is a separately editable and lockable field. Initial values are the gen
 | Diffraction | `diffraction` | 0 | Draws closely spaced spectral bands through the film. Negative values reverse their color sequence. |
 | Starburst | `starburst` | 0 | Concentrates light into a four-pointed star. Negative values cast a cross-shaped shadow. |
 | Pearl | `pearl` | 0 | Gives grazed areas a soft pearly sheen. Negative values leave them matte and dense. |
-| Flakes | `flakes` | 0 | Adds small, angled flashes of reflected color. Negative values leave dark flecks. |
 
 ### Lighting
 

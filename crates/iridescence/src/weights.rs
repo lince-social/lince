@@ -8,7 +8,7 @@ pub struct Weight {
     pub required: usize,
     pub group: usize,
 }
-pub const COUNT: usize = 91;
+pub const COUNT: usize = 89;
 pub const GROUPS: [&str; 9] = [
     "Pigment",
     "Framing",
@@ -22,9 +22,9 @@ pub const GROUPS: [&str; 9] = [
 ];
 pub const ORDER: [usize; COUNT] = [
     19, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 15, 44, 6, 7, 8, 10, 11, 16, 45, 46, 47, 48, 49,
-    50, 51, 52, 9, 17, 18, 12, 53, 54, 55, 56, 57, 58, 1, 13, 21, 59, 60, 61, 62, 63, 64, 65, 66,
-    2, 3, 4, 5, 14, 22, 23, 67, 68, 69, 70, 71, 72, 73, 74, 0, 20, 75, 76, 77, 78, 79, 80, 81, 82,
-    83, 84, 85, 86, 87, 88, 89, 90, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+    50, 51, 52, 9, 17, 18, 12, 53, 54, 55, 56, 57, 1, 13, 21, 58, 59, 60, 61, 62, 63, 64, 2, 3, 4,
+    5, 14, 22, 23, 65, 66, 67, 68, 69, 70, 71, 72, 0, 20, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82,
+    83, 84, 85, 86, 87, 88, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
 ];
 pub const WEIGHTS: [Weight; COUNT] = [
     Weight {
@@ -608,16 +608,6 @@ pub const WEIGHTS: [Weight; COUNT] = [
         group: 3,
     },
     Weight {
-        key: "fibers",
-        label: "Fibers",
-        initial: 0,
-        help: "Pulls tiny uneven filaments through the surface. Negative values press them into the grain.",
-        band: 8.0000,
-        gain: 0.08,
-        required: 0,
-        group: 3,
-    },
-    Weight {
         key: "prism",
         label: "Prism",
         initial: 0,
@@ -683,16 +673,6 @@ pub const WEIGHTS: [Weight; COUNT] = [
         initial: 0,
         help: "Gives grazed areas a soft pearly sheen. Negative values leave them matte and dense.",
         band: 2.6000,
-        gain: 0.08,
-        required: 0,
-        group: 4,
-    },
-    Weight {
-        key: "flakes",
-        label: "Flakes",
-        initial: 0,
-        help: "Adds small, angled flashes of reflected color. Negative values leave dark flecks.",
-        band: 9.0000,
         gain: 0.08,
         required: 0,
         group: 4,
@@ -996,36 +976,34 @@ pub const SCRAPE: usize = 54;
 pub const FROST: usize = 55;
 pub const HAMMER: usize = 56;
 pub const STRATA: usize = 57;
-pub const FIBERS: usize = 58;
-pub const PRISM: usize = 59;
-pub const CAUSTICS: usize = 60;
-pub const ECHOES: usize = 61;
-pub const RAYS: usize = 62;
-pub const DIFFRACTION: usize = 63;
-pub const STARBURST: usize = 64;
-pub const PEARL: usize = 65;
-pub const FLAKES: usize = 66;
-pub const EXPOSURE: usize = 67;
-pub const CONTRAST: usize = 68;
-pub const RIM: usize = 69;
-pub const BACKLIGHT: usize = 70;
-pub const AZIMUTH: usize = 71;
-pub const SOFTNESS: usize = 72;
-pub const VIGNETTE: usize = 73;
-pub const FILL: usize = 74;
-pub const HUE: usize = 75;
-pub const TINT: usize = 76;
-pub const VIBRANCE: usize = 77;
-pub const SPLIT: usize = 78;
-pub const INK: usize = 79;
-pub const POSTER: usize = 80;
-pub const DUOTONE: usize = 81;
-pub const KALEIDOSCOPE: usize = 82;
-pub const REPEAT: usize = 83;
-pub const MOSAIC: usize = 84;
-pub const OFFSET: usize = 85;
-pub const OVAL: usize = 86;
-pub const SQUARE: usize = 87;
-pub const TWINS: usize = 88;
-pub const SPIRAL: usize = 89;
-pub const SPIKES: usize = 90;
+pub const PRISM: usize = 58;
+pub const CAUSTICS: usize = 59;
+pub const ECHOES: usize = 60;
+pub const RAYS: usize = 61;
+pub const DIFFRACTION: usize = 62;
+pub const STARBURST: usize = 63;
+pub const PEARL: usize = 64;
+pub const EXPOSURE: usize = 65;
+pub const CONTRAST: usize = 66;
+pub const RIM: usize = 67;
+pub const BACKLIGHT: usize = 68;
+pub const AZIMUTH: usize = 69;
+pub const SOFTNESS: usize = 70;
+pub const VIGNETTE: usize = 71;
+pub const FILL: usize = 72;
+pub const HUE: usize = 73;
+pub const TINT: usize = 74;
+pub const VIBRANCE: usize = 75;
+pub const SPLIT: usize = 76;
+pub const INK: usize = 77;
+pub const POSTER: usize = 78;
+pub const DUOTONE: usize = 79;
+pub const KALEIDOSCOPE: usize = 80;
+pub const REPEAT: usize = 81;
+pub const MOSAIC: usize = 82;
+pub const OFFSET: usize = 83;
+pub const OVAL: usize = 84;
+pub const SQUARE: usize = 85;
+pub const TWINS: usize = 86;
+pub const SPIRAL: usize = 87;
+pub const SPIKES: usize = 88;

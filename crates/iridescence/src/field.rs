@@ -420,11 +420,10 @@ pub(super) fn sample(
         thickness *= 0.37 + 0.63 * transmission(weights[STRATA]);
         relief += 0.84 * tanh(3.0 * weights[STRATA]) * cos(TAU * level);
     }
-    if weights[FIBERS] != 0.0 || frost != 0.0 {
-        let fiber = tanh(3.0 * weights[FIBERS]) * noise(12.0 * gx + phase, 106.0 * gy + 6.0 * tide);
+    if frost != 0.0 {
         let haze = noise(83.0 * gx + h, 83.0 * gy + thin);
-        thickness += 0.028 * fiber + 0.054 * max(0.0, frost) * haze;
-        relief += 1.48 * fiber + 0.6 * frost * haze;
+        thickness += 0.054 * max(0.0, frost) * haze;
+        relief += 0.6 * frost * haze;
     }
     let path_light =
         iridescence * (4.1 * facing + 2.4 * f32::asinh(15.0 * thickness) + 0.74 * thin + 0.68 * h);
@@ -565,20 +564,13 @@ pub(super) fn sample(
         light +=
             2.44 * tanh(3.0 * weights[CAUSTICS]) * exp(-23.0 * caustic * caustic) + 0.7 * pearl;
     }
-    if weights[ECHOES] != 0.0
-        || weights[RAYS] != 0.0
-        || weights[STARBURST] != 0.0
-        || weights[FLAKES] != 0.0
-    {
+    if weights[ECHOES] != 0.0 || weights[RAYS] != 0.0 || weights[STARBURST] != 0.0 {
         let beam = min(abs(dx * lc + dy * ls), abs(dy * lc - dx * ls));
-        let shard = noise(floor(39.0 * gx + 2.0 * wind), floor(39.0 * gy + 2.0 * tide));
-        let flash = exp(-32.0 * (shard - 0.48) * (shard - 0.48)) * (0.74 + 0.54 * grain);
         light += 1.16 * tanh(3.0 * weights[ECHOES]) * cos(33.0 * height + 2.4 * h)
             / (1.0 + 3.0 * abs(height))
             + 1.8 * tanh(3.0 * weights[RAYS]) * noise(11.0 * tangent, 11.0 * radial)
             + 2.75 * tanh(3.0 * weights[STARBURST]) * exp(-20.0 * beam)
-                / (1.0 + 0.64 * (dx * dx + dy * dy))
-            + 2.46 * tanh(3.0 * weights[FLAKES]) * flash;
+                / (1.0 + 0.64 * (dx * dx + dy * dy));
     }
     let terminator = 0.5 - 0.5 * tanh(3.1 * (gx * lc + gy * ls + 0.15 * z + 0.13 * facing));
     let absorption = 2.9 * terminator * weights[SHADOW]

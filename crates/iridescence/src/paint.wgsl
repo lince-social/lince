@@ -426,11 +426,10 @@ fn paint(@builtin(global_invocation_id) id: vec3u) {
     thickness *= 0.37 + 0.63 * transmission(weights[K_STRATA]);
     relief += 0.84 * tanh(3 * weights[K_STRATA]) * cos(6.2831853 * level);
   }
-  if (weights[K_FIBERS] != 0 || frost != 0) {
-    let fiber = tanh(3 * weights[K_FIBERS]) * noise(12 * gx + phase, 106 * gy + 6 * tide);
+  if (frost != 0) {
     let haze = noise(83 * gx + h, 83 * gy + thin);
-    thickness += 0.028 * fiber + 0.054 * max(0, frost) * haze;
-    relief += 1.48 * fiber + 0.6 * frost * haze;
+    thickness += 0.054 * max(0, frost) * haze;
+    relief += 0.6 * frost * haze;
   }
   let pathLight = iridescence * (4.1 * facing + 2.4 * arcSinh(15 * thickness) + 0.74 * thin + 0.68 * h);
   let polarAxis = sin(3.2 * (nx * lc + ny * ls) + 1.5 * h + lightAngle);
@@ -531,14 +530,11 @@ fn paint(@builtin(global_invocation_id) id: vec3u) {
     b *= exp(-spectral + spectrum * sin(fringe - 2.0944));
     light += 2.44 * tanh(3 * weights[K_CAUSTICS]) * exp(-23 * caustic * caustic) + 0.7 * pearl;
   }
-  if (weights[K_ECHOES] != 0 || weights[K_RAYS] != 0 || weights[K_STARBURST] != 0 || weights[K_FLAKES] != 0) {
+  if (weights[K_ECHOES] != 0 || weights[K_RAYS] != 0 || weights[K_STARBURST] != 0) {
     let beam = min(abs(dx * lc + dy * ls), abs(dy * lc - dx * ls));
-    let shard = noise(floor(39 * gx + 2 * wind), floor(39 * gy + 2 * tide));
-    let flash = exp(-32 * (shard - 0.48) * (shard - 0.48)) * (0.74 + 0.54 * grain);
     light += 1.16 * tanh(3 * weights[K_ECHOES]) * cos(33 * height + 2.4 * h) / (1 + 3 * abs(height)) +
       1.8 * tanh(3 * weights[K_RAYS]) * noise(11 * tangent, 11 * radial) +
-      2.75 * tanh(3 * weights[K_STARBURST]) * exp(-20 * beam) / (1 + 0.64 * (dx * dx + dy * dy)) +
-      2.46 * tanh(3 * weights[K_FLAKES]) * flash;
+      2.75 * tanh(3 * weights[K_STARBURST]) * exp(-20 * beam) / (1 + 0.64 * (dx * dx + dy * dy));
   }
   let terminator = 0.5 - 0.5 * tanh(3.1 * (gx * lc + gy * ls + 0.15 * z + 0.13 * facing));
   let absorption = 2.9 * terminator * weights[K_SHADOW] +

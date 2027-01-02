@@ -2286,8 +2286,13 @@
         place-items: center;
         container-type: size;
       }
-      #liveCanvas {
+      #liveArt canvas {
+        grid-area: 1 / 1;
         width: min(100cqw, 100cqh);
+      }
+      .irisBlend {
+        opacity: 0;
+        pointer-events: none;
       }
       #liveInfo {
         min-width: 0;
@@ -2888,6 +2893,7 @@
       <button aria-label="Zoom out"><canvas></canvas></button>
     </dialog>
     <div id="toast" role="status"></div>
+    <script src="pattern-motion.js"></script>
     <script id="portraitShader" type="text/wgsl">
       struct Dye {
         r: f32, g: f32, b: f32,
@@ -3739,8 +3745,11 @@
         };
       }
       function makeNoise(random) {
+        const key = random.state();
+        if (makeNoise.last?.key === key) return makeNoise.last.knots;
         const knots = new Float32Array(65536);
         for (let i = 0; i < knots.length; i++) knots[i] = random() * 2 - 1;
+        makeNoise.last = { key, knots };
         return knots;
       }
       function material(data) {
@@ -5381,7 +5390,9 @@
         if (canvas === $("sample")) samplePixels = null;
       }
 
-      function paint(canvas, image, key) {
+      function paint(canvas, image, key, duration = 0) {
+        const preview = canvas === $("liveCanvas");
+        if (preview) blendPattern(canvas, duration);
         const { size, sheet, pixels, x } = image;
         if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
         const context = canvas.getContext("2d");
@@ -5390,7 +5401,8 @@
           context.drawImage(sheet.bitmap, x, 0, size, size, 0, 0, size, size);
         } else context.putImageData(new ImageData(pixels, size, size), 0, 0);
         canvas.dataset.ready = key;
-        if (canvas === $("liveCanvas") && xenoMode) canvas.dispatchEvent(new Event("patternPaint"));
+        if (preview && xenoMode)
+          canvas.dispatchEvent(new CustomEvent("patternPaint", { detail: { duration, pixels } }));
         if (canvas === $("sample")) {
           samplePixels = null;
           if ($("mix").open) sampleAt(pointX, pointY);
@@ -5401,7 +5413,7 @@
         return save || (canvas.dataset.job === target && canvas.dataset.ready !== target);
       }
       function live(job) {
-        if (job.frame) return motion?.job === job;
+        if (job.frame) return (job.owner || motion)?.job === job;
         if (job.sweep) return job.sweep === pending?.sweep;
         for (const [canvas, { target, save }] of job.targets) {
           if (wanted(canvas, target, save)) return true;
@@ -5454,11 +5466,12 @@
         const { key, data } = job;
         const size = data.size;
         const start = job.next;
-        const rows = job.frame
-          ? Math.ceil(size / (2 * pool.length))
-          : size < 256
-            ? size
-            : Math.max(1, Math.floor(24576 / size));
+        const rows =
+          job.frame && (!job.owner || size >= 128)
+            ? Math.ceil(size / (2 * pool.length))
+            : size < 256
+              ? size
+              : Math.max(1, Math.floor(24576 / size));
         const end = Math.min(size, start + rows);
         job.next = end;
         slot.active = true;
@@ -5786,13 +5799,13 @@
       }
       let liveSerial = 0;
 
-      function queueMotion(state, blocked, draw = unit) {
+      function queueMotion(state, blocked, draw = unit, chance = 0.01) {
         for (const [id] of controls) {
           if (
             state.changes.has(id) ||
             requiredColors(id) > state.keys.length ||
             blocked(id) ||
-            draw() >= 0.01
+            draw() >= chance
           )
             continue;
           const from = state.params[id];
@@ -5804,22 +5817,38 @@
           state.changes.set(id, from + direction * distance);
         }
       }
-      function advanceMoves(state, changed) {
+      function advanceMoves(state, changed, steps = 1) {
         for (const [id, target] of state.changes) {
-          state.params[id] += Math.sign(target - state.params[id]);
+          const delta = target - state.params[id];
+          state.params[id] += Math.sign(delta) * Math.min(steps, Math.abs(delta));
           changed?.(id);
           if (state.params[id] === target) state.changes.delete(id);
         }
       }
-      function pickChanges(state) {
-        queueMotion(state, (id) => locks.has(id) || $(id + "Value") === document.activeElement);
+      function pickChanges(state, chance = 0.01) {
+        const idle = !state.changes.size;
+        queueMotion(state, (id) => locks.has(id) || $(id + "Value") === document.activeElement, unit, chance);
+        if (
+          idle &&
+          state.changes.size &&
+          !state.paused &&
+          !state.job &&
+          state.nextFrame > performance.now() + Math.max(200, state.tickMs)
+        ) {
+          clearTimeout(state.animation);
+          state.animation = setTimeout(() => drawLive(state), 0);
+        }
         updateMoves(state);
       }
-      function tickMoves(state) {
-        advanceMoves(state, (id) => {
-          settings[id] = state.params[id];
-          updateWeight(id);
-        });
+      function tickMoves(state, steps = 1) {
+        advanceMoves(
+          state,
+          (id) => {
+            settings[id] = state.params[id];
+            updateWeight(id);
+          },
+          steps,
+        );
         updateMoves(state);
       }
       function updateMoves(state) {
@@ -5827,7 +5856,16 @@
           clearInterval(state.tickTimer);
           state.tickTimer = null;
         } else if (!state.tickTimer) {
-          state.tickTimer = setInterval(() => tickMoves(state), state.tickMs);
+          state.stepAt = performance.now();
+          state.tickTimer = setInterval(
+            () => {
+              const now = performance.now();
+              const steps = Math.max(1, Math.floor((now - state.stepAt + 0.5) / state.tickMs));
+              state.stepAt += steps * state.tickMs;
+              tickMoves(state, steps);
+            },
+            Math.max(32, state.tickMs),
+          );
         }
         const labels = Array.from(
           state.changes,
@@ -5868,6 +5906,7 @@
           } else if (id === "tickMs") {
             clearInterval(motion.tickTimer);
             motion.tickTimer = null;
+            if (!motion.paused) refreshMotion();
           } else {
             for (const [key, target] of motion.changes) {
               const delta = target - settings[key];
@@ -5889,9 +5928,15 @@
         const label = xenoMode ? (drift ? "Now " + current : "") : "Seed " + current;
         if ($("liveSeed").textContent !== label) $("liveSeed").textContent = label;
       }
+      function syncDrift(state, now = performance.now()) {
+        if (state.last == null) return;
+        state.drift += (now - state.last) / 240000;
+        state.last = now;
+      }
       function stopFrame() {
         if (!motion) return;
-        cancelAnimationFrame(motion.animation);
+        syncDrift(motion);
+        clearTimeout(motion.animation);
         clearInterval(motion.pickTimer);
         clearInterval(motion.tickTimer);
         motion.pickTimer = motion.tickTimer = null;
@@ -5899,36 +5944,49 @@
         motion.job = null;
         motion.last = null;
       }
-      function refreshMotion() {
+      function refreshMotion(immediate = false) {
         if (!motion) return;
         stopFrame();
         if (pending || document.hidden || $("studio").hidden || $("person").open) return;
-        if (!motion.paused) {
-          const state = motion;
-          state.pickTimer = setInterval(() => pickChanges(state), state.drawMs);
+        const state = motion;
+        if (!state.paused) {
+          state.last = performance.now();
+          const period = Math.max(32, state.drawMs);
+          const chance = period === state.drawMs ? 0.01 : 1 - 0.99 ** (period / state.drawMs);
+          state.pickTimer = setInterval(() => pickChanges(state, chance), period);
           updateMoves(state);
         }
-        motion.animation = requestAnimationFrame(drawLive);
+        state.animation = setTimeout(() => drawLive(state, immediate === true || !state.displayed), 0);
       }
       function liveSize(maximum) {
         return Math.min(maximum, Math.max(256, Math.ceil($("liveCanvas").clientWidth * devicePixelRatio)));
       }
-      function drawLive(now) {
-        const state = motion;
-        if (state.last !== null && !state.paused) {
-          const dt = now - state.last;
-          if (dt < 1000 / 24) {
-            state.animation = requestAnimationFrame(drawLive);
-            return;
-          }
-          state.drift += Math.min(1000, dt) / 240000;
-        }
-        state.last = now;
-        const canvas = $("liveCanvas");
-        const maximum = state.paused ? 1024 : gpu ? 896 : 320;
-        const size = liveSize(maximum);
-        const { seed, drift, keys } = state;
+      function liveSample(state, now, lead = 0) {
+        const { seed, keys } = state;
         const params = { ...state.params };
+        if (state.tickTimer) {
+          const steps = Math.max(0, (now + lead - state.stepAt) / state.tickMs);
+          advanceMoves({ params, changes: new Map(state.changes) }, null, steps);
+        }
+        return { seed, keys, params, drift: state.drift + lead / 240000 };
+      }
+      function drawLive(state, immediate = false) {
+        if (state !== motion || state.job || pending || document.hidden) return;
+        const now = performance.now();
+        syncDrift(state, now);
+        const moving = state.changes.size > 0;
+        const interval = gpu
+          ? moving
+            ? Math.max(200, Math.min(500, state.tickMs / 2))
+            : 1000
+          : moving
+            ? Math.max(500, Math.min(1000, state.tickMs))
+            : 1250;
+        const duration = immediate || state.paused ? 0 : interval;
+        const cap = gpu ? Math.min(480, 400 * Math.sqrt(interval / 500)) : 160 * Math.sqrt(interval / 1000);
+        const size = liveSize(state.paused ? 1024 : Math.round(cap));
+        const sample = liveSample(state, now, duration);
+        const { seed, keys, params, drift } = sample;
         const key = "live-" + ++liveSerial;
         state.job = {
           key,
@@ -5938,11 +5996,17 @@
           completed: 0,
           frame(image) {
             state.job = null;
-            paint(canvas, image, key);
+            const cost = performance.now() - now;
+            const delay = Math.max(interval - cost, cost * 3);
+            paint($("liveCanvas"), image, key, duration ? Math.max(duration, delay) : 0);
             if (!state.displayed) $("saveLive").disabled = false;
-            state.displayed = { seed, drift, keys, params };
-            showLiveSeed(state.displayed);
-            if (!state.paused) state.animation = requestAnimationFrame(drawLive);
+            state.displayed = sample;
+            showLiveSeed(state);
+            if (!state.paused) {
+              const wait = immediate ? 0 : delay;
+              state.nextFrame = performance.now() + wait;
+              state.animation = setTimeout(() => drawLive(state), wait);
+            }
           },
         };
         jobs.set(key, state.job);
@@ -5953,6 +6017,7 @@
         if (mode === "fresh") {
           state.seed = entropy();
           state.drift = 0;
+          state.last = null;
         }
         if (
           mode === "reset" ||
@@ -5974,7 +6039,7 @@
         state.params = parametersOf(settings);
         showLiveStatus();
         updateControls();
-        refreshMotion();
+        refreshMotion(true);
       }
       function previewMotion(sweep) {
         if (sweep) {
@@ -6041,6 +6106,7 @@
         stopFrame();
         const scroll = motion.scroll;
         motion = null;
+        blendPattern($("liveCanvas"), 0);
         releaseCanvas($("liveCanvas"));
         loadSettings(selection.batch);
         setLiveMode(false);
@@ -6065,7 +6131,11 @@
         $("liveView").focus();
       };
       $("pauseLive").onclick = pauseLive;
-      $("saveLive").onclick = () => download(motion.displayed, $("saveLive"));
+      $("saveLive").onclick = () => {
+        const now = performance.now();
+        syncDrift(motion, now);
+        download(liveSample(motion, now), $("saveLive"));
+      };
       document.addEventListener("visibilitychange", refreshMotion);
       $("person").addEventListener("close", refreshMotion);
       new ResizeObserver(refreshMotion).observe($("liveArt"));

@@ -144,6 +144,26 @@ body.irisStudio {
   background: var(--bg);
   z-index: 9;
 }
+.face:has(.irisBlend),
+.irisIcon {
+  position: relative;
+}
+.irisIcon {
+  display: flex;
+  flex: none;
+}
+.irisBlend {
+  opacity: 0;
+  pointer-events: none;
+}
+.face .irisBlend,
+.irisIcon .irisBlend {
+  position: absolute;
+  inset: 0;
+}
+.irisScene canvas {
+  grid-area: 1/1;
+}
 .face canvas {
   width: 100%;
   height: 100%;

@@ -166,15 +166,32 @@ const iris = (() => {
     if (key.startsWith("saved/")) return records[Number(key.slice(6))]?.value
     return person(key)?.pattern
   }
-  function display(el, source) {
-    if (el.applyTexture) return el.applyTexture(source)
+  function display(el, source, duration = 0) {
+    if (el.applyTexture) return el.applyTexture(source, duration)
+    blendPattern(el, duration, source.width <= 128 ? 12 : 30)
     if (el.width !== source.width) el.width = el.height = source.width
     el.getContext("2d").drawImage(source, 0, 0)
   }
-  function refresh(advance = false) {
-    if (!defaults || document.hidden) return
+  function renderFrame(item, steps = 0) {
+    if (item.busy || document.hidden) return
+    clearTimeout(item.timer)
+    item.busy = true
+    item.tick += steps
+    item.duration = steps * 1000
+    item.requested = item.size
+    item.started = performance.now()
+    send("frame", {
+      id: item.id,
+      recipe: item.ready ? undefined : normal(item.recipe),
+      tick: item.tick,
+      size: item.size,
+      live: item.live,
+    })
+  }
+  function refresh() {
+    if (!defaults) return
     const active = new Map()
-    const scope = $("#modal").open ? $("#modal") : frame.hidden ? document : null
+    const scope = document.hidden ? null : $("#modal").open ? $("#modal") : frame.hidden ? document : null
     for (const el of scope?.querySelectorAll("[data-iris]") || []) {
       const r = el.getBoundingClientRect()
       if (
@@ -191,45 +208,65 @@ const iris = (() => {
       if (!recipe) continue
       const live = animate && recipe.mode === "live" && !key.startsWith("saved/") && key !== "review"
       const signature = JSON.stringify(recipe) + (live ? "L" : "S")
-      if (!active.has(signature)) active.set(signature, { recipe, live, targets: [], size: 96 })
+      if (!active.has(signature)) active.set(signature, { recipe, live, targets: [], size: 0 })
       const set = active.get(signature)
       set.targets.push(el)
-      set.size = Math.max(set.size, el.applyTexture ? 512 : r.width > 120 ? 384 : r.width > 48 ? 192 : 96)
+      const size = el.applyTexture ? 512 : r.width > 120 ? 384 : r.width > 48 ? 192 : 96
+      set.size = Math.max(set.size, live ? Math.ceil((size * 2) / 3 / 16) * 16 : size)
     }
     for (const [signature, item] of frames) {
       if (active.has(signature)) continue
+      clearTimeout(item.timer)
+      for (const el of item.targets) {
+        if (el.applyTexture) el.applyTexture(null)
+        else blendPattern(el, 0)
+      }
       frames.delete(signature)
       send("forget", { id: item.id })
     }
     for (const [signature, { recipe, live, targets, size }] of active) {
       if (!frames.has(signature))
-        frames.set(signature, { id: ++lastId, tick: 0, buffer: document.createElement("canvas") })
+        frames.set(signature, {
+          id: ++lastId,
+          tick: 0,
+          recipe,
+          live,
+          buffer: document.createElement("canvas"),
+        })
       const item = frames.get(signature)
       item.targets = targets
+      item.size = size
       if (item.ready)
         for (const el of targets)
           if (el.frameId !== item.id) {
             display(el, item.buffer)
             el.frameId = item.id
           }
-      if (item.busy || (item.ready && size <= item.buffer.width && !(advance && live))) continue
-      item.busy = true
-      if (live && advance && item.ready) item.tick++
-      send("frame", { recipe: normal(recipe), id: item.id, tick: item.tick, size })
+      if (!item.ready || size > item.requested) renderFrame(item)
     }
   }
-  function receive({ id, bitmap }) {
+  function receive({ id, bitmap, next }) {
     for (const item of frames.values()) {
       if (item.id !== id) continue
       const c = item.buffer
-      c.width = c.height = bitmap.width
-      c.getContext("2d", { willReadFrequently: true }).drawImage(bitmap, 0, 0)
+      if (c.width !== bitmap.width) c.width = c.height = bitmap.width
+      c.getContext("2d", { willReadFrequently: item.targets.some((el) => el.applyTexture) }).drawImage(
+        bitmap,
+        0,
+        0,
+      )
       for (const el of item.targets) {
-        if (el.isConnected) display(el, c)
+        if (el.isConnected) display(el, c, el.frameId === item.id ? item.duration : 0)
         el.frameId = item.id
       }
       item.busy = false
       item.ready = true
+      if (item.size > item.requested) renderFrame(item)
+      else if (item.live) {
+        const wait = Math.max(0, item.duration - (performance.now() - item.started))
+        item.timer = setTimeout(() => renderFrame(item, next), wait)
+      }
+      break
     }
     bitmap.close()
   }
@@ -249,8 +286,7 @@ const iris = (() => {
   })
   document.addEventListener("scroll", queue, true)
   window.addEventListener("resize", queue)
-  document.addEventListener("visibilitychange", queue)
-  setInterval(() => refresh(true), 1000)
+  document.addEventListener("visibilitychange", refresh)
   function edit(recipe, target = "profile", presetId = null) {
     if (!defaults) {
       pendingEditor = () => edit(recipe, target, presetId)
@@ -462,7 +498,7 @@ const iris = (() => {
       "irisWorld",
     )
     const world = $("#irisWorld")
-    world.applyTexture = xenoLynx.scene(world)
+    world.applyTexture = xenoLynx.scene(world, blendPattern)
   }
   function pictureButton(a, size) {
     const editable = a === user || localFiote(a)

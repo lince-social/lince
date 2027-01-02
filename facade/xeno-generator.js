@@ -59,7 +59,7 @@
   $("patternView").before($("saveLive"))
   $("patternFrame").append($("liveArt"))
   const world = $("coatView")
-  const drawCoat = xenoLynx.scene(world)
+  const drawCoat = xenoLynx.scene(world, blendPattern)
   const texture = document.createElement("canvas")
   texture.width = texture.height = 512
   const pixels = texture.getContext("2d", { willReadFrequently: true })
@@ -69,13 +69,19 @@
   footer.insertAdjacentHTML(
     "afterbegin",
     `
-    <div class="irisMessage"><canvas width="96" height="96"></canvas><div><strong id="author"></strong><small>In threads</small></div></div>
+    <div class="irisMessage"><span class="irisIcon"><canvas width="96" height="96"></canvas></span><div><strong id="author"></strong><small>In threads</small></div></div>
     <label id="patternSeed">Seed <input aria-label="Hexadecimal seed" maxlength="8" spellcheck="false" autocomplete="off"></label>`,
   )
   const avatar = footer.querySelector("canvas")
   const memory = document.querySelector(".memory")
   const header = document.querySelector(".historyHead")
   function layoutToolbar() {
+    if (!motion) {
+      clearTimeout(rendering)
+      rendering = null
+      blendPattern(avatar, 0)
+      drawCoat(null)
+    }
     const toolbar = motion ? footer : header
     toolbar.append(memory)
   }
@@ -98,9 +104,10 @@
     else {
       motion.seed = parseInt(seedBox.value, 16)
       motion.drift = 0
+      motion.last = null
       motion.changes.clear()
       showLiveStatus()
-      refreshMotion()
+      refreshMotion(true)
     }
     seedBox.value = code(motion.seed)
   })
@@ -226,25 +233,31 @@
   $("pauseLive").addEventListener("click", () => {
     if (!motion.paused) setMode("live")
   })
-  function refreshPreview(force = false) {
+  function refreshPreview(force = false, duration = 0, data) {
     if (!open || !motion || live.width < 2) return
     const now = performance.now()
-    if (now - lastDraw < 95 && !force) {
+    if (now - lastDraw < 95 && !force && !duration) {
       if (!rendering) rendering = setTimeout(() => refreshPreview(true), 100)
       return
     }
     clearTimeout(rendering)
     rendering = null
     lastDraw = now
+    blendPattern(avatar, duration, 12)
     avatar.getContext("2d").drawImage(live, 0, 0, avatar.width, avatar.height)
     if (world.clientWidth) {
-      pixels.drawImage(live, 0, 0, texture.width, texture.height)
-      drawCoat(texture)
+      if (data) drawCoat(live, duration, data)
+      else {
+        const size = Math.min(512, live.width)
+        if (texture.width !== size) texture.width = texture.height = size
+        pixels.drawImage(live, 0, 0, size, size)
+        drawCoat(texture, duration)
+      }
     }
     if (document.activeElement !== seedBox) seedBox.value = code(motion.seed)
     $("liveSeed").title = "Current seed and fractional drift"
   }
-  live.addEventListener("patternPaint", () => refreshPreview())
+  live.addEventListener("patternPaint", ({ detail }) => refreshPreview(false, detail.duration, detail.pixels))
   let lastEdit
   function recipeSettings(recipe) {
     return {
@@ -266,6 +279,7 @@
   }
   function resizePreview(name = "both") {
     stage.dataset.focus = name
+    if (name === "pattern") drawCoat(null)
     for (const id of ["pattern", "lynx"]) {
       const button = $(id + "View")
       const solo = id === name
@@ -450,6 +464,7 @@
   function close() {
     toggleLoop(false)
     if (motion) leaveLive()
+    layoutToolbar()
     cancelPreview()
     hideInfo()
     open = false
@@ -502,12 +517,12 @@
     refreshMotion()
     $("history").focus({ preventScroll: true })
   }
-  function drawFrame({ id, recipe, size, tick }) {
+  function drawFrame({ id, recipe, size, tick, live }) {
     let state = store.get(id)
-    if (!state || tick < state.tick) {
+    if (!state) {
       state = {
         ...recipe,
-        params: { ...recipe.params },
+        baseDrift: recipe.drift,
         changes: new Map(),
         tick: 0,
         draw: seeded(recipe.seed ^ 0x3a2971),
@@ -516,17 +531,41 @@
     }
     while (state.tick < tick) {
       state.tick++
-      if (state.tick % 3 === 0) queueMotion(state, (key) => state.locks.includes(key), state.draw)
       advanceMoves(state)
+      if (state.tick % 3 === 0) queueMotion(state, (key) => state.locks.includes(key), state.draw)
     }
-    state.drift = recipe.drift + tick / 240
-    const canvas = document.createElement("canvas")
-    request(canvas, state, size, {
-      save: async () => {
-        const bitmap = await createImageBitmap(canvas)
-        post("frame", { id, bitmap }, [bitmap])
+    const next = state.changes.size ? 1 : 3 - (tick % 3)
+    const drift = state.baseDrift + tick / 240
+    const sendFrame = async (image) => {
+      const bitmap = await image
+      if (store.get(id) !== state) return bitmap.close()
+      post("frame", { id, bitmap, next }, [bitmap])
+    }
+    if (!live) {
+      const canvas = document.createElement("canvas")
+      request(canvas, { ...state, drift }, size, { save: () => sendFrame(createImageBitmap(canvas)) })
+      return
+    }
+    size = Math.min(size, gpu ? 384 : 160)
+    const key = "actor-" + id + "-" + tick
+    state.job = {
+      key,
+      owner: state,
+      priority: foreground - 2,
+      next: 0,
+      completed: 0,
+      data: { seed: state.seed, params: { ...state.params }, colors: state.keys, drift, size },
+      frame({ sheet, x, pixels }) {
+        state.job = null
+        sendFrame(
+          sheet
+            ? createImageBitmap(sheet.bitmap, x, 0, size, size)
+            : createImageBitmap(new ImageData(pixels, size, size)),
+        )
       },
-    })
+    }
+    jobs.set(key, state.job)
+    processJobs()
   }
   window.addEventListener("message", (event) => {
     if (event.source !== parent || event.origin !== window.origin) return
@@ -542,6 +581,7 @@
         drawFrame(data)
         break
       case "forget":
+        if (store.get(data.id)?.job) jobs.delete(store.get(data.id).job.key)
         store.delete(data.id)
         break
       case "saved":

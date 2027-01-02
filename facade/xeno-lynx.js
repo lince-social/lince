@@ -322,7 +322,23 @@ const xenoLynx = (() => {
     return [0.50 + 1.18 * x + 0.69 * y, 0.958 - 0.84 * z + 0.070 * y - 0.19 * x]
   })
 
-  function render(pose, portrait, turn, coat, target, texture, zoom = 1) {
+  function recolor(view, texture, canvas) {
+    const {surface, positions, samples, lighting} = view
+    const pixels = surface.data, colors = texture.data
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i], k = samples[i]
+      const shade = lighting[2 * i], gloss = lighting[2 * i + 1]
+      pixels[p] = colors[k] * shade + gloss
+      pixels[p + 1] = colors[k + 1] * shade + gloss
+      pixels[p + 2] = colors[k + 2] * shade + gloss
+    }
+    canvas.getContext("2d").putImageData(surface, 0, 0)
+  }
+
+  function render(pose, portrait, turn, coat, target, texture, zoom = 1, view) {
+    if (view && texture && view.pose === pose && view.zoom === zoom && view.turn === turn && view.size === texture.width) {
+      return recolor(view, texture, target)
+    }
     const lying = pose === "lie"
     const vertices = project(lying, portrait, turn)
     const canvas = target || document.createElement("canvas")
@@ -331,6 +347,9 @@ const xenoLynx = (() => {
     const ctx = canvas.getContext("2d")
     const surface = ctx.createImageData(width, height)
     const depth = new Float32Array(width * height).fill(-Infinity)
+    const visible = view && texture ? new Uint16Array(width * height) : null
+    const samples = visible && new Uint32Array(width * height)
+    const lighting = visible && new Float32Array(indices.length * 2 / 3)
     const xs = vertices.map(v => v[0]), ys = vertices.map(v => v[1])
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys)
     const eyes = Array.from(indices.slice(-96), i => vertices[i])
@@ -361,6 +380,10 @@ const xenoLynx = (() => {
       const [s, t] = uv[indices[i]], [s1, t1] = uv[indices[i + 1]], [s2, t2] = uv[indices[i + 2]]
       const shade = 0.53 + 0.62 * light + 0.15 * bounce
       const gloss = 5 + 36 * light ** 4 + 18 * bounce * bounce
+      if (visible) {
+        lighting[2 * (i / 3)] = shade
+        lighting[2 * (i / 3) + 1] = gloss
+      }
       const x0 = Math.max(0, Math.floor(Math.min(x, b[0], c[0])))
       const x1 = Math.min(width - 1, Math.ceil(Math.max(x, b[0], c[0])))
       const y0 = Math.max(0, Math.floor(Math.min(y, b[1], c[1])))
@@ -374,12 +397,14 @@ const xenoLynx = (() => {
           if (d <= depth[k]) continue
           depth[k] = d
           const p = 4 * k
+          if (visible) visible[k] = cloth ? i / 3 + 1 : 0
           if (cloth) {
             const tx = 1 - Math.abs(1 - s - (s1 - s) * u - (s2 - s) * v)
             const ty = 1 - Math.abs(1 - t - (t1 - t) * u - (t2 - t) * v)
             const col = Math.round(Math.abs(tx) * (texture.width - 1))
             const row = Math.round(Math.abs(ty) * (texture.height - 1))
             const k = (row * texture.width + col) * 4
+            if (visible) samples[p / 4] = k
             for (let channel = 0; channel < 3; channel++) {
               surface.data[p + channel] = texture.data[k + channel] * shade + gloss
             }
@@ -392,6 +417,23 @@ const xenoLynx = (() => {
         }
       }
     }
+    if (visible) {
+      let count = 0
+      for (const face of visible) if (face) count++
+      const positions = new Uint32Array(count)
+      const lookup = new Uint32Array(count)
+      const lights = new Float32Array(count * 2)
+      for (let k = 0, i = 0; k < visible.length; k++) {
+        if (!visible[k]) continue
+        const face = visible[k] - 1
+        positions[i] = 4 * k
+        lookup[i] = samples[k]
+        lights[2 * i] = lighting[2 * face]
+        lights[2 * i + 1] = lighting[2 * face + 1]
+        i++
+      }
+      Object.assign(view, {pose, turn, zoom, size: texture.width, surface, positions, samples: lookup, lighting: lights})
+    }
     ctx.putImageData(surface, 0, 0)
     if (!target) return canvas.toDataURL()
   }
@@ -402,7 +444,7 @@ const xenoLynx = (() => {
     return cache.get(key)
   }
 
-  image.scene = (host) => {
+  image.scene = (host, blend) => {
     host.classList.add("irisScene")
     host.innerHTML = `
       <canvas width="900" height="720" tabindex="0" role="img" aria-label="3D lynx. Drag or use arrow keys to rotate. Double-click to reset."></canvas>
@@ -415,12 +457,17 @@ const xenoLynx = (() => {
       </div>`
     const canvas = host.querySelector("canvas")
     const [left, right, out, closer, poseButton] = host.querySelectorAll("button")
-    let turn = -0.06, zoom = 1, pose = "seat", drag, texture, scheduled
+    let view
+    let turn = -0.06, zoom = 1, pose = "seat", drag, texture, scheduled, transition = 0
     function draw() {
       scheduled = null
-      render(pose, false, turn, "white", canvas, texture, zoom)
+      blend?.(canvas, transition)
+      view = transition ? view || {} : null
+      render(pose, false, turn, "white", canvas, texture, zoom, view)
+      transition = 0
     }
-    function move(angle = 0, change = 0) {
+    function move(angle = 0, change = 0, duration = 0) {
+      transition = duration
       turn += angle
       zoom = Math.max(0.65, Math.min(2, zoom + change))
       if (!scheduled) scheduled = requestAnimationFrame(draw)
@@ -457,9 +504,16 @@ const xenoLynx = (() => {
       }
     }
     move()
-    return source => {
-      texture = source?.getContext("2d").getImageData(0, 0, source.width, source.height)
-      move()
+    return (source, duration = 0, pixels) => {
+      if (!source) {
+        cancelAnimationFrame(scheduled)
+        scheduled = texture = view = null
+        blend?.(canvas, 0)
+        return
+      }
+      texture = pixels ? {data: pixels, width: source.width, height: source.height} :
+        source.getContext("2d").getImageData(0, 0, source.width, source.height)
+      move(0, 0, duration)
     }
   }
   return image

@@ -36,11 +36,18 @@ if [[ "$channel" == rolling && "$membership" == ahead ]]; then
 fi
 
 tags=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')
-case "$channel" in
-  rolling) tag=$(awk '/^rolling-/ {print; exit}' <<< "$tags") ;;
-  main-binary) tag=$(awk '/^main-binary$/ {print; exit}' <<< "$tags") ;;
-  *) exit 1 ;;
-esac
+tag=$(awk '/^rolling-/ {print; exit}' <<< "$tags")
+if [[ "$channel" == main-binary ]]; then
+  [[ $ROLLING_TAG =~ ^rolling-[0-9]+-[0-9]+$ && -n "$tag" ]]
+  [[ "$tag" == "$ROLLING_TAG" ]] || skip "The current rolling release is $tag."
+  if grep -Fxq main-binary <<< "$tags"; then
+    echo "action=publish" >> "$GITHUB_OUTPUT"
+  else
+    echo "action=create" >> "$GITHUB_OUTPUT"
+  fi
+  exit 0
+fi
+[[ "$channel" == rolling ]]
 
 if [[ -z "$tag" ]]; then
   echo "action=create" >> "$GITHUB_OUTPUT"
@@ -49,12 +56,7 @@ fi
 
 temporary=$(mktemp -d)
 trap 'rm -rf -- "$temporary"' EXIT
-if [[ "$channel" == main-binary ]]; then
-  gh release download "$tag" --repo "$GH_REPO" -p lince-flake.tar.gz -D "$temporary"
-  tar -xzOf "$temporary/lince-flake.tar.gz" lince/binary.json > "$temporary/release.json"
-else
-  gh release download "$tag" --repo "$GH_REPO" -p lince-update.json -O "$temporary/release.json"
-fi
+gh release download "$tag" --repo "$GH_REPO" -p lince-update.json -O "$temporary/release.json"
 published=$(jq -er '.revision' "$temporary/release.json")
 if [[ ! "$published" =~ ^[0-9a-f]{40}$ ]]; then
   echo "Invalid published revision for $tag" >&2
@@ -64,26 +66,17 @@ status=$(compare "$published" "$GITHUB_SHA")
 case "$status" in
   ahead) echo "action=publish" >> "$GITHUB_OUTPUT" ;;
   identical)
-    if [[ "$channel" == rolling ]]; then
-      [[ "$tag" =~ ^rolling-[0-9]+-[0-9]+$ ]]
-      if [[ ${ALL_DESKTOPS:-false} == true ]]; then
-        missing=$(jq -er --slurpfile requested release-artifacts/lince-update.json '
-          ([$requested[0].assets[].target] - [.assets[].target]) | length
-        ' "$temporary/release.json")
-        if ((missing > 0)); then
-          echo "action=publish" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-      fi
-      echo "tag=$tag" >> "$GITHUB_OUTPUT"
-    elif [[ ${ALL_DESKTOPS:-false} == true ]]; then
-      latest=$(awk '/^rolling-/ {print; exit}' <<< "$tags")
-      pin=$(jq -er '.url' "$temporary/release.json")
-      if [[ "$latest" == "$ROLLING_TAG" && "$pin" != */"$ROLLING_TAG"/lince-x86_64-unknown-linux-gnu.tar.gz ]]; then
+    [[ "$tag" =~ ^rolling-[0-9]+-[0-9]+$ ]]
+    if [[ ${ALL_DESKTOPS:-false} == true ]]; then
+      missing=$(jq -er --slurpfile requested release-artifacts/lince-update.json '
+        ([$requested[0].assets[].target] - [.assets[].target]) | length
+      ' "$temporary/release.json")
+      if ((missing > 0)); then
         echo "action=publish" >> "$GITHUB_OUTPUT"
         exit 0
       fi
     fi
+    echo "tag=$tag" >> "$GITHUB_OUTPUT"
     skip "Revision $published is already published."
     ;;
   behind) skip "The published revision $published is newer." ;;

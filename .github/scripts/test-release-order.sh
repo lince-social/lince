@@ -11,7 +11,7 @@ export previous=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 export next=cccccccccccccccccccccccccccccccccccccccc
 export membership=ahead published="$previous"
 export releases=$'v1.0\nrolling-601-1\nrolling-600-1\nmain-binary'
-export ALL_DESKTOPS=false
+export ALL_DESKTOPS=false ROLLING_TAG=rolling-601-1
 script="$PWD/.github/scripts/release-order.sh"
 cd "$scratch"
 
@@ -29,12 +29,6 @@ gh() {
     "release download rolling-601-1 --repo $GH_REPO -p lince-update.json -O "*)
       jq -n --arg revision "$published" --argjson targets "${targets:-[]}" \
         '{revision:$revision,assets:[$targets[] | {target:.}]}' > "${!#}"
-      ;;
-    "release download main-binary --repo $GH_REPO -p lince-flake.tar.gz -D "*)
-      mkdir -p "$HOME/lince"
-      printf '{"revision":"%s","url":"https://example/download/%s/lince-x86_64-unknown-linux-gnu.tar.gz"}' \
-        "$published" "${pin:-rolling-601-1}" > "$HOME/lince/binary.json"
-      tar -czf "${!#}/lince-flake.tar.gz" -C "$HOME" lince
       ;;
     *) echo "Unexpected request: $*" >&2; return 1 ;;
   esac
@@ -62,21 +56,25 @@ check() {
 for channel in rolling main-binary; do
   check "$channel" publish
   membership=identical check "$channel" publish
-  published="$next" check "$channel" skip
   membership=diverged check "$channel" skip
   membership=behind check "$channel" skip
-  releases=v1.0 check "$channel" create
   fail_request=api check "$channel" error
-  fail_request=release check "$channel" error
-  published=invalid check "$channel" error
-  published=dddddddddddddddddddddddddddddddddddddddd check "$channel" error
   membership=unknown check "$channel" error
   echo "Release ordering checks passed for $channel"
 done
+releases=v1.0 check rolling create
+published="$next" check rolling skip
+fail_request=release check rolling error
+published=invalid check rolling error
+published=dddddddddddddddddddddddddddddddddddddddd check rolling error
 workflows=new check rolling skip
 workflows=new check main-binary publish
 published="$GITHUB_SHA" check rolling skip rolling-601-1
-published="$GITHUB_SHA" check main-binary skip
+releases=rolling-601-1 check main-binary create
+releases=v1.0 check main-binary error
+ROLLING_TAG=rolling-600-1 check main-binary skip
+ROLLING_TAG=main-binary check main-binary error
+fail_request=release check main-binary publish
 
 export ALL_DESKTOPS=true ROLLING_TAG=rolling-601-1 published="$GITHUB_SHA"
 export targets='["x86_64-unknown-linux-gnu","x86_64-pc-windows-msvc","aarch64-apple-darwin","x86_64-apple-darwin"]'
@@ -87,9 +85,6 @@ targets='["x86_64-unknown-linux-gnu","x86_64-pc-windows-msvc"]' check rolling pu
 check rolling skip rolling-601-1
 ALL_DESKTOPS=false check rolling skip rolling-601-1
 published="$next" check rolling skip
-pin=rolling-600-1 check main-binary publish
-check main-binary skip
+check main-binary publish
 ROLLING_TAG=rolling-600-1 check main-binary skip
-ALL_DESKTOPS=false pin=rolling-600-1 check main-binary skip
-published="$next" pin=rolling-600-1 check main-binary skip
 echo "Same-revision desktop release ordering checks passed"

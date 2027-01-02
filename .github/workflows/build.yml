@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       publish_release:
-        description: Required for every release. Keep enabled so main updates the signed release and main-binary for lin.
+        description: Required for every release. Builds on main publish the signed rolling release and the Nix flake for lin.
         type: boolean
         default: true
       expected_revision:

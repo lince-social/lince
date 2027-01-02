@@ -79,6 +79,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash .github/scripts/release-order.sh rolling
 
+      - name: Package the Nix flake with its numbered release
+        if: steps.release.outputs.action == 'create' || steps.release.outputs.action == 'publish'
+        run: bash .github/scripts/package-flake.sh
+
       - name: Publish rolling release
         id: publish
         if: steps.release.outputs.action == 'create' || steps.release.outputs.action == 'publish'
@@ -92,7 +96,7 @@ jobs:
             if [[ $ALL_DESKTOPS == true ]]; then cat institute/packaging/desktop-release.md; echo; fi
             cat institute/packaging/licenses/RELEASE-NOTE.md
             printf '\n[Download the corresponding source](https://github.com/%s/releases/download/%s/lince-source.tar.gz)\n' "$GITHUB_REPOSITORY" "$ROLLING_TAG"; } > "$notes"
-          gh release create "$ROLLING_TAG" release-artifacts/* \
+          gh release create "$ROLLING_TAG" --latest release-artifacts/* \
             --repo "$GH_REPO" \
             --target "$GITHUB_SHA" \
             --title "Latest $ROLLING_TAG" \
@@ -114,65 +118,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download published rolling binaries
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download "$ROLLING_TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'lince-x86_64-unknown-linux-gnu.tar.gz*' --pattern lince-update.json --dir release-artifacts
-
-      - name: Package prebuilt Nix flake
-        run: bash .github/scripts/package-flake.sh
-
-      - name: Check published main-binary revision
+      - name: Check that this is still the current rolling release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash .github/scripts/release-order.sh main-binary
 
-      - name: Publish main binaries for NixOS
+      - name: Mirror the verified Linux archive and Nix flake on main-binary
         if: steps.release.outputs.action == 'create' || steps.release.outputs.action == 'publish'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive=release-artifacts/lince-x86_64-unknown-linux-gnu.tar.gz
-          assets=("$archive" "$archive.sha256" "$archive.target")
-          notes=$(mktemp)
-          { printf 'Native binaries and a prebuilt Nix flake from the latest successful main build.\n\n'
-            cat institute/packaging/licenses/RELEASE-NOTE.md
-            printf '\n[Download the corresponding source](https://github.com/%s/releases/download/%s/lince-source.tar.gz)\n' "$GITHUB_REPOSITORY" "$ROLLING_TAG"; } > "$notes"
-          if [[ "${{ steps.release.outputs.action }}" == create ]]; then
-            gh release create main-binary "${assets[@]}" \
-              release-artifacts/lince-flake.tar.gz release-artifacts/lince-flake.tar.gz.sha256 \
-              --repo "$GH_REPO" --target "$GITHUB_SHA" --title "Lince main binaries" \
-              --prerelease --notes-file "$notes"
-            exit 0
-          fi
-          gh release edit main-binary --notes-file "$notes" --repo "$GH_REPO"
-          gh release upload main-binary "${assets[@]}" --clobber --repo "$GH_REPO"
-          gh release upload main-binary \
-            release-artifacts/lince-flake.tar.gz \
-            release-artifacts/lince-flake.tar.gz.sha256 \
-            --clobber --repo "$GH_REPO"
-
-      - name: Verify the published Linux archive and Nix flake
-        if: steps.release.outputs.action == 'create' || steps.release.outputs.action == 'publish'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          cd release-artifacts
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/main-binary" > published.json
-          for file in lince-x86_64-unknown-linux-gnu.tar.gz lince-flake.tar.gz; do
-            digest=$(sha256sum "$file" | cut -d ' ' -f1)
-            jq -e --arg name "$file" --arg digest "sha256:$digest" \
-              'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' published.json
-          done
-          echo "Verified main-binary for $GITHUB_SHA from $ROLLING_TAG" >> "$GITHUB_STEP_SUMMARY"
+          ACTION: ${{ steps.release.outputs.action }}
+        run: python3 -B .github/scripts/mirror_release.py
 
   publish-tag:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
@@ -209,5 +168,6 @@ jobs:
       - name: Publish tagged release
         uses: softprops/action-gh-release@v2
         with:
+          make_latest: "false"
           body_path: RELEASE_NOTES.md
           files: release-artifacts/*

@@ -211,6 +211,7 @@ jobs:
       - run: python3 -B .github/scripts/test-desktop-release.py
       - run: bash .github/scripts/test-release-order.sh
       - run: bash .github/scripts/test-package-flake.sh
+      - run: python3 -B .github/scripts/test-mirror-release.py
       - name: Verify the release artifact identity
         shell: bash
         run: |

@@ -17,6 +17,15 @@ The [standalone generator](icon-iridescent-demo.html) and the [Xeno demo](xeno-d
 - [ ] Open each new editor session with Mosaic locked at zero. Do the same on Reset. If a starting range excludes zero, extend its nearest endpoint to zero in the draft. Opening the editor must leave the saved appearance untouched.
 - [ ] Keep Mosaic out of randomization and live moves while locked. Allow deliberate edits and unlocking. Preserve explicit choices when loading a preset, undoing, redoing or switching views within a session.
 
+## Slider cache
+
+- [ ] Freeze the render order when a pointer or key starts a drag. Start at the pressed value or the current keyboard value. Alternate one step lower, one higher, two lower, two higher and so on, skipping positions outside the allowed range.
+- [ ] Use one fixed queue per hold. Moving the thumb only selects the preview. Never reorder, cancel or restart the remaining work because the pointer moved. Keep completed values while a photo is temporarily out of view.
+- [ ] Share identical photos. If a photo lacks the color being adjusted, count its unchanged image as ready for the entire range. Reuse the visible full-resolution frame, cached results and work already in flight. Render each distinct combination of seed, drift, palette, settings and resolution at most once per hold.
+- [ ] Submit consecutive values together, even when editing a single photo. Keep several batches in flight within device limits. Share the seed and wave calculations across values, skip inactive waves and transfer completed pixels asynchronously for the square and lynx. Use the same queue with CPU workers.
+- [ ] Mark a position ready when every participating photo has its full-resolution result. Show the nearest ready preview while waiting for the exact value. On release keep the selected result, including one already rendering, and free the temporary cache. Escape or pointer cancellation restores the original photo.
+- [ ] Compare stationary and moving holds at equal resolution. Check identical submission order, render count, cache fill time, input responsiveness, release during a batch, repeated drags and cancellation in both the editor and gallery.
+
 ## Checks before marking these complete
 
 - [ ] Compare the native CPU and GPU renderers against the approved demo with the same seeds, colors, weights and fractional drift. Check neutral, random and strong Brushwork on the square, circular avatar and lynx coat.

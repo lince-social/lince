@@ -2934,6 +2934,8 @@
         brushX: f32,
         brushY: f32,
         brushCurve: f32,
+        activeCount: u32,
+        indices: array<u32, WAVE_COUNT>,
         waves: array<Wave, WAVE_COUNT>,
         dyes: array<Dye, MAX_COLORS>
       }
@@ -3080,9 +3082,10 @@
         var slopeX = 0.0;
         var slopeY = 0.0;
         var pressure = 0.0;
-        for (var j = 0u; j < WAVE_COUNT; j++) {
+        let activeCount = scenes[tile].activeCount;
+        for (var i = 0u; i < activeCount; i++) {
+          let j = scenes[tile].indices[i];
           let w = scenes[tile].waves[j];
-          if (w.strength == 0) { continue; }
           let phaseX = w.kx * x + w.ky * y + w.phase;
           let envelope = w.sx * x + w.sy * y + w.bias + 0.51 * wind - 0.37 * tide;
           let oscillation = sin(phaseX);
@@ -3096,7 +3099,8 @@
           slopeY += w.ky * gradient;
         }
         let gain = 1 / (1 + 0.088 * pressure);
-        for (var j = 0u; j < WAVE_COUNT; j++) {
+        for (var i = 0u; i < activeCount; i++) {
+          let j = scenes[tile].indices[i];
           weights[j] *= gain;
         }
         let mobility = (1 + 1.9 * (1 - transmission(weights[K_VISCOSITY]))) / (1 + 4.8 * drive(weights[K_VISCOSITY]));
@@ -3644,11 +3648,11 @@
         return { strengths, waves };
       }
 
-      function prepareScene({ seed, colors, params, drift = 0 }) {
+      function prepareScene({ seed, colors, params, drift = 0 }, basis) {
         const { cos, sin, max, PI, pow, exp, tanh } = Math;
         const random = seeded(seed);
-        const { waves } = waveMix(seed, params, drift, colors.length);
-        const field = Object.fromEntries(waves.map((wave) => [wave.key, wave]));
+        const { waves } = basis ?? waveMix(seed, params, drift, colors.length);
+        const field = basis?.field ?? Object.fromEntries(waves.map((wave) => [wave.key, wave]));
         const symmetry = field.symmetry.strength;
         const mirror = 1 - exp(-3.4 * max(0, symmetry) ** 2);
         const shear = tanh(2.6 * max(0, -symmetry));
@@ -4938,7 +4942,7 @@
         ],
         weights: [
           "Weights",
-          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Use the brackets to set a slider’s range for editing, randomization and live motion. Hold to prepare each allowed value. Light marks show which ones are ready. Release to discard previews. Double-click resets to zero or the closest allowed value. Turn on Randomize to vary unlocked sliders on Generate and each Loop batch, including sliders hidden by filters.",
+          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Use the brackets to set a slider’s range for editing, randomization and live motion. Hold to prepare every value, alternating outward from the starting point. Moving the slider leaves that order unchanged. Light marks show which values are ready. Release to discard previews. Double-click resets to zero or the closest allowed value. Turn on Randomize to vary unlocked sliders on Generate and each Loop batch, including sliders hidden by filters.",
         ],
         hold: [
           "Keep seeds",
@@ -5073,9 +5077,15 @@
       }
 
       const batchWidth = 5;
-      const sceneStride = 29 + waveBands.length * 8 + maxColors * 9;
+      const sweepWidth = 16;
+      const sweepDepth = 3;
+      const sceneStride = 30 + waveBands.length * 9 + maxColors * 9;
       const previewSize = 112;
       const thumbnailSize = 288;
+      function retainFrame(image) {
+        if (image.sheet) image.sheet.references++;
+        return image;
+      }
       function releaseFrame(image) {
         if (image.sheet && --image.sheet.references === 0) image.sheet.bitmap.close();
       }
@@ -5096,9 +5106,10 @@
         put(key, image) {
           this.entries.set(key, image);
           if (image.pixels) this.bytes += image.pixels.byteLength;
-          else if (image.x === 0) {
-            const { bitmap } = image.sheet;
-            this.bytes += bitmap.width * bitmap.height * 4;
+          else {
+            const { sheet } = image;
+            sheet.cached = (sheet.cached ?? 0) + 1;
+            if (sheet.cached === 1) this.bytes += sheet.bitmap.width * sheet.bitmap.height * 4;
           }
           while (this.bytes > this.limit) {
             const oldest = this.entries.keys().next().value;
@@ -5106,7 +5117,7 @@
             const { sheet, pixels } = image;
             this.entries.delete(oldest);
             if (pixels) this.bytes -= pixels.byteLength;
-            else if (sheet.references === 1) this.bytes -= sheet.bitmap.width * sheet.bitmap.height * 4;
+            else if (--sheet.cached === 0) this.bytes -= sheet.bitmap.width * sheet.bitmap.height * 4;
             releaseFrame(image);
           }
         }
@@ -5124,8 +5135,15 @@
       function packScenes(group) {
         const floats = new Float32Array(group.length * sceneStride);
         const bits = new Uint32Array(floats.buffer);
-        for (const [slot, { data }] of group.entries()) {
-          const { constants, waves, dyes, random } = prepareScene(data);
+        for (const [slot, { data, source, sweep }] of group.entries()) {
+          if (source?.basis) {
+            const wave = source.basis.field[sweep.id];
+            wave.strength = requiredColors(sweep.id) > data.colors.length
+              ? 0
+              : data.params[sweep.id] * 0.01 * wave.draw;
+          }
+          const { constants, waves, field, dyes, random } = prepareScene(data, source?.basis);
+          if (source) source.basis ??= { waves, field };
           let offset = slot * sceneStride;
           floats[offset++] = data.size;
           bits[offset++] = random.state();
@@ -5133,6 +5151,13 @@
           const values = Object.values(constants);
           floats.set(values, offset);
           offset += values.length;
+          const count = offset++;
+          let next = offset;
+          for (let i = 0; i < waves.length; i++) {
+            if (waves[i].strength !== 0) bits[next++] = i;
+          }
+          bits[count] = next - offset;
+          offset += waves.length;
           for (const w of waves) {
             floats.set([w.strength, w.phase, w.kx, w.ky, w.sx, w.sy, w.bias, w.falloff], offset);
             offset += 8;
@@ -5147,15 +5172,20 @@
 
       async function startGPU() {
         if (!navigator.gpu || !window.OffscreenCanvas) return null;
-        const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+        let adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+        if (!adapter) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          adapter = await navigator.gpu.requestAdapter();
+        }
         if (!adapter || adapter.info?.isFallbackAdapter) return null;
         const surface = new OffscreenCanvas(1, 1);
         const context = surface.getContext("webgpu");
         if (!context) return null;
         const device = await adapter.requestDevice();
         try {
-          const format = navigator.gpu.getPreferredCanvasFormat();
-          context.configure({ device, format, alphaMode: "opaque" });
+          const format = "rgba8unorm";
+          const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
+          context.configure({ device, format, usage, alphaMode: "opaque" });
           const module = device.createShaderModule({
             label: "Iridescent portraits",
             code: [
@@ -5177,11 +5207,11 @@
             }),
           ]);
           const scenes = device.createBuffer({
-            size: batchWidth * sceneStride * 4,
+            size: sweepWidth * sceneStride * 4,
             usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
           });
           const noise = device.createBuffer({
-            size: batchWidth * 65536 * 4,
+            size: sweepWidth * 65536 * 4,
             usage: GPUBufferUsage.STORAGE,
           });
           const bind = (pipeline, binding) =>
@@ -5211,10 +5241,11 @@
               seed.end();
               lastSeeds = seeds;
             }
+            const texture = context.getCurrentTexture();
             const pass = encoder.beginRenderPass({
               colorAttachments: [
                 {
-                  view: context.getCurrentTexture().createView(),
+                  view: texture.createView(),
                   loadOp: "clear",
                   clearValue: [0, 0, 0, 1],
                   storeOp: "store",
@@ -5225,12 +5256,50 @@
             pass.setBindGroup(0, renderGroup);
             pass.draw(3);
             pass.end();
+            if (group[0].sweep) return readSweep(encoder, texture, group, size);
             device.queue.submit([encoder.finish()]);
             const bitmap = surface.transferToImageBitmap();
             await device.queue.onSubmittedWorkDone();
             return bitmap;
           }
-          return { device, draw, name: adapter.info?.vendor || "Hardware adapter" };
+          async function readSweep(encoder, texture, group, size) {
+            const bytesPerRow = Math.ceil(size / 64) * 256;
+            const stride = bytesPerRow * size;
+            const buffer = device.createBuffer({
+              size: stride * group.length,
+              usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+            });
+            try {
+              for (let i = 0; i < group.length; i++) {
+                encoder.copyTextureToBuffer(
+                  { texture, origin: [i * size, 0] },
+                  { buffer, bytesPerRow, offset: i * stride },
+                  [size, size],
+                );
+              }
+              device.queue.submit([encoder.finish()]);
+              await buffer.mapAsync(GPUMapMode.READ);
+              const bytes = new Uint8ClampedArray(buffer.getMappedRange());
+              return group.map((_, i) => {
+                const offset = i * stride;
+                if (bytesPerRow === size * 4) return bytes.slice(offset, offset + stride);
+                const pixels = new Uint8ClampedArray(size * size * 4);
+                for (let y = 0; y < size; y++) {
+                  const start = offset + y * bytesPerRow;
+                  pixels.set(bytes.subarray(start, start + size * 4), y * size * 4);
+                }
+                return pixels;
+              });
+            } finally {
+              buffer.destroy();
+            }
+          }
+          function capacity(size) {
+            const across = Math.floor(device.limits.maxTextureDimension2D / size);
+            const budget = Math.floor((1536 * 1024) / (size * size));
+            return Math.max(1, Math.min(sweepWidth, across, budget));
+          }
+          return { device, draw, capacity, name: adapter.info?.vendor || "Hardware adapter" };
         } catch (error) {
           device.destroy();
           throw error;
@@ -5344,7 +5413,10 @@
       function finish(job, image) {
         if (jobs.get(job.key) !== job) return releaseFrame(image);
         jobs.delete(job.key);
-        if (job.sweep) return job.sweep.finish(job, image);
+        if (job.sweep) {
+          if (!job.targets.size) return job.sweep.finish(job, image);
+          job.sweep.finish(job, retainFrame(image));
+        }
         if (job.frame) {
           job.frame(image);
           releaseFrame(image);
@@ -5365,12 +5437,16 @@
         busy++;
         const active = gpu;
         try {
-          const bitmap = await active.draw(group);
-          if (active !== gpu) {
-            bitmap.close();
+          const result = await active.draw(group);
+          if (Array.isArray(result)) {
+            if (active === gpu) group.forEach((job, i) => finish(job, { size: job.data.size, pixels: result[i] }));
             return;
           }
-          const sheet = { bitmap, references: group.length };
+          if (active !== gpu) {
+            result.close();
+            return;
+          }
+          const sheet = { bitmap: result, references: group.length };
           group.forEach((job, i) => {
             const size = job.data.size;
             finish(job, { size, sheet, x: i * size });
@@ -5456,7 +5532,13 @@
           runnable.sort((a, b) => b.priority - a.priority);
           if (gpu) {
             const first = runnable[0];
-            if (first.sweep && busy >= 2) return;
+            if (first.sweep) {
+              const width = gpu.capacity(first.data.size);
+              const sweep = runnable.filter((job) => job.sweep === first.sweep);
+              for (let i = 0; i < sweep.length && busy < sweepDepth; i += width)
+                runGPU(sweep.slice(i, i + width));
+              return;
+            }
             if (first.stream) {
               for (const job of runnable) {
                 if (!job.stream || busy >= batchWidth) break;
@@ -5467,8 +5549,6 @@
                 (job) => !job.stream && job.data.size === first.data.size && job.priority === first.priority,
               );
               runGPU(group.slice(0, batchWidth));
-              if (first.sweep && busy < 2 && runnable.length > Math.min(group.length, batchWidth))
-                processJobs();
             }
           } else {
             for (const slot of pool) {
@@ -5483,11 +5563,11 @@
         });
       }
 
-      let sweepNumber = 0;
       class SliderSweep {
-        frames = new Map();
         photos = new Map();
-        prefix = "drag-" + ++sweepNumber + ":";
+        sources = [];
+        cursor = 0;
+        outstanding = 0;
         readyCount = 0;
         constructor(id, event) {
           this.id = id;
@@ -5499,6 +5579,15 @@
           this.low = low;
           const count = high - low + 1;
           const slider = $(id);
+          let start = params[id];
+          if (event.type === "pointerdown") {
+            const { left, width } = slider.getBoundingClientRect();
+            const x = event.clientX - left - 6;
+            const track = Math.max(1, width - 12);
+            const thumb = ((start - low) * track) / (high - low);
+            if (Math.abs(x - thumb) > 6)
+              start = clampTo(Math.round(low + (x / track) * (high - low)), [low, high]);
+          }
           this.rail = document.createElement("span");
           this.rail.className = "readyRail";
           this.rail.style.setProperty("--values", count);
@@ -5511,131 +5600,167 @@
             const mark = document.createElement("i");
             mark.dataset.value = value;
             this.rail.appendChild(mark);
-            return { value, params: { ...params, [id]: value }, loaded: 0, mark };
+            return { value, params: { ...params, [id]: value }, loaded: 0, next: 0, mark };
           });
+          const center = start - low;
+          const order = [this.rows[center]];
+          for (let d = 1; order.length < count; d++) {
+            if (center >= d) order.push(this.rows[center - d]);
+            if (center + d < count) order.push(this.rows[center + d]);
+          }
+          this.order = Object.freeze(order);
+          this.original = this.rows[params[id] - low];
+          this.current = this.original;
           slider.before(this.rail);
           $(id + "Value").before(this.counter);
-          this.choose(params[id]);
         }
         markReady(row) {
-          const ready = this.photos.size > 0 && row.loaded === this.photos.size;
+          const ready = row.loaded === this.sources.length;
           if (ready === row.mark.classList.contains("ready")) return;
           row.mark.classList.toggle("ready", ready);
           this.readyCount += ready ? 1 : -1;
           this.counter.textContent = this.readyCount + "/" + this.rows.length;
         }
         choose(value) {
-          if (this.current?.value === value) return;
-          const center = value - this.low;
-          this.current = this.rows[center];
-          this.order = [this.current];
-          for (let d = 1; d < this.rows.length; d++) {
-            if (center >= d) this.order.push(this.rows[center - d]);
-            if (center + d < this.rows.length) this.order.push(this.rows[center + d]);
-          }
-          this.order.forEach((row, i) => {
-            row.priority = i === 0 ? foreground + 10 : -i;
+          if (this.current.value === value) return;
+          this.current = this.rows[value - this.low];
+          this.schedulePaint();
+        }
+        schedulePaint() {
+          this.repaint ??= requestAnimationFrame(() => {
+            this.repaint = null;
+            for (const { source, canvas } of this.photos.values()) this.display(source, canvas);
           });
-          for (const [key, job] of jobs) {
-            if (job.sweep !== this) continue;
-            if (!job.submitted && !job.next) jobs.delete(key);
-            else job.priority = job.row.priority;
+        }
+        display(source, canvas) {
+          const value = source.fixed ? this.original.value : this.current.value;
+          let frame = source.frames.get(value);
+          if (!frame && source.frames.size) {
+            for (let d = 1; !frame && d < this.rows.length; d++)
+              frame = source.frames.get(value - d) ?? source.frames.get(value + d);
           }
-          for (const [index, photo] of this.photos) this.display(index, photo.canvas);
-          if (this.photos.size) processJobs();
-        }
-        keyFor(row, index) {
-          return this.prefix + row.value + ":" + index;
-        }
-        enqueue(row, index) {
-          const key = this.keyFor(row, index);
-          if (this.frames.has(key) || jobs.has(key)) return key;
-          const { seed, colors, drift } = this.photos.get(index);
-          jobs.set(key, {
-            key,
-            priority: row.priority,
-            sweep: this,
-            row,
-            index,
-            data: { seed, colors, drift, params: row.params, size: this.size },
-            next: 0,
-            completed: 0,
-          });
-          return key;
-        }
-        fill() {
-          const limit = gpu ? batchWidth * 2 : Math.max(1, pool.length * 2);
-          for (const row of this.order) {
-            if (row.loaded === this.photos.size) continue;
-            for (const index of this.photos.keys()) {
-              if (jobs.size >= limit) return;
-              this.enqueue(row, index);
-            }
-          }
-        }
-        display(index, canvas) {
-          const key = this.enqueue(this.current, index);
-          canvas.dataset.job = key;
-          const image = this.frames.get(key);
-          if (image && canvas.dataset.ready !== key) paint(canvas, image, key);
+          if (!frame || canvas.dataset.ready === frame.key) return;
+          canvas.dataset.job = frame.key;
+          paint(canvas, frame.image, frame.key);
         }
         show(index, photo, canvas) {
-          if (!this.photos.has(index)) {
-            this.photos.set(index, {
-              seed: photo.seed,
-              drift: photo.drift,
-              colors: paletteOf(photo),
-              canvas,
-            });
+          const colors = paletteOf(photo);
+          const { seed, drift = 0 } = photo;
+          const id = [seed, drift, ...colors].join(":");
+          let source = this.sources.find((item) => item.id === id);
+          if (!source) {
+            const fixed = requiredColors(this.id) > colors.length;
+            source = { id, seed, drift, colors, fixed, frames: new Map() };
+            this.sources.push(source);
+            this.cursor = 0;
             if (this.readyCount) for (const row of this.rows) this.markReady(row);
-          } else this.photos.get(index).canvas = canvas;
-          this.display(index, canvas);
+            const key = imageId({ seed, drift, params: this.original.params }, colors) + ":" + this.size;
+            if (canvas.dataset.ready === key && canvas.width === this.size) {
+              const cached = cacheFor(this.size).get(key);
+              const image = cached ? retainFrame(cached) : this.snapshot(canvas);
+              this.store(source, this.original, key, image);
+            }
+          }
+          this.photos.set(index, { source, canvas });
+          this.display(source, canvas);
           processJobs();
+        }
+        snapshot(canvas) {
+          const size = this.size;
+          if (gpu) {
+            const copy = new OffscreenCanvas(size, size);
+            copy.getContext("2d").drawImage(canvas, 0, 0);
+            return { size, x: 0, sheet: { bitmap: copy.transferToImageBitmap(), references: 1 } };
+          }
+          return { size, pixels: canvas.getContext("2d").getImageData(0, 0, size, size).data };
         }
         hide(index) {
-          if (!this.photos.delete(index)) return;
-          for (const row of this.rows) {
-            const key = this.keyFor(row, index);
-            jobs.delete(key);
-            const image = this.frames.get(key);
-            if (image) {
-              releaseFrame(image);
-              this.frames.delete(key);
-              row.loaded--;
+          this.photos.delete(index);
+        }
+        fill() {
+          const limit = gpu ? gpu.capacity(this.size) * sweepDepth : Math.max(1, pool.length * 2);
+          while (this.cursor < this.order.length && this.outstanding < limit) {
+            const row = this.order[this.cursor];
+            if (row.next === this.sources.length) {
+              this.cursor++;
+              continue;
             }
+            const source = this.sources[row.next++];
+            if ((source.fixed && row !== this.original) || source.frames.has(row.value)) continue;
+            const { seed, colors, drift } = source;
+            row.signature ??= JSON.stringify(row.params);
+            const key = imageId(source, colors, row.signature) + ":" + this.size;
+            const cached = cacheFor(this.size).get(key);
+            if (cached) {
+              this.store(source, row, key, retainFrame(cached));
+              continue;
+            }
+            let job = jobs.get(key);
+            if (!job) {
+              job = {
+                key,
+                data: { seed, colors, drift, params: row.params, size: this.size },
+                targets: new Map(),
+                next: 0,
+                completed: 0,
+              };
+              jobs.set(key, job);
+            }
+            job.sweep = this;
+            job.source = source;
+            job.row = row;
+            job.priority = foreground + 10;
+            this.outstanding++;
+          }
+        }
+        store(source, row, key, image) {
+          source.frames.set(row.value, { key, image });
+          if (source.fixed) {
+            for (const item of this.rows) {
+              item.loaded++;
+              this.markReady(item);
+            }
+          } else {
+            row.loaded++;
             this.markReady(row);
           }
-          processJobs();
+          if (source.fixed || row === this.current) this.schedulePaint();
         }
         finish(job, image) {
-          const { canvas } = this.photos.get(job.index);
-          this.frames.set(job.key, image);
-          job.row.loaded++;
-          this.markReady(job.row);
-          if (canvas.dataset.job === job.key) paint(canvas, image, job.key);
+          this.outstanding--;
+          this.store(job.source, job.row, job.key, image);
         }
-        dispose(step) {
+        dispose() {
+          cancelAnimationFrame(this.repaint);
           this.rail.remove();
           this.counter.remove();
-          if (step && this.current.value === step.params[this.id]) {
-            for (const [index, { canvas, colors }] of this.photos) {
-              if (canvas.dataset.ready !== this.keyFor(this.current, index)) continue;
-              const target = imageId(step.batch.photos[index], colors) + ":" + this.size;
-              canvas.dataset.ready = canvas.dataset.job = target;
+          for (const { source, canvas } of this.photos.values()) {
+            const row = source.fixed ? this.original : this.current;
+            const frame = source.frames.get(row.value);
+            if (!frame) continue;
+            if (canvas.dataset.ready !== frame.key) this.display(source, canvas);
+            if (source.fixed) {
+              const key = imageId({ ...source, params: this.current.params }, source.colors);
+              canvas.dataset.ready = canvas.dataset.job = key + ":" + this.size;
             }
           }
-          for (const [key, job] of jobs) if (job.sweep === this) jobs.delete(key);
-          for (const frame of this.frames.values()) releaseFrame(frame);
-          this.frames.clear();
+          for (const [key, job] of jobs) {
+            if (job.sweep !== this) continue;
+            const selected = job.row === this.current && (job.submitted || job.next);
+            job.sweep = job.source = job.row = null;
+            if (!selected && !live(job)) jobs.delete(key);
+          }
+          for (const source of this.sources) {
+            for (const { image } of source.frames.values()) releaseFrame(image);
+            source.frames.clear();
+          }
           this.photos.clear();
-          this.rows.length = this.order.length = 0;
-          this.readyCount = 0;
-          this.current = null;
+          this.sources.length = 0;
         }
       }
 
-      function imageId(p, colors) {
-        return [p.seed, p.drift ?? 0, JSON.stringify(p.params), ...colors].join(":");
+      function imageId(p, colors, params = JSON.stringify(p.params)) {
+        return [p.seed, p.drift ?? 0, params, ...colors].join(":");
       }
       const foreground = 1e8;
       function request(
@@ -5867,6 +5992,7 @@
         clearInterval(motion.pickTimer);
         clearInterval(motion.tickTimer);
         motion.pickTimer = motion.tickTimer = null;
+        delete $("liveCanvas").dataset.job;
         if (motion.job) jobs.delete(motion.job.key);
         motion.job = null;
         motion.last = null;
@@ -5882,6 +6008,18 @@
           const chance = period === state.drawMs ? 0.01 : 1 - 0.99 ** (period / state.drawMs);
           state.pickTimer = setInterval(() => pickChanges(state, chance), period);
           updateMoves(state);
+        }
+        if (state.paused) {
+          const sample = liveSample(state, performance.now());
+          request($("liveCanvas"), sample, liveSize(1024), {
+            retain: true,
+            ready() {
+              state.displayed = sample;
+              $("saveLive").disabled = false;
+              showLiveSeed(state);
+            },
+          });
+          return;
         }
         state.animation = setTimeout(() => drawLive(state, immediate === true || !state.displayed), 0);
       }
@@ -5909,9 +6047,9 @@
           : moving
             ? Math.max(500, Math.min(1000, state.tickMs))
             : 1250;
-        const duration = immediate || state.paused ? 0 : interval;
+        const duration = immediate ? 0 : interval;
         const cap = gpu ? Math.min(480, 400 * Math.sqrt(interval / 500)) : 160 * Math.sqrt(interval / 1000);
-        const size = liveSize(state.paused ? 1024 : Math.round(cap));
+        const size = liveSize(Math.round(cap));
         const sample = liveSample(state, now, duration);
         const { seed, keys, params, drift } = sample;
         const key = "live-" + ++liveSerial;
@@ -5975,11 +6113,7 @@
         }
         const drag = pending.sweep;
         drag.choose(settings[drag.id]);
-        if (sweep)
-          dragTimer = requestAnimationFrame(() => {
-            dragTimer = null;
-            drag.show(0, motion, $("liveCanvas"));
-          });
+        if (sweep) drag.show(0, motion, $("liveCanvas"));
       }
       function setLiveMode(enabled) {
         closeBounds();
@@ -6529,6 +6663,7 @@
       function abortSweep() {
         if (!pending?.sweep) return;
         const before = pending.before;
+        pending.sweep.choose(pending.sweep.original.value);
         cancelPreview();
         if (motion) {
           settings = before;
@@ -6609,7 +6744,7 @@
           toggle.title =
             "Set the range for editing, caching, randomize and live motion (" + low + " to " + high + ")";
           slider.title =
-            "Hold to prepare values from " +
+            "Hold to cache from the press point outward · Range " +
             low +
             " to " +
             high +
@@ -7081,7 +7216,7 @@
         }
         if (pending.sweep) {
           pending.sweep.choose(settings[pending.sweep.id]);
-          if (sweep) dragTimer = requestAnimationFrame(previewDrag);
+          if (sweep) previewDrag();
           return;
         }
         pending.params = parametersOf(settings);
@@ -7139,7 +7274,7 @@
         dragTimer = null;
         if (!pending) return;
         const { step } = pending;
-        pending.sweep?.dispose(step);
+        pending.sweep?.dispose();
         pending = null;
         if (!step) return;
         step.row.inert = false;

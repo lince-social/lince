@@ -2642,6 +2642,7 @@ impl<H: Host> Stage<H> {
     }
 }
 
+pub(super) const MAX_DOOR_VIEWS: usize = 3;
 pub const WORLD_UPLOAD_BYTES: u64 = 4 << 20;
 
 pub(super) fn layer_blit(spatial: &Spatial, v: u32) -> Option<(u32, f32)> {

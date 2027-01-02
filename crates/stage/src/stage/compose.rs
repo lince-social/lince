@@ -41,7 +41,11 @@ const BASE_VIEWS_PER_OUTPUT: usize = 4 + crate::shell::previews::MAX_SHOWN;
 const MAX_VIEWS_PER_OUTPUT: usize =
     BASE_VIEWS_PER_OUTPUT + crate::shell::holes::MAX_HOLES_PER_OUTPUT;
 const MAX_OVERLAYS: usize = 4;
-pub(crate) const WORLD_STAGING_BYTES: u64 = 16 << 20;
+pub(crate) const WORLD_STAGING_BYTES: u64 =
+    ((1 + super::spatial::MAX_DOOR_VIEWS as u64) * (super::spatial::WORLD_UPLOAD_BYTES + 64 * 1024)
+        + 2 * UPLOAD_BUDGET_BYTES as u64
+        + (2 << 20))
+        .next_power_of_two();
 
 #[derive(Clone, Copy)]
 pub(super) struct ViewFrame {
@@ -2989,11 +2993,7 @@ impl<H: Host> Stage<H> {
             None
         };
         let mut world_bytes = 0u64;
-        let mut doors = 0;
         for vf in views.iter().flatten() {
-            if spatial.door_bounds(vf.id).is_some() {
-                doors += 1;
-            }
             let Some(sv) = spatial.views.iter_mut().find(|s| s.view == vf.id) else {
                 continue;
             };
@@ -3023,9 +3023,6 @@ impl<H: Host> Stage<H> {
                 + 64 * 1024;
         }
 
-        if doors > 0 {
-            frames.reserve_views(WORLD_STAGING_BYTES * (1 + doors), bindings)?;
-        }
         let text_budget = if text.has_pending() {
             (frames.staging_free() / 4).clamp(256 << 10, UPLOAD_BUDGET_BYTES as u64)
         } else {

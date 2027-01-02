@@ -212,7 +212,7 @@ impl<H: Host> Stage<H> {
         {
             queue.push(parent);
         }
-        let limit = 3.min(
+        let limit = super::MAX_DOOR_VIEWS.min(
             crate::shell::previews::MAX_SHOWN.saturating_sub(
                 self.shell
                     .previews

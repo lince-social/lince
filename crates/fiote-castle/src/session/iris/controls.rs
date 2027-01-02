@@ -251,12 +251,15 @@ impl Studio {
         }
 
         look::tip(w, name, def.help, true);
-        let help = self.icon(
+        let s = self.clone();
+        let width = w.item_size(self.item)[0].clamp(340., 496.);
+        let help = lince_controls::popup::side_panel_icon(
             w,
             line,
             Icon::Info,
             &format!("About {}", def.label),
-            move |s, w| s.navigate(w, Route::Help(i)),
+            [width, 308.],
+            Rc::new(move |w, _, body| s.compare(w, body, i, width)),
         );
         look::tip(w, help, def.help, true);
         gap(w, line);
@@ -467,12 +470,20 @@ impl Studio {
         }
         lince_controls::colour::colour_picker(w, p, name, signal, false);
         let sample = look::row(w, p, 6.);
+        let mut painter = lince_components::lynx::Painter::default();
+        if i == 8 {
+            painter.coat = self.workers.current_coat();
+        }
+        let painter = RefCell::new(painter);
         w.effect(move |w| {
             let [r, g, b, _] = w.get(signal);
             let mut d = d.clone();
             if i == 8 {
-                let mut painter = lince_components::lynx::Painter::default();
+                let mut painter = painter.borrow_mut();
                 painter.palette.accent = [r, g, b];
+                if let Some(coat) = &mut painter.coat {
+                    coat.eyes = [r, g, b];
+                }
                 let mut bytes = vec![0; 192 * 192 * 4];
                 painter.preview(false, -0.22, 192, &mut bytes);
                 let (_, key) = portraits::canvas(w, sample, 192., 192, 0.);
@@ -509,8 +520,7 @@ impl Studio {
             s.navigate(w, Route::Edit);
         });
     }
-    pub(super) fn compare(self: &Rc<Self>, w: &mut World, p: NodeIdx, i: usize, width: f32) {
-        label(w, p, WEIGHTS[i].label);
+    fn compare(&self, w: &mut World, p: NodeIdx, i: usize, width: f32) {
         hint(w, p, WEIGHTS[i].help);
         let line = look::wrap_row(w, p);
         let side = ((width - 100.) / 3.).clamp(80., 256.);
@@ -526,6 +536,5 @@ impl Studio {
             thumbnail(w, col, &r, side, false);
             label(w, col, &format!("{n:+}"));
         }
-        self.button(w, p, "Back to weights", |s, w| s.back(w));
     }
 }

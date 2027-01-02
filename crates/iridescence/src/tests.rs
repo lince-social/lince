@@ -100,7 +100,15 @@ fn sparse_samples_match_square_and_probe() {
         &r.frame(),
         &PixelMap::Surface(coords.map(PixelMap::point).into()),
     );
+    let pair = PixelMap::Pair(n, coords.map(PixelMap::point).into());
+    let both = render(&r.frame(), &pair);
+    assert_eq!(&both[..all.len()], all.as_ref());
+    assert_eq!(&both[all.len()..], surface.as_ref());
+    let cpu = super::render::cpu(&Scene::prepare(&r.frame()), &pair);
     for (j, i) in positions.into_iter().enumerate() {
+        for k in 0..4 {
+            assert!(cpu[all.len() + 4 * j + k].abs_diff(surface[4 * j + k]) < 10)
+        }
         let p = probe(&r.frame(), coords[j]);
         assert!((p.shares.iter().sum::<f32>() - 1.).abs() < 0.01);
         for k in 0..4 {
@@ -108,6 +116,45 @@ fn sparse_samples_match_square_and_probe() {
             assert!(surface[j * 4 + k].abs_diff(all[i * 4 + k]) < 10);
         }
     }
+}
+#[test]
+fn shared_playback_caps_the_rate_and_retains_slower_settings() {
+    let mut fast = Recipe::seeded(25);
+    fast.tick_ms = 10;
+    fast.draw_ms = 24;
+    let capped = fast.clone().applied();
+    assert_eq!((capped.tick_ms, capped.draw_ms), (1000, 3000));
+    assert_eq!(fast.frame(), capped.frame());
+    let mut slow = fast;
+    slow.tick_ms = 2048;
+    slow.draw_ms = 16000;
+    assert_eq!(slow.clone().applied(), slow);
+    let (edge, first) = first_preview(&slow.frame());
+    let accurate = render(&slow.frame(), &PixelMap::Square(edge));
+    assert_eq!(first.len(), accurate.len());
+    for (a, b) in first.iter().zip(accurate.iter()).step_by(1507) {
+        assert!(a.abs_diff(*b) < 8);
+    }
+}
+#[test]
+fn opposite_moves_cross_the_full_interval_after_retiming() {
+    let mut r = Recipe::seeded(45);
+    r.settings[0].set(-100);
+    r.settings[1].set(100);
+    r.max_move = 200;
+    r.tick_ms = 100;
+    r.draw_ms = 30000;
+    let mut m = Motion::new(r.seed);
+    m.targets[0] = Some(100);
+    m.targets[1] = Some(-100);
+    m.advance(&mut r, 10000);
+    assert_eq!((r.settings[0].value, r.settings[1].value), (0, 0));
+    r.tick_ms = 20;
+    m.advance(&mut r, 1980);
+    assert_eq!((r.settings[0].value, r.settings[1].value), (99, -99));
+    m.advance(&mut r, 20);
+    assert_eq!((r.settings[0].value, r.settings[1].value), (100, -100));
+    assert_eq!(m.active(), 0);
 }
 #[test]
 fn ranges_roundtrip_and_lock() {
@@ -165,5 +212,35 @@ fn playback_cost() {
         backend(),
         frames.len() * map.count(),
         frames.len()
+    );
+    let points = (0..32768)
+        .map(|i| PixelMap::point([(i % 256) as f32 / 256., (i / 256) as f32 / 128.]))
+        .collect::<std::sync::Arc<[_]>>();
+    let coat = PixelMap::Surface(points.clone());
+    let pair = PixelMap::Pair(256, points);
+    let measure_pair = |split| {
+        let start = std::time::Instant::now();
+        for frame in &frames {
+            if split {
+                std::hint::black_box(render(frame, &map));
+                std::hint::black_box(render(frame, &coat));
+            } else {
+                let joined = render(frame, &pair);
+                std::hint::black_box(std::sync::Arc::<[u8]>::from(&joined[..4 * map.count()]));
+            }
+        }
+        start.elapsed()
+    };
+    let _ = measure_pair(false);
+    let (mut split, mut joined) = (Vec::new(), Vec::new());
+    for _ in 0..5 {
+        split.push(measure_pair(true));
+        joined.push(measure_pair(false))
+    }
+    split.sort();
+    joined.sort();
+    eprintln!(
+        "Six pairs, separate {:?}, together {:?}",
+        split[2], joined[2]
     );
 }

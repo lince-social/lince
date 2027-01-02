@@ -208,7 +208,6 @@ impl Studio {
             Route::Remove(_) => "Delete preset",
             Route::Rename(_) => "Rename preset",
             Route::Apply => "Apply pattern",
-            Route::Help(_) => "Compare weight",
             Route::Range(_) => "Slider range",
             Route::Color(_) => "Choose color",
             Route::Review => "Review picture",
@@ -370,7 +369,6 @@ impl Studio {
                 Route::Apply => self.apply_page(w, page),
                 Route::Color(i) => self.color(w, page, i),
                 Route::Range(i) => self.range(w, page, i),
-                Route::Help(i) => self.compare(w, page, i, size[0]),
                 Route::Camera | Route::Review => self.media_page(w, page, route),
                 Route::Inspect(b, i) => self.inspect(w, page, b, i, size),
                 _ => self.library(w, page, route),
@@ -589,9 +587,7 @@ impl Studio {
             }
             note.into()
         });
-        self.canvases.replace(Some(views));
-        self.start.set(0);
-        self.render(w);
+        self.present(w, views);
     }
     fn pointer(self: &Rc<Self>, w: &mut World, node: NodeIdx, fit: bool) {
         let s = self.clone();

@@ -236,7 +236,28 @@ fn settings_stop_live_views_without_modifying_the_recipe() {
     assert!(!s.state.borrow().playing);
     s.close(stage.w());
     stage.pump();
-    assert_eq!(h.current("rme").portrait, Some(saved));
+    assert_eq!(h.current("rme").portrait, Some(saved.clone()));
+    let (mut second, other) = studio([690., 680.], "rother", false);
+    let viewer = second.w().ext::<Hub>().unwrap();
+    viewer.library.borrow_mut().animate = Some(true);
+    viewer
+        .looks
+        .borrow_mut()
+        .get_mut("rother")
+        .unwrap()
+        .portrait = Some(saved.clone());
+    other.close(second.w());
+    second.pump();
+    other.launch(second.w(), "rother", "Other", false, false);
+    second.pump();
+    assert!(viewer.allowed(second.w()));
+    assert!(!h.allowed(stage.w()));
+    assert_eq!(other.state.borrow().draft.recipe, saved);
+    assert!(!other.state.borrow().playing);
+    s.launch(stage.w(), "rme", "Own", false, false);
+    stage.pump();
+    assert_eq!(s.state.borrow().draft.recipe, saved);
+    assert!(!s.state.borrow().playing);
 }
 
 #[test]

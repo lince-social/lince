@@ -346,6 +346,14 @@ pub(super) fn mask(side: usize) -> Arc<[usize]> {
         .clone()
 }
 pub(super) fn atlas(frame: &lince_iridescence::Frame, place: &Placement, side: usize) -> Coat {
+    paired(frame, place, side, 0).1
+}
+pub(super) fn paired(
+    frame: &lince_iridescence::Frame,
+    place: &Placement,
+    side: usize,
+    square: usize,
+) -> (Arc<[u8]>, Coat) {
     use lince_iridescence::{PixelMap, render, rgb};
     let mask = mask(side);
     type Projection = ((usize, i16, i16, u16, i16), Arc<[u32]>);
@@ -363,15 +371,24 @@ pub(super) fn atlas(frame: &lince_iridescence::Frame, place: &Placement, side: u
         cache.truncate(4);
         points
     };
-    let pixels = render(frame, &PixelMap::Surface(points));
+    let samples = if square == 0 {
+        PixelMap::Surface(points)
+    } else {
+        PixelMap::Pair(square, points)
+    };
+    let pixels = render(frame, &samples);
+    let (image, body) = pixels.split_at(4 * square * square);
     let mut map = vec![0; side * side * 4];
-    for (&i, pixel) in mask.iter().zip(pixels.chunks_exact(4)) {
+    for (&i, pixel) in mask.iter().zip(body.chunks_exact(4)) {
         map[i * 4..i * 4 + 4].copy_from_slice(pixel)
     }
-    Coat {
-        side,
-        previous: None,
-        pixels: map.into(),
-        eyes: rgb(place.eyes),
-    }
+    (
+        image.into(),
+        Coat {
+            side,
+            previous: None,
+            pixels: map.into(),
+            eyes: rgb(place.eyes),
+        },
+    )
 }

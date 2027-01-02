@@ -491,7 +491,16 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                             if let Some(uid) = &id {
                                 let row =
                                     all.iter().find(|r| r["kind"] == "user" && r["id"] == *uid);
-                                let name = row.map(|r| string(r, "name")).unwrap_or(uid);
+                                let name = row
+                                    .map(|r| string(r, "name"))
+                                    .filter(|n| !n.is_empty())
+                                    .unwrap_or_else(|| {
+                                        if uid == &local {
+                                            look::tr_text("My profile")
+                                        } else {
+                                            uid
+                                        }
+                                    });
                                 if let Some(gallery) = &actors.gallery {
                                     gallery(w, body, uid, &all)
                                 }
@@ -503,7 +512,7 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                                 }
                                 if let Some(row) = row {
                                     crate::access::user(&panel, w, body, Some(row), &all, None);
-                                } else {
+                                } else if uid != &local {
                                     note(w, body, "Account details unavailable");
                                 }
                             } else if !local.is_empty() && nav.creating_user(w) {

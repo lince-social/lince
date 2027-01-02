@@ -83,13 +83,14 @@ impl Device {
             self.pixels = buffer(d, size, Use::STORAGE | Use::COPY_SRC);
             self.download = buffer(d, size, Use::MAP_READ | Use::COPY_DST);
         }
-        if let PixelMap::Surface(points) = map
+        if let PixelMap::Surface(points) | PixelMap::Pair(_, points) = map
             && self
                 .uploaded
                 .as_ref()
                 .is_none_or(|uv| !std::ptr::eq(uv.as_ptr(), Arc::as_ptr(points)))
         {
             self.uploaded = Some(Arc::downgrade(points));
+            let bytes = 4 * points.len() as u64;
             if self.input.size() < bytes {
                 self.bindings = None;
                 self.input = buffer(d, bytes.next_power_of_two(), Use::STORAGE | Use::COPY_DST)

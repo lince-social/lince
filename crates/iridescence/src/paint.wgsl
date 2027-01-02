@@ -82,8 +82,8 @@ fn paint(@builtin(global_invocation_id) id: vec3u) {
   if iPixel >= scenes[0].count {return;}
   let size = scenes[0].size;
   var uv:vec2f;
-  if size == 0u {
-    uv = unpack2x16unorm(points[iPixel]);
+  if iPixel >= size * size {
+    uv = unpack2x16unorm(points[iPixel - size * size]);
   } else {
     uv = (vec2f(f32(iPixel % size), f32(iPixel / size)) + 0.5) / f32(size);
   }

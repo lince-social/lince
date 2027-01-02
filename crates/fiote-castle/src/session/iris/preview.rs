@@ -15,11 +15,16 @@ pub(super) struct Workers {
     renderer: RefCell<Arc<Mutex<Renderer>>>,
     prepared: Cell<bool>,
     prior: RefCell<Option<Images>>,
+    warming: Cell<bool>,
 }
 impl Workers {
+    pub(super) fn current_coat(&self) -> Option<Coat> {
+        self.renderer.borrow().try_lock().ok()?.painter.coat.clone()
+    }
     pub fn clear(&self) {
         self.renderer.take();
         self.prepared.set(false);
+        self.warming.set(false);
         self.prior.take();
     }
 }
@@ -33,6 +38,7 @@ pub(super) struct Views {
 }
 #[derive(Clone)]
 struct Images {
+    frame: Frame,
     square: Pixels,
     outlined: Option<Pixels>,
     coat: Pixels,
@@ -116,31 +122,41 @@ impl Renderer {
             angle,
             lie,
         } = t;
-        let square = cached
-            .or_else(|| {
-                self.previous
-                    .as_ref()
-                    .filter(|(f, n, _)| *f == frame && *n == side)
-                    .map(|p| p.2.clone())
+        let mut square = cached.or_else(|| {
+            self.previous
+                .as_ref()
+                .filter(|(f, n, _)| *f == frame && *n == side)
+                .map(|p| p.2.clone())
+        });
+        let n = if live {
+            side.div_ceil(32) * 32
+        } else {
+            (side * 2).clamp(512, 1024).div_ceil(128) * 128
+        };
+        let mut coat = self
+            .material
+            .as_ref()
+            .filter(|(f, p, c)| {
+                *f == frame
+                    && p.x == place.x
+                    && p.y == place.y
+                    && p.scale == place.scale
+                    && p.angle == place.angle
+                    && c.side == n
             })
-            .unwrap_or_else(|| render(&frame, &PixelMap::Square(side)));
+            .map(|(_, _, c)| c.clone());
+        if show && !drag && coat.is_none() {
+            let (image, next) =
+                data::paired(&frame, &place, n, if square.is_none() { side } else { 0 });
+            square.get_or_insert(image);
+            self.material = Some((frame.clone(), place.clone(), next.clone()));
+            coat = Some(next);
+        }
+        let square = square.unwrap_or_else(|| render(&frame, &PixelMap::Square(side)));
         self.previous = Some((frame.clone(), side, square.clone()));
         let mut body = vec![];
         if show {
-            let n = if drag {
-                side
-            } else if live {
-                side.div_ceil(32) * 32
-            } else {
-                (side * 2).clamp(512, 1024).div_ceil(128) * 128
-            };
-            let coat = if let Some((f, p, c)) = &self.material
-                && *f == frame
-                && p == &place
-                && c.side == n
-            {
-                c.clone()
-            } else if drag {
+            let mut coat = coat.unwrap_or_else(|| {
                 let mut tex = vec![0; side * side * 4];
                 let project = place.project(side);
                 for (i, p) in tex.chunks_exact_mut(4).enumerate() {
@@ -154,11 +170,8 @@ impl Renderer {
                     side,
                     eyes: lince_iridescence::rgb(place.eyes),
                 }
-            } else {
-                let c = data::atlas(&frame, &place, n);
-                self.material = Some((frame.clone(), place.clone(), c.clone()));
-                c
-            };
+            });
+            coat.eyes = lince_iridescence::rgb(place.eyes);
             self.painter.coat = Some(coat);
             self.painter.zoom = zoom;
             body.resize(4 * side * side, 0);
@@ -170,6 +183,7 @@ impl Renderer {
             pixels
         });
         Images {
+            frame,
             square,
             outlined,
             coat: body.into(),
@@ -179,6 +193,64 @@ impl Renderer {
 }
 
 impl Studio {
+    pub(super) fn present(self: &Rc<Self>, w: &mut World, views: Views) {
+        let e = self.state.borrow();
+        let frame = e.draft.recipe.frame();
+        let prior = self.workers.prior.borrow();
+        if let Some(images) = prior.as_ref().filter(|i| {
+            i.frame == frame
+                && i.outlined.is_some() == e.mapping
+                && (views.lynx.is_none() || !i.coat.is_empty())
+        }) {
+            images.show(w, &views, 0);
+        } else if lince_iridescence::backend() == "Preparing" && !self.workers.warming.replace(true)
+        {
+            let s = self.clone();
+            let serial = self.serial.get();
+            let mut task = Task {
+                frame,
+                place: e.draft.placement.clone(),
+                side: 0,
+                cached: None,
+                show: true,
+                mapping: e.mapping,
+                drag: true,
+                live: false,
+                zoom: e.zoom,
+                angle: e.angle,
+                lie: e.lie,
+            };
+            w.job(
+                move || {
+                    let (side, pixels) = lince_iridescence::first_preview(&task.frame);
+                    task.cached = Some(pixels);
+                    task.side = side;
+                    Renderer::default().draw(task)
+                },
+                move |w, image| {
+                    if s.serial.get() != serial {
+                        return;
+                    }
+                    s.workers.warming.set(false);
+                    let e = s.state.borrow();
+                    if s.active(w)
+                        && e.route == Route::Edit
+                        && e.draft.recipe.frame() == image.frame
+                        && e.mapping == image.outlined.is_some()
+                        && s.workers.prior.borrow().is_none()
+                        && let Some(target) = s.canvases.borrow().as_ref()
+                    {
+                        image.show(w, target, 0);
+                    }
+                },
+            );
+        }
+        drop(prior);
+        drop(e);
+        self.canvases.replace(Some(views));
+        self.start.set(0);
+        self.render(w)
+    }
     pub(super) fn render(self: &Rc<Self>, w: &mut World) {
         self.generation.set(self.generation.get() + 1);
         if self.busy.get() {

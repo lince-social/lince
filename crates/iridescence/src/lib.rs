@@ -2,7 +2,7 @@ mod field;
 mod gpu;
 mod render;
 mod weights;
-pub use render::{PixelMap, backend, render};
+pub use render::{PixelMap, backend, first_preview, render};
 use serde::{Deserialize, Serialize};
 pub use weights::*;
 
@@ -106,8 +106,8 @@ impl Recipe {
         }
     }
     pub fn applied(mut self) -> Self {
-        self.tick_ms = 1000;
-        self.draw_ms = 3000;
+        self.tick_ms = self.tick_ms.max(1000);
+        self.draw_ms = self.draw_ms.max(3000);
         self
     }
     pub fn frame(&self) -> Frame {

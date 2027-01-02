@@ -105,7 +105,7 @@ impl Studio {
         hint(
             w,
             p,
-            "Live pictures advance one point per second. Viewers choose their own rendering budget.",
+            "Live pictures advance at most one point per second. Each viewer controls animation quality.",
         );
         let buttons = look::wrap_row(w, p);
         self.button(w, buttons, "Cancel", |s, w| s.back(w));

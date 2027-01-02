@@ -404,47 +404,48 @@ fn header(
         }
     });
     let face = w.node(head, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
-    let title = w.untrack(|w| w.read(name));
-    crate::session::iris::profile(p, w, face, record, &title, true);
+    let profile = p.clone();
     let rec = record.to_owned();
     w.effect(move |w| {
         let shown = w.read(name);
         let source = w.read(pictured);
-        w.untrack(|w| match source {
-            Some(source) => {
-                let stack = w.node(
-                    face,
-                    NodeKind::Box,
-                    LayoutStyle {
-                        dir: lince_content::style::Dir::Free,
-                        ..LayoutStyle::default().fixed(FACE, FACE)
-                    },
-                    Visual::NONE,
-                );
-                let n = w.image_source(
-                    stack,
-                    LayoutStyle::default().fixed(FACE, FACE),
-                    Visual {
-                        radius: 12.,
-                        ..Visual::NONE
-                    },
-                    &source,
-                    PICTURE_BYTES,
-                    ImageFit::Contain,
-                );
-                crate::session::iris::attach(w, stack, &rec, FACE, 12.);
-                w.semantics(
-                    n,
-                    Semantics {
-                        role: Role::Image,
-                        name: Some(format!("{shown}'s picture").into()),
-                        ..Default::default()
-                    },
-                );
-            }
-            None => {
-                crate::session::faces::face(w, face, &rec, &shown, "", 0, true, FACE);
-            }
+        w.untrack(|w| {
+            let portrait = match source {
+                Some(source) => {
+                    let stack = w.node(
+                        face,
+                        NodeKind::Box,
+                        LayoutStyle {
+                            dir: lince_content::style::Dir::Free,
+                            ..LayoutStyle::default().fixed(FACE, FACE)
+                        },
+                        Visual::NONE,
+                    );
+                    let n = w.image_source(
+                        stack,
+                        LayoutStyle::default().fixed(FACE, FACE),
+                        Visual {
+                            radius: 12.,
+                            ..Visual::NONE
+                        },
+                        &source,
+                        PICTURE_BYTES,
+                        ImageFit::Contain,
+                    );
+                    crate::session::iris::attach(w, stack, &rec, FACE, 12.);
+                    w.semantics(
+                        n,
+                        Semantics {
+                            role: Role::Image,
+                            name: Some(format!("{shown}'s picture").into()),
+                            ..Default::default()
+                        },
+                    );
+                    stack
+                }
+                None => crate::session::faces::face(w, face, &rec, &shown, "", 0, true, FACE),
+            };
+            crate::session::iris::profile(&profile, w, portrait, &rec, &shown, true);
         });
     });
     let named = w.node(
@@ -2220,6 +2221,50 @@ mod tests {
         chosen.context = Value::Null;
         chosen.toggle_lince();
         assert!(chosen.context.is_null());
+    }
+
+    #[test]
+    fn the_visible_fiote_portrait_opens_the_generator_for_initials_and_files() {
+        use crate::session::iris;
+        for (source, portrait) in [
+            (None, None),
+            (Some("sample.png".to_owned()), None),
+            (None, Some(iris::Recipe::seeded(42))),
+        ] {
+            let mut stage = crate::session::test_stage(
+                [880., 660.],
+                Rc::new(move |w, item, root| {
+                    iris::install(w);
+                    let hub = w.ext::<iris::Hub>().unwrap();
+                    hub.owner.replace("rme".into());
+                    hub.looks.borrow_mut().insert(
+                        "rfiote".into(),
+                        iris::Appearance {
+                            portrait: portrait.clone(),
+                            ..Default::default()
+                        },
+                    );
+                    let panel = Panel::new(w, item, "", "", "");
+                    let base = look::column(w, root, 8.);
+                    let state = w.memo(|_| json!({}));
+                    let photo = source.clone();
+                    let pictured = w.memo(move |_| photo.clone());
+                    header(
+                        &panel,
+                        w,
+                        base,
+                        "rfiote",
+                        state,
+                        pictured,
+                        Rc::new(Cell::new(NIL)),
+                    );
+                    panel.studio.mount(w, root, base);
+                }),
+            );
+            stage.click(Role::Button, "Picture of rfiote").unwrap();
+            stage.click(Role::Button, "Iridescence Generator").unwrap();
+            assert!(stage.find(Role::Button, "Apply…").is_some());
+        }
     }
 
     #[test]

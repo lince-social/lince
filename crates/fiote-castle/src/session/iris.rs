@@ -41,7 +41,6 @@ enum Route {
     Remove(usize),
     Rename(usize),
     Apply,
-    Help(usize),
     Range(usize),
     Color(usize),
     Gallery,

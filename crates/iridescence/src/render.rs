@@ -12,6 +12,7 @@ use std::{
 pub enum PixelMap {
     Square(usize),
     Surface(Arc<[u32]>),
+    Pair(usize, Arc<[u32]>),
 }
 impl PixelMap {
     pub fn point([u, v]: [f32; 2]) -> u32 {
@@ -22,14 +23,20 @@ impl PixelMap {
         match self {
             Self::Square(n) => n.saturating_mul(*n),
             Self::Surface(p) => p.len(),
+            Self::Pair(n, p) => n.saturating_mul(*n).saturating_add(p.len()),
         }
     }
     fn position(&self, i: usize) -> [f32; 2] {
-        match self {
-            Self::Square(n) => {
-                [(i % n) as f32, (i / n) as f32].map(|x| (x + 0.5) * 2. / *n as f32 - 1.)
-            }
-            Self::Surface(p) => [p[i] & 65535, p[i] >> 16].map(|x| x as f32 * (2. / 65535.) - 1.),
+        let (n, points) = match self {
+            Self::Square(n) => (*n, &[][..]),
+            Self::Surface(p) => (0, p.as_ref()),
+            Self::Pair(n, p) => (*n, p.as_ref()),
+        };
+        if i < n * n {
+            [(i % n) as f32, (i / n) as f32].map(|x| (x + 0.5) * 2. / n as f32 - 1.)
+        } else {
+            let packed = points[i - n * n];
+            [packed & 65535, packed >> 16].map(|x| x as f32 * (2. / 65535.) - 1.)
         }
     }
 }
@@ -203,7 +210,7 @@ impl Scene {
     pub fn packed(&self, map: &PixelMap) -> Vec<f32> {
         let mut out = vec![
             f32::from_bits(match map {
-                PixelMap::Square(n) => *n as u32,
+                PixelMap::Square(n) | PixelMap::Pair(n, _) => *n as u32,
                 _ => 0,
             }),
             f32::from_bits(map.count() as u32),
@@ -268,6 +275,10 @@ pub(super) fn cpu(s: &Scene, map: &PixelMap) -> Arc<[u8]> {
         })
     });
     pixels.into()
+}
+pub fn first_preview(f: &Frame) -> (usize, Arc<[u8]>) {
+    const SIDE: usize = 96;
+    (SIDE, cpu(&Scene::prepare(f), &PixelMap::Square(SIDE)))
 }
 pub fn render(f: &Frame, map: &PixelMap) -> Arc<[u8]> {
     if !(1..=4194304).contains(&map.count()) || !(1..=8).contains(&f.colors.len()) {

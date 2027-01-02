@@ -58,7 +58,12 @@ fn photo_floor_shares_depth_with_three_thousand_meshes_and_three_hundred_faces()
 #[test]
 #[ignore = "release playback on a physical GPU"]
 fn moving_across_a_populated_photo_floor() {
-    render_mixed(121);
+    let steps = std::env::var("LINCE_MIXED_FRAMES")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(120)
+        .clamp(120, 14_400);
+    render_mixed(steps + 1);
 }
 
 fn render_mixed(steps: u64) {
@@ -174,7 +179,7 @@ fn render_mixed(steps: u64) {
         sensitivity: 1.,
         alignment: SurfaceAlignment::Upright,
     };
-    let mut updates = faces
+    let mut updates: Vec<_> = faces
         .iter()
         .enumerate()
         .map(|(index, &(_, item))| {
@@ -185,6 +190,19 @@ fn render_mixed(steps: u64) {
         })
         .collect();
     for tick in 0..steps {
+        if tick > 0 {
+            updates.extend(faces.iter().enumerate().map(|(index, &(_, item))| {
+                let offset = ((tick as f32 + index as f32) * 0.1).sin();
+                ItemUpdate {
+                    item,
+                    props: vec![PropPatch::SetLocal {
+                        slot: slots::INNER + index as u32,
+                        xf: [1., 0., 0., 1., offset, 0.],
+                    }],
+                    ..Default::default()
+                }
+            }));
+        }
         let x = 8. * (tick as f64 * 0.17).sin();
         frame.pose.position[0] = x;
         frame.revision = tick + 1;
@@ -244,11 +262,21 @@ fn render_mixed(steps: u64) {
     let _report = stage.stop().unwrap();
     #[cfg(feature = "measure")]
     if steps > 2 {
-        let frames: Vec<_> = _report.frames[0]
+        let trace: Vec<_> = _report.frames[0]
             .iter()
             .filter(|f| f.covers_turn > 1 && f.t_flip > 0)
             .collect();
-        assert!(frames.len() > 60);
+        let last = trace.iter().position(|f| f.covers_turn == steps).unwrap();
+        let frames = &trace[..=last];
+        let tail_ns = trace.last().unwrap().t_flip - trace[last].t_flip;
+        let switches = frames.windows(2).filter(|p| p[0].tier != p[1].tier).count();
+        let unique = 1 + frames.windows(2).filter(|p| p[0].covers_turn != p[1].covers_turn).count();
+        eprintln!(
+            "Moving turns={unique}/{} tier changes={switches} refinement frames={} tail ns={tail_ns}",
+            steps - 1,
+            trace.len() - frames.len()
+        );
+        assert!(unique > 60);
         let intervals = percentiles(frames.windows(2).map(|p| p[1].t_flip - p[0].t_flip));
         let cpu = percentiles(frames.iter().map(|f| u64::from(f.cpu_ns)));
         let gpu = percentiles(frames.iter().map(|f| u64::from(f.gpu_total_ns)));

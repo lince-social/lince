@@ -79,6 +79,14 @@ pub const ORDER_CAPACITY: u32 = DEFAULT_BUDGET + 65_536;
 const KEEP_FRAMES: u64 = 120;
 const NO_SLOT: u32 = u32::MAX;
 
+#[derive(Clone, Copy, Debug)]
+struct PendingCost {
+    serial: u64,
+    predicted: f64,
+    correction: f64,
+    work: f64,
+}
+
 #[derive(Clone, Debug)]
 pub struct SpatialGovernor {
     pub target_ns: f64,
@@ -88,7 +96,8 @@ pub struct SpatialGovernor {
     pressure: i8,
     clock_ratio: f64,
     usual_clock: clock::UsualClock,
-    pending: Vec<(u64, f64, f64)>,
+    pending: Vec<PendingCost>,
+    completed_work: Option<f64>,
     last: Option<(u64, f64, Ns)>,
     pub(crate) next_terms: Option<FrameTerms>,
     pub(crate) terms: Vec<FrameTerms>,
@@ -107,6 +116,7 @@ impl SpatialGovernor {
             clock_ratio: 1.0,
             usual_clock: clock::UsualClock::default(),
             pending: Vec::new(),
+            completed_work: None,
             last: None,
             next_terms: None,
             terms: Vec::new(),
@@ -176,6 +186,13 @@ impl SpatialGovernor {
             .unwrap_or(SPATIAL_TIERS.len() - 1)
     }
 
+    fn moving_tier(&self, forecast: usize, work: f64, overrun: usize) -> usize {
+        let floor = self.floor as usize;
+        let steady = self.completed_work.is_some_and(|base| work <= 1.25 * base);
+        let tier = if steady { floor } else { forecast.max(floor) };
+        tier.max(floor + overrun).min(SPATIAL_TIERS.len() - 1)
+    }
+
     pub fn submitted(&mut self, serial: u64, predicted: f64) {
         if let Some(mut t) = self.next_terms.take() {
             (t.serial, t.predicted, t.kappa) = (serial, predicted, self.kappa);
@@ -185,8 +202,12 @@ impl SpatialGovernor {
             self.terms.push(t);
         }
         self.last = Some((serial, predicted, crate::time::now_ns()));
-        self.pending
-            .push((serial, predicted, self.clock_factor() / self.clock_ratio));
+        self.pending.push(PendingCost {
+            serial,
+            predicted,
+            correction: self.clock_factor() / self.clock_ratio,
+            work: predicted / self.scaled(1.),
+        });
         if self.pending.len() > 16 {
             self.pending.remove(0);
         }
@@ -211,6 +232,21 @@ impl SpatialGovernor {
     }
 
     pub fn observe(&mut self, serial: u64, measured_ns: f64) {
+        self.observe_output(serial, measured_ns, 0.);
+    }
+
+    fn observe_output(&mut self, serial: u64, total_ns: f64, total_predicted: f64) {
+        let Some(k) = self.pending.iter().position(|p| p.serial == serial) else {
+            return;
+        };
+        let cost = self.pending.remove(k);
+        let predicted = cost.predicted;
+        let measured_ns = if total_predicted > 0. {
+            total_ns * predicted / total_predicted
+        } else {
+            total_ns
+        };
+        self.completed_work = Some(cost.work);
         if let Some(t) = self
             .terms
             .iter_mut()
@@ -220,25 +256,21 @@ impl SpatialGovernor {
         {
             t.measured = measured_ns;
         }
-        let Some(k) = self.pending.iter().position(|p| p.0 == serial) else {
-            return;
-        };
-        let (_, predicted, correction) = self.pending.remove(k);
         if predicted > 0.0 {
             self.kappa = (0.8 * self.kappa
-                + 0.2 * self.kappa * correction * measured_ns / predicted)
+                + 0.2 * self.kappa * cost.correction * measured_ns / predicted)
                 .clamp(0.05, 20.0);
         }
-        if measured_ns > 1.3 * self.target_ns {
+        if total_ns > 1.3 * self.target_ns {
             self.floor = (self.floor + 2).min(4);
             self.pressure = 0;
-        } else if measured_ns > self.target_ns {
+        } else if total_ns > self.target_ns {
             self.pressure = self.pressure.max(0) + 1;
             if self.pressure >= 2 {
                 self.floor = (self.floor + 1).min(4);
                 self.pressure = 0;
             }
-        } else if measured_ns < 0.9 * self.target_ns {
+        } else if total_ns < 0.9 * self.target_ns {
             self.pressure = self.pressure.min(0) - 1;
             if self.pressure <= -12 {
                 self.floor = self.floor.saturating_sub(1);
@@ -2121,10 +2153,15 @@ impl<H: Host> Stage<H> {
                 _ => refined,
             }
         } else {
-            (sv.governor
-                .choose(&triangles, view_px, overdraw, &load, &extra, false)
-                + sv.governor.overrun_steps(now, self.last_completed))
-            .min(SPATIAL_TIERS.len() - 1)
+            let g = &sv.governor;
+            let prev = g.previous_tier;
+            let work = g.predict(prev, &triangles, view_px, overdraw, &load) / g.scaled(1.)
+                + with_maps[prev];
+            g.moving_tier(
+                g.choose(&triangles, view_px, overdraw, &load, &extra, false),
+                work,
+                g.overrun_steps(now, self.last_completed),
+            )
         };
         sv.governor.previous_tier = tier;
         let tier = if let Some(p) = sv.through {
@@ -2676,9 +2713,16 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn spatial_observe(&mut self, o: usize, serial: u64, total_ns: u32) {
-        for vi in self.outputs[o].views.clone() {
+        let views = &self.outputs[o].views;
+        let predicted = views
+            .iter()
+            .filter_map(|&vi| self.spatial.view(vi))
+            .filter_map(|s| s.governor.pending.iter().find(|c| c.serial == serial))
+            .map(|c| c.predicted)
+            .sum();
+        for &vi in views {
             if let Some(sv) = self.spatial.view_mut(vi) {
-                sv.governor.observe(serial, total_ns as f64);
+                sv.governor.observe_output(serial, total_ns as f64, predicted);
             }
         }
     }
@@ -3373,6 +3417,35 @@ pub(super) fn output_is_spatial(spatial: &Spatial, out: &OutputState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_clock_swings_do_not_reduce_pixel_count_on_a_steady_pan() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        for serial in 1..=120 {
+            g.set_clock(if serial % 2 == 0 { 350 } else { 1300 });
+            g.submitted(serial, g.scaled(7e6));
+            g.observe(serial, 8e6);
+            assert!(g.moving_tier(4, 7e6, 0) <= 1);
+        }
+        assert_eq!(g.moving_tier(4, 12e6, 0), 4);
+        assert_eq!(g.moving_tier(0, 7e6, 2), 2);
+        g.submitted(121, g.scaled(7e6));
+        g.observe(121, 15e6);
+        assert_eq!(g.moving_tier(0, 7e6, 0), 2);
+    }
+
+    #[test]
+    fn simultaneous_views_share_calibration_and_respect_the_output_deadline() {
+        for estimate in [4e6, 10e6] {
+            let mut g = SpatialGovernor::new(16_666_667);
+            g.submitted(17, estimate);
+            g.observe_output(17, 14e6, 14e6);
+            assert!((g.kappa - 1.).abs() < 1e-9);
+            assert_eq!(g.floor, 2);
+            g.observe_output(18, 24e6, 30e6);
+            assert_eq!(g.floor, 2);
+        }
+    }
 
     #[test]
     fn spatial_resolution_recovers_after_cold_frames_with_steady_headroom() {

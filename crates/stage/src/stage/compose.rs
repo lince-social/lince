@@ -1102,7 +1102,9 @@ impl<H: Host> Stage<H> {
                 ..
             } = &mut self.spatial;
             if let Some(sv) = spatial_views.iter_mut().find(|s| s.view == vf.id) {
-                sv.governor.submitted(serial, sv.predicted);
+                if sv.redraw_layer || sv.redraw_over {
+                    sv.governor.submitted(serial, sv.predicted);
+                }
                 if sv.redraw_layer {
                     sv.layer_shows = Some((
                         sv.camera,

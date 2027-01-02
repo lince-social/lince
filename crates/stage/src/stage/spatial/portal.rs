@@ -89,14 +89,31 @@ impl Doorway {
         (q.x.abs() <= self.width * 0.5 && (0. ..=self.height).contains(&q.z)).then_some(t)
     }
 
+    fn sole_target(camera: Camera, doors: impl Iterator<Item = Self>) -> Option<(f64, Self, Vec3)> {
+        let mut nearby = doors.filter_map(|d| {
+            let offset = V::from_array(d.entrance) + V::Z * (d.height * 0.5) - camera.pos;
+            let distance = offset.length();
+            if distance > d.reveal.max(1200.) {
+                return None;
+            }
+            let [x, y, _] = camera.project(offset.as_vec3())?;
+            if x.abs() > 1. || y.abs() > 1. {
+                return None;
+            }
+            d.hit(camera.pos, offset)?;
+            Some((distance, d, offset.as_vec3().normalize_or_zero()))
+        });
+        let only = nearby.next()?;
+        nearby.next().is_none().then_some(only)
+    }
+
     fn visible(self, camera: Camera) -> Option<f64> {
         let p = self.local(camera.pos);
         let centre = V::from_array(self.entrance) + V::Z * (0.5 * self.height) - camera.pos;
         let dist = centre.length();
         let forward = turn(-self.yaw).rotate(camera.forward()).as_dvec3();
-        let farthest = -forward.dot(p)
-            + forward.x.abs() * self.width * 0.5
-            + forward.z.max(0.) * self.height;
+        let farthest =
+            -forward.dot(p) + forward.x.abs() * self.width * 0.5 + forward.z.max(0.) * self.height;
         if self.depth == 0
             || farthest <= 0.
             || dist > self.reveal
@@ -446,13 +463,15 @@ impl<H: Host> Stage<H> {
         } else {
             cam.forward().as_dvec3()
         };
-        let nearest = self
+        let doors = self
             .spatial
             .portals
             .doors
             .iter()
             .copied()
-            .filter(|d| d.reverse && d.from == workspace && !(previous.is_some() && d.manual))
+            .filter(|d| d.reverse && d.from == workspace && !(previous.is_some() && d.manual));
+        let nearest = doors
+            .clone()
             .filter_map(|d| {
                 let t = d.hit(eye, dir)?;
                 (t <= if previous.is_some() {
@@ -460,10 +479,17 @@ impl<H: Host> Stage<H> {
                 } else {
                     d.reveal.max(1200.)
                 })
-                .then_some((t, d))
+                .then_some((t, d, cam.forward()))
             })
-            .min_by(|a, b| a.0.total_cmp(&b.0));
-        let Some((t, d)) = nearest else {
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .or_else(|| {
+                if previous.is_none() {
+                    Doorway::sole_target(cam, doors)
+                } else {
+                    None
+                }
+            });
+        let Some((t, d, aim)) = nearest else {
             return false;
         };
         let mut start = pose(sv);
@@ -478,7 +504,7 @@ impl<H: Host> Stage<H> {
         } else if self.spatial.worlds[sv.world]
             .colliders
             .as_ref()
-            .is_some_and(|c| c.ray_hit(eye, cam.forward(), t).is_some())
+            .is_some_and(|c| c.ray_hit(eye, aim, t).is_some())
         {
             return false;
         }
@@ -656,6 +682,35 @@ mod tests {
         })
         .unwrap();
         stage.stop().unwrap();
+    }
+
+    #[test]
+    fn use_can_reach_a_single_visible_door_beside_the_crosshair_without_widening_the_walk_trigger()
+    {
+        let eye = V::new(0., 450., 168.);
+        let c = Camera::from_yaw_pitch(eye, 0., 0., 1., 0.1, 1.6);
+        let d = Doorway {
+            entrance: [135., 0., 0.],
+            ..doorway()
+        };
+        assert!(d.hit(eye, c.forward().as_dvec3()).is_none());
+        assert!(d.hit(eye, -V::Y * 600.).is_none());
+        let (distance, target, aim) = Doorway::sole_target(c, [d].into_iter()).unwrap();
+        assert_eq!(target, d);
+        assert!((d.hit(eye, aim.as_dvec3()).unwrap() - distance).abs() < 0.001);
+        let other = Doorway {
+            entrance: [-135., 0., 0.],
+            ..d
+        };
+        assert!(Doorway::sole_target(c, [d, other].into_iter()).is_none());
+        for entrance in [[830., 0., 0.], [0., -1600., 0.], [0., 700., 0.]] {
+            assert!(Doorway::sole_target(c, [Doorway { entrance, ..d }].into_iter()).is_none());
+        }
+        let back = Doorway {
+            yaw: std::f32::consts::PI,
+            ..d
+        };
+        assert!(Doorway::sole_target(c, [back].into_iter()).is_none());
     }
 
     #[test]

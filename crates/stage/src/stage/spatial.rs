@@ -94,6 +94,8 @@ pub struct SpatialGovernor {
     pub kappa: f64,
     previous_tier: usize,
     pressure: i8,
+    trial_frames: u8,
+    retry_level: u8,
     clock_ratio: f64,
     usual_clock: clock::UsualClock,
     pending: Vec<PendingCost>,
@@ -113,6 +115,8 @@ impl SpatialGovernor {
             kappa: 1.0,
             previous_tier: 0,
             pressure: 0,
+            trial_frames: 0,
+            retry_level: 0,
             clock_ratio: 1.0,
             usual_clock: clock::UsualClock::default(),
             pending: Vec::new(),
@@ -261,6 +265,7 @@ impl SpatialGovernor {
                 + 0.2 * self.kappa * cost.correction * measured_ns / predicted)
                 .clamp(0.05, 20.0);
         }
+        let before = self.floor;
         if total_ns > 1.3 * self.target_ns {
             self.floor = (self.floor + 2).min(4);
             self.pressure = 0;
@@ -272,12 +277,32 @@ impl SpatialGovernor {
             }
         } else if total_ns < 0.9 * self.target_ns {
             self.pressure = self.pressure.min(0) - 1;
-            if self.pressure <= -12 {
+            let retries = if total_ns < 0.65 * self.target_ns {
+                0
+            } else {
+                self.retry_level
+            };
+            if self.pressure <= -(12i8 << retries) {
                 self.floor = self.floor.saturating_sub(1);
                 self.pressure = 0;
             }
         } else {
             self.pressure = self.pressure.min(0);
+        }
+        if self.floor < before {
+            self.trial_frames = 8;
+        } else if self.floor > before {
+            self.retry_level = if self.trial_frames > 0 {
+                (self.retry_level + 1).min(2)
+            } else {
+                0
+            };
+            self.trial_frames = 0;
+        } else if self.trial_frames > 0 {
+            self.trial_frames -= 1;
+            if self.trial_frames == 0 {
+                self.retry_level = 0;
+            }
         }
     }
 }
@@ -3513,6 +3538,35 @@ mod tests {
             assert_eq!(submit(0.95), floor);
             assert_eq!(submit(0.84), floor - 1);
         }
+    }
+
+    #[test]
+    fn a_failed_quality_recovery_backs_off_until_the_scene_gets_cheaper() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        let mut serial = 0;
+        let mut run = |n: u32, time: f64| {
+            for _ in 0..n {
+                serial += 1;
+                g.submitted(serial, g.target_ns);
+                g.observe(serial, g.target_ns * time);
+            }
+            g.floor
+        };
+        assert_eq!(run(4, 1.08), 2);
+        assert_eq!(run(12, 0.81), 1);
+        for delay in [24, 48, 48] {
+            assert_eq!(run(2, 1.05), 2);
+            assert_eq!(run(delay - 1, 0.81), 2);
+            assert_eq!(run(1, 0.81), 1);
+        }
+        assert_eq!(run(2, 1.05), 2);
+        assert_eq!(run(12, 0.56), 1);
+        assert_eq!(run(12, 0.81), 0);
+        assert_eq!(run(2, 1.05), 1);
+        assert_eq!(run(24, 0.81), 0);
+        assert_eq!(run(10, 0.91), 0);
+        assert_eq!(run(2, 1.05), 1);
+        assert_eq!(run(12, 0.81), 0);
     }
 
     #[test]

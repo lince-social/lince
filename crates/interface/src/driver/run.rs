@@ -2035,17 +2035,20 @@ impl Run<'_> {
         let (reply, rx) = mpsc::channel();
         self.send(StageCtl::World(WorldCtl::ProbePlacement { view: 0, reply }));
         let frame = rx.recv_timeout(self.timeout).map_err(|e| e.to_string())?;
+        let scale = frame.map_or(1., |(cam, ground)| {
+            let clearance = (cam.pos.z - ground).max(0.) as f32;
+            (1.6 * clearance / (88. * f32::from(rows))).clamp(0.05, 1.)
+        });
         find::ask(self.poster()?, move |w| {
             let mut items = Vec::with_capacity(count);
-            let size = if let Some((cam, ground)) = frame {
-                let clearance = (cam.pos.z - ground).max(0.) as f32;
-                let side = (1.6 * clearance / f32::from(rows)).clamp(16., 88.);
+            let natural = if frame.is_some() {
                 entry
                     .size
-                    .map(|s| s * side / entry.size[1].max(entry.size[0]).max(1.))
+                    .map(|s| s * 88. / entry.size[1].max(entry.size[0]).max(1.))
             } else {
                 entry.size
             };
+            let size = natural.map(|s| s * scale);
             for row in 0..rows {
                 for col in 0..cols {
                     let mut item = crate::store::native_item(entry);
@@ -2063,7 +2066,7 @@ impl Run<'_> {
                             + cam.down().as_dvec3() * y;
                         delta.z += cam.pos.z - ground;
                         item.placement.orientation = Some(cam.orient.to_array());
-                        item.placement.natural = size;
+                        item.placement.natural = natural;
                         delta.to_array()
                     } else {
                         [x, y, 0.]
@@ -2093,19 +2096,32 @@ impl Run<'_> {
                     .map(|&n| w.rows.item[n as usize])
                     .filter(|id| mounted.contains(id))
                     .collect();
-                (interactive.len() == count)
-                    .then_some(interactive.len())
-                    .ok_or_else(|| {
-                        format!(
-                            "{} of {count} grid items mounted, {} with live controls",
-                            mounted.len(),
-                            interactive.len()
-                        )
-                    })
+                if interactive.len() == count {
+                    Ok(interactive.into_iter().collect::<Vec<_>>())
+                } else {
+                    Err(format!(
+                        "{} of {count} grid items mounted, {} with live controls",
+                        mounted.len(),
+                        interactive.len()
+                    ))
+                }
             })?
         })?;
+        let live = controls.len();
+        if scale < 1. {
+            let (reply, rx) = mpsc::channel();
+            self.send(StageCtl::World(WorldCtl::ProbeGridScale {
+                view: 0,
+                items: controls,
+                scale,
+                reply,
+            }));
+            if !rx.recv_timeout(self.timeout).map_err(|e| e.to_string())? {
+                return Err("The grid moved to another workspace before scaling".into());
+            }
+        }
         Ok(Some(
-            json!({"kind": entry.kind, "columns": cols, "rows": rows, "live": controls}),
+            json!({"kind": entry.kind, "columns": cols, "rows": rows, "live": live, "scale": scale}),
         ))
     }
 

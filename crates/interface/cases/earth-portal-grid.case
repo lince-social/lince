@@ -1,0 +1,45 @@
+case earth_portal_grid
+tags workspace scale stress
+output 1920x1200
+timeout 295
+patience 40
+data "earth-portal-grid"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Earth.sandbox"
+wait for button "Add Earth to my workspaces"
+click button "Add Earth to my workspaces"
+edit off
+click button "Earth settings"
+wait for label "Spatial position" value "32 / 32*Stonehenge*Walk*"
+wait for button "Enter Square  ·  F"
+settle 1.5
+click button "Portals"
+click button "Porto Alegre"
+click button "Save"
+wait for button "Enter Porto Alegre  ·  F"
+sleep 2.5
+snapshot "earth-to-earth"
+hover button "Show controls"
+wait for button "Walk"
+hover button "Walk"
+settle 0.35
+snapshot "before"
+stress grid "Time Castle" 20 15
+settle 0.65
+snapshot "grid"
+stress instances 3000
+settle 0.6
+snapshot "populated"
+press D
+sample 0.4
+release D
+snapshot "pan"
+press A
+sample 0.4
+release A
+settle 0.8
+snapshot "return"

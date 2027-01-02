@@ -47,6 +47,12 @@ pub enum WorldCtl {
         view: u32,
         reply: mpsc::Sender<Option<(Camera, f64)>>,
     },
+    ProbeGridScale {
+        view: u32,
+        items: Vec<lince_wire::ItemId>,
+        scale: f32,
+        reply: mpsc::Sender<bool>,
+    },
     Camera {
         view: u32,
         reset: bool,
@@ -927,6 +933,34 @@ impl<H: Host> Stage<H> {
             }
             WorldCtl::ProbePopulation { view, count, reply } => {
                 let _ = reply.send(self.probe_population(view, count));
+            }
+            WorldCtl::ProbeGridScale {
+                view,
+                items,
+                scale,
+                reply,
+            } => {
+                let workspace = self.shell.views.get(view as usize).map(|v| v.workspace);
+                let rows = items
+                    .iter()
+                    .map(|&item| {
+                        self.item_row(item).filter(|&row| {
+                            Some(self.shell.placements.workspace[row as usize]) == workspace
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>();
+                let applied = if let Some(rows) = rows
+                    && (0.05..=1.).contains(&scale)
+                    && self.is_spatial(view)
+                {
+                    for row in rows {
+                        self.set_area_scale(row, scale);
+                    }
+                    true
+                } else {
+                    false
+                };
+                let _ = reply.send(applied);
             }
             WorldCtl::ProbePlacement { view, reply } => {
                 let frame = self.spatial_camera(view).and_then(|cam| {

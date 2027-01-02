@@ -354,6 +354,7 @@
   function captureDraft() {
     return structuredClone({
       recipe: snapshot(),
+      canvas: paper.bounds(),
       eyeColor,
       moves: [...motion.changes],
       source: settings.source,
@@ -400,6 +401,7 @@
   }
   function restoreDraft(draft) {
     const { recipe, scheme } = draft
+    paper.restore(draft.canvas)
     picker.value = eyeColor = draft.eyeColor
     presetId = draft.presetId
     showSaveAction()

@@ -1,0 +1,248 @@
+.onCanvas #liveStage,
+.onCanvas #studio .irisPlayback,
+.onCanvas #irisTiming,
+.onCanvas #panel .liveControls,
+.onCanvas #applyPattern,
+.onCanvas #storePattern,
+.onCanvas #patternLibrary {
+  display: none;
+}
+#canvasStage:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 14px;
+  width: 100%;
+  max-width: 1680px;
+  margin: 14px auto 0;
+  container-type: inline-size;
+}
+.irisStudio #canvasStage:not([hidden]) {
+  padding-bottom: 14px;
+}
+#canvasStage :is(.canvasTools, .canvasBottom, .canvasDimensions, .canvasPosition, label) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#canvasStage :is(.canvasTools, .canvasBottom) {
+  gap: 16px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+#canvasStage input {
+  appearance: textfield;
+  width: 62px;
+  height: var(--button, 32px);
+  padding: 0 7px;
+  text-align: right;
+  font: 13px var(--mono);
+  border: 1px solid var(--TableGrid);
+  background: var(--fill-panel, var(--highlight));
+  border-radius: var(--radius);
+  color: var(--Ink);
+}
+#canvasStage input::-webkit-inner-spin-button {
+  appearance: none;
+}
+#canvasStage :is(button, .select) {
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 13px;
+  min-height: var(--button, 32px);
+  height: var(--button, 32px);
+  font-weight: 500;
+}
+#canvasStage :is(#canvasCenter, #swapSize) {
+  padding: 0;
+  width: var(--button, 32px);
+}
+#canvasStage #canvasSeed {
+  width: 86px;
+  text-align: center;
+}
+#canvasStage svg {
+  width: 16px;
+  height: 16px;
+}
+#canvasStage #canvasSizes {
+  border: 1px solid var(--TableGrid);
+  color: var(--Ink);
+}
+#canvasStage #canvasSizes svg {
+  width: 12px;
+}
+#canvasStage #saveCanvas {
+  margin-left: auto;
+  padding: 0 12px;
+}
+.irisStudio #canvasStage #saveCanvas {
+  color: var(--Ink);
+  border-color: var(--press-edge);
+  background: var(--press);
+}
+.irisStudio #canvasStage #saveCanvas:hover {
+  background: color-mix(in srgb, var(--Accent) 27%, var(--Surface));
+}
+.canvasHint {
+  margin-left: auto;
+}
+@container (width < 800px) {
+  .canvasHint {
+    display: none;
+  }
+}
+#canvasStatus {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+#canvasSpace {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  background-color: color-mix(in srgb, var(--Ink) 2%, var(--Surface));
+  background-image: radial-gradient(var(--line) 0.75px, transparent 1px);
+  background-size: 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+#canvasEdges {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  outline: 1px solid var(--line);
+  box-shadow: 0 2px 8px #0002;
+}
+#extendedArt {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#extendedArt:focus-visible {
+  outline: 1px solid var(--Accent);
+}
+#canvasEdges i {
+  position: absolute;
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+#canvasEdges i::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: white;
+  box-shadow: 0 0 0 1px #0006, 0 1px 3px #0003;
+}
+#canvasEdges i:hover::after {
+  background: var(--Accent);
+}
+#canvasEdges [data-edge*="n"] { top: 0; }
+#canvasEdges [data-edge*="s"] { top: 100%; }
+#canvasEdges [data-edge*="e"] { left: 100%; }
+#canvasEdges [data-edge*="w"] { left: 0; }
+#canvasEdges :is([data-edge="n"], [data-edge="s"])::after {
+  width: 24px;
+  height: 5px;
+}
+#canvasEdges :is([data-edge="w"], [data-edge="e"])::after {
+  width: 5px;
+  height: 24px;
+}
+@container (width < 490px) {
+  #canvasStage :is(.canvasTools, .canvasBottom, .canvasPosition, .canvasDimensions) {
+    gap: 6px;
+  }
+  #canvasStage label {
+    gap: 4px;
+  }
+  #canvasStage :is(#saveCanvas span, #canvasStatus, #canvasSizes span) {
+    display: none;
+  }
+  #canvasStage #saveCanvas {
+    padding: 0 9px;
+  }
+  #canvasStage #saveCanvas[aria-busy] svg {
+    display: none;
+  }
+  #canvasStage #saveCanvas[aria-busy] span {
+    display: inline;
+  }
+  #canvasStage input {
+    width: 53px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  #canvasStage #canvasSeed {
+    width: 72px;
+  }
+  #canvasStage .canvasPosition {
+    margin-left: auto;
+  }
+}
+@media (max-width: 1120px) {
+  .irisStudio #studio #views button {
+    padding-inline: 6px;
+  }
+  .irisStudio #studio #views button svg {
+    display: none;
+  }
+}
+@media (max-width: 980px) and (min-width: 761px), (max-width: 606px) {
+  #studio .historyHead .memory,
+  .irisStudio #studio #pauseLive span,
+  #studio #views button svg {
+    display: none;
+  }
+  .irisStudio #studio #views button,
+  .irisStudio #studio .irisModes button {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .irisStudio #studio .irisPlayback {
+    gap: 3px;
+  }
+  .irisStudio #studio #pauseLive {
+    min-width: var(--button);
+    padding: 0;
+  }
+}
+@media (max-width: 760px) {
+  .onCanvas #studio.isLive #panel,
+  .irisStudio.onCanvas #studio.isLive #panel {
+    height: 37%;
+    max-height: 37%;
+  }
+  #canvasStage:not([hidden]) {
+    margin-top: 8px;
+    gap: 8px;
+  }
+}
+@media (max-width: 540px) {
+  .irisStudio #studio #views button {
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+    width: var(--button);
+  }
+  .irisStudio #studio #views button svg {
+    display: block;
+  }
+  #photo .line #extendPhoto {
+    font-size: 0;
+    gap: 0;
+    width: 30px;
+    padding: 0;
+  }
+}

@@ -26,6 +26,17 @@ The [standalone generator](icon-iridescent-demo.html) and the [Xeno demo](xeno-d
 - [ ] Mark a position ready when every participating photo has its full-resolution result. Show the nearest ready preview while waiting for the exact value. On release keep the selected result, including one already rendering, and free the temporary cache. Escape or pointer cancellation restores the original photo.
 - [ ] Compare stationary and moving holds at equal resolution. Check identical submission order, render count, cache fill time, input responsiveness, release during a batch, repeated drags and cancellation in both the editor and gallery.
 
+## Expand one seed on a canvas
+
+- [ ] Add a Canvas view to the generator and an action on a selected generation. Carry its seed, fractional drift, colors, weights, locks and ranges into the view. Pause motion while composing and resume the previous playback state on return. Keep the existing square, avatar and lynx views independent of canvas dimensions.
+- [ ] Start at 1024 × 1024 centered on the seed. Accept each dimension from 1 to 8192 pixels, offer common square, portrait, landscape, ultrawide and 4K sizes, and swap width and height. Center typed size changes on the current position.
+- [ ] Drag any edge or corner to resize while holding the opposite edge or corner fixed. Drag the image to pan, edit integer X and Y center offsets from −8192 through 8192, and provide a recenter action. Arrow keys move one pixel. Shift and an arrow move by a full width or height. Escape cancels a drag. Record each gesture once in Xeno’s edit history.
+- [ ] Keep a single continuous pattern at a fixed scale of 1024 pixels per original square. Sample pixel centers in absolute coordinates. For each axis, subtract half the span rounded down from its center to find the first pixel. Keep all overlapping pixels identical as the canvas expands, shrinks or moves, including odd dimensions and negative offsets.
+- [ ] Continue depth and lighting smoothly through the old square boundary. Use the same seed to vary the placement of light and pigment farther out so the pattern remains visible. Keep waves continuous across every region. Never stretch the original, repeat a square, or randomize each tile separately.
+- [ ] Keep the seed, palette, randomization and slider controls available. Use rectangular previews and include the region and resolution in cache keys. Maintain the fixed slider queue. Fit previews to the available space, reduce work during a drag, then refine on release.
+- [ ] Export a PNG at the exact requested dimensions. Freeze the recipe and bounds when export starts, render in tiles of up to 1024 × 1024, and show progress with cancellation. Keep the seed, dimensions and position in the file name.
+- [ ] Check both CPU and GPU paths. Compare four adjoining PNGs and an overlapping crop against one full render pixel for pixel. Cover non-square regions, partial tiles, off-center positions, undo and redo, slider holds, cancellation and switching back to the square editor.
+
 ## Checks before marking these complete
 
 - [ ] Compare the native CPU and GPU renderers against the approved demo with the same seeds, colors, weights and fractional drift. Check neutral, random and strong Brushwork on the square, circular avatar and lynx coat.

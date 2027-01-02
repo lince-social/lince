@@ -2362,6 +2362,7 @@
         }
       }
     </style>
+    <link rel="stylesheet" href="iridescence-canvas.css" />
   </head>
   <body>
     <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -2377,6 +2378,9 @@
       <symbol id="themeIcon" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="9" />
         <path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z" />
+      </symbol>
+      <symbol id="canvasIcon" viewBox="0 0 24 24">
+        <path d="M9 3H3v6m0-6 7 7m5-7h6v6m0-6-7 7M3 15v6h6m-6 0 7-7m11 1v6h-6m6 0-7-7"/>
       </symbol>
       <symbol id="pencil" viewBox="0 0 24 24">
         <path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1ZM14 6l4 4" />
@@ -2680,12 +2684,66 @@
             >
               <svg><use href="#liveIcon" /></svg>Live
             </button>
+            <button id="canvasView" aria-pressed="false" aria-controls="canvasStage" title="Extend this pattern">
+              <svg><use href="#canvasIcon" /></svg>Canvas
+            </button>
           </h1>
           <span class="memory" title="Clears on reload">
             <span id="backend">Starting</span>
             <svg><use href="#clock" /></svg><span class="reloadLabel">Clears on reload</span>
           </span>
         </div>
+        <section id="canvasStage" aria-label="Expandable pattern" hidden>
+          <div class="canvasTools">
+            <div class="canvasDimensions">
+              <label>W<input id="canvasWidth" aria-label="Canvas width in pixels" type="number" min="1" max="8192" value="1024" /></label>
+              <button id="swapSize" title="Swap width and height" aria-label="Swap width and height">
+                <svg viewBox="0 0 24 24"><path d="M4 8h16l-4-4M20 16H4l4 4"/></svg>
+              </button>
+              <label>H<input id="canvasHeight" aria-label="Canvas height in pixels" type="number" min="1" max="8192" value="1024" /></label>
+              <span>px</span>
+            </div>
+            <label class="select" id="canvasSizes">
+              <span>Sizes</span><svg><use href="#down" /></svg>
+              <select id="canvasPreset" aria-label="Canvas sizes">
+                <option value="" disabled selected>Canvas sizes</option>
+                <option value="1024x1024">Square · 1024 × 1024</option>
+                <option value="1920x1080">Landscape · 1920 × 1080</option>
+                <option value="1080x1920">Portrait · 1080 × 1920</option>
+                <option value="2048x2048">Square · 2048 × 2048</option>
+                <option value="3440x1440">Ultrawide · 3440 × 1440</option>
+                <option value="3840x2160">4K · 3840 × 2160</option>
+              </select>
+            </label>
+            <button id="saveCanvas" class="control primary" title="Save canvas at full resolution" aria-label="Save canvas as PNG">
+              <svg><use href="#saveIcon" /></svg><span>Save PNG</span>
+            </button>
+          </div>
+          <div id="canvasSpace">
+            <div id="canvasEdges">
+              <canvas
+                id="extendedArt"
+                width="1"
+                height="1"
+                tabindex="0"
+                title="Drag to pan · Drag edges to resize · Shift + arrow to move one canvas"
+                aria-label="Pattern. Drag to pan, or use the arrow keys. Shift and an arrow move one canvas."
+              ></canvas>
+            </div>
+          </div>
+          <div class="canvasBottom">
+            <label>Seed<input id="canvasSeed" aria-label="Canvas seed in hexadecimal" maxlength="8" spellcheck="false" autocomplete="off" /></label>
+            <div class="canvasPosition">
+              <label>X<input id="canvasX" aria-label="Horizontal center offset" type="number" min="-8192" max="8192" value="0"/></label>
+              <label>Y<input id="canvasY" aria-label="Vertical center offset" type="number" min="-8192" max="8192" value="0"/></label>
+              <button id="canvasCenter" title="Center on seed" aria-label="Center on seed">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+              </button>
+            </div>
+            <span class="canvasHint">Drag to pan · Shift + arrows to move one canvas</span>
+            <output id="canvasStatus"></output>
+          </div>
+        </section>
         <div id="batches"></div>
         <section id="liveStage" aria-label="Live photo" hidden>
           <div id="liveArt">
@@ -2728,6 +2786,8 @@
         <div class="row">
           <button class="textButton" id="watchPhoto" title="Open this photo in Live mode, paused for editing">
             <svg><use href="#liveIcon" /></svg>Live</button
+          ><button class="textButton" id="extendPhoto" title="Extend this photo on the canvas">
+            <svg><use href="#canvasIcon"/></svg>Canvas</button
           ><button class="icon" id="closePhoto" aria-label="Close photo">
             <svg><use href="#close" /></svg>
           </button>
@@ -2894,6 +2954,7 @@
     </dialog>
     <div id="toast" role="status"></div>
     <script src="pattern-motion.js"></script>
+    <script src="iridescence-canvas.js"></script>
     <script id="portraitShader" type="text/wgsl">
       struct Dye {
         r: f32, g: f32, b: f32,
@@ -2908,6 +2969,7 @@
 
       struct Scene {
         size: f32, noiseSeed: u32, dyeCount: u32,
+        left: f32, top: f32, stepX: f32, stepY: f32,
         mirror: f32,
         shear: f32,
         calm: f32,
@@ -2994,8 +3056,10 @@
       @fragment fn portrait(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         let size = scenes[0].size;
         let tile = u32(pos.x / size);
-        let u = 2.0 * (pos.x - f32(tile) * size) / size - 1.0;
-        let v = 2.0 * pos.y / size - 1.0;
+        let col = pos.x - f32(tile) * size;
+        let extended = scenes[tile].stepX > 0;
+        let u = select(2.0 * col / size - 1.0, (scenes[tile].left + col * scenes[tile].stepX) / 512, extended);
+        let v = select(2.0 * pos.y / size - 1.0, (scenes[tile].top + pos.y * scenes[tile].stepY) / 512, extended);
         noiseBase = tile * 65536u;
         let mirror = scenes[tile].mirror;
         let shear = scenes[tile].shear;
@@ -3026,7 +3090,11 @@
         let dyeCount = scenes[tile].dyeCount;
         var pigment: array<f32, MAX_COLORS>;
         var weights: array<f32, WAVE_COUNT>;
-        let z = sqrt((1 - u * u) * (1 - v * v));
+        var cover = 1.0 - vec2f(u * u, v * v);
+        if (extended) {
+          cover = max(cover, vec2f(0.25)) / max(vec2f(1), 2.0 - 4.0 * cover);
+        }
+        let z = sqrt(cover.x * cover.y);
         let depth = 1.11 - 0.2 * z;
         var axis = (u * ct + v * st) * depth;
         var transverse = (v * ct - u * st) * depth;
@@ -3055,12 +3123,22 @@
           axis += amount * (0.5 * tanh(24 * snapX) - snapX);
           transverse += amount * (0.5 * tanh(24 * snapY) - snapY);
         }
-        let gx = axis +
+        let worldX = axis +
           mirror * (sqrt(axis * axis + 0.00064) - 0.32 - axis) +
           0.37 * shear * sin(3.6 * transverse + phase);
-        let gy = transverse + 0.34 * shear * axis;
-        let wind = calm * cloud(1.78 * gx + 21, 1.78 * gy);
-        let tide = calm * cloud(1.78 * gx, 1.78 * gy + 52);
+        let worldY = transverse + 0.34 * shear * axis;
+        let wind = calm * cloud(1.78 * worldX + 21, 1.78 * worldY);
+        let tide = calm * cloud(1.78 * worldX, 1.78 * worldY + 52);
+        var gx = worldX;
+        var gy = worldY;
+        if (extended && u * u + v * v > 2) {
+          let reach = sqrt(u * u + v * v) - 1.41421356;
+          let drift = reach * reach / (1.6 + reach * reach);
+          let a = 0.39 * worldX - 0.22 * worldY;
+          let b = 0.22 * worldX + 0.39 * worldY;
+          gx += drift * (1.38 * noise(a + 33.1, b) + 0.42 * noise(2.1 * b, 2.1 * a + 1.2) - gx);
+          gy += drift * (1.38 * noise(a, b - 11.4) + 0.42 * noise(2.1 * b - 19.2, 2.1 * a) - gy);
+        }
         var sum = 0.0;
         var biasX = 0.0;
         var biasY = 0.0;
@@ -3076,8 +3154,8 @@
         }
         biasX /= sum;
         biasY /= sum;
-        let x = gx + 0.061 * wind + 0.12 * biasX;
-        let y = gy + 0.061 * tide + 0.12 * biasY;
+        let x = worldX + 0.061 * wind + 0.12 * biasX;
+        let y = worldY + 0.061 * tide + 0.12 * biasY;
         var h = 0.0;
         var slopeX = 0.0;
         var slopeY = 0.0;
@@ -3806,7 +3884,14 @@
         const pigment = new Float64Array(dyes.length);
         const swatches = dyes.map((_, i) => field["pigment" + (i + 1)]);
         function sample(u, v, output, k) {
-          const z = sqrt((1 - u * u) * (1 - v * v));
+          const coverX = 1 - u * u;
+          const coverY = 1 - v * v;
+          const z = data.viewport
+            ? sqrt(
+                (max(0.25, coverX) / max(1, 2 - 4 * coverX)) *
+                  (max(0.25, coverY) / max(1, 2 - 4 * coverY)),
+              )
+            : sqrt(coverX * coverY);
           const depth = 1.11 - 0.2 * z;
           let axis = (u * ct + v * st) * depth;
           let transverse = (v * ct - u * st) * depth;
@@ -3835,13 +3920,23 @@
             axis += amount * (0.5 * tanh(24 * snapX) - snapX);
             transverse += amount * (0.5 * tanh(24 * snapY) - snapY);
           }
-          const gx =
+          const worldX =
             axis +
             mirror * (sqrt(axis * axis + 0.00064) - 0.32 - axis) +
             0.37 * shear * sin(3.6 * transverse + phase);
-          const gy = transverse + 0.34 * shear * axis;
-          const wind = calm * cloud(1.78 * gx + 21, 1.78 * gy),
-            tide = calm * cloud(1.78 * gx, 1.78 * gy + 52);
+          const worldY = transverse + 0.34 * shear * axis;
+          const wind = calm * cloud(1.78 * worldX + 21, 1.78 * worldY);
+          const tide = calm * cloud(1.78 * worldX, 1.78 * worldY + 52);
+          let gx = worldX;
+          let gy = worldY;
+          if (data.viewport && u * u + v * v > 2) {
+            const reach = sqrt(u * u + v * v) - 1.41421356;
+            const drift = (reach * reach) / (1.6 + reach * reach);
+            const a = 0.39 * worldX - 0.22 * worldY;
+            const b = 0.22 * worldX + 0.39 * worldY;
+            gx += drift * (1.38 * noise(a + 33.1, b) + 0.42 * noise(2.1 * b, 2.1 * a + 1.2) - gx);
+            gy += drift * (1.38 * noise(a, b - 11.4) + 0.42 * noise(2.1 * b - 19.2, 2.1 * a) - gy);
+          }
           let sum = 0,
             biasX = 0,
             biasY = 0;
@@ -3857,8 +3952,8 @@
           }
           biasX /= sum;
           biasY /= sum;
-          const x = gx + 0.061 * wind + 0.12 * biasX,
-            y = gy + 0.061 * tide + 0.12 * biasY;
+          const x = worldX + 0.061 * wind + 0.12 * biasX,
+            y = worldY + 0.061 * tide + 0.12 * biasY;
           let h = 0,
             slopeX = 0,
             slopeY = 0,
@@ -4169,8 +4264,7 @@
               2.6 * polarFilter * dye.polar +
               1.7 * thermal * (dye.r - dye.b) +
               (veinX * dye.dx + veinY * dye.dy);
-            const mass =
-              pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh((balance + pigmentLift) / 12));
+            const mass = pow(pigment[j], 0.6 * mixing) * exp(mixing * 12 * tanh((balance + pigmentLift) / 12));
             pigment[j] = mass;
             total += mass;
             r += dye.r * mass;
@@ -4353,13 +4447,15 @@
         }
         return { sample, probe };
       }
-      function renderPortrait(data, start = 0, end = data.size, shade = material(data).sample) {
-        const size = data.size;
+      function renderPortrait(data, start = 0, end = data.viewport?.rows ?? data.size, shade = material(data).sample) {
+        const { size, viewport } = data;
         const pixels = new Uint8ClampedArray(size * (end - start) * 4);
+        const dx = viewport && viewport.width / size;
+        const dy = viewport && viewport.height / viewport.rows;
         for (let j = start; j < end; j++) {
-          const v = (2 * j + 1) / size - 1;
+          const v = viewport ? (viewport.top + (j + 0.5) * dy) / 512 : (2 * j + 1) / size - 1;
           for (let i = 0; i < size; i++) {
-            const u = (2 * i + 1) / size - 1;
+            const u = viewport ? (viewport.left + (i + 0.5) * dx) / 512 : (2 * i + 1) / size - 1;
             const index = ((j - start) * size + i) * 4;
             shade(u, v, pixels, index);
             pixels[index + 3] = 255;
@@ -5079,7 +5175,7 @@
       const batchWidth = 5;
       const sweepWidth = 16;
       const sweepDepth = 3;
-      const sceneStride = 30 + waveBands.length * 9 + maxColors * 9;
+      const sceneStride = 34 + waveBands.length * 9 + maxColors * 9;
       const previewSize = 112;
       const thumbnailSize = 288;
       function retainFrame(image) {
@@ -5148,6 +5244,14 @@
           floats[offset++] = data.size;
           bits[offset++] = random.state();
           bits[offset++] = dyes.length;
+          const view = data.viewport;
+          if (view) {
+            floats[offset] = view.left;
+            floats[offset + 1] = view.top;
+            floats[offset + 2] = view.width / data.size;
+            floats[offset + 3] = view.height / view.rows;
+          }
+          offset += 4;
           const values = Object.values(constants);
           floats.set(values, offset);
           offset += values.length;
@@ -5228,8 +5332,9 @@
           async function draw(group) {
             const size = group[0].data.size;
             const width = group.length * size;
+            const height = renderHeight(group[0]);
             if (surface.width !== width) surface.width = width;
-            if (surface.height !== size) surface.height = size;
+            if (surface.height !== height) surface.height = height;
             device.queue.writeBuffer(scenes, 0, packScenes(group));
             const encoder = device.createCommandEncoder();
             const seeds = group.map((job) => job.data.seed).join(",");
@@ -5256,15 +5361,15 @@
             pass.setBindGroup(0, renderGroup);
             pass.draw(3);
             pass.end();
-            if (group[0].sweep) return readSweep(encoder, texture, group, size);
+            if (group[0].sweep) return readSweep(encoder, texture, group, size, height);
             device.queue.submit([encoder.finish()]);
             const bitmap = surface.transferToImageBitmap();
             await device.queue.onSubmittedWorkDone();
             return bitmap;
           }
-          async function readSweep(encoder, texture, group, size) {
+          async function readSweep(encoder, texture, group, size, height) {
             const bytesPerRow = Math.ceil(size / 64) * 256;
-            const stride = bytesPerRow * size;
+            const stride = bytesPerRow * height;
             const buffer = device.createBuffer({
               size: stride * group.length,
               usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
@@ -5274,7 +5379,7 @@
                 encoder.copyTextureToBuffer(
                   { texture, origin: [i * size, 0] },
                   { buffer, bytesPerRow, offset: i * stride },
-                  [size, size],
+                  [size, height],
                 );
               }
               device.queue.submit([encoder.finish()]);
@@ -5283,8 +5388,8 @@
               return group.map((_, i) => {
                 const offset = i * stride;
                 if (bytesPerRow === size * 4) return bytes.slice(offset, offset + stride);
-                const pixels = new Uint8ClampedArray(size * size * 4);
-                for (let y = 0; y < size; y++) {
+                const pixels = new Uint8ClampedArray(size * height * 4);
+                for (let y = 0; y < height; y++) {
                   const start = offset + y * bytesPerRow;
                   pixels.set(bytes.subarray(start, start + size * 4), y * size * 4);
                 }
@@ -5294,9 +5399,9 @@
               buffer.destroy();
             }
           }
-          function capacity(size) {
+          function capacity(size, height = size) {
             const across = Math.floor(device.limits.maxTextureDimension2D / size);
-            const budget = Math.floor((1536 * 1024) / (size * size));
+            const budget = Math.floor((1536 * 1024) / (size * height));
             return Math.max(1, Math.min(sweepWidth, across, budget));
           }
           return { device, draw, capacity, name: adapter.info?.vendor || "Hardware adapter" };
@@ -5383,13 +5488,14 @@
       function paint(canvas, image, key, duration = 0) {
         const preview = canvas === $("liveCanvas");
         if (preview) blendPattern(canvas, duration);
-        const { size, sheet, pixels, x } = image;
-        if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
+        const { size, height = size, sheet, pixels, x } = image;
+        if (canvas.width !== size) canvas.width = size;
+        if (canvas.height !== height) canvas.height = height;
         const context = canvas.getContext("2d");
         if (sheet) {
           context.globalCompositeOperation = "copy";
-          context.drawImage(sheet.bitmap, x, 0, size, size, 0, 0, size, size);
-        } else context.putImageData(new ImageData(pixels, size, size), 0, 0);
+          context.drawImage(sheet.bitmap, x, 0, size, height, 0, 0, size, height);
+        } else context.putImageData(new ImageData(pixels, size, height), 0, 0);
         canvas.dataset.ready = key;
         if (preview && xenoMode)
           canvas.dispatchEvent(new CustomEvent("patternPaint", { detail: { duration, pixels } }));
@@ -5410,7 +5516,11 @@
         }
         return false;
       }
+      function renderHeight(job) {
+        return job.data.viewport?.rows ?? job.data.size;
+      }
       function finish(job, image) {
+        image.height = renderHeight(job);
         if (jobs.get(job.key) !== job) return releaseFrame(image);
         jobs.delete(job.key);
         if (job.sweep) {
@@ -5462,14 +5572,15 @@
       function runCPU(slot, job) {
         const { key, data } = job;
         const size = data.size;
+        const height = renderHeight(job);
         const start = job.next;
         const rows =
           job.frame && (!job.owner || size >= 128)
-            ? Math.ceil(size / (2 * pool.length))
-            : size < 256
-              ? size
+            ? Math.ceil(height / (2 * pool.length))
+            : size * height < 65536
+              ? height
               : Math.max(1, Math.floor(24576 / size));
-        const end = Math.min(size, start + rows);
+        const end = Math.min(height, start + rows);
         job.next = end;
         slot.active = true;
         busy++;
@@ -5477,12 +5588,12 @@
           slot.active = false;
           busy--;
           if (jobs.get(key) === job) {
-            if (start === 0 && end === size) finish(job, { size, pixels });
+            if (start === 0 && end === height) finish(job, { size, pixels });
             else {
-              job.pixels ??= new Uint8ClampedArray(size * size * 4);
+              job.pixels ??= new Uint8ClampedArray(size * height * 4);
               job.pixels.set(pixels, start * size * 4);
               job.completed += end - start;
-              if (job.completed === size) finish(job, { size, pixels: job.pixels });
+              if (job.completed === height) finish(job, { size, pixels: job.pixels });
             }
           }
           processJobs();
@@ -5526,14 +5637,14 @@
           for (const [key, job] of jobs) {
             if (gpu && job.submitted) continue;
             if (!live(job)) jobs.delete(key);
-            else if (job.next < job.data.size) runnable.push(job);
+            else if (job.next < renderHeight(job)) runnable.push(job);
           }
           if (!runnable.length) return;
           runnable.sort((a, b) => b.priority - a.priority);
           if (gpu) {
             const first = runnable[0];
             if (first.sweep) {
-              const width = gpu.capacity(first.data.size);
+              const width = gpu.capacity(first.data.size, renderHeight(first));
               const sweep = runnable.filter((job) => job.sweep === first.sweep);
               for (let i = 0; i < sweep.length && busy < sweepDepth; i += width)
                 runGPU(sweep.slice(i, i + width));
@@ -5546,7 +5657,11 @@
               }
             } else {
               const group = runnable.filter(
-                (job) => !job.stream && job.data.size === first.data.size && job.priority === first.priority,
+                (job) =>
+                  !job.stream &&
+                  job.data.size === first.data.size &&
+                  renderHeight(job) === renderHeight(first) &&
+                  job.priority === first.priority,
               );
               runGPU(group.slice(0, batchWidth));
             }
@@ -5555,7 +5670,7 @@
               if (slot.active) continue;
               const job =
                 runnable.find((entry) => entry.next === 0 && entry.priority === runnable[0].priority) ||
-                runnable.find((entry) => entry.next < entry.data.size);
+                runnable.find((entry) => entry.next < renderHeight(entry));
               if (!job) break;
               runCPU(slot, job);
             }
@@ -5573,7 +5688,8 @@
           this.id = id;
           this.pointer = event.pointerId;
           this.key = event.key;
-          this.size = motion ? liveSize(1024) : thumbnailSize;
+          this.viewport = paper.viewport();
+          this.size = this.viewport?.columns ?? (motion ? liveSize(1024) : thumbnailSize);
           const params = parametersOf(settings);
           const [low, high] = rangeFor(id);
           this.low = low;
@@ -5650,11 +5766,11 @@
           let source = this.sources.find((item) => item.id === id);
           if (!source) {
             const fixed = requiredColors(this.id) > colors.length;
-            source = { id, seed, drift, colors, fixed, frames: new Map() };
+            source = { id, seed, drift, colors, fixed, viewport: this.viewport, frames: new Map() };
             this.sources.push(source);
             this.cursor = 0;
             if (this.readyCount) for (const row of this.rows) this.markReady(row);
-            const key = imageId({ seed, drift, params: this.original.params }, colors) + ":" + this.size;
+            const key = imageId(source, colors, JSON.stringify(this.original.params)) + ":" + this.size;
             if (canvas.dataset.ready === key && canvas.width === this.size) {
               const cached = cacheFor(this.size).get(key);
               const image = cached ? retainFrame(cached) : this.snapshot(canvas);
@@ -5667,18 +5783,19 @@
         }
         snapshot(canvas) {
           const size = this.size;
+          const height = this.viewport?.rows ?? size;
           if (gpu) {
-            const copy = new OffscreenCanvas(size, size);
+            const copy = new OffscreenCanvas(size, height);
             copy.getContext("2d").drawImage(canvas, 0, 0);
-            return { size, x: 0, sheet: { bitmap: copy.transferToImageBitmap(), references: 1 } };
+            return { size, height, x: 0, sheet: { bitmap: copy.transferToImageBitmap(), references: 1 } };
           }
-          return { size, pixels: canvas.getContext("2d").getImageData(0, 0, size, size).data };
+          return { size, height, pixels: canvas.getContext("2d").getImageData(0, 0, size, height).data };
         }
         hide(index) {
           this.photos.delete(index);
         }
         fill() {
-          const limit = gpu ? gpu.capacity(this.size) * sweepDepth : Math.max(1, pool.length * 2);
+          const limit = gpu ? gpu.capacity(this.size, this.viewport?.rows) * sweepDepth : Math.max(1, pool.length * 2);
           while (this.cursor < this.order.length && this.outstanding < limit) {
             const row = this.order[this.cursor];
             if (row.next === this.sources.length) {
@@ -5699,7 +5816,7 @@
             if (!job) {
               job = {
                 key,
-                data: { seed, colors, drift, params: row.params, size: this.size },
+                data: { seed, colors, drift, params: row.params, size: this.size, viewport: this.viewport },
                 targets: new Map(),
                 next: 0,
                 completed: 0,
@@ -5760,7 +5877,8 @@
       }
 
       function imageId(p, colors, params = JSON.stringify(p.params)) {
-        return [p.seed, p.drift ?? 0, params, ...colors].join(":");
+        const key = [p.seed, p.drift ?? 0, params, ...colors].join(":");
+        return p.viewport ? key + ":" + JSON.stringify(p.viewport) : key;
       }
       const foreground = 1e8;
       function request(
@@ -5805,7 +5923,7 @@
             jobs.set(key, {
               key,
               priority: rank,
-              data: { seed: p.seed, drift: p.drift, params: { ...p.params }, colors, size: resolution },
+              data: { seed: p.seed, drift: p.drift, params: { ...p.params }, colors, size: resolution, viewport: p.viewport },
               targets: new Map(),
               next: 0,
               completed: 0,
@@ -6001,6 +6119,7 @@
         if (!motion) return;
         stopFrame();
         if (pending || document.hidden || $("studio").hidden || $("person").open) return;
+        if (paper.active) return paper.refresh();
         const state = motion;
         if (!state.paused) {
           state.last = performance.now();
@@ -6113,15 +6232,15 @@
         }
         const drag = pending.sweep;
         drag.choose(settings[drag.id]);
-        if (sweep) drag.show(0, motion, $("liveCanvas"));
+        if (sweep) drag.show(0, motion, paper.active ? $("extendedArt") : $("liveCanvas"));
       }
       function setLiveMode(enabled) {
         closeBounds();
         $("studio").classList.toggle("isLive", enabled);
         $("liveStage").hidden = !enabled;
-        $("liveView").setAttribute("aria-pressed", String(enabled));
+        $("liveView").setAttribute("aria-pressed", String(enabled && !paper.active));
         $("listView").setAttribute("aria-pressed", String(!enabled));
-        $("history").setAttribute("aria-label", enabled ? "Live photo" : "Generation history");
+        $("history").setAttribute("aria-label", paper.active ? "Canvas" : enabled ? "Live photo" : "Generation history");
         $("generate").querySelector("span").textContent = enabled ? "New seed" : "Generate";
         $("parameterTitle").textContent = enabled
           ? xenoMode
@@ -6163,6 +6282,7 @@
       }
       function leaveLive() {
         if (!motion) return;
+        paper.close();
         cancelPreview();
         stopFrame();
         const scroll = motion.scroll;
@@ -7789,6 +7909,7 @@
         });
       }
       $("download").onclick = () => download(people[selected], $("download"));
+      const paper = createPatternCanvas();
       startRenderer();
       initialize();
       if (xenoMode) {

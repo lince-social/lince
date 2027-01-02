@@ -217,6 +217,7 @@ fn draw(
         })
         .unwrap_or(tint);
     let picture = picture.map(str::trim).filter(|s| !s.is_empty());
+    let patterned = w.ext::<super::iris::Hub>().is_some() && !id.is_empty();
     let small = size < SMALL_FACE;
     let centred = LayoutStyle::row()
         .fixed(size, size)
@@ -224,7 +225,7 @@ fn draw(
     let n = w.node(
         parent,
         NodeKind::Box,
-        if picture.is_some() {
+        if picture.is_some() || patterned {
             LayoutStyle {
                 dir: Dir::Free,
                 ..LayoutStyle::default()
@@ -243,7 +244,7 @@ fn draw(
             ..Visual::NONE
         },
     );
-    let letters = if picture.is_some() {
+    let letters = if picture.is_some() || patterned {
         w.node(n, NodeKind::Box, centred, Visual::NONE)
     } else {
         n
@@ -290,6 +291,9 @@ fn draw(
         if let Some(image) = image {
             w.rows.semantics.remove(&image);
         }
+    }
+    if patterned {
+        super::iris::attach(w, n, id, size, corner(fiote, size));
     }
     let name: Arc<str> = if name.is_empty() {
         shown.into()

@@ -44,6 +44,8 @@ pub const ENTRY: crate::store::Entry = crate::store::Entry {
 const KEY: &str = "lynx.behavior";
 
 struct Runtime {
+    coat: Option<lince_components::lynx::Coat>,
+    fade: Option<(Instant, u64)>,
     lynx: Lynx,
     palette: Palette,
     last: Option<Instant>,
@@ -224,6 +226,27 @@ enum Choice {
 }
 
 fn build(w: &mut World, item: ItemId, root: NodeIdx, handle: &Rc<Handle>) {
+    let dressed = handle.clone();
+    lince_fiote_castle::session::iris::dress(w, item, move |_, mut coat, ms| {
+        let mut state = dressed.body.state.lock().unwrap();
+        if state.coat.is_none() && coat.is_none() {
+            return;
+        }
+        state.fade = None;
+        if ms > 0
+            && let Some(new) = &mut coat
+            && let Some(old) = state.coat.as_ref().filter(|old| old.side == new.side)
+        {
+            new.previous = Some((old.pixels.clone(), 0));
+            state.fade = Some((Instant::now(), ms));
+        }
+        state.coat = coat;
+        drop(state);
+        dressed.body.revision.fetch_add(1, Ordering::Release);
+        if let Some(wake) = &*dressed.wake.borrow() {
+            wake.notify();
+        }
+    });
     let themed = handle.clone();
     w.effect(move |w| {
         let palette = lince_components::look::lynx_palette(w, Some(item));
@@ -434,6 +457,8 @@ pub fn declare(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Valu
     let handle = Rc::new(Handle {
         body: Arc::new(Animal {
             state: Mutex::new(Runtime {
+                coat: None,
+                fade: None,
                 lynx,
                 last: None,
                 palette: Palette::default(),

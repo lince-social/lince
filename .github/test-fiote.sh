@@ -77,7 +77,7 @@ case "${1:-}" in
             -v "$PWD/crates/presentation-models/themes:/crates/presentation-models/themes:ro" \
             lince-desktop-test /results/lince drive --host headless \
             --pictures /results/frames --report /results/report.json \
-            /cases/fiote-xeno.case /cases/fiote-xeno-cards.case /cases/fiote-xeno-actors.case \
+            /cases/fiote-xeno.case /cases/fiote-xeno-cards.case /cases/fiote-xeno-actors.case /cases/fiote-xeno-iridescence.case \
             /design/organ-duplicate-names.case /design/organ-pt.case
         ;;
     xeno-profiles)

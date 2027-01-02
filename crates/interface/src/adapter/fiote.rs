@@ -1,5 +1,6 @@
 pub(in crate::adapter) mod acoustic;
 mod entry;
+mod iris;
 mod setup;
 pub(super) use entry::Entries;
 pub(in crate::adapter) use listening::Event;
@@ -100,7 +101,32 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
     {
         *request_id = nucleus::new_uid("fiote-run");
     }
+    let replacing = match &request {
+        Picture { record, .. } => Some(record.clone()),
+        _ => None,
+    };
     let status = transport::fiote::Service::handle(&**host, request).await?;
+    if let Some(uid) = replacing {
+        use lince_fiote_castle::session::iris::{Appearance, SCHEMA};
+        let pool = &cell.engine.store.pool;
+        if let Some(value) = store::records::get_extension(pool, &uid, SCHEMA)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            let mut appearance: Appearance =
+                serde_json::from_value(value).map_err(|e| e.to_string())?;
+            if appearance.portrait.take().is_some() {
+                store::records::set_extension(
+                    pool,
+                    &uid,
+                    SCHEMA,
+                    &serde_json::to_value(appearance).map_err(|e| e.to_string())?,
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            }
+        }
+    }
     Ok(Some(Reply::new(snapshot(status)?)))
 }
 
@@ -384,13 +410,23 @@ async fn threads(
 
 impl Adapter {
     pub(super) fn fiote_run(&mut self, id: MutationId, spec: &str) -> bool {
+        if let Some(body) = spec.strip_prefix(lince_fiote_castle::session::iris::PREFIX) {
+            let cell = self.runtime.clone();
+            let body = body.to_owned();
+            self.runs
+                .start(id, false, move |_| Box::pin(iris::execute(cell, body)));
+            return true;
+        }
         #[cfg(unix)]
         if let Some(body) = spec.strip_prefix(lince_fiote_castle::session::MCP) {
             let request = serde_json::from_str(body).map_err(|e| e.to_string());
             let cell = self.runtime.clone();
             self.runs.start(id, false, move |_| {
                 Box::pin(async move {
-                    let host = cell.fiote.as_ref().ok_or("Fiote is unavailable in this Cell")?;
+                    let host = cell
+                        .fiote
+                        .as_ref()
+                        .ok_or("Fiote is unavailable in this Cell")?;
                     let (clients, copy) = host.external_agents(request?).await?;
                     Ok(Some(Reply::new(lince_fiote_castle::session::McpReply {
                         clients,

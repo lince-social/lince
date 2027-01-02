@@ -135,7 +135,7 @@ pub(super) fn start_location(
 fn strerr<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
-fn granted(
+pub(super) fn granted(
     cell: &CellRuntime,
     key: &str,
     mode: Mode,

@@ -15,6 +15,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let top = head(w, body);
     title(w, top, "Advanced");
     status(w, top, "Advanced status", p.settings.note);
+    crate::session::iris::preferences(w, body, p.item);
     if w.ext::<lince_sync::Behaviors>().is_some() {
         let automation = section(w, body, "Automation");
         super::filter(

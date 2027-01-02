@@ -404,14 +404,25 @@ fn header(
         }
     });
     let face = w.node(head, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+    let title = w.untrack(|w| w.read(name));
+    crate::session::iris::profile(p, w, face, record, &title, true);
     let rec = record.to_owned();
     w.effect(move |w| {
         let shown = w.read(name);
         let source = w.read(pictured);
         w.untrack(|w| match source {
             Some(source) => {
-                let n = w.image_source(
+                let stack = w.node(
                     face,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        dir: lince_content::style::Dir::Free,
+                        ..LayoutStyle::default().fixed(FACE, FACE)
+                    },
+                    Visual::NONE,
+                );
+                let n = w.image_source(
+                    stack,
                     LayoutStyle::default().fixed(FACE, FACE),
                     Visual {
                         radius: 12.,
@@ -421,6 +432,7 @@ fn header(
                     PICTURE_BYTES,
                     ImageFit::Contain,
                 );
+                crate::session::iris::attach(w, stack, &rec, FACE, 12.);
                 w.semantics(
                     n,
                     Semantics {
@@ -1271,6 +1283,8 @@ fn image(name: &str) -> bool {
 pub(super) fn picture(p: &Rc<Panel>, w: &mut World, record: &str, chosen: Option<String>) {
     let note = p.settings.note;
     let removed = chosen.is_none();
+    let id = record.to_owned();
+    let item = p.item;
     w.set(note, "Saving the picture…".into());
     ask(
         p,
@@ -1279,6 +1293,9 @@ pub(super) fn picture(p: &Rc<Panel>, w: &mut World, record: &str, chosen: Option
         json!({"record":record,"picture":chosen}),
         move |w, reply| match reply {
             Ok(s) => {
+                if let Some(h) = w.ext::<crate::session::iris::Hub>() {
+                    h.refresh(w, item, &id);
+                }
                 let said: Arc<str> = match text(&s.visible, "saved") {
                     "" if removed => "Picture removed.".into(),
                     "" => "Picture saved.".into(),

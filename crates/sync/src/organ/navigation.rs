@@ -105,6 +105,7 @@ pub struct Nav {
 
 #[derive(Clone, Default)]
 pub struct Actors {
+    pub gallery: Option<Rc<dyn Fn(&mut W, Node, &str, &[Value])>>,
     pub fiotes: Option<Rc<dyn Fn(&mut W, Node, &str, bool, &[Value])>>,
     pub profile: Option<Rc<dyn Fn(&mut W, Node, &str, &str, bool)>>,
 }
@@ -491,6 +492,9 @@ pub fn general(panel: &Rc<Panel>, w: &mut W, root: Node, nav: Nav, actors: Actor
                                 let row =
                                     all.iter().find(|r| r["kind"] == "user" && r["id"] == *uid);
                                 let name = row.map(|r| string(r, "name")).unwrap_or(uid);
+                                if let Some(gallery) = &actors.gallery {
+                                    gallery(w, body, uid, &all)
+                                }
                                 if let Some(profile) = &actors.profile {
                                     profile(w, body, uid, name, false)
                                 }

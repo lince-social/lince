@@ -741,10 +741,12 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
             );
         })
     });
+    let foot = look::row(w, side, 6.);
+    super::iris::account(p, w, foot);
     let panel = p.clone();
     let cog = icon_plain(
         w,
-        side,
+        foot,
         Icon::Settings,
         look::tr_text("Settings"),
         move |w| {

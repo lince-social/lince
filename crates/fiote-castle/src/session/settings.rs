@@ -307,7 +307,11 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         .show_preparation
         .set(p.settings.prepare.take() == Some(Section::General));
     let (agents, profiles) = (p.clone(), p.clone());
+    let users = p.clone();
     let actors = lince_sync::organ::Actors {
+        gallery: Some(Rc::new(move |w, body, id, people| {
+            super::iris::people(&users, w, body, id, people)
+        })),
         fiotes: Some(Rc::new(move |w, root, organ, local, actors| {
             let fiotes = actors
                 .iter()
@@ -374,11 +378,12 @@ fn general(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
                     .flat_map(|r| &r.participants)
                     .find(|person| person.id == id)
                     .cloned();
-                if let Some(person) = person {
-                    super::faces::of(w, top, &person, 48.);
+                let image = if let Some(person) = person {
+                    super::faces::of(w, top, &person, 48.)
                 } else {
-                    super::faces::face(w, top, id, name, "", 0, false, 48.);
-                }
+                    super::faces::face(w, top, id, name, "", 0, false, 48.)
+                };
+                super::iris::profile(&profiles, w, image, id, name, false);
                 parts::title(w, top, name);
                 actor_record(&profiles, w, root, id, false);
             }

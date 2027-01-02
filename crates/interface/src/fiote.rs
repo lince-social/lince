@@ -549,57 +549,6 @@ fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
 const BESIDE: f64 = 24.;
 const FACE_BYTES: u64 = 1 << 20;
 
-fn resting_lynx(w: &mut World, parent: lince_content::rows::NodeIdx) {
-    use lince_components::lynx::{Frame, Painter};
-    use lince_content::{
-        image::ImageFit,
-        rows::NodeKind,
-        style::{Align, LayoutStyle, Sizing, Visual},
-    };
-    use std::sync::OnceLock;
-    const SIDE: usize = 448;
-    const SIZE: [u32; 2] = [SIDE as u32; 2];
-    static POSES: [OnceLock<Arc<[u8]>>; 2] = [const { OnceLock::new() }; 2];
-    let centre = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .h(Sizing::Fill(1.))
-            .clip()
-            .align(Align::Centre, Align::Centre),
-        Visual::NONE,
-    );
-    let lying = w.signal(false);
-    let key = w.image_canvas(SIZE);
-    let image = w.image(
-        centre,
-        LayoutStyle::default().fixed(180., 180.),
-        Visual::NONE,
-        key,
-        ImageFit::Contain,
-    );
-    lince_controls::look::make_button(w, image, Some("Lynx".into()), move |w| {
-        let next = !w.peek(lying).unwrap_or_default();
-        w.set(lying, next);
-    });
-    let item = w.rows.item[image as usize];
-    w.effect(move |w| {
-        let lie = w.get(lying);
-        let rgba = POSES[usize::from(lie)].get_or_init(|| {
-            let mut pixels = vec![0; SIDE * SIDE * 4];
-            Painter::default().draw(Frame::resting(lie), SIDE, &mut pixels);
-            pixels.into()
-        });
-        let [width, height] = w.item_size(item);
-        let edge = (height * if lie { 0.40 } else { 0.30 })
-            .min(width * 0.4)
-            .min(if lie { 300. } else { 210. });
-        w.set_layout(image, LayoutStyle::default().fixed(edge, edge));
-        w.set_image_pixels(key, SIZE, rgba.clone());
-    });
-}
-
 fn picture() -> impl Fn(&mut World, &str) -> Option<lince_content::image::ImageKey> {
     use std::io::Read;
     let read: RefCell<HashMap<String, lince_content::image::ImageKey>> = RefCell::default();
@@ -817,6 +766,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
             crate::store::add_item(w, crate::spaces::components::CONFIGURATION);
         }),
     )));
+    lince_fiote_castle::session::iris::install(w);
     w.set_ext(Rc::new(lince_fiote_castle::session::Pictures(Rc::new(
         picture(),
     ))));
@@ -827,7 +777,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         }),
     )));
     w.set_ext(Rc::new(lince_component_hosts::RestingLynx(Rc::new(
-        resting_lynx,
+        lince_fiote_castle::session::iris::resting,
     ))));
     character::install(w, data);
     w.set_ext(Rc::new(lince_component_hosts::FioteBalloon(Rc::new(

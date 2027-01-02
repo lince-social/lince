@@ -3,6 +3,10 @@ use lince_controls::dropdown::{self, DropdownDef};
 use serde_json::json;
 
 pub struct Command(pub Value);
+pub struct DefaultPortrait {
+    pub draft: Rc<dyn Fn(&mut W, Node, Signal<Option<String>>, Signal<bool>) -> Signal<Value>>,
+    pub refresh: Rc<dyn Fn(&mut W, lince_content::vocab::ItemId, &str)>,
+}
 fn send(p: &Rc<Panel>, w: &mut W, v: Value) {
     p.send(w, Request::Access(Command(v)));
 }
@@ -381,9 +385,10 @@ pub fn record(w: &mut W, item: ItemId, root: Node, id: &str, fiote: bool) {
         w,
         Request::Access(Command(json!({"action":"actor-record","person":id}))),
         move |w, value| {
-            if let Some(bytes) = value["photo"]
-                .as_str()
-                .and_then(|s| STANDARD.decode(s).ok())
+            if w.ext::<DefaultPortrait>().is_none()
+                && let Some(bytes) = value["photo"]
+                    .as_str()
+                    .and_then(|s| STANDARD.decode(s).ok())
             {
                 let key = w.image_from_bytes(bytes.into());
                 w.image(
@@ -505,6 +510,12 @@ pub(super) fn user(
         let picture = w.signal(None::<String>);
         let label = w.signal(Arc::<str>::from(""));
         let clear = w.signal(false);
+        let draft = if create {
+            w.ext::<DefaultPortrait>()
+                .map(|draw| (draw.draft)(w, parent, picture, clear))
+        } else {
+            None
+        };
         let tools = look::wrap_row(w, parent);
         picker(
             w,
@@ -525,7 +536,7 @@ pub(super) fn user(
             w.set(label, "Photo will be removed".into());
         });
         look::status(w, parent, "Photo", move |w| w.get(label));
-        Some((username, name, password, description, picture, clear))
+        Some((username, name, password, description, picture, clear, draft))
     } else {
         None
     };
@@ -586,7 +597,7 @@ pub(super) fn user(
     let controls = look::wrap_row(w, parent);
     let uid = id_of(row);
     let revision = row["profile_revision"].as_i64().unwrap_or_default();
-    if let Some((username, name, password, description, picture, clear)) = credentials {
+    if let Some((username, name, password, description, picture, clear, draft)) = credentials {
         let (panel, user) = (p.clone(), uid.clone());
         button(
             w,
@@ -615,13 +626,19 @@ pub(super) fn user(
                     json!({"action":"update-user","user":user,"username":username,"name":name,"password":pw})
                 };
                 w.set_field_text(password, "");
-                v["profile"] = json!({"description":value(w,description),"revision":revision,"picture":w.peek(picture).flatten(),"clear":w.peek(clear)});
+                v["profile"] = json!({"description":value(w,description),"revision":revision,"picture":w.peek(picture).flatten(),"clear":w.peek(clear),"iridescence":draft.and_then(|d|w.peek(d))});
                 if let Some(nav) = nav {
                     panel.call(w, Request::Access(Command(v)), move |w, value| {
                         if let Some(uid) = value["created"].as_str() {
                             nav.user(w, uid);
                         }
                     })
+                } else if let Some(draw) = w.ext::<DefaultPortrait>() {
+                    let id = user.clone();
+                    let item = panel.item;
+                    panel.call(w, Request::Access(Command(v)), move |w, _| {
+                        (draw.refresh)(w, item, &id)
+                    });
                 } else {
                     send(&panel, w, v)
                 }

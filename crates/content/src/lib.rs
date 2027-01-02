@@ -1,6 +1,6 @@
 pub mod access;
-pub mod bus;
 mod behavior;
+pub mod bus;
 pub use behavior::{NativeEvent, NativeEvents};
 pub mod code;
 pub mod columns;
@@ -42,6 +42,7 @@ pub mod view_state;
 pub mod world;
 
 pub mod vocab {
+    pub use lince_wire::ValuePhase;
     pub use lince_wire::cards::{AreaDestination, AreaNavigation, AreaVelocity, HostedArrival};
     pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt, PreviewAt};
     pub use lince_wire::dynamics::Pose;

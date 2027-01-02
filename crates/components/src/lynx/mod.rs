@@ -1,5 +1,7 @@
 mod behavior;
 mod clip;
+mod coat;
+pub use coat::{Coat, coat_mask};
 mod gait;
 mod model;
 mod play;
@@ -152,15 +154,42 @@ impl Default for Palette {
 #[derive(Default)]
 pub struct Painter {
     pub palette: Palette,
+    pub coat: Option<Coat>,
+    pub zoom: f32,
+    cached: Option<(Frame, usize, f32, Palette, usize)>,
     raster: Raster,
     pose: Skeleton,
 }
 
 impl Painter {
+    pub fn preview(&mut self, lie: bool, yaw: f32, edge: usize, rgba: &mut [u8]) {
+        let rules = Rules {
+            mode: Mode::Static,
+            pose: if lie { Posture::Lie } else { Posture::Sit },
+            ..Rules::default()
+        };
+        let mut frame = Lynx::new(rules, 1).unwrap().view();
+        frame.yaw = yaw;
+        self.draw(frame, edge, rgba);
+    }
     pub fn draw(&mut self, frame: Frame, edge: usize, rgba: &mut [u8]) {
         if edge == 0 {
             return;
         }
+        let zoom = if self.zoom > 0. {
+            self.zoom.clamp(0.5, 3.)
+        } else {
+            1.
+        };
+        let coat = self.coat.as_ref().filter(|c| c.valid());
+        let key = coat.map(|c| (frame, edge, zoom, self.palette, c.side));
+        if let Some(c) = coat
+            && key == self.cached
+        {
+            self.raster.recolor(c, rgba);
+            return;
+        }
+        self.cached = key;
         let model = Model::get();
         let Frame { scene, yaw, style } = frame;
         self.pose
@@ -172,6 +201,8 @@ impl Painter {
             yaw,
             style,
             self.palette,
+            coat,
+            zoom,
             edge,
             rgba,
         );

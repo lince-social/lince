@@ -6,6 +6,11 @@ license.workspace = true
 publish = false
 
 [dependencies]
+lince-iridescence = { path = "../iridescence" }
+lince-components = { path = "../components" }
+image = { workspace = true, features = ["gif", "webp"] }
+fastrand = "=2.5.0"
+base64.workspace = true
 lince-sync = { path = "../sync" }
 lince-component-hosts = { path = "../component-hosts" }
 lince-content = { path = "../content" }

@@ -163,6 +163,8 @@ pub(super) struct Raster {
     depth: Vec<f32>,
     projected: Vec<Vertex>,
     ghost: Vec<Color>,
+    material: Vec<u32>,
+    background: Vec<u8>,
 }
 
 struct Target<'a> {
@@ -172,7 +174,14 @@ struct Target<'a> {
 }
 
 impl Target<'_> {
-    fn triangle(&mut self, [mut a, mut b, mut c]: [Point; 3], fill: Color) {
+    fn triangle(&mut self, points: [Point; 3], fill: Color) {
+        self.fill(points, |_, _, _| fill)
+    }
+    fn fill(
+        &mut self,
+        [mut a, mut b, mut c]: [Point; 3],
+        mut color: impl FnMut(usize, usize, usize) -> Color,
+    ) {
         if a[1] > b[1] {
             std::mem::swap(&mut a, &mut b);
         }
@@ -204,13 +213,14 @@ impl Target<'_> {
                 let stop = (x.max(other).ceil() as usize).min(self.edge);
                 let row = j * self.edge + start..j * self.edge + stop;
                 let mut z = a[2] + t * v[2] + (start as f32 - x) * dz;
-                for (depth, pixel) in self.depth[row.clone()]
+                for (x, (depth, pixel)) in self.depth[row.clone()]
                     .iter_mut()
                     .zip(&mut self.pixels[row])
+                    .enumerate()
                 {
                     if z > *depth {
                         *depth = z;
-                        *pixel = fill;
+                        *pixel = color(j * self.edge + start + x, start + x, j);
                     }
                     z += dz;
                 }
@@ -282,6 +292,17 @@ impl Target<'_> {
 }
 
 impl Raster {
+    pub fn recolor(&self, coat: &super::Coat, rgba: &mut [u8]) {
+        for ((pixel, &index), base) in rgba
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(&self.material)
+            .zip(self.background.as_chunks::<4>().0)
+        {
+            *pixel = if index == 0 { *base } else { coat.color(index) };
+        }
+    }
     pub fn draw(
         &mut self,
         model: &Model,
@@ -290,6 +311,8 @@ impl Raster {
         yaw: f32,
         style: Style,
         palette: Palette,
+        coat: Option<&super::Coat>,
+        zoom: f32,
         edge: usize,
         rgba: &mut [u8],
     ) {
@@ -310,7 +333,9 @@ impl Raster {
         };
         let wide = scene.distance_view;
         let framing = Framing::at(model, scene.sample.frame);
-        let view = View::new(framing, yaw - scene.heading, edge, style, palette, wide);
+        let style = if coat.is_some() { Style::White } else { style };
+        let mut view = View::new(framing, yaw - scene.heading, edge, style, palette, wide);
+        view.scale *= zoom;
         if wide > 0. {
             let [x, y] = scene.position.map(|v| v.round() as i32);
             for dx in -3..=3 {
@@ -389,6 +414,30 @@ impl Raster {
             for channel in &mut eyes[..3] {
                 *channel = 255 - *channel;
             }
+        }
+        if let Some(coat) = coat {
+            let uv = super::coat::coordinates(level);
+            self.material.clear();
+            self.material.resize(len, 0);
+            for (i, tri) in mesh.triangles.iter().enumerate() {
+                let v = tri.map(|k| self.projected[k as usize]);
+                let screen = v.map(|p| p.screen);
+                let shade = view.shade(v.map(|q| q.world))[0];
+                let sample =
+                    super::coat::projection(screen, tri.map(|k| uv[k as usize]), coat.side, shade);
+                target.fill(screen, |index, x, y| {
+                    let texel = if i < mesh.body {
+                        sample(x as f32, y as f32)
+                    } else {
+                        u32::MAX
+                    };
+                    self.material[index] = texel;
+                    coat.color(texel)
+                });
+            }
+            self.background.clear();
+            self.background.extend_from_slice(rgba);
+            return;
         }
         for (i, tri) in mesh.triangles.iter().enumerate() {
             let v = tri.map(|k| self.projected[k as usize]);

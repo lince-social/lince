@@ -37,7 +37,7 @@ impl Reader {
 }
 
 pub(super) struct Vertex {
-    point: Point,
+    pub(super) point: Point,
     joints: [u8; 4],
     weights: [u8; 4],
     eyelid: [i8; 2],

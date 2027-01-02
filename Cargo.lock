@@ -7623,11 +7623,16 @@ dependencies = [
 name = "lince-fiote-castle"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
+ "fastrand",
  "glam 0.30.10",
+ "image 0.25.10",
  "lince-component-hosts",
+ "lince-components",
  "lince-content",
  "lince-controls",
+ "lince-iridescence",
  "lince-media-components",
  "lince-sync",
  "serde",
@@ -7843,6 +7848,19 @@ dependencies = [
  "wayland-protocols-wlr",
  "xcursor",
  "zbus",
+]
+
+[[package]]
+name = "lince-iridescence"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "fastrand",
+ "futures-lite",
+ "rayon",
+ "serde",
+ "serde_json",
+ "wgpu",
 ]
 
 [[package]]

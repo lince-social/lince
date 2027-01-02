@@ -4,6 +4,7 @@ mod conversation;
 mod details;
 mod directories;
 mod faces;
+pub mod iris;
 mod meter;
 mod new_thread;
 mod participants;
@@ -369,6 +370,7 @@ struct Edit {
     live: Option<NodeIdx>,
 }
 pub struct Panel {
+    studio: Rc<iris::Studio>,
     item: ItemId,
     view: String,
     entry: assistant::Entry,
@@ -1341,6 +1343,7 @@ impl Panel {
     pub fn new(w: &mut World, item: ItemId, record: &str, thread: &str, view: &str) -> Rc<Self> {
         let defaults = w.signal(Value::Null);
         Rc::new(Self {
+            studio: iris::Studio::new(w, item),
             item,
             view: view.into(),
             entry: Default::default(),
@@ -1543,6 +1546,9 @@ impl Panel {
     }
     fn shortcut(self: &Rc<Self>, w: &mut World, ks: u32, mods: lince_content::vocab::Mods) -> bool {
         use lince_content::{text::keys::keysym, vocab::Mods};
+        if w.peek(self.studio.open) == Some(true) {
+            return self.studio.shortcut(w, ks, mods);
+        }
         let ctrl = mods.has(Mods::CTRL)
             && !mods.has(Mods::SHIFT)
             && !mods.has(Mods::ALT)
@@ -1840,6 +1846,13 @@ impl Panel {
             return;
         }
         w.set(self.me, me.to_owned());
+        if let Some(h) = w.ext::<iris::Hub>() {
+            if !old.is_empty() {
+                self.studio.close(w);
+                h.reset(w)
+            }
+            h.load(w, self.item, "");
+        }
         if old.is_empty() {
             return;
         }
@@ -2582,6 +2595,7 @@ impl Panel {
                     }
                 });
             });
+            p.studio.mount(w, layers, frame);
             let generation = p.live.get().wrapping_add(1);
             p.live.set(generation);
             let closed = p.clone();

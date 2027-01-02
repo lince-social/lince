@@ -33,6 +33,7 @@ members = [
     "crates/resources",
     "crates/editor",
     "crates/fiote",
+    "crates/iridescence",
     "crates/cell",
     "crates/simulation",
     "crates/specimen",

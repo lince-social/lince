@@ -1,0 +1,44 @@
+case fiote_xeno_iridescence
+tags fiote design
+output 1440x900
+timeout 100
+patience 20
+place "Xeno"
+wait for field "Message" in "Xeno" focused
+click field "Message" in "Xeno"
+type "Draft before editing"
+wait for button "My profile" in "Xeno"
+click button "My lynx" in "Xeno"
+wait for field "Hexadecimal seed" in "Xeno"
+click field "Hexadecimal seed" in "Xeno"
+key Ctrl+A
+type "0000002A"
+key Enter
+wait for field "Hexadecimal seed" in "Xeno" value "0000002A"
+click button "Fit coat" in "Xeno"
+wait for field "Scale value" in "Xeno"
+wait rest
+snapshot "placement"
+click button "Save preset" in "Xeno"
+wait for field "Preset name" in "Xeno"
+click field "Preset name" in "Xeno"
+key Ctrl+A
+type "Rose glass"
+click button "Save preset" in "Xeno"
+wait for field "Find a slider" in "Xeno"
+click button "Presets" in "Xeno"
+wait for button "Rose glass" in "Xeno"
+click button "Rose glass" in "Xeno"
+wait for field "Hexadecimal seed" in "Xeno" value "0000002A"
+click button "Apply…" in "Xeno"
+wait for button "Both" in "Xeno"
+click button "Both" in "Xeno"
+click button "Apply" in "Xeno"
+wait gone button "Apply" in "Xeno"
+wait for field "Message" in "Xeno" value "Draft before editing"
+wait rest
+snapshot "wearing"
+click button "My lynx" in "Xeno"
+wait for field "Hexadecimal seed" in "Xeno" value "0000002A"
+click button "Back" in "Xeno"
+wait for field "Message" in "Xeno" value "Draft before editing"

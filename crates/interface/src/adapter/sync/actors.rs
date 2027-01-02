@@ -96,6 +96,14 @@ pub(super) async fn save(cell: &CellRuntime, mut v: Value) -> Result<Value, Stri
     } else {
         None
     };
+    use lince_fiote_castle::session::iris::{Appearance, Recipe, SCHEMA};
+    let registration = user.is_none();
+    let pattern = if registration && picture.is_none() && profile["clear"] != true {
+        Some(Recipe::read(&profile["iridescence"]).unwrap_or_default())
+    } else {
+        None
+    };
+    let replacing = picture.is_some() || profile["clear"] == true;
     let result = act(cell, serde_json::from_value(v).map_err(strerr)?).await?;
     let id = user
         .as_deref()
@@ -106,6 +114,26 @@ pub(super) async fn save(cell: &CellRuntime, mut v: Value) -> Result<Value, Stri
         .bind(id).bind(description).bind(picture).bind(profile["clear"]==true).bind(expected).execute(pool).await.map_err(strerr)?;
     if saved.rows_affected() != 1 {
         return Err("Login saved. Profile changed concurrently. Reopen it to review.".into());
+    }
+    if pattern.is_some() || replacing {
+        let mut appearance = store::records::get_extension(pool, id, SCHEMA)
+            .await
+            .map_err(strerr)?
+            .map(serde_json::from_value::<Appearance>)
+            .transpose()
+            .map_err(strerr)?
+            .unwrap_or_default();
+        if appearance.portrait != pattern {
+            appearance.portrait = pattern;
+            store::records::set_extension(
+                pool,
+                id,
+                SCHEMA,
+                &serde_json::to_value(&appearance).map_err(strerr)?,
+            )
+            .await
+            .map_err(strerr)?;
+        }
     }
     Ok(result)
 }

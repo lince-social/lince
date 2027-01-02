@@ -103,6 +103,23 @@ impl Screen {
             let fps = if edge < EDGE { 30 } else { 60 };
             now + delay.max(Duration::from_nanos(1_000_000_000 / fps))
         });
+        if let Some((start, ms)) = state.fade {
+            let fraction = (now.saturating_duration_since(start).as_secs_f32() * 1000. / ms as f32)
+                .clamp(0., 1.);
+            if fraction >= 1. {
+                if let Some(coat) = &mut state.coat {
+                    coat.previous = None
+                }
+                state.fade = None;
+            } else if let Some(coat) = &mut state.coat
+                && let Some((_, mix)) = &mut coat.previous
+            {
+                *mix = (fraction * fraction * (3. - 2. * fraction) * 255.).round() as u8;
+                let next = now + Duration::from_millis(if ms >= 3000 { 125 } else { 63 });
+                self.due = Some(self.due.map_or(next, |time| time.min(next)));
+            }
+        }
+        painter.coat = state.coat.clone();
         self.presented = Some(revision);
         drop(state);
         painter.draw(frame, edge as usize, memory.bytes_mut());

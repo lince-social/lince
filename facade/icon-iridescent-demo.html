@@ -2931,6 +2931,9 @@
         brushSin: f32,
         brushWidth: f32,
         brushLength: f32,
+        brushX: f32,
+        brushY: f32,
+        brushCurve: f32,
         waves: array<Wave, WAVE_COUNT>,
         dyes: array<Dye, MAX_COLORS>
       }
@@ -3015,6 +3018,9 @@
         let brushSin = scenes[tile].brushSin;
         let brushWidth = scenes[tile].brushWidth;
         let brushLength = scenes[tile].brushLength;
+        let brushX = scenes[tile].brushX;
+        let brushY = scenes[tile].brushY;
+        let brushCurve = scenes[tile].brushCurve;
         let dyeCount = scenes[tile].dyeCount;
         var pigment: array<f32, MAX_COLORS>;
         var weights: array<f32, WAVE_COUNT>;
@@ -3094,11 +3100,14 @@
           weights[j] *= gain;
         }
         let mobility = (1 + 1.9 * (1 - transmission(weights[K_VISCOSITY]))) / (1 + 4.8 * drive(weights[K_VISCOSITY]));
-        let brushForce = abs(weights[K_BRUSHWIDTH]) + abs(weights[K_LENGTH]) + abs(weights[K_SLANT]) +
-          abs(weights[K_SPLAY]) + abs(weights[K_TAPER]) + abs(weights[K_BRISTLES]) +
-          abs(weights[K_DRYNESS]) + abs(weights[K_IMPASTO]);
-        let paint = tanh(3.2 * drive(weights[K_PAINTINESS]) + 1.9 * brushForce * transmission(weights[K_PAINTINESS]));
-        let texture = (0.23 + 0.77 * transmission(weights[K_PAINTINESS])) * (1 - 0.5 * paint);
+        let brushForce = sqrt(
+          square(weights[K_BRUSHWIDTH]) + square(weights[K_LENGTH]) +
+          square(weights[K_SLANT]) + square(weights[K_SPLAY]) +
+          square(weights[K_TAPER]) + square(weights[K_BRISTLES]) +
+          square(weights[K_DRYNESS]) + square(weights[K_IMPASTO])
+        );
+        let paint = tanh(3.1 * drive(weights[K_PAINTINESS]) + 1.17 * brushForce * transmission(weights[K_PAINTINESS]));
+        let texture = (0.33 + 0.67 * transmission(weights[K_PAINTINESS])) * (1 - 0.21 * paint);
         let fine = transmission(weights[K_DETAIL]) * (0.5 + 0.5 * transmission(weights[K_DUST])) * texture;
         let roundness = transmission(weights[K_CELLS]) * transmission(weights[K_LOOPS]);
         let alignment = transmission(weights[K_CURVATURE]);
@@ -3195,61 +3204,42 @@
         var veinX = 0.0;
         var veinY = 0.0;
         if (paint > 0) {
-          let along = gx * brushCos + gy * brushSin;
-          let across = gy * brushCos - gx * brushSin;
-          let splay = tanh(3 * weights[K_SPLAY]);
-          let tapering = tanh(3 * weights[K_TAPER]);
-          let teeth = tanh(3 * weights[K_BRISTLES]);
-          let dryness = tanh(3 * weights[K_DRYNESS]);
-          let impasto = tanh(3 * weights[K_IMPASTO]);
-          let turn = along + 0.12 * sin(3.8 * across + phase + 0.65 * h) + 0.07 * h;
-          let track = across + 0.13 * sin(3.9 * turn + phase + 0.94 * h) +
-            0.09 * noise(3.1 * turn + phase, 2.8 * across) + 0.075 * h;
-          let brushScale = 0.68 + 0.016 * ridges;
-          let bx = 4.9 * brushScale * brushLength * turn;
-          let by = 9.8 * brushScale * brushWidth * track;
-          var deposit = 0.0;
-          for (var j = -1.0; j <= 1.0; j += 1.0) {
-            for (var i = -1.0; i <= 1.0; i += 1.0) {
-              let col = floor(bx) + i;
-              let row = floor(by) + j;
-              let index = bitcast<u32>(i32(col * 7 + row * 257)) & 65535u;
-              let slant = knots[noiseBase + index];
-              let colorLoad = knots[noiseBase + ((index + 1u) & 65535u)];
-              let cx = bx - col - 0.5;
-              let cy = by - row - 0.5;
-              let taper = 1.5 - max(abs(cx), abs(cy));
-              let dx = cx - 0.29 * knots[noiseBase + ((index + 2u) & 65535u)];
-              let dy = cy - 0.29 * knots[noiseBase + ((index + 3u) & 65535u)];
-              let run = dx + 0.31 * slant * dy;
-              let span = (dy - 1.38 * slant * dx + 0.5 * colorLoad * dx * dx) *
-                (1 - 0.72 * splay * tanh(2 * run));
-              let tuft = noise(1.22 * run + col, 3 * span + 11 * row);
-              let hairline = (12 + 8.7 * teeth) * span + 0.64 * tuft + 17 * row;
-              let bristle = noise(col + 1.87 * run, hairline);
-              let edge = noise(col + 1.87 * run, hairline - 0.51) - bristle;
-              let footprint = 0.85 * run * run + 1.28 * span * span *
-                (1 + 0.92 * tapering * tanh(6 * run * run));
-              let weight = taper * taper * exp(-17 * footprint + 2.3 * tuft + 1.6 * bristle);
-              deposit += weight;
-              drag += weight * (1.26 * colorLoad + 0.32 * tuft + 0.11 * bristle);
-              relief += weight * (0.87 * colorLoad + 0.75 * tuft + 1.05 * edge + 1.06 * span);
-              if (marbling > 0) {
-                veinX += weight * (bristle + 0.27 * tuft);
-                veinY += weight * (tuft + 0.39 * edge);
-              }
-            }
-          }
-          let strength = paint / max(deposit, 1e-25);
-          drag *= strength;
-          relief *= strength;
-          let skip = dryness * (0.5 + 0.5 * tanh(6 * (noise(92 * gx, 92 * gy) + 0.38 * relief - 0.22)));
-          drag *= 1 - 0.87 * skip;
-          relief = (1 + 0.88 * impasto) * relief + impasto * tanh(4 * drag) - 1.65 * skip;
-          px += (0.12 + 0.08 * impasto) * brushCos * drag;
-          py += (0.12 + 0.08 * impasto) * brushSin * drag;
-          veinX *= strength;
-          veinY *= strength;
+          let splay = tanh(3.6 * weights[K_SPLAY]);
+          let taper = tanh(3.6 * weights[K_TAPER]);
+          let teeth = tanh(3.5 * weights[K_BRISTLES]);
+          let dryness = tanh(3.5 * weights[K_DRYNESS]);
+          let impasto = tanh(3.5 * weights[K_IMPASTO]);
+          let along = gx * brushCos + gy * brushSin + brushX;
+          let across = gy * brushCos - gx * brushSin + brushY;
+          let sweepAngle = brushCurve * (0.62 - sqrt(0.15 + along * along + across * across)) + 0.29 * h;
+          let arcCos = cos(sweepAngle);
+          let arcSin = sin(sweepAngle);
+          let run = along * arcCos - across * arcSin + 0.13 * biasX + 0.045 * wind;
+          let arch = across * arcCos + along * arcSin + 0.11 * biasY;
+          let pool = noise(1.65 * run + phase, 1.4 * arch + 23);
+          let fan = 1 - 0.51 * splay * tanh(1.64 * run);
+          let track = fan * (arch + 0.17 * pool + 0.052 * h + 0.036 * tide);
+          let a = (1.56 + 0.17 * frequency) * brushLength * run + 0.29 * pool;
+          let b = (3.1 + 0.14 * ridges) * brushWidth * track + 0.36 * sin(2.2 * run + phase);
+          let wash = noise(a, b);
+          let tip = noise(1.46 * a + 48, 0.58 * b - 21);
+          let tuft = noise(1.34 * a - 26, 3.4 * b + 0.85 * wash);
+          let line = (8.2 + 5.9 * teeth) * b + 0.59 * tuft + 0.52 * tip;
+          let bristle = noise(2.2 * a + 18, line);
+          let edge = noise(2.2 * a + 18, line + 0.55) - bristle;
+          let trail = tanh((2.3 - 1.1 * taper) * wash + 0.31 * tuft);
+          let inkLoad = 0.52 + 0.48 * tanh(1.38 * pool + (1.66 - 0.82 * taper) * tip - 0.81 * taper * abs(trail));
+          let skip = 0.5 + 0.5 * tanh(4.5 * (bristle + 0.4 * tuft + 0.27 * tip - 0.08));
+          let coverage = paint * (0.11 + 0.89 * inkLoad) * (1 - 0.94 * dryness * skip);
+          drag = coverage * (1.03 * trail + 0.26 * tuft + 0.088 * bristle);
+          let ridge = 0.5 * tuft + 0.65 * edge + 0.41 * bristle + 0.29 * trail;
+          let glisten = (1 - trail * trail) * (1.12 + 0.65 * edge);
+          relief = coverage * ((0.84 + 0.67 * impasto) * ridge + impasto * glisten - 0.54 * dryness * skip);
+          let pull = (0.25 + 0.056 * impasto) * drag;
+          px += pull * (brushCos * arcCos + brushSin * arcSin);
+          py += pull * (brushSin * arcCos - brushCos * arcSin);
+          veinX = coverage * (0.73 * tuft + 0.44 * bristle + 0.84 * trail);
+          veinY = coverage * (0.62 * edge + 0.48 * bristle - 0.9 * tip);
         }
         let elongation = exp(0.71 * tanh(2.2 * weights[K_OVAL]));
         let dx = (px * ca + py * sa + offset + 0.76 * tanh(2.3 * weights[K_OFFSET])) / elongation;
@@ -3285,7 +3275,7 @@
           (0.37 + 0.63 * alignment);
         let pressureLine = 0.31 * path + 0.52 * facing + 0.21 * ribbons * py + 0.11 * pulse * ripples;
         let coarse = (radialPull * height + foldPull * pressureLine) / (radialPull + foldPull) +
-          0.079 * drag +
+          0.049 * drag +
           0.16 * h -
           0.37 * pocket +
           crystal * (0.84 * cutX + 0.46 * cutY - 0.62 * diagonal) +
@@ -3302,17 +3292,11 @@
           let lattice = cos(10 * gx + phase + h) * cos(13 * gy + tide);
           thickness += 0.27 * tanh(3 * weights[K_CROSSING]) * lattice;
         }
-        if (weights[K_BUBBLES] != 0 || weights[K_HAMMER] != 0) {
-          let beadsX = gx * 6 + 0.44 * tide + phase;
-          let beadsY = gy * 6 + 0.47 * wind;
-          let ax = beadsX - floor(beadsX) - 0.5;
-          let ay = beadsY - floor(beadsY) - 0.5;
-          let shell = ax * ax + ay * ay - 0.092 - 0.05 * noise(floor(beadsX),floor(beadsY));
-          let bubble = tanh(3 * weights[K_BUBBLES]);
+        if (weights[K_HAMMER] != 0) {
           let dent = noise(8 * gx + 0.51 * wind, 8 * gy + 0.67 * tide);
           let hammer = tanh(3 * weights[K_HAMMER]);
-          thickness += 0.12 * bubble * (1 - tanh(49 * shell)) - 0.14 * hammer * dent;
-          relief += 1.6 * bubble * exp(-1400 * shell * shell) * (ax - ay + 0.64) + 1.28 * hammer * dent;
+          thickness -= 0.14 * hammer * dent;
+          relief += 1.28 * hammer * dent;
         }
         if (weights[K_SCRAPE] != 0) {
           let knife = tanh(3 * weights[K_SCRAPE]);
@@ -3347,16 +3331,14 @@
         }
         if (marbling > 0) {
           let flow = gx * ca + gy * sa + 0.12 * biasX + 0.08 * wind;
-          let foldLine = gy * ca - gx * sa + 0.25 * h + 0.14 * sweep + 0.13 * biasY + 0.17 * thickness;
-          let spread = noise(3.6 * flow + phase, 4.6 * foldLine) + 0.27 * drag + 0.19 * tide;
+          let foldLine = gy * ca - gx * sa + 0.19 * h + 0.12 * sweep + 0.13 * biasY + 0.089 * thickness;
+          let spread = noise(2.7 * flow + phase, 3.6 * foldLine) + 0.27 * drag + 0.19 * tide;
           let separation = 0.5 + 0.5 * tanh(3.5 * spread);
-          let contrast = marbling * (1.18 + 4.1 * separation);
-          let strand = noise(7 * flow, 42 * foldLine);
-          let thread = noise(13 * flow + 71, 77 * foldLine + 0.54 * strand);
-          let fleckX = noise(151 * gx + 1.6 * thin, 206 * gy + 2.3 * thickness);
-          let fleckY = noise(187 * gy + 1.7 * veinY, 159 * gx + 2 * strand);
-          veinX = contrast * (veinX + (1 - paint) * strand + 0.36 * fleckX);
-          veinY = contrast * (veinY + (1 - paint) * thread + 0.42 * fleckY);
+          let contrast = marbling * (0.72 + 3.3 * separation);
+          let strand = noise(4.6 * flow, 24 * foldLine + 0.52 * spread);
+          let thread = noise(8 * flow + 71, 58 * foldLine + 0.73 * strand);
+          veinX += contrast * (veinX + (1 - paint) * strand + 0.19 * thread);
+          veinY += contrast * (veinY + (1 - paint) * thread - 0.26 * strand);
           mixing *= 1 - 0.65 * marbling * (1 - separation);
         }
         var r = 0.0;
@@ -3368,7 +3350,7 @@
         var polar = 0.0;
         for (var j = 0u; j < dyeCount; j++) {
           let dye = scenes[tile].dyes[j];
-          let affinity = px * dye.dx + py * dye.dy + 0.68 * drag * (ca * dye.dx + sa * dye.dy);
+          let affinity = px * dye.dx + py * dye.dy;
           let preference = weights[K_PIGMENT1 + j];
           let pigmentLift = 5.4 * tanh(2.1 * preference) + settling * (0.52 - (0.26 * dye.r + 0.62 * dye.g + 0.12 * dye.b)) + dye.dx * flecks + dye.dy * capillary;
           let phaseDye = dye.phase + 1.8 * affinity + 2.4 * h + 2.1 * thickness + 0.64 * thin;
@@ -3691,7 +3673,7 @@
         const tintAngle = random() * tau;
         const cellScale = 5.6 + 4.8 * tilt;
         const facetScale = 2.4 + 3.1 * offset;
-        const bearing = angle + 1.56 * tanh(1.5 * field.slant.strength);
+        const bearing = field.slant.phase + 1.86 * tanh(1.85 * field.slant.strength);
         const dyes = colors.map((hex, j) => {
           const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
           const direction = tintAngle + (tau * (j + (random() - 0.5) * 0.56)) / colors.length;
@@ -3735,8 +3717,11 @@
             facetScale,
             brushCos: cos(bearing),
             brushSin: sin(bearing),
-            brushWidth: exp(-0.96 * tanh(1.55 * field.brushwidth.strength)),
-            brushLength: exp(-0.98 * tanh(1.55 * field.length.strength)),
+            brushWidth: exp(-1.08 * tanh(1.9 * field.brushwidth.strength)),
+            brushLength: exp(-1.24 * tanh(2.05 * field.length.strength)),
+            brushX: 0.53 * sin(field.length.bias),
+            brushY: 0.48 * cos(field.brushwidth.bias),
+            brushCurve: 0.52 + 1.14 * cos(field.splay.phase),
           },
         };
       }
@@ -3776,6 +3761,9 @@
           brushSin,
           brushWidth,
           brushLength,
+          brushX,
+          brushY,
+          brushCurve,
         } = constants;
         const knots = makeNoise(random);
         function noise(x, y) {
@@ -3893,17 +3881,14 @@
             w.pass = 1 / (1 + 7 * max(0, -w.here));
           }
           const mobility = (1 + 1.9 * (1 - field.viscosity.pass)) / (1 + 4.8 * field.viscosity.drive);
-          const brushForce =
-            abs(field.brushwidth.here) +
-            abs(field.length.here) +
-            abs(field.slant.here) +
-            abs(field.splay.here) +
-            abs(field.taper.here) +
-            abs(field.bristles.here) +
-            abs(field.dryness.here) +
-            abs(field.impasto.here);
-          const paint = tanh(3.2 * field.paintiness.drive + 1.9 * brushForce * field.paintiness.pass);
-          const texture = (0.23 + 0.77 * field.paintiness.pass) * (1 - 0.5 * paint);
+          const brushForce = sqrt(
+            field.brushwidth.here ** 2 + field.length.here ** 2 +
+            field.slant.here ** 2 + field.splay.here ** 2 +
+            field.taper.here ** 2 + field.bristles.here ** 2 +
+            field.dryness.here ** 2 + field.impasto.here ** 2
+          );
+          const paint = tanh(3.1 * field.paintiness.drive + 1.17 * brushForce * field.paintiness.pass);
+          const texture = (0.33 + 0.67 * field.paintiness.pass) * (1 - 0.21 * paint);
           const fine = field.detail.pass * (0.5 + 0.5 * field.dust.pass) * texture;
           const roundness = field.cells.pass * field.loops.pass;
           const align = field.curvature.pass;
@@ -4011,64 +3996,42 @@
           let veinX = 0,
             veinY = 0;
           if (paint > 0) {
-            const along = gx * brushCos + gy * brushSin;
-            const across = gy * brushCos - gx * brushSin;
-            const splay = tanh(3 * field.splay.here);
-            const tapering = tanh(3 * field.taper.here);
-            const teeth = tanh(3 * field.bristles.here);
-            const dryness = tanh(3 * field.dryness.here);
-            const impasto = tanh(3 * field.impasto.here);
-            const turn = along + 0.12 * sin(3.8 * across + phase + 0.65 * h) + 0.07 * h;
-            const track =
-              across +
-              0.13 * sin(3.9 * turn + phase + 0.94 * h) +
-              0.09 * noise(3.1 * turn + phase, 2.8 * across) +
-              0.075 * h;
-            const brushScale = 0.68 + 0.016 * ridges;
-            const bx = 4.9 * brushScale * brushLength * turn;
-            const by = 9.8 * brushScale * brushWidth * track;
-            let deposit = 0;
-            for (let j = -1; j <= 1; j++) {
-              for (let i = -1; i <= 1; i++) {
-                const col = floor(bx) + i;
-                const row = floor(by) + j;
-                const index = (col * 7 + row * 257) & 65535;
-                const slant = knots[index];
-                const colorLoad = knots[(index + 1) & 65535];
-                const cx = bx - col - 0.5;
-                const cy = by - row - 0.5;
-                const taper = 1.5 - max(abs(cx), abs(cy));
-                const dx = cx - 0.29 * knots[(index + 2) & 65535];
-                const dy = cy - 0.29 * knots[(index + 3) & 65535];
-                const run = dx + 0.31 * slant * dy;
-                const span =
-                  (dy - 1.38 * slant * dx + 0.5 * colorLoad * dx * dx) * (1 - 0.72 * splay * tanh(2 * run));
-                const tuft = noise(1.22 * run + col, 3 * span + 11 * row);
-                const hairline = (12 + 8.7 * teeth) * span + 0.64 * tuft + 17 * row;
-                const bristle = noise(col + 1.87 * run, hairline);
-                const edge = noise(col + 1.87 * run, hairline - 0.51) - bristle;
-                const footprint =
-                  0.85 * run * run + 1.28 * span * span * (1 + 0.92 * tapering * tanh(6 * run * run));
-                const weight = taper * taper * exp(-17 * footprint + 2.3 * tuft + 1.6 * bristle);
-                deposit += weight;
-                drag += weight * (1.26 * colorLoad + 0.32 * tuft + 0.11 * bristle);
-                relief += weight * (0.87 * colorLoad + 0.75 * tuft + 1.05 * edge + 1.06 * span);
-                if (marbling > 0) {
-                  veinX += weight * (bristle + 0.27 * tuft);
-                  veinY += weight * (tuft + 0.39 * edge);
-                }
-              }
-            }
-            const strength = paint / max(deposit, 1e-25);
-            drag *= strength;
-            relief *= strength;
-            const skip = dryness * (0.5 + 0.5 * tanh(6 * (noise(92 * gx, 92 * gy) + 0.38 * relief - 0.22)));
-            drag *= 1 - 0.87 * skip;
-            relief = (1 + 0.88 * impasto) * relief + impasto * tanh(4 * drag) - 1.65 * skip;
-            px += (0.12 + 0.08 * impasto) * brushCos * drag;
-            py += (0.12 + 0.08 * impasto) * brushSin * drag;
-            veinX *= strength;
-            veinY *= strength;
+            const splay = tanh(3.6 * field.splay.here);
+            const taper = tanh(3.6 * field.taper.here);
+            const teeth = tanh(3.5 * field.bristles.here);
+            const dryness = tanh(3.5 * field.dryness.here);
+            const impasto = tanh(3.5 * field.impasto.here);
+            const along = gx * brushCos + gy * brushSin + brushX;
+            const across = gy * brushCos - gx * brushSin + brushY;
+            const sweepAngle = brushCurve * (0.62 - sqrt(0.15 + along * along + across * across)) + 0.29 * h;
+            const arcCos = cos(sweepAngle);
+            const arcSin = sin(sweepAngle);
+            const run = along * arcCos - across * arcSin + 0.13 * biasX + 0.045 * wind;
+            const arch = across * arcCos + along * arcSin + 0.11 * biasY;
+            const pool = noise(1.65 * run + phase, 1.4 * arch + 23);
+            const fan = 1 - 0.51 * splay * tanh(1.64 * run);
+            const track = fan * (arch + 0.17 * pool + 0.052 * h + 0.036 * tide);
+            const a = (1.56 + 0.17 * frequency) * brushLength * run + 0.29 * pool;
+            const b = (3.1 + 0.14 * ridges) * brushWidth * track + 0.36 * sin(2.2 * run + phase);
+            const wash = noise(a, b);
+            const tip = noise(1.46 * a + 48, 0.58 * b - 21);
+            const tuft = noise(1.34 * a - 26, 3.4 * b + 0.85 * wash);
+            const line = (8.2 + 5.9 * teeth) * b + 0.59 * tuft + 0.52 * tip;
+            const bristle = noise(2.2 * a + 18, line);
+            const edge = noise(2.2 * a + 18, line + 0.55) - bristle;
+            const trail = tanh((2.3 - 1.1 * taper) * wash + 0.31 * tuft);
+            const inkLoad = 0.52 + 0.48 * tanh(1.38 * pool + (1.66 - 0.82 * taper) * tip - 0.81 * taper * abs(trail));
+            const skip = 0.5 + 0.5 * tanh(4.5 * (bristle + 0.4 * tuft + 0.27 * tip - 0.08));
+            const coverage = paint * (0.11 + 0.89 * inkLoad) * (1 - 0.94 * dryness * skip);
+            drag = coverage * (1.03 * trail + 0.26 * tuft + 0.088 * bristle);
+            const ridge = 0.5 * tuft + 0.65 * edge + 0.41 * bristle + 0.29 * trail;
+            const glisten = (1 - trail * trail) * (1.12 + 0.65 * edge);
+            relief = coverage * ((0.84 + 0.67 * impasto) * ridge + impasto * glisten - 0.54 * dryness * skip);
+            const pull = (0.25 + 0.056 * impasto) * drag;
+            px += pull * (brushCos * arcCos + brushSin * arcSin);
+            py += pull * (brushSin * arcCos - brushCos * arcSin);
+            veinX = coverage * (0.73 * tuft + 0.44 * bristle + 0.84 * trail);
+            veinY = coverage * (0.62 * edge + 0.48 * bristle - 0.9 * tip);
           }
           const elongation = exp(0.71 * tanh(2.2 * field.oval.here));
           const dx = (px * ca + py * sa + offset + 0.76 * tanh(2.3 * field.offset.here)) / elongation;
@@ -4110,7 +4073,7 @@
           const pressureLine = 0.31 * path + 0.52 * facing + 0.21 * ribbons * py + 0.11 * pulse * ripples;
           const coarse =
             (radialPull * height + foldPull * pressureLine) / (radialPull + foldPull) +
-            0.079 * drag +
+            0.049 * drag +
             0.16 * h -
             0.37 * pocket +
             crystal * (0.84 * cutX + 0.46 * cutY - 0.62 * diagonal) +
@@ -4128,17 +4091,11 @@
             const lattice = cos(10 * gx + phase + h) * cos(13 * gy + tide);
             thickness += 0.27 * tanh(3 * field.crossing.here) * lattice;
           }
-          if (field.bubbles.here !== 0 || field.hammer.here !== 0) {
-            const beadsX = gx * 6 + 0.44 * tide + phase;
-            const beadsY = gy * 6 + 0.47 * wind;
-            const ax = beadsX - floor(beadsX) - 0.5;
-            const ay = beadsY - floor(beadsY) - 0.5;
-            const shell = ax * ax + ay * ay - 0.092 - 0.05 * noise(floor(beadsX), floor(beadsY));
-            const bubble = tanh(3 * field.bubbles.here);
+          if (field.hammer.here !== 0) {
             const dent = noise(8 * gx + 0.51 * wind, 8 * gy + 0.67 * tide);
             const hammer = tanh(3 * field.hammer.here);
-            thickness += 0.12 * bubble * (1 - tanh(49 * shell)) - 0.14 * hammer * dent;
-            relief += 1.6 * bubble * exp(-1400 * shell * shell) * (ax - ay + 0.64) + 1.28 * hammer * dent;
+            thickness -= 0.14 * hammer * dent;
+            relief += 1.28 * hammer * dent;
           }
           if (field.scrape.here !== 0) {
             const knife = tanh(3 * field.scrape.here);
@@ -4174,16 +4131,14 @@
           }
           if (marbling > 0) {
             const flow = gx * ca + gy * sa + 0.12 * biasX + 0.08 * wind;
-            const foldLine = gy * ca - gx * sa + 0.25 * h + 0.14 * sweep + 0.13 * biasY + 0.17 * thickness;
-            const spread = noise(3.6 * flow + phase, 4.6 * foldLine) + 0.27 * drag + 0.19 * tide;
+            const foldLine = gy * ca - gx * sa + 0.19 * h + 0.12 * sweep + 0.13 * biasY + 0.089 * thickness;
+            const spread = noise(2.7 * flow + phase, 3.6 * foldLine) + 0.27 * drag + 0.19 * tide;
             const separation = 0.5 + 0.5 * tanh(3.5 * spread);
-            const contrast = marbling * (1.18 + 4.1 * separation);
-            const strand = noise(7 * flow, 42 * foldLine);
-            const thread = noise(13 * flow + 71, 77 * foldLine + 0.54 * strand);
-            const fleckX = noise(151 * gx + 1.6 * thin, 206 * gy + 2.3 * thickness);
-            const fleckY = noise(187 * gy + 1.7 * veinY, 159 * gx + 2 * strand);
-            veinX = contrast * (veinX + (1 - paint) * strand + 0.36 * fleckX);
-            veinY = contrast * (veinY + (1 - paint) * thread + 0.42 * fleckY);
+            const contrast = marbling * (0.72 + 3.3 * separation);
+            const strand = noise(4.6 * flow, 24 * foldLine + 0.52 * spread);
+            const thread = noise(8 * flow + 71, 58 * foldLine + 0.73 * strand);
+            veinX += contrast * (veinX + (1 - paint) * strand + 0.19 * thread);
+            veinY += contrast * (veinY + (1 - paint) * thread - 0.26 * strand);
             mixing *= 1 - 0.65 * marbling * (1 - separation);
           }
           let r = 0,
@@ -4195,7 +4150,7 @@
             polar = 0;
           for (let j = 0; j < dyes.length; j++) {
             const dye = dyes[j];
-            const affinity = px * dye.dx + py * dye.dy + 0.68 * drag * (ca * dye.dx + sa * dye.dy);
+            const affinity = px * dye.dx + py * dye.dy;
             const preference = swatches[j].here;
             const pigmentLift =
               5.4 * tanh(2.1 * preference) +
@@ -4545,7 +4500,7 @@
           "cells",
           "Cells",
           24,
-          "Packs the surface into rounded pockets like soap bubbles. Negative values break up pockets formed by rings and ripples.",
+          "Packs the surface into soft, rounded pockets. Negative values break up pockets formed by rings and ripples.",
           3.8,
         ],
         [
@@ -4594,7 +4549,7 @@
           "paintiness",
           "Paintiness",
           0,
-          "Drags colors and highlights into curved brushstrokes. Raise it to see individual bristle marks. Negative values smooth out the fine texture.",
+          "Sweeps color and light along curved strokes. Raise it to reveal fine brush marks. Negative values soften the strokes and fine texture.",
           1.12,
         ],
         [
@@ -4716,12 +4671,6 @@
           "Cross waves",
           "Sends two sets of waves across each other to form a shifting lattice. Negative values invert the crests.",
           3,
-        ],
-        [
-          "bubbles",
-          "Bubbles",
-          "Raises small round blisters that bend the light at their rims. Negative values hollow them out.",
-          4,
         ],
         [
           "scrape",
@@ -4866,7 +4815,7 @@
         [
           "mosaic",
           "Mosaic",
-          "Snaps the pattern into broad square tiles with softened edges. Negative values use much smaller tiles.",
+          "Snaps the pattern into broad square tiles with softened edges. Negative values use much smaller tiles. Starts locked at zero.",
         ],
         [
           "offset",
@@ -4927,7 +4876,6 @@
           "cells",
           "facets",
           "fluting",
-          "bubbles",
           "scrape",
           "frost",
           "hammer",
@@ -5125,7 +5073,7 @@
       }
 
       const batchWidth = 5;
-      const sceneStride = 26 + waveBands.length * 8 + maxColors * 9;
+      const sceneStride = 29 + waveBands.length * 8 + maxColors * 9;
       const previewSize = 112;
       const thumbnailSize = 288;
       function releaseFrame(image) {
@@ -5748,7 +5696,13 @@
       }
 
       const batches = [];
-      const locks = new Set();
+      const locks = new Set(["mosaic"]);
+      function restoreLocks(ids) {
+        locks.clear();
+        for (const id of ids) locks.add(id);
+        document.querySelectorAll(".lock").forEach((el) => el.dispatchEvent(new Event("syncLock")));
+        updateRandomize();
+      }
       const undoSteps = [];
       const redoSteps = [];
       let selection = { batch: null, origin: null };
@@ -6961,6 +6915,7 @@
         $("generate").onclick = editorAction("new seed", () => generate());
         $("defaults").onclick = editorAction("reset", () => {
           settings = defaults();
+          restoreLocks([...locks, "mosaic"]);
           $("weightGroup").value = "";
           $("filterWeights").value = "";
           filterWeights();
@@ -7296,7 +7251,11 @@
           const direction = 2 * unit() - 1;
           const distance = Math.abs(direction);
           const amount =
-            index < baseControls.length ? distance ** 1.65 : 0.048 * distance + 0.952 * distance ** 15;
+            index < baseControls.length
+              ? distance ** 1.65
+              : groups.Brushwork.includes(id)
+                ? distance ** 2.65
+                : 0.048 * distance + 0.952 * distance ** 15;
           const bounds = rangeFor(id);
           const [low, high] = bounds;
           if (low === high) continue;

@@ -274,9 +274,7 @@
     }
   }
   function openPhoto(recipe, controls = recipeSettings(recipe)) {
-    locks.clear()
-    recipe.locks.forEach((id) => locks.add(id))
-    document.querySelectorAll(".lock").forEach((el) => el.dispatchEvent(new Event("syncLock")))
+    restoreLocks(recipe.locks)
     for (const id of ["drawMs", "maxMove", "tickMs"]) $(id).value = recipe[id]
     seedBox.value = code(recipe.seed)
     startLive({ settings: controls, photos: [recipe] }, 0, { paused: true, replace: true })
@@ -508,6 +506,10 @@
     if (!continuing) {
       clearHistory()
       picker.value = eyeColor = eyes
+      recipe.params.mosaic = 0
+      if (!recipe.locks.includes("mosaic")) recipe.locks.push("mosaic")
+      const bounds = recipe.ranges.mosaic
+      if (bounds) recipe.ranges.mosaic = [Math.min(0, bounds[0]), Math.max(0, bounds[1])]
     }
     picker.parentElement.hidden = target !== "lynx" && target !== "profile"
     const previous = continuing ? (motion ? captureDraft() : lastEdit?.draft) : null

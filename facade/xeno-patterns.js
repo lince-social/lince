@@ -79,7 +79,9 @@ const iris = (() => {
       drift: Number.isFinite(data.drift) && data.drift >= 0 && data.drift <= 0xffffffff ? data.drift : 0,
       params,
       ranges,
-      locks: Object.keys(params).filter((id) => Array.isArray(data.locks) && data.locks.includes(id)),
+      locks: Object.keys(params).filter(
+        (id) => (id === "mosaic" && data.params?.mosaic == null) || (Array.isArray(data.locks) && data.locks.includes(id)),
+      ),
       mode: data.mode === "live" ? "live" : "static",
       maxMove: positive(data.maxMove, 10, 200),
       tickMs: positive(data.tickMs, 1000),

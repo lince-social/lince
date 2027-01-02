@@ -335,10 +335,14 @@ const xenoLynx = (() => {
     canvas.getContext("2d").putImageData(surface, 0, 0)
   }
 
-  function render(pose, portrait, turn, coat, target, texture, zoom = 1, view) {
-    if (view && texture && view.pose === pose && view.zoom === zoom && view.turn === turn && view.size === texture.width) {
+  const defaultEyes = "#616aeb"
+  function render(pose, portrait, turn, coat, target, texture, zoom = 1, view, eyeColor = coat === "dark" ? "#cbdaff" : defaultEyes) {
+    if (view && texture && view.pose === pose && view.zoom === zoom && view.turn === turn &&
+        view.size === texture.width && view.eyeColor === eyeColor) {
       return recolor(view, texture, target)
     }
+    const tint = parseInt(eyeColor.slice(1), 16)
+    const eyeRGB = [tint >> 16, (tint >> 8) & 255, tint & 255]
     const lying = pose === "lie"
     const vertices = project(lying, portrait, turn)
     const canvas = target || document.createElement("canvas")
@@ -373,7 +377,7 @@ const xenoLynx = (() => {
       const bounce = Math.max(0, (nx * 0.8 - ny * 0.45 - nz * 0.4) / normal)
       const value = 0.53 + light * 0.43 + bounce * 0.18 - 0.075 * ny / normal
       const eye = i >= indices.length - 96
-      const color = (eye ? (coat === "dark" ? [203, 218, 255] : [97, 106, 235]) :
+      const color = (eye ? eyeRGB :
         coat === "dark" ? [30, 32, 41].map(n => n + Math.pow(light, 2) * 89 + bounce * 48) :
         [247, 249, 255].map(n => n * value))
       const cloth = texture && !eye
@@ -432,7 +436,7 @@ const xenoLynx = (() => {
         lights[2 * i + 1] = lighting[2 * face + 1]
         i++
       }
-      Object.assign(view, {pose, turn, zoom, size: texture.width, surface, positions, samples: lookup, lighting: lights})
+      Object.assign(view, {pose, turn, zoom, eyeColor, size: texture.width, surface, positions, samples: lookup, lighting: lights})
     }
     ctx.putImageData(surface, 0, 0)
     if (!target) return canvas.toDataURL()
@@ -444,7 +448,9 @@ const xenoLynx = (() => {
     return cache.get(key)
   }
 
-  image.scene = (host, blend) => {
+  image.defaultEyes = defaultEyes
+  image.eyePicker = `<label class="irisEyes" title="Set lynx eye color"><span>Eyes</span><input id="lynxEyes" type="color" aria-label="Lynx eye color" value="${defaultEyes}"></label>`
+  image.scene = (host, blend, picker) => {
     host.classList.add("irisScene")
     host.innerHTML = `
       <canvas width="900" height="720" tabindex="0" role="img" aria-label="3D lynx. Drag or use arrow keys to rotate. Double-click to reset."></canvas>
@@ -463,7 +469,7 @@ const xenoLynx = (() => {
       scheduled = null
       blend?.(canvas, transition)
       view = transition ? view || {} : null
-      render(pose, false, turn, "white", canvas, texture, zoom, view)
+      render(pose, false, turn, "white", canvas, texture, zoom, view, picker?.value)
       transition = 0
     }
     function move(angle = 0, change = 0, duration = 0) {
@@ -472,6 +478,7 @@ const xenoLynx = (() => {
       zoom = Math.max(0.65, Math.min(2, zoom + change))
       if (!scheduled) scheduled = requestAnimationFrame(draw)
     }
+    picker?.addEventListener("input", () => move())
     left.onclick = () => move(-Math.PI / 6)
     right.onclick = () => move(Math.PI / 6)
     out.onclick = () => move(0, -0.15)

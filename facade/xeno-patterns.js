@@ -115,6 +115,8 @@ const iris = (() => {
     locks: ["twist", "refraction", "gloss"],
   }
   let coat = user.pattern
+  let eyeColor = xenoLynx.defaultEyes
+  const validEyeColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)
   function send(iris, data = {}) {
     frame.contentWindow.postMessage({ iris, ...data }, window.origin === "null" ? "*" : window.origin)
   }
@@ -126,6 +128,7 @@ const iris = (() => {
     const saved = read("appearance", {})
     user.pattern = restore(saved.picture, normal(user.pattern))
     coat = restore(saved.coat, normal(coat))
+    if (validEyeColor(saved.eyeColor)) eyeColor = saved.eyeColor
     if (saved.picture === null) delete user.pattern
     const pictures = read("fiotes", {})
     for (const actor of savedFiotes) {
@@ -304,6 +307,7 @@ const iris = (() => {
     send("edit", {
       recipe: normal(recipe || actor.pattern || random()),
       author: actor.name,
+      eyeColor,
       target,
       presetId,
     })
@@ -322,7 +326,7 @@ const iris = (() => {
       else delete pictures[actor.id]
       return write("fiotes", pictures)
     }
-    return write("appearance", { picture: user.pattern || null, coat })
+    return write("appearance", { picture: user.pattern || null, coat, eyeColor })
   }
   function remove(a) {
     delete a.pattern
@@ -349,10 +353,11 @@ const iris = (() => {
       ],
       mode,
     )
-  function choosePattern(recipe) {
+  function choosePattern(recipe, eyes) {
     const actor = targetActor(selectedTarget)
     if (actor !== user && !localFiote(actor)) return
     const fiote = actor !== user
+    const nextEyes = validEyeColor(eyes) ? eyes : eyeColor
     sample = normal(recipe)
     modal(
       fiote ? `Apply to ${actor.name}’s profile picture` : "Apply pattern",
@@ -364,18 +369,24 @@ const iris = (() => {
               "Use on",
               [
                 ["profile", "Profile picture"],
-                ["lynx", "Lynx body"],
+                ["lynx", "Lynx"],
                 ["both", "Profile picture and lynx"],
               ],
               selectedTarget,
             )) +
+        (!fiote && nextEyes !== eyeColor
+          ? `<small>Include your lynx to save the new eye color (${nextEyes.toUpperCase()}).</small>`
+          : "") +
         playback(sample.mode) +
-        `<small>Live patterns move one point per second. Every three seconds, unlocked weights can start a new move.${fiote ? "" : " Eyes keep their original material."}${animate ? "" : " Playback is off on this device."}</small>`,
+        `<small>Live patterns move one point per second. Every three seconds, unlocked weights can start a new move.${animate ? "" : " Playback is off on this device."}</small>`,
       "Apply",
       (d) => {
         const result = { ...sample, mode: d.playback, tickMs: 1000, drawMs: 3000 }
         const where = fiote ? "profile" : d.where
-        if (where !== "profile") coat = result
+        if (where !== "profile") {
+          coat = result
+          eyeColor = nextEyes
+        }
         if (where !== "lynx") {
           if (actor.photo?.startsWith("blob:")) URL.revokeObjectURL(actor.photo)
           actor.photo = ""
@@ -492,13 +503,19 @@ const iris = (() => {
       "My lynx",
       `<div id="irisWorld" data-iris="coat"></div>
       <div class="flex spread wrap"><div><strong>${summary(coat)}</strong><small>Drag to rotate · Double-click to reset</small></div>
-      <div class="flex wrap">${button("Save preset", "patternSave", "coat", "plus")}${button("Edit coat", "patternEdit", "lynx", "edit", "btn primary")}</div></div>`,
+      <div class="flex wrap">${xenoLynx.eyePicker}${button("Save preset", "patternSave", "coat", "plus")}${button("Edit coat", "patternEdit", "lynx", "edit", "btn primary")}</div></div>`,
       "",
       null,
       "irisWorld",
     )
     const world = $("#irisWorld")
-    world.applyTexture = xenoLynx.scene(world, blendPattern)
+    const picker = $("#lynxEyes")
+    picker.value = eyeColor
+    picker.onchange = () => {
+      eyeColor = picker.value
+      if (!persist()) toast("Eye color changed for this session")
+    }
+    world.applyTexture = xenoLynx.scene(world, blendPattern, picker)
   }
   function pictureButton(a, size) {
     const editable = a === user || localFiote(a)
@@ -582,7 +599,7 @@ const iris = (() => {
         save(data.recipe, data.presetId)
         break
       case "apply":
-        choosePattern(data.recipe)
+        choosePattern(data.recipe, data.eyeColor)
         break
       case "library":
         library(selectedTarget)

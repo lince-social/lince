@@ -53,13 +53,18 @@
     `
     <div id="previewPair">
       <div class="irisFrame" id="patternFrame"><div class="irisCaption">Pattern<button id="patternView">${expand}</button></div></div>
-      <div class="irisFrame" id="coatFrame"><div class="irisCaption">3D lynx<button id="lynxView">${expand}</button></div><div id="coatView"></div></div>
+      <div class="irisFrame" id="coatFrame"><div class="irisCaption">3D lynx${xenoLynx.eyePicker}<button id="lynxView">${expand}</button></div><div id="coatView"></div></div>
     </div>`,
   )
   $("patternView").before($("saveLive"))
   $("patternFrame").append($("liveArt"))
   const world = $("coatView")
-  const drawCoat = xenoLynx.scene(world, blendPattern)
+  const picker = $("lynxEyes")
+  const drawCoat = xenoLynx.scene(world, blendPattern, picker)
+  let eyeColor = picker.value
+  picker.onchange = editorAction("eye color", () => {
+    eyeColor = picker.value
+  })
   const texture = document.createElement("canvas")
   texture.width = texture.height = 512
   const pixels = texture.getContext("2d", { willReadFrequently: true })
@@ -351,6 +356,7 @@
   function captureDraft() {
     return structuredClone({
       recipe: snapshot(),
+      eyeColor,
       moves: [...motion.changes],
       source: settings.source,
       colors: settings.colors,
@@ -396,6 +402,7 @@
   }
   function restoreDraft(draft) {
     const { recipe, scheme } = draft
+    picker.value = eyeColor = draft.eyeColor
     presetId = draft.presetId
     showSaveAction()
     randomizing = draft.randomizing
@@ -420,7 +427,10 @@
     colorStart = null
     const { label, frame } = from.pop()
     to.push({ label, frame: captureDraft() })
-    restoreDraft(frame)
+    if (label === "eye color") {
+      picker.value = eyeColor = frame.eyeColor
+      picker.dispatchEvent(new Event("input"))
+    } else restoreDraft(frame)
     showHistory()
     $("update").textContent = (redo ? "Redone " : "Undone ") + label
   }
@@ -452,7 +462,7 @@
   function act(type) {
     if (!motion) return
     if (!motion.paused) pauseLive()
-    post(type, { recipe: snapshot(), destination, presetId })
+    post(type, { recipe: snapshot(), destination, presetId, eyeColor })
   }
   $("applyPattern").onclick = () => act("apply")
   $("storePattern").onclick = () => act("save")
@@ -493,9 +503,13 @@
     },
     true,
   )
-  function editPattern({ recipe, target, author, presetId: id }) {
+  function editPattern({ recipe, target, author, presetId: id, eyeColor: eyes }) {
     const continuing = open && target === destination
-    if (!continuing) clearHistory()
+    if (!continuing) {
+      clearHistory()
+      picker.value = eyeColor = eyes
+    }
+    picker.parentElement.hidden = target !== "lynx" && target !== "profile"
     const previous = continuing ? (motion ? captureDraft() : lastEdit?.draft) : null
     lastEdit = null
     presetId = id

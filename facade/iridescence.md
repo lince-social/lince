@@ -80,7 +80,8 @@ The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Click your a
 ## 3D lynx
 
 - [ ] Open the user’s lynx from the thread, profile and generator. Show the current or draft pattern on the actual model in a 3D scene. Preview the same preset on a profile and coat before applying.
-- [ ] Cover the body, head, ears, limbs and tail. Leave both eyes and their material untouched. Keep the pattern attached to the surface when the viewer rotates, zooms or the lynx changes pose and moves through its world.
+- [ ] Cover the body, head, ears, limbs and tail. Exclude both eyes from the coat texture and all pattern motion. Keep the pattern attached to the surface when the viewer rotates, zooms or the lynx changes pose and moves through its world.
+- [ ] Let the user pick a single color for both eyes in **My lynx** and beside their own 3D editor preview. Preview changes immediately. Save direct changes on the lynx, support undo and redo for editor changes and commit those only when applying to the lynx. Keep eye color independent of profile pictures, Fiotes, pattern presets and randomization, and restore it when reopening the lynx.
 - [ ] Preserve lighting, depth, silhouettes and surface detail. Support drag and keyboard rotation, zoom, reset, seated and reclining poses. Update the coat during slider changes, seed edits, palette edits, preset loading and live playback.
 - [ ] Reuse the projected surface, texture coordinates and lighting while the pose and camera are fixed. Update only visible coat pixels as the pattern changes. Recompute the mapping after rotating, zooming, changing pose or resizing the texture.
 - [ ] Keep the live material running on the assigned lynx in its world without the editor open. Allow saving or editing its current preset independently from the profile picture.

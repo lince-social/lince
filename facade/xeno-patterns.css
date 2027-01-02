@@ -763,9 +763,52 @@ body.irisStudio {
   gap: 4px;
   line-height: 1.2;
   font-weight: 700;
+  container-type: inline-size;
 }
-.irisStudio .irisCaption button:first-child {
+.irisStudio .irisCaption > :first-child,
+.irisStudio .irisCaption .irisEyes[hidden] + button {
   margin-left: auto;
+}
+.irisEyes {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--button, 32px);
+  padding: 0 6px;
+  border-radius: 5px;
+  color: var(--quiet, var(--sub));
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.irisEyes:hover {
+  background: var(--highlight, var(--hover));
+  color: inherit;
+}
+#lynxEyes {
+  appearance: none;
+  cursor: pointer;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 50%;
+  overflow: hidden;
+}
+#lynxEyes::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+#lynxEyes::-webkit-color-swatch {
+  border: 0;
+}
+#lynxEyes::-moz-color-swatch {
+  border: 0;
+}
+@container (max-width: 160px) {
+  .irisCaption .irisEyes span {
+    display: none;
+  }
 }
 .irisStudio #coatView {
   container-type: inline-size;

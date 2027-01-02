@@ -1,6 +1,6 @@
 case earth_grid
 tags workspace scale stress
-output 1600x1000
+output 1920x1200
 timeout 295
 patience 40
 data "earth-stress-grid"

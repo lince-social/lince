@@ -2154,11 +2154,6 @@ impl<'a> FrameEncoder<'a> {
             .multisample_targets()
             .filter(|_| world.geometry[1].ground != vk::Pipeline::null());
         let geometry = &world.geometry[usize::from(multisample.is_some())];
-        layer.last_samples = Some(if multisample.is_some() {
-            self.pool.shared.world_samples.as_raw()
-        } else {
-            1
-        });
         let depth_stages = S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS;
         let depth_writes = if multisample.is_some() {
             (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE)
@@ -2403,6 +2398,12 @@ impl<'a> FrameEncoder<'a> {
             depth_writes,
             (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
         );
+        let samples = if multisample.is_some() {
+            self.pool.shared.world_samples.as_raw()
+        } else {
+            1
+        };
+        layer.last_render = Some(([crop.extent.width, crop.extent.height], samples));
         layer.ready = true;
         self.bound = vk::Pipeline::null();
         Ok(())

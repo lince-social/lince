@@ -34,9 +34,11 @@ release Space
 settle 0.4
 snapshot "clock-from-above"
 click button "2D / 3D"
+wait gone button "Walk"
 settle 1.0
 snapshot "clock-plan"
 click button "2D / 3D"
+wait for button "Fly"
 settle 1.0
 snapshot "clock-return"
 tree

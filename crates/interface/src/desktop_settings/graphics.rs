@@ -178,20 +178,28 @@ fn effective(views: Vec<ViewQuality>) -> Arc<str> {
     if views.is_empty() {
         return "Open a 3D workspace to check its rendering quality.".into();
     }
-    let mut text = String::new();
-    for view in views {
-        if !text.is_empty() {
-            text.push('\n');
-        }
+    let mut lines = Vec::new();
+    for view in views.iter().take(8) {
         let kind = if view.portal { "Portal" } else { "View" };
-        let aa = match view.samples {
-            None => "Waiting for a frame".to_string(),
-            Some(1) => "MSAA off".to_string(),
-            Some(n) => format!("{n}× MSAA"),
+        let target = match view.scale {
+            Some(percent) => format!("{kind} {} · {percent}%", view.view),
+            None => format!("Canvas layer {}", view.view),
         };
-        text.push_str(&format!("{kind} {} · {}% · {aa}", view.view, view.scale));
+        let Some(([width, height], samples)) = view.render else {
+            lines.push(format!("{target} · Waiting for a frame"));
+            continue;
+        };
+        let aa = if samples == 1 {
+            "MSAA off".to_owned()
+        } else {
+            format!("{samples}× MSAA")
+        };
+        lines.push(format!("{target} · {aa} · {width}×{height}"));
     }
-    text.into()
+    if views.len() > lines.len() {
+        lines.push(format!("+{} more", views.len() - lines.len()));
+    }
+    lines.join("\n").into()
 }
 
 #[derive(Clone, Copy)]
@@ -419,10 +427,28 @@ mod tests {
         }
         let view = ViewQuality {
             view: 3,
-            scale: 85,
-            samples: Some(1),
+            scale: Some(85),
+            render: Some(([128, 256], 1)),
             portal: true,
         };
-        assert_eq!(&*effective(vec![view]), "Portal 3 · 85% · MSAA off");
+        let layer = ViewQuality {
+            view: 7,
+            portal: false,
+            scale: None,
+            render: Some(([1600, 1000], 2)),
+        };
+        assert_eq!(
+            &*effective(vec![view, layer]),
+            "Portal 3 · 85% · MSAA off · 128×256\nCanvas layer 7 · 2× MSAA · 1600×1000"
+        );
+        let waiting = ViewQuality {
+            render: None,
+            ..layer
+        };
+        assert_eq!(
+            &*effective(vec![waiting]),
+            "Canvas layer 7 · Waiting for a frame"
+        );
+        assert!(effective(vec![layer; 300]).ends_with("+292 more"));
     }
 }

@@ -1979,16 +1979,35 @@ impl<H: Host> Stage<H> {
     }
 
     pub fn world_quality(&self) -> Vec<ViewQuality> {
-        self.spatial
+        let mut reports: Vec<_> = self
+            .spatial
             .views
             .iter()
             .map(|sv| ViewQuality {
                 view: sv.view,
                 portal: sv.through.is_some(),
-                scale: (SPATIAL_TIERS[sv.tier].0 * 100.).round() as u32,
-                samples: sv.layer.as_ref().and_then(|l| l.last_samples),
+                scale: Some(
+                    (SPATIAL_TIERS[sv.layer_shows.map_or(sv.tier, |shown| shown.1)].0 * 100.)
+                        .round() as u32,
+                ),
+                render: sv.layer.as_ref().and_then(|l| l.last_render),
             })
-            .collect()
+            .collect();
+        let first = reports.len();
+        reports.extend(
+            self.spatial
+                .scale
+                .views
+                .iter()
+                .map(|(&slot, entry)| ViewQuality {
+                    view: slot,
+                    portal: false,
+                    scale: None,
+                    render: entry.layer.as_ref().and_then(|l| l.last_render),
+                }),
+        );
+        reports[first..].sort_unstable_by_key(|q| q.view);
+        reports
     }
 
     pub fn is_spatial(&self, v: u32) -> bool {
@@ -2799,8 +2818,8 @@ impl<H: Host> Stage<H> {
 pub struct ViewQuality {
     pub view: u32,
     pub portal: bool,
-    pub scale: u32,
-    pub samples: Option<u32>,
+    pub scale: Option<u32>,
+    pub render: Option<([u32; 2], u32)>,
 }
 
 pub(super) const MAX_DOOR_VIEWS: usize = 3;

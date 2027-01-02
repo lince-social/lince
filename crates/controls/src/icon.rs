@@ -71,10 +71,14 @@ pub enum Icon {
     Eraser,
     Layers,
     Grip,
+    Undo,
+    Redo,
+    Expand,
+    Collapse,
 }
 
 const COUNT: usize = crate::icon_art::COUNT;
-const _: () = assert!(Icon::Grip as usize + 1 == COUNT);
+const _: () = assert!(Icon::Collapse as usize + 1 == COUNT);
 
 pub const RASTER: u32 = 128;
 pub const BASE_SIZE: f32 = 24.0;

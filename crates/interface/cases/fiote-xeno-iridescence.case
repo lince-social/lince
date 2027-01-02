@@ -17,6 +17,8 @@ key Enter
 wait for field "Hexadecimal seed" in "Xeno" value "0000002A"
 click button "Fit coat" in "Xeno"
 wait for field "Scale value" in "Xeno"
+wait for image "Pattern" in "Xeno" shown
+wait for image "3D lynx" in "Xeno" shown
 wait rest
 snapshot "placement"
 click button "Save preset" in "Xeno"
@@ -36,6 +38,7 @@ click button "Both" in "Xeno"
 click button "Apply" in "Xeno"
 wait gone button "Apply" in "Xeno"
 wait for field "Message" in "Xeno" value "Draft before editing"
+wait for button "Lynx" in "Xeno" value "Pattern applied"
 wait rest
 snapshot "wearing"
 click button "My lynx" in "Xeno"

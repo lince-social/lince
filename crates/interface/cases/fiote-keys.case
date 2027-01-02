@@ -47,6 +47,10 @@ expect button "Check Thread 1" in "Xeno" focused
 key Tab
 expect button "Hide Checked threads" in "Xeno" focused
 key Tab
+expect button "My profile" in "Xeno" focused
+key Tab
+expect button "My lynx" in "Xeno" focused
+key Tab
 expect button "Settings" in "Xeno" focused
 
 # 3. Enter opens Settings with the keyboard on its open section; Up reaches "←", Down walks the

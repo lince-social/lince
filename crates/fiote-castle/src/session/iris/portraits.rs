@@ -407,6 +407,27 @@ pub fn resting(w: &mut World, parent: NodeIdx) {
         let (current, painter) = (coat.clone(), painter.clone());
         w.effect(move |w| {
             w.get(updated);
+            let value = if current.borrow().is_some() {
+                "Pattern applied"
+            } else {
+                "Original coat"
+            };
+            if w.rows
+                .semantics
+                .get(&image)
+                .and_then(|s| s.value.as_deref())
+                != Some(value)
+            {
+                w.semantics(
+                    image,
+                    Semantics {
+                        role: Role::Button,
+                        name: Some("Lynx".into()),
+                        value: Some(value.into()),
+                        ..Default::default()
+                    },
+                );
+            }
             let pixels = || {
                 let mut rgba = vec![0; SIDE * SIDE * 4];
                 painter

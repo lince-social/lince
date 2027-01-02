@@ -29,6 +29,7 @@ pub(super) struct Views {
     pub lynx: Option<Surface>,
     pub avatar: Option<Surface>,
     pub side: usize,
+    pub previews: Vec<(NodeIdx, &'static str)>,
 }
 #[derive(Clone)]
 struct Images {
@@ -279,6 +280,18 @@ impl Studio {
                 }
                 let duration = interval.max(w.now_ns.saturating_sub(started) / 250000);
                 images.show(w, &views, if live { duration } else { 0 });
+                for &(node, name) in &views.previews {
+                    if !w.rows.semantics.contains_key(&node) {
+                        w.semantics(
+                            node,
+                            Semantics {
+                                role: Role::Image,
+                                name: Some(name.into()),
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
                 s.workers.prior.replace(Some(images));
                 if live {
                     let s = s.clone();

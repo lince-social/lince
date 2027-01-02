@@ -169,6 +169,26 @@ fn bounded_drag_caches_current_and_releases_without_batches() {
     assert!(s.state.borrow().draft == before);
 }
 #[test]
+fn reuse_a_photos_controls_without_replacing_the_current_seed() {
+    let (mut stage, s) = studio([1100., 766.], "rme", false);
+    stage.click(Role::Button, "Iridescence Generator").unwrap();
+    let mut expected = s.state.borrow().draft.recipe.clone();
+    expected.settings[0].range(30, 46);
+    expected.colors = vec![0x674443, 0x09654f];
+    s.state.borrow_mut().draft.recipe = expected.clone();
+    stage.click(Role::Button, "Generations").unwrap();
+    s.state.borrow_mut().draft.recipe = Recipe::seeded(0);
+    stage
+        .click(Role::Button, "Inspect batch 1 picture 1")
+        .unwrap();
+    stage
+        .click(Role::Button, "Use settings and colors")
+        .unwrap();
+    assert_eq!(s.state.borrow().draft.recipe, expected);
+    stage.click(Role::Button, "Undo · Ctrl+Z").unwrap();
+    assert_eq!(s.state.borrow().draft.recipe, Recipe::seeded(0));
+}
+#[test]
 fn gallery_and_independent_assignment() {
     let (mut stage, s) = studio([1040., 766.], "rme", false);
     stage.click(Role::Button, "Iridescence Generator").unwrap();
@@ -240,6 +260,14 @@ fn owned_profile_and_lynx_inside_xeno() {
     let p = mounted.get().unwrap();
     stage.click(Role::Button, "My lynx").unwrap();
     stage.click(Role::Button, "Fit coat").unwrap();
+    let pattern = stage.find(Role::Image, "Pattern").unwrap();
+    let lynx = stage.find(Role::Image, "3D lynx").unwrap();
+    assert!(stage.visible(pattern) && stage.visible(lynx));
+    let left = stage.node_rect(pattern).unwrap();
+    let right = stage.node_rect(lynx).unwrap();
+    assert_eq!(left[1..], right[1..]);
+    assert!(left[0] + left[2] < right[0]);
+    assert!(stage.find(Role::Button, "Done").is_some());
     stage.click(Role::Button, "Lie down").unwrap();
     stage.click(Role::Button, "Turn right").unwrap();
     stage.click(Role::Button, "Lynx eye color").unwrap();

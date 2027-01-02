@@ -476,6 +476,20 @@ impl Studio {
             });
             s.navigate(w, Route::Edit)
         });
+        let settings = r.clone();
+        self.button(w, bar, "Use settings and colors", move |s, w| {
+            s.change(w, |d| {
+                d.recipe = Recipe {
+                    seed: d.recipe.seed,
+                    drift: d.recipe.drift,
+                    ..settings.clone()
+                };
+                d.motion = Motion::new(d.recipe.seed);
+                d.auto = false;
+                d.palette = Palette::Fixed
+            });
+            s.navigate(w, Route::Edit)
+        });
         let export = r.clone();
         let s = self.clone();
         lince_sync::picker(

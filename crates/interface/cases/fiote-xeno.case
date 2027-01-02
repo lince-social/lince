@@ -16,6 +16,7 @@ snapshot "resting"
 click button "Participants" in "Xeno"
 wait for button "Automatic" in "Xeno" checked
 wait for button "Lince Fiote" in "Xeno" unchecked
+wait rest
 click button "Lince Fiote" in "Xeno"
 wait for button "Lince Fiote" in "Xeno" checked
 click button "Always · Lince Fiote" in "Xeno"

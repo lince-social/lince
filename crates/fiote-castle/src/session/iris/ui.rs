@@ -199,7 +199,7 @@ impl Studio {
         );
         let route = self.state.borrow().route;
         let head = look::wrap_row(w, root);
-        let back = self.icon(w, head, Icon::Back, "Back", |s, w| s.back(w));
+        let back = self.icon(w, head, Icon::Previous, "Back", |s, w| s.back(w));
         let title = match route {
             Route::Menu => "Profile picture",
             Route::Original => "Restore picture",
@@ -282,7 +282,19 @@ impl Studio {
                         s.repaint(w)
                     });
                 }
-                self.rail(w, rail);
+                if route == Route::Edit && self.state.borrow().mapping {
+                    let area = scroll(w, rail);
+                    self.placement(w, area);
+                    self.button(w, rail, "Done", |s, w| {
+                        let mut e = s.state.borrow_mut();
+                        e.mapping = false;
+                        e.rail = false;
+                        drop(e);
+                        s.repaint(w)
+                    });
+                } else {
+                    self.rail(w, rail);
+                }
             }
             if !narrow || !show {
                 let main = w.node(
@@ -311,10 +323,10 @@ impl Studio {
                         s.generate(w)
                     }
                 });
-                self.icon(w, row, Icon::Backward, "Undo · Ctrl+Z", |s, w| {
+                self.icon(w, row, Icon::Undo, "Undo · Ctrl+Z", |s, w| {
                     s.history(w, false)
                 });
-                self.icon(w, row, Icon::Forward, "Redo · Ctrl+Shift+Z", |s, w| {
+                self.icon(w, row, Icon::Redo, "Redo · Ctrl+Shift+Z", |s, w| {
                     s.history(w, true)
                 });
                 gap(w, row);
@@ -440,7 +452,11 @@ impl Studio {
             self.icon(
                 w,
                 bar,
-                Icon::Grow,
+                if focus == Focus::Both {
+                    Icon::Expand
+                } else {
+                    Icon::Collapse
+                },
                 if focus == Focus::Both {
                     "Expand preview"
                 } else {
@@ -453,6 +469,7 @@ impl Studio {
             );
             let key = portraits::Surface::new(w, views.side, live);
             let node = key.attach(w, col, side, 6.);
+            views.previews.push((node, title));
             if kind == Focus::Square {
                 views.square = Some(key);
                 if mapping {
@@ -532,6 +549,9 @@ impl Studio {
                 let mut e = s.state.borrow_mut();
                 e.mapping = !mapping;
                 e.focus = Focus::Both;
+                if !mapping && w.item_size(s.item)[0] < 680. {
+                    e.rail = true;
+                }
                 drop(e);
                 s.repaint(w)
             });
@@ -569,9 +589,6 @@ impl Studio {
             }
             note.into()
         });
-        if mapping {
-            self.placement(w, area)
-        }
         self.canvases.replace(Some(views));
         self.start.set(0);
         self.render(w);
@@ -672,8 +689,8 @@ impl Studio {
         .into_iter()
         .enumerate()
         {
+            label(w, parent, name);
             let row = look::row(w, parent, 10.);
-            label(w, row, name);
             let value = w.signal(current as f64);
             let Some(node) = editable_slider(
                 w,

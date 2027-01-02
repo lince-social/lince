@@ -24,13 +24,11 @@ wait for group "Time Castle"
 settle 1.2
 snapshot "square"
 sleep 2.2
-press W
-sleep 1.42
-release W
+right-drag group "Time Castle" from 840 260 to 212 260 over 0.6
 settle 0.4
-press Right
-sleep 2.08
-release Right
+press S
+sleep 1.38
+release S
 settle 0.8
 snapshot "square-to-earth"
 key F

@@ -994,6 +994,13 @@
         margin-right: auto;
         gap: 3px;
       }
+      #scaleRatio {
+        margin-left: 3px;
+        color: var(--quiet);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
       .sliderTitle .weightValue {
         width: 44px;
         color: var(--fill, var(--quiet));
@@ -2967,6 +2974,16 @@
         sx: f32, sy: f32, bias: f32, falloff: f32
       }
 
+      struct Spectrum {
+        xx: f32, xy: f32, yx: f32, yy: f32,
+        bx: f32, by: f32, cx: f32, cy: f32, dx: f32, dy: f32,
+        lo: f32, mid: f32, hi: f32, top: f32, ridge: f32
+      }
+
+      struct Center {
+        x: f32, y: f32, reach: f32, force: f32
+      }
+
       struct Scene {
         size: f32, noiseSeed: u32, dyeCount: u32,
         left: f32, top: f32, stepX: f32, stepY: f32,
@@ -2996,6 +3013,10 @@
         brushX: f32,
         brushY: f32,
         brushCurve: f32,
+        zoom: f32, fade: f32, basins: f32, forks: f32, breaks: f32,
+        spacing: f32, radialGain: f32, foldGain: f32, offsetY: f32, forkWidth: f32, erosion: f32,
+        spectrum: Spectrum,
+        centers: array<Center, 4>,
         activeCount: u32,
         indices: array<u32, WAVE_COUNT>,
         waves: array<Wave, WAVE_COUNT>,
@@ -3006,6 +3027,7 @@
       @group(0) @binding(1) var<storage, read> knots: array<f32>;
       @group(0) @binding(2) var<storage, read_write> generated: array<f32>;
       var<private> noiseBase: u32;
+      var<private> noiseShape: Spectrum;
 
       @compute @workgroup_size(128)
       fn seedNoise(@builtin(global_invocation_id) id: vec3u) {
@@ -3028,10 +3050,14 @@
       }
 
       fn cloud(x: f32, y: f32) -> f32 {
-        return noise(x, y) * 0.54 +
-          noise(1.6 * x + 1.3 * y, 1.6 * y - 1.3 * x) * 0.27 +
-          noise(-0.9 * x + 4.2 * y, -0.9 * y - 4.2 * x) * 0.13 +
-          noise(8.7 * x, 8.7 * y) * 0.06;
+        let s = noiseShape;
+        let a = s.xx * x + s.xy * y;
+        let b = s.yx * x + s.yy * y;
+        let f = noise(a, b) * s.lo +
+          noise(s.bx * a + s.by * b, s.bx * b - s.by * a) * s.mid +
+          noise(s.cx * a + s.cy * b, s.cx * b - s.cy * a) * s.hi +
+          noise(s.dx * a + s.dy * b, s.dx * b - s.dy * a) * s.top;
+        return f + s.ridge * (0.44 - 1.7 * abs(f) - f);
       }
 
       fn plane(v: f32, scale: f32) -> f32 {
@@ -3058,8 +3084,10 @@
         let tile = u32(pos.x / size);
         let col = pos.x - f32(tile) * size;
         let extended = scenes[tile].stepX > 0;
-        let u = select(2.0 * col / size - 1.0, (scenes[tile].left + col * scenes[tile].stepX) / 512, extended);
-        let v = select(2.0 * pos.y / size - 1.0, (scenes[tile].top + pos.y * scenes[tile].stepY) / 512, extended);
+        let zoom = scenes[tile].zoom;
+        let u = zoom * select(2.0 * col / size - 1.0, (scenes[tile].left + col * scenes[tile].stepX) / 512, extended);
+        let v = zoom * select(2.0 * pos.y / size - 1.0, (scenes[tile].top + pos.y * scenes[tile].stepY) / 512, extended);
+        noiseShape = scenes[tile].spectrum;
         noiseBase = tile * 65536u;
         let mirror = scenes[tile].mirror;
         let shear = scenes[tile].shear;
@@ -3087,14 +3115,25 @@
         let brushX = scenes[tile].brushX;
         let brushY = scenes[tile].brushY;
         let brushCurve = scenes[tile].brushCurve;
+        let basins = scenes[tile].basins;
+        let forks = scenes[tile].forks;
+        let breaks = scenes[tile].breaks;
+        let spacing = scenes[tile].spacing;
+        let radialGain = scenes[tile].radialGain;
+        let foldGain = scenes[tile].foldGain;
+        let offsetY = scenes[tile].offsetY;
+        let forkWidth = scenes[tile].forkWidth;
+        let erosion = scenes[tile].erosion;
         let dyeCount = scenes[tile].dyeCount;
         var pigment: array<f32, MAX_COLORS>;
         var weights: array<f32, WAVE_COUNT>;
-        var cover = 1.0 - vec2f(u * u, v * v);
-        if (extended) {
-          cover = max(cover, vec2f(0.25)) / max(vec2f(1), 2.0 - 4.0 * cover);
+        let edge = select(scenes[tile].fade, 1.0, extended);
+        let cover = 1.0 - vec2f(u * u, v * v);
+        var z = sqrt(max(0.0, cover.x) * max(0.0, cover.y));
+        if (edge > 0) {
+          let rounded = max(cover, vec2f(0.25)) / max(vec2f(1), 2.0 - 4.0 * cover);
+          z += edge * (sqrt(rounded.x * rounded.y) - z);
         }
-        let z = sqrt(cover.x * cover.y);
         let depth = 1.11 - 0.2 * z;
         var axis = (u * ct + v * st) * depth;
         var transverse = (v * ct - u * st) * depth;
@@ -3131,13 +3170,47 @@
         let tide = calm * cloud(1.78 * worldX, 1.78 * worldY + 52);
         var gx = worldX;
         var gy = worldY;
-        if (extended && u * u + v * v > 2) {
+        if (u * u + v * v > 2) {
           let reach = sqrt(u * u + v * v) - 1.41421356;
           let drift = reach * reach / (1.6 + reach * reach);
           let a = 0.39 * worldX - 0.22 * worldY;
           let b = 0.22 * worldX + 0.39 * worldY;
           gx += drift * (1.38 * noise(a + 33.1, b) + 0.42 * noise(2.1 * b, 2.1 * a + 1.2) - gx);
           gy += drift * (1.38 * noise(a, b - 11.4) + 0.42 * noise(2.1 * b - 19.2, 2.1 * a) - gy);
+        }
+        var flowX = 0.0;
+        var flowY = 0.0;
+        var basin = 0.0;
+        var fork = 0.0;
+        let pull = scenes[tile].waves[K_ATTRACTION].strength;
+        if (basins + forks + abs(breaks) + abs(pull) > 0 || scenes[tile].waves[K_DIVERSITY].strength > 0) {
+          let cut = breaks * tanh((3 + 31 * abs(breaks)) * (0.56 * wind - 0.38 * tide + 0.49 * gx * ca + 0.49 * gy * sa));
+          flowX = 0.42 * cut * sa;
+          flowY = -0.42 * cut * ca;
+          let a = (gx + flowX) * spacing + erosion * wind;
+          let b = (gy + flowY) * spacing + erosion * tide;
+          var near = 1e4;
+          var second = 1e4;
+          var well = 0.0;
+          for (var j = 0u; j < 4u; j++) {
+            let point = scenes[tile].centers[j];
+            let rx = a - point.x;
+            let ry = b - point.y;
+            let r2 = rx * rx + ry * ry;
+            let influence = point.reach / (point.reach + r2);
+            let force = 1.58 * point.force * influence;
+            flowX -= force * rx;
+            flowY -= force * ry;
+            well += influence;
+            let distance = r2 + 0.21 * point.reach;
+            second = min(second, max(near, distance));
+            near = min(near, distance);
+          }
+          basin = 0.7 - well + 0.24 * (wind + tide);
+          let delta = second - near;
+          fork = 0.66 - 1.34 * forkWidth / (forkWidth + delta);
+          gx += flowX;
+          gy += flowY;
         }
         var sum = 0.0;
         var biasX = 0.0;
@@ -3154,8 +3227,8 @@
         }
         biasX /= sum;
         biasY /= sum;
-        let x = worldX + 0.061 * wind + 0.12 * biasX;
-        let y = worldY + 0.061 * tide + 0.12 * biasY;
+        let x = worldX + flowX + 0.061 * wind + 0.12 * biasX;
+        let y = worldY + flowY + 0.061 * tide + 0.12 * biasY;
         var h = 0.0;
         var slopeX = 0.0;
         var slopeY = 0.0;
@@ -3325,7 +3398,7 @@
         }
         let elongation = exp(0.71 * tanh(2.2 * weights[K_OVAL]));
         let dx = (px * ca + py * sa + offset + 0.76 * tanh(2.3 * weights[K_OFFSET])) / elongation;
-        let dy = (py * ca - px * sa) * tilt * elongation;
+        let dy = (py * ca - px * sa + offsetY) * tilt * elongation;
         let twins = tanh(3 * weights[K_TWINS]);
         let coreX = abs(dx) - 0.63 * max(0, twins);
         let coreY = abs(dy) - 0.63 * max(0, -twins);
@@ -3347,16 +3420,17 @@
         }
         let height = dist - radius + outline + corona + 0.37 * tanh(3 * weights[K_SCALLOPS]) * petals;
         let facing = 0.66 * nx + 0.59 * ny + 0.29 * gy - 0.14 * gx;
-        let radialPull = 0.11 +
+        let radialPull = radialGain * (0.11 +
           (0.34 + flare + drive(weights[K_RADIUS]) + loops + 0.24 * abs(twist)) *
           transmission(weights[K_RADIUS]) *
           roundness *
-          (0.4 + 0.6 * transmission(weights[K_SYMMETRY]));
-        let foldPull = square(0.78 * bend + 0.85 * refraction + 0.88 * gloss + ripples + fluting + ribbons) *
+          (0.4 + 0.6 * transmission(weights[K_SYMMETRY])));
+        let foldPull = foldGain * square(0.78 * bend + 0.85 * refraction + 0.88 * gloss + ripples + fluting + ribbons) *
           transmission(weights[K_RIBBONS]) *
           (0.37 + 0.63 * alignment);
         let pressureLine = 0.31 * path + 0.52 * facing + 0.21 * ribbons * py + 0.11 * pulse * ripples;
-        let coarse = (radialPull * height + foldPull * pressureLine) / (radialPull + foldPull) +
+        let coarse = (radialPull * height + foldPull * pressureLine + basins * basin + forks * fork) /
+          (radialPull + foldPull + basins + forks) +
           0.049 * drag +
           0.16 * h -
           0.37 * pocket +
@@ -3697,17 +3771,32 @@
         }
         const random = stream(0xb2481a36);
         const local = stream(0x91c25a28);
+        const variety = (weights.diversity ?? 0) * 0.01;
+        const wide = Math.max(0, variety);
+        const narrow = Math.max(0, -variety);
+        const balance = (weights.dominance ?? 0) * 0.01;
+        const style = seeded(seed ^ 0x42c3fa19);
+        const focus = balance + (1 - Math.abs(balance)) * wide * (2 * style() - 1);
+        const exponent = 2 ** (focus * (focus < 0 ? 2.2 : 3.2));
+        const minimum = 0.14 * Math.max(wide, Math.abs(balance));
+        const floor = minimum + (1 - minimum) * Math.max(0, -balance) ** 3;
+        const span = 2 ** (wide * (style() - 0.5) * 1.4);
         const waves = [];
         const strengths = {};
         for (const [key, band, bandGain, required] of waveBands) {
-          const draw = random(),
-            strength = required > colorCount ? 0 : weights[key] * 0.01 * draw;
-          const angle = random() * Math.PI * 2,
-            frequency = Math.PI * band * (0.64 + random() * 0.88);
+          const direct = band === 0;
+          const amplitude = random();
+          const biased = floor + (1 - floor) * amplitude ** exponent;
+          const draw = direct ? 1 : biased + narrow * (0.65 - biased) * (1 - Math.abs(balance));
+          const strength = required > colorCount ? 0 : (weights[key] ?? 0) * 0.01 * draw;
+          const angle = random() * Math.PI * 2;
+          const frequency = Math.PI * band * (0.64 + random() * 0.88) * span * 2 ** (wide * (style() - 0.5));
           const direction = local() * Math.PI * 2,
-            scale = 1.65 + 3.16 * local();
+            scale = (1.65 + 3.16 * local()) * span;
+          const gain = bandGain === 1 ? 1 : bandGain + 0.27 * wide;
           waves.push({
             key,
+            direct,
             draw,
             strength,
             phase: random() * Math.PI * 2,
@@ -3716,8 +3805,8 @@
             sx: scale * Math.cos(direction),
             sy: scale * Math.sin(direction),
             bias: local() * Math.PI * 2,
-            falloff: bandGain / (1 + 0.11 * frequency * frequency),
-            here: 0,
+            falloff: gain / (1 + 0.11 * frequency * frequency),
+            here: direct ? strength : 0,
             drive: 0,
             pass: 1,
           });
@@ -3726,9 +3815,79 @@
         return { strengths, waves };
       }
 
+      function landscape(seed, params) {
+        const { abs, cos, max, min, sin, PI } = Math;
+        const draw = seeded(seed ^ 0xe74c5a21);
+        const signed = () => 2 * draw() - 1;
+        const value = (key) => (params[key] ?? 0) * 0.01;
+        const variety = value("diversity");
+        const wide = max(0, variety);
+        const narrow = max(0, -variety);
+        const bias = (control, center) => control + (1 - abs(control)) * center;
+        const amount = (key) => {
+          const base = wide * draw() ** 2;
+          const weight = value(key);
+          return weight < 0 ? base * (1 + weight) : base + (1 - base) * weight;
+        };
+        const stretch = bias(value("stretch"), wide * signed());
+        const rough = bias(value("roughness"), 0.94 * wide * signed() - 0.62 * narrow);
+        const pitch = 2 ** (0.87 * wide * signed());
+        const ratio = 2 ** (1.55 * stretch);
+        const angle = PI * signed() * max(wide, abs(stretch));
+        const xx = (pitch * cos(angle)) / ratio;
+        const xy = (pitch * sin(angle)) / ratio;
+        const yx = -pitch * sin(angle) * ratio;
+        const yy = pitch * cos(angle) * ratio;
+        function octave(x, y) {
+          const a = wide * signed() * PI;
+          const f = 2 ** (wide * signed() * 0.55);
+          return [f * (x * cos(a) - y * sin(a)), f * (x * sin(a) + y * cos(a))];
+        }
+        const exponent = rough * (rough < 0 ? 5 : 1.55);
+        const weights = [0.54, 0.27, 0.13, 0.06].map((w, i) => w * 2 ** (exponent * i));
+        const sum = weights.reduce((a, b) => a + b, 0);
+        const spectrum = [
+          xx, xy, yx, yy,
+          ...octave(1.6, 1.3),
+          ...octave(-0.9, 4.2),
+          ...octave(8.7, 0),
+          ...weights.map((w) => w / sum),
+          wide * draw() ** 3,
+        ];
+        const pull = value("attraction");
+        const angle0 = draw() * 2 * PI;
+        const points = [];
+        for (let i = 0; i < 4; i++) {
+          const theta = angle0 + (i + 0.38 * signed()) * PI * 0.5;
+          const radius = 0.19 + 1.16 * draw();
+          const reach = 0.055 + 0.48 * draw() ** 2;
+          const force = bias(pull, wide * signed());
+          points.push(radius * cos(theta), radius * sin(theta), reach, force);
+        }
+        const zoom = 2 ** (-2 * value("scale"));
+        const constants = {
+          zoom,
+          fade: min(1, 12 * (abs(variety) + abs(value("scale")))),
+          basins: amount("valleys") * 2.6,
+          forks: amount("branching") * 3.1,
+          breaks: amount("faults") * (draw() < 0.5 ? -1 : 1),
+          spacing: 2 ** (0.78 * wide * signed()),
+          radialGain: 2 ** (wide * signed() * 2.25),
+          foldGain: 2 ** (wide * signed() * 2.25),
+          offsetY: 0.69 * wide * signed(),
+          forkWidth: 0.035 + 0.27 * draw(),
+          erosion: 0.06 + 0.54 * draw(),
+        };
+        return { spectrum, points, constants };
+      }
+
       function prepareScene({ seed, colors, params, drift = 0 }, basis) {
         const { cos, sin, max, PI, pow, exp, tanh } = Math;
         const random = seeded(seed);
+        const terrain = landscape(seed, params);
+        const variety = (params.diversity ?? 0) * 0.01;
+        const wide = max(0, variety);
+        const tight = max(0, -variety);
         const { waves } = basis ?? waveMix(seed, params, drift, colors.length);
         const field = basis?.field ?? Object.fromEntries(waves.map((wave) => [wave.key, wave]));
         const symmetry = field.symmetry.strength;
@@ -3739,17 +3898,17 @@
         const angle = random() * tau,
           ca = cos(angle),
           sa = sin(angle);
-        const offset = random() * 0.59,
-          tilt = 0.77 + random() * 0.63;
+        const offset = random() * 0.59 * (1 + 0.85 * wide - 0.7 * tight);
+        const tilt = (0.77 + random() * 0.63) * 2 ** (0.48 * wide * sin(angle));
         const curl = random() > 0.5 ? 1 : -1;
         const phase = random() * tau + drift,
           frequency = 1.6 + random() * 4.4;
         const ridges = 10 + random() * 18,
-          focal = random() * 0.46 - 0.23;
-        const turn = random() * tau + 2.5 * tanh(1.5 * field.rotation.strength),
+          focal = (random() * 0.46 - 0.23) * (1 + 3.1 * wide - 0.76 * tight);
+        const turn = random() * tau * (1 - 0.88 * tight) + 2.5 * tanh(1.5 * field.rotation.strength),
           ct = cos(turn),
           st = sin(turn);
-        const lightAngle = random() * tau + drift * 0.6 + 3.1 * tanh(1.6 * field.azimuth.strength),
+        const lightAngle = random() * tau * (1 - 0.75 * tight) + drift * 0.6 + 3.1 * tanh(1.6 * field.azimuth.strength),
           lc = cos(lightAngle),
           ls = sin(lightAngle);
         const tintAngle = random() * tau;
@@ -3777,6 +3936,8 @@
           field,
           dyes,
           random: seeded((seed + 0x8395dcd7) >>> 0),
+          spectrum: terrain.spectrum,
+          points: terrain.points,
           constants: {
             mirror,
             shear,
@@ -3804,6 +3965,7 @@
             brushX: 0.53 * sin(field.length.bias),
             brushY: 0.48 * cos(field.brushwidth.bias),
             brushCurve: 0.52 + 1.14 * cos(field.splay.phase),
+            ...terrain.constants,
           },
         };
       }
@@ -3817,8 +3979,8 @@
       }
       function material(data) {
         const { sqrt, sin, cos, abs, floor, exp, min, max, PI, pow, tanh, asinh, atan2 } = Math;
-        const { waves, field, dyes, random, constants } = prepareScene(data);
-        const active = waves.filter((w) => w.strength !== 0);
+        const { waves, field, dyes, random, constants, spectrum, points } = prepareScene(data);
+        const active = waves.filter((w) => !w.direct && w.strength !== 0);
         const {
           mirror,
           shear,
@@ -3846,6 +4008,17 @@
           brushX,
           brushY,
           brushCurve,
+          zoom,
+          fade,
+          basins,
+          forks,
+          breaks,
+          spacing,
+          radialGain,
+          foldGain,
+          offsetY,
+          forkWidth,
+          erosion,
         } = constants;
         const knots = makeNoise(random);
         function noise(x, y) {
@@ -3861,13 +4034,16 @@
             q * (knots[(n + 257) & 65535] * (1 - p) + knots[(n + 258) & 65535] * p)
           );
         }
+        const [xx, xy, yx, yy, bx, by, cx, cy, dx, dy, lo, mid, hi, top, ridge] = spectrum;
         function cloud(x, y) {
-          return (
-            noise(x, y) * 0.54 +
-            noise(1.6 * x + 1.3 * y, 1.6 * y - 1.3 * x) * 0.27 +
-            noise(-0.9 * x + 4.2 * y, -0.9 * y - 4.2 * x) * 0.13 +
-            noise(8.7 * x, 8.7 * y) * 0.06
-          );
+          const a = xx * x + xy * y;
+          const b = yx * x + yy * y;
+          const f =
+            noise(a, b) * lo +
+            noise(bx * a + by * b, bx * b - by * a) * mid +
+            noise(cx * a + cy * b, cx * b - cy * a) * hi +
+            noise(dx * a + dy * b, dx * b - dy * a) * top;
+          return f + ridge * (0.44 - 1.7 * abs(f) - f);
         }
         function posterize(value, amount) {
           return (
@@ -3883,15 +4059,21 @@
         }
         const pigment = new Float64Array(dyes.length);
         const swatches = dyes.map((_, i) => field["pigment" + (i + 1)]);
+        const edge = data.viewport ? 1 : fade;
+        const structured = basins || forks || breaks || field.attraction.strength || field.diversity.strength > 0;
         function sample(u, v, output, k) {
+          u *= zoom;
+          v *= zoom;
           const coverX = 1 - u * u;
           const coverY = 1 - v * v;
-          const z = data.viewport
-            ? sqrt(
-                (max(0.25, coverX) / max(1, 2 - 4 * coverX)) *
-                  (max(0.25, coverY) / max(1, 2 - 4 * coverY)),
-              )
-            : sqrt(coverX * coverY);
+          let z = sqrt(max(0, coverX) * max(0, coverY));
+          if (edge > 0) {
+            const rounded = sqrt(
+              (max(0.25, coverX) / max(1, 2 - 4 * coverX)) *
+                (max(0.25, coverY) / max(1, 2 - 4 * coverY)),
+            );
+            z += edge * (rounded - z);
+          }
           const depth = 1.11 - 0.2 * z;
           let axis = (u * ct + v * st) * depth;
           let transverse = (v * ct - u * st) * depth;
@@ -3929,13 +4111,46 @@
           const tide = calm * cloud(1.78 * worldX, 1.78 * worldY + 52);
           let gx = worldX;
           let gy = worldY;
-          if (data.viewport && u * u + v * v > 2) {
+          if (u * u + v * v > 2) {
             const reach = sqrt(u * u + v * v) - 1.41421356;
             const drift = (reach * reach) / (1.6 + reach * reach);
             const a = 0.39 * worldX - 0.22 * worldY;
             const b = 0.22 * worldX + 0.39 * worldY;
             gx += drift * (1.38 * noise(a + 33.1, b) + 0.42 * noise(2.1 * b, 2.1 * a + 1.2) - gx);
             gy += drift * (1.38 * noise(a, b - 11.4) + 0.42 * noise(2.1 * b - 19.2, 2.1 * a) - gy);
+          }
+          let flowX = 0;
+          let flowY = 0;
+          let basin = 0;
+          let fork = 0;
+          if (structured) {
+            const cut = breaks * tanh((3 + 31 * abs(breaks)) * (0.56 * wind - 0.38 * tide + 0.49 * gx * ca + 0.49 * gy * sa));
+            flowX = 0.42 * cut * sa;
+            flowY = -0.42 * cut * ca;
+            const a = (gx + flowX) * spacing + erosion * wind;
+            const b = (gy + flowY) * spacing + erosion * tide;
+            let near = 1e4;
+            let second = 1e4;
+            let well = 0;
+            for (let j = 0; j < 16; j += 4) {
+              const rx = a - points[j];
+              const ry = b - points[j + 1];
+              const radius = points[j + 2];
+              const r2 = rx * rx + ry * ry;
+              const influence = radius / (radius + r2);
+              const force = 1.58 * points[j + 3] * influence;
+              flowX -= force * rx;
+              flowY -= force * ry;
+              well += influence;
+              const distance = r2 + 0.21 * radius;
+              second = min(second, max(near, distance));
+              near = min(near, distance);
+            }
+            basin = 0.7 - well + 0.24 * (wind + tide);
+            const delta = second - near;
+            fork = 0.66 - 1.34 * forkWidth / (forkWidth + delta);
+            gx += flowX;
+            gy += flowY;
           }
           let sum = 0,
             biasX = 0,
@@ -3952,8 +4167,8 @@
           }
           biasX /= sum;
           biasY /= sum;
-          const x = worldX + 0.061 * wind + 0.12 * biasX,
-            y = worldY + 0.061 * tide + 0.12 * biasY;
+          const x = worldX + flowX + 0.061 * wind + 0.12 * biasX,
+            y = worldY + flowY + 0.061 * tide + 0.12 * biasY;
           let h = 0,
             slopeX = 0,
             slopeY = 0,
@@ -4134,7 +4349,7 @@
           }
           const elongation = exp(0.71 * tanh(2.2 * field.oval.here));
           const dx = (px * ca + py * sa + offset + 0.76 * tanh(2.3 * field.offset.here)) / elongation;
-          const dy = (py * ca - px * sa) * tilt * elongation;
+          const dy = (py * ca - px * sa + offsetY) * tilt * elongation;
           const twins = tanh(3 * field.twins.here);
           const coreX = abs(dx) - 0.63 * max(0, twins);
           const coreY = abs(dy) - 0.63 * max(0, -twins);
@@ -4160,18 +4375,21 @@
           const height = distance - radius + outline + corona + 0.37 * tanh(3 * field.scallops.here) * petals;
           const facing = 0.66 * nx + 0.59 * ny + 0.29 * gy - 0.14 * gx;
           const radialPull =
-            0.11 +
-            (0.34 + flare + field.radius.drive + loops + 0.24 * abs(twist)) *
-              field.radius.pass *
-              roundness *
-              (0.4 + 0.6 * field.symmetry.pass);
+            radialGain *
+            (0.11 +
+              (0.34 + flare + field.radius.drive + loops + 0.24 * abs(twist)) *
+                field.radius.pass *
+                roundness *
+                (0.4 + 0.6 * field.symmetry.pass));
           const foldPull =
+            foldGain *
             (0.78 * bend + 0.85 * refraction + 0.88 * gloss + ripples + fluting + ribbons) ** 2 *
             field.ribbons.pass *
             (0.37 + 0.63 * align);
           const pressureLine = 0.31 * path + 0.52 * facing + 0.21 * ribbons * py + 0.11 * pulse * ripples;
           const coarse =
-            (radialPull * height + foldPull * pressureLine) / (radialPull + foldPull) +
+            (radialPull * height + foldPull * pressureLine + basins * basin + forks * fork) /
+              (radialPull + foldPull + basins + forks) +
             0.049 * drag +
             0.16 * h -
             0.37 * pocket +
@@ -4948,11 +5166,70 @@
           "Projects sharp points outward from the rim of the halo. Negative values cut notches inward.",
         ],
       ];
+      const compositionControls = [
+        [
+          "diversity",
+          "Diversity",
+          65,
+          "Widen the differences between seeds in layout, noise and emphasis. Negative values bring seeds closer together. Zero gives the original generator with the other composition and structure controls at zero. Also affects future random palettes and rolls.",
+          0,
+        ],
+        [
+          "scale",
+          "Scale",
+          0,
+          "Change the size of the pattern around its center. At +50 features double in size. At −50 you see twice as much in each direction. Canvas dimensions stay the same.",
+          0,
+        ],
+        [
+          "dominance",
+          "Dominance",
+          0,
+          "Choose how many traits stand out. At −100 every weight gets its full strength before local variation. At zero the seed chooses the balance. Positive values let fewer traits lead.",
+          0,
+        ],
+      ];
+      const structureControls = [
+        [
+          "attraction",
+          "Attraction",
+          "Pull pigment and folds toward scattered centers, or push them away with negative values. At zero the seed can pull in one place and push in another.",
+        ],
+        [
+          "branching",
+          "Branching",
+          "Connect neighboring regions along winding forks. Positive values bring out branching veins. Negative values smooth them away.",
+        ],
+        [
+          "valleys",
+          "Valleys",
+          "Increase the influence of broad basins and ridges on the path of light. Move left to flatten the terrain.",
+        ],
+        [
+          "faults",
+          "Faults",
+          "Shift adjoining currents along narrow breaks in the surface. Positive values make harder cuts. Negative values soften and close them.",
+        ],
+        [
+          "stretch",
+          "Stretch",
+          "Elongate the noise along one axis. Negative values stretch across it instead. Each seed chooses the orientation.",
+        ],
+        [
+          "roughness",
+          "Roughness",
+          "Change how much fine noise reaches the surface. Negative values favor one broad current. Positive values bring out the smaller scales.",
+        ],
+      ].map(([id, name, hint]) => [id, name, 0, hint, 0]);
       const controls = [
         ...baseControls,
         ...extraControls.map(([key, name, help, frequency = 2.1]) => [key, name, 0, help, frequency]),
+        ...compositionControls,
+        ...structureControls,
       ];
       const groups = {
+        Composition: compositionControls.map(([id]) => id),
+        Structure: structureControls.map(([id]) => id),
         Pigment: ["diffusion", ...pigmentKeys, "granules", "pooling"],
         Framing: ["symmetry", "rotation"],
         Flow: [
@@ -5034,11 +5311,11 @@
       const explanations = {
         colors: [
           "Colors",
-          "Choose 1–8 colors or Auto for a random count per photo. Each color shapes the surface and tints the light. Choose Lince tokens to use theme colors or pick a swatch to fix the palette.",
+          "Choose 1–8 colors or Auto for a random count per photo. Diversity broadens the tones and contrasts of new random palettes. Each color shapes the surface and tints the light. Choose Lince tokens to use theme colors or pick a swatch to fix the palette.",
         ],
         weights: [
           "Weights",
-          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Use the brackets to set a slider’s range for editing, randomization and live motion. Hold to prepare every value, alternating outward from the starting point. Moving the slider leaves that order unchanged. Light marks show which values are ready. Release to discard previews. Double-click resets to zero or the closest allowed value. Turn on Randomize to vary unlocked sliders on Generate and each Loop batch, including sliders hidden by filters.",
+          "Composition and Structure steer the whole image. Other sliders draw a strength for each photo. Negative values suppress or reverse the effect. Use the brackets to set a slider’s range for editing, randomization and live motion. Hold to prepare every value, alternating outward from the starting point. Moving the slider leaves that order unchanged. Light marks show which values are ready. Release to discard previews. Double-click resets to zero or the closest allowed value. Turn on Randomize to vary unlocked sliders on Generate and each Loop batch, including sliders hidden by filters.",
         ],
         hold: [
           "Keep seeds",
@@ -5079,7 +5356,7 @@
           "#" +
           [0, 8, 4]
             .map((n) => {
-              const k = (n + hue / 30 + 24) % 12;
+              const k = ((n + hue / 30) % 12 + 12) % 12;
               return Math.round(255 * (lightness - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
                 .toString(16)
                 .padStart(2, "0");
@@ -5088,9 +5365,10 @@
             .toUpperCase()
         );
       }
-      function paletteFor(s, existing = []) {
+      function paletteFor(s, existing = [], seed = entropy()) {
         if (s.source === "fixed") return [...s.colors];
-        const count = s.colorCount || 1 + Math.floor(unit() * maxColors);
+        const draw = seeded(seed ^ 0xb38fa74c);
+        const count = s.colorCount || 1 + Math.floor(draw() * maxColors);
         const palette = existing.slice(0, count);
         if (palette.length === count) return palette;
         if (s.source === "tokens") {
@@ -5100,21 +5378,32 @@
             (k) => !["ClockMuted", "MapRoad", "MapGreen", "MapWater"].includes(k) && !used.has(scheme[k]),
           );
           while (palette.length < count)
-            palette.push(available.splice(Math.floor(unit() * available.length), 1)[0]);
+            palette.push(available.splice(Math.floor(draw() * available.length), 1)[0]);
           return palette;
         }
-        const start = unit() * 360,
-          step = (unit() < 0.5 ? -1 : 1) * (22 + unit() * 83);
-        const hues = [
-          start,
-          start + step,
-          start + 2 * step + (unit() - 0.5) * 78,
-          start + (unit() < 0.52 ? 3 * step : 180) + unit() * 48,
-        ];
+        const variety = (s.diversity ?? settings.diversity) * 0.01;
+        const freedom = 1 - (1 - Math.max(0, variety)) ** 2;
+        const tight = Math.max(0, -variety);
+        const start = draw() * 360;
+        const step = (draw() < 0.5 ? -1 : 1) * (22 + draw() * 83) * (1 - 0.85 * tight);
+        const metal = draw() ** 4;
+        const spread = 2.7 * draw() ** 2.1 * (1 - 0.94 * metal);
+        const range = 0.09 + 0.78 * Math.max(draw() ** 1.3, metal);
+        const chroma = (1 - 0.82 * metal) * draw() ** 0.88;
+        const center = 0.13 + 0.74 * draw();
+        const offset = Math.floor(draw() * count);
         const lightness = [0.47, 0.58, 0.68, 0.5];
-        for (let i = palette.length; i < count; i++) {
-          const hue = hues[i] ?? start + i * step + (unit() - 0.5) * 52;
-          palette.push(vibrant(hue, 0.65 + unit() * 0.35, lightness[i % lightness.length] + 0.13 * unit()));
+        for (let i = 0; i < count; i++) {
+          const t = count > 1 ? ((i + offset) % count) / (count - 1) - 0.5 : 0;
+          const tone = center + t * range + 0.12 * (draw() - 0.5);
+          const hue = start + (step * i + (draw() - 0.5) * 36 * (1 - tight)) * (1 + freedom * (spread - 1));
+          const sat = chroma + 0.26 * (draw() - 0.5) + 0.38 * draw() ** 6;
+          const base = lightness[i % lightness.length] + 0.13 * draw();
+          const saturation = (1 - freedom) * (0.65 + 0.35 * draw()) + freedom * sat;
+          if (i >= palette.length) {
+            const light = Math.max(0.045, Math.min(0.965, base + freedom * (tone - base)));
+            palette.push(vibrant(hue, Math.max(0, Math.min(1, saturation)), light));
+          }
         }
         return palette;
       }
@@ -5124,7 +5413,7 @@
         do {
           seed = entropy();
         } while (people.some((p) => p.seed === seed) || draft?.seed === seed);
-        const palette = paletteFor(s);
+        const palette = paletteFor(s, [], seed);
         return {
           name,
           seed,
@@ -5175,7 +5464,7 @@
       const batchWidth = 5;
       const sweepWidth = 16;
       const sweepDepth = 3;
-      const sceneStride = 34 + waveBands.length * 9 + maxColors * 9;
+      const sceneStride = 34 + 11 + 15 + 4 * 4 + waveBands.length * 9 + maxColors * 9;
       const previewSize = 112;
       const thumbnailSize = 288;
       function retainFrame(image) {
@@ -5232,14 +5521,16 @@
         const floats = new Float32Array(group.length * sceneStride);
         const bits = new Uint32Array(floats.buffer);
         for (const [slot, { data, source, sweep }] of group.entries()) {
-          if (source?.basis) {
+          const reuse = source && sweep.id !== "diversity" && sweep.id !== "dominance";
+          if (reuse && source.basis) {
             const wave = source.basis.field[sweep.id];
             wave.strength = requiredColors(sweep.id) > data.colors.length
               ? 0
               : data.params[sweep.id] * 0.01 * wave.draw;
           }
-          const { constants, waves, field, dyes, random } = prepareScene(data, source?.basis);
-          if (source) source.basis ??= { waves, field };
+          const basis = reuse ? source.basis : null;
+          const { constants, waves, field, dyes, random, spectrum, points } = prepareScene(data, basis);
+          if (reuse) source.basis ??= { waves, field };
           let offset = slot * sceneStride;
           floats[offset++] = data.size;
           bits[offset++] = random.state();
@@ -5255,10 +5546,14 @@
           const values = Object.values(constants);
           floats.set(values, offset);
           offset += values.length;
+          floats.set(spectrum, offset);
+          offset += spectrum.length;
+          floats.set(points, offset);
+          offset += points.length;
           const count = offset++;
           let next = offset;
           for (let i = 0; i < waves.length; i++) {
-            if (waves[i].strength !== 0) bits[next++] = i;
+            if (!waves[i].direct && waves[i].strength !== 0) bits[next++] = i;
           }
           bits[count] = next - offset;
           offset += waves.length;
@@ -5431,7 +5726,7 @@
           "const waveBands = " +
           JSON.stringify(waveBands) +
           ";\n" +
-          [seeded, waveMix, prepareScene, makeNoise, material, renderPortrait]
+          [seeded, waveMix, landscape, prepareScene, makeNoise, material, renderPortrait]
             .map((fn) => fn.toString())
             .join("\n") +
           "\n(" +
@@ -5939,7 +6234,8 @@
       }
 
       const batches = [];
-      const locks = new Set(["mosaic"]);
+      const initialLocks = ["mosaic", ...groups.Composition];
+      const locks = new Set(initialLocks);
       function restoreLocks(ids) {
         locks.clear();
         for (const id of ids) locks.add(id);
@@ -6196,25 +6492,34 @@
         jobs.set(key, state.job);
         processJobs();
       }
+      function setPatternSeed(seed) {
+        motion.seed = seed;
+        motion.drift = 0;
+        motion.last = null;
+        motion.changes.clear();
+        if (settings.source !== "fixed") {
+          const colors = paletteFor({ ...settings, theme: $("theme").value }, [], seed);
+          motion.keys = colors.map((k) => theme[k] || k);
+        }
+        showLiveSeed(motion);
+      }
+      function enterSeed(value) {
+        if (!/^[a-f0-9]{1,8}$/i.test(value)) return toast("Use up to eight hexadecimal digits");
+        setPatternSeed(parseInt(value, 16));
+        showLiveStatus();
+        updateControls();
+        refreshMotion(true);
+      }
       function editMotion(mode) {
         const state = motion;
-        if (mode === "fresh") {
-          state.seed = entropy();
-          state.drift = 0;
-          state.last = null;
-        }
-        if (
-          mode === "reset" ||
-          mode === "colors" ||
-          mode === "resize" ||
-          (mode === "fresh" && !settings.colorCount)
-        ) {
+        if (mode === "fresh") setPatternSeed(entropy());
+        if (mode === "reset" || mode === "colors" || mode === "resize") {
           state.keys = paletteFor(
             { ...settings, theme: $("theme").value },
             mode === "resize" ? state.keys : [],
           ).map((k) => theme[k] || k);
         }
-        if (mode === "fresh" || mode === "reset") state.changes.clear();
+        if (mode === "reset") state.changes.clear();
         for (const id of state.changes.keys()) {
           if (state.params[id] !== settings[id] || requiredColors(id) > state.keys.length)
             state.changes.delete(id);
@@ -6559,8 +6864,13 @@
           const showBrush = groups.Brushwork.includes(key) && key !== "paintiness";
           if (showBrush) params.paintiness = 100;
           let seed = 0x80e4b573;
-          const unitWeights = Object.fromEntries(controls.map(([id]) => [id, 100]));
-          for (let i = 0; i < 512; i++, seed++) {
+          const unitWeights = {
+            ...Object.fromEntries(controls.map(([id]) => [id, 100])),
+            diversity: 0,
+            dominance: 0,
+          };
+          const direct = groups.Composition.includes(key) || groups.Structure.includes(key);
+          for (let i = 0; !direct && i < 512; i++, seed++) {
             const d = waveMix(seed, unitWeights).strengths;
             if (showBrush && (d.paintiness < 0.5 || d.saturation < 0.6)) continue;
             if (d[key] > 0.89 && d.saturation > 0.53 && d.radius > 0.4) break;
@@ -6573,6 +6883,14 @@
                 : ["#6655FF", "#2BDCE4", "#EDB3FF", "#FF6255"];
           if (requiredColors(key) > keys.length) keys.push("#FFD43B", "#80DE48", "#AE68FE", "#0E84FF");
           const examples = {
+            scale: { diversity: 55 },
+            dominance: { diversity: 55 },
+            attraction: { diversity: 60 },
+            branching: { diversity: 68, gloss: 70 },
+            faults: { diversity: 50, refraction: 70 },
+            valleys: { diversity: 65, radius: 35 },
+            stretch: { turbulence: 88, curvature: 66 },
+            roughness: { turbulence: 86, twist: 30 },
             dispersion: { gloss: 84, curvature: 54, ripples: 52 },
             dust: { detail: 63, turbulence: 37 },
             twist: { turbulence: 76, refraction: 50, intensity: 80 },
@@ -6874,6 +7192,11 @@
           slider.style.setProperty("--zero", trackPosition(clampTo(0, range), range));
         }
         slider.value = value;
+        if (key === "scale") {
+          const ratio = Number((2 ** (value / 50)).toFixed(2)) + "×";
+          $("scaleRatio").textContent = ratio;
+          slider.setAttribute("aria-valuetext", ratio);
+        }
         slider.parentElement.dataset.direction = value < 0 ? "suppress" : value > 0 ? "boost" : "normal";
         slider.style.setProperty("--start", trackPosition(clampTo(Math.min(0, value), range), range));
         slider.style.setProperty("--end", trackPosition(clampTo(Math.max(0, value), range), range));
@@ -6936,6 +7259,11 @@
             const title = document.createElement("div");
             title.className = "sliderTitle";
             propertyLabel(title, id, name);
+            if (id === "scale") {
+              const ratio = document.createElement("span");
+              ratio.id = "scaleRatio";
+              title.firstElementChild.appendChild(ratio);
+            }
             const slider = document.createElement("input");
             slider.id = id;
             slider.type = "range";
@@ -7170,7 +7498,7 @@
         $("generate").onclick = editorAction("new seed", () => generate());
         $("defaults").onclick = editorAction("reset", () => {
           settings = defaults();
-          restoreLocks([...locks, "mosaic"]);
+          restoreLocks([...locks, ...initialLocks]);
           $("weightGroup").value = "";
           $("filterWeights").value = "";
           filterWeights();
@@ -7501,20 +7829,25 @@
       }
       function randomizeWeights() {
         const count = activeColors();
+        const diversity = settings.diversity * 0.01;
+        const wide = Math.max(0, diversity);
+        const tight = Math.max(0, -diversity);
+        const emphasis = {};
+        for (const ids of Object.values(groups)) {
+          const power = 2 ** (wide * (1.6 * unit() - 0.8));
+          for (const id of ids) emphasis[id] = power;
+        }
         for (const [index, [id, , initial]] of controls.entries()) {
           if (requiredColors(id) > count || locks.has(id)) continue;
-          const direction = 2 * unit() - 1;
-          const distance = Math.abs(direction);
-          const amount =
-            index < baseControls.length
-              ? distance ** 1.65
-              : groups.Brushwork.includes(id)
-                ? distance ** 2.65
-                : 0.048 * distance + 0.952 * distance ** 15;
           const bounds = rangeFor(id);
           const [low, high] = bounds;
           if (low === high) continue;
-          const start = clampTo(initial, bounds);
+          const direction = 2 * unit() - 1;
+          const base = index < baseControls.length ? 1.65 : groups.Brushwork.includes(id) ? 2.65 : 4.8;
+          const power = (base + wide * (1.52 - base)) * emphasis[id];
+          const amount = (1 - 0.95 * tight) * Math.abs(direction) ** power;
+          const home = clampTo(initial, bounds);
+          const start = home + (settings[id] - home) * tight;
           const target = start === low ? high : start === high ? low : direction < 0 ? low : high;
           const next = Math.round(start + (target - start) * amount);
           settings[id] = next !== settings[id] ? next : next + (next === low || next < target ? 1 : -1);
@@ -7539,7 +7872,7 @@
         const v = (2 * row + 1) / canvas.height - 1;
         if (!fieldProbe) {
           const p = inspecting.photos[photoIndex];
-          fieldProbe = material({ seed: p.seed, colors: p.keys, params: p.params }).probe;
+          fieldProbe = material({ seed: p.seed, colors: p.keys, params: p.params, drift: p.drift }).probe;
         }
         const values = fieldProbe(u, v);
         const point = $("point");

@@ -53,7 +53,8 @@ const iris = (() => {
     const params = {},
       ranges = {}
     for (const [id, initial] of Object.entries(defaults)) {
-      const value = data.params?.[id] ?? initial
+      const original = id === "diversity" && data.schema === schema
+      const value = data.params?.[id] ?? (original ? 0 : initial)
       if (!Number.isInteger(value) || Math.abs(value) > 100) throw Error("Invalid weight")
       const range = data.ranges?.[id]
       if (range !== undefined) {
@@ -80,7 +81,9 @@ const iris = (() => {
       params,
       ranges,
       locks: Object.keys(params).filter(
-        (id) => (id === "mosaic" && data.params?.mosaic == null) || (Array.isArray(data.locks) && data.locks.includes(id)),
+        (id) =>
+          (["mosaic", "diversity", "scale", "dominance"].includes(id) && data.params?.[id] == null) ||
+          (Array.isArray(data.locks) && data.locks.includes(id)),
       ),
       mode: data.mode === "live" ? "live" : "static",
       maxMove: positive(data.maxMove, 10, 200),

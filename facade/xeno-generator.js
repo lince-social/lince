@@ -105,15 +105,7 @@
   }
   seedBox.onchange = editorAction("seed", () => {
     if (!motion) return
-    if (!/^[a-f0-9]{1,8}$/i.test(seedBox.value)) toast("Use up to eight hexadecimal digits")
-    else {
-      motion.seed = parseInt(seedBox.value, 16)
-      motion.drift = 0
-      motion.last = null
-      motion.changes.clear()
-      showLiveStatus()
-      refreshMotion(true)
-    }
+    enterSeed(seedBox.value)
     seedBox.value = code(motion.seed)
   })
   const inspectLive = $("watchPhoto").onclick

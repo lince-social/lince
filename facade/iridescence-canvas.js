@@ -140,14 +140,7 @@ function createPatternCanvas() {
     if (["Enter", "Escape"].includes(event.key)) seed.blur()
   }
   seed.onchange = editorAction("seed", () => {
-    if (/^[a-f0-9]{1,8}$/i.test(seed.value)) {
-      motion.seed = parseInt(seed.value, 16)
-      motion.drift = 0
-      motion.changes.clear()
-      showLiveSeed(motion)
-      showLiveStatus()
-      refreshMotion(true)
-    } else toast("Use up to eight hexadecimal digits")
+    enterSeed(seed.value)
     seed.value = code(motion.seed)
   })
   $("canvasPreset").onchange = (event) => {

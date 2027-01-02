@@ -120,15 +120,96 @@
     takePhoto()
     act("apply")
   }
-  const timingRow = $("liveLocks").parentElement
+  function disclosure(heading, expanded = false) {
+    const details = document.createElement("details")
+    details.open = expanded
+    const summary = document.createElement("summary")
+    summary.append(heading)
+    details.append(summary)
+    return details
+  }
+  function setupPanel() {
+    const head = document.querySelector(".controlHead")
+    const batch = document.createElement("div")
+    batch.className = "irisBatch"
+    head.after(batch)
+    batch.append(head.querySelector(".line"), head.querySelector(".batchControls"), $("holdLine"))
+    $("defaults").replaceChildren($("defaults").querySelector("svg"))
+    head.querySelector(".generateRow").append($("defaults"))
+
+    const colors = $("colorsGroup")
+    const palette = disclosure(colors.querySelector("h2"), true)
+    const fields = document.createElement("div")
+    fields.className = "irisFields"
+    const count = colors.querySelector(".colorCount")
+    fields.append(colors.querySelector(".kind"), count)
+    palette.append(fields, $("paintSet"))
+    colors.replaceChildren(palette)
+
+    const heading = document.createElement("h2")
+    heading.textContent = "Motion"
+    const timing = disclosure(heading)
+    timing.id = "irisTiming"
+    const labels = [
+      ["maxMove", "Maximum move", "pt"],
+      ["tickMs", "Tick interval", "ms"],
+      ["drawMs", "Draw interval", "ms"],
+    ]
+    for (const [id, text, unit] of labels) {
+      const input = $(id)
+      const label = input.parentElement
+      const suffix = document.createElement("span")
+      suffix.textContent = unit
+      label.replaceChildren(text, input, suffix)
+      timing.append(label)
+    }
+    colors.after(timing)
+
+    const weights = disclosure($("weightsTitle"), true)
+    weights.querySelector("summary").append($("liveLocks"))
+    head.querySelectorAll(".liveControls").forEach((row) => row.remove())
+    weights.append($("weightTools"), $("weightList"), $("emptyWeights"))
+    $("weights").replaceChildren(weights)
+    const search = document.createElement("div")
+    search.className = "irisSearch"
+    search.append(...$("weightTools").children)
+    $("weightTools").append(search)
+    $("weightGroup").parentElement.title = "Filter by slider group"
+    $("weightGroup").parentElement.insertAdjacentHTML(
+      "afterbegin",
+      '<svg class="filterIcon" aria-hidden="true" viewBox="0 0 20 20"><path d="M3 5h14M5.5 10h9m-6.5 5h4"/></svg>',
+    )
+    $("filterWeights").placeholder = "Search sliders"
+
+    const families = Array.from($("weightList").children, (section, index) => {
+      const fold = disclosure(section.querySelector("h3"), index === 0)
+      fold.append(...section.children)
+      section.append(fold)
+      return fold
+    })
+    let previous
+    function revealMatches() {
+      const filtered = $("weightGroup").value || $("filterWeights").value.trim()
+      if (filtered) {
+        previous ??= families.map((fold) => fold.open)
+        for (const fold of families) fold.open = true
+      } else if (previous) {
+        families.forEach((fold, index) => (fold.open = previous[index]))
+        previous = null
+      }
+    }
+    $("weightGroup").addEventListener("change", revealMatches)
+    $("filterWeights").addEventListener("input", revealMatches)
+    $("defaults").addEventListener("click", revealMatches)
+    return revealMatches
+  }
+  const revealMatches = setupPanel()
   function setMode(next) {
     mode = next
     $("stillMode").setAttribute("aria-pressed", String(mode === "static"))
     $("slowMode").setAttribute("aria-pressed", String(mode === "live"))
     $("pauseLive").hidden = mode === "static"
     document.body.classList.toggle("still", mode === "static")
-    if (mode === "static") $("holdLine").before($("liveLocks"))
-    else timingRow.append($("liveLocks"))
   }
   function play(enabled) {
     setMode(enabled ? "live" : "static")
@@ -296,6 +377,7 @@
     $("filterWeights").value = ""
     $("weightGroup").selectedIndex = 0
     filterWeights()
+    revealMatches()
     $("panel").scrollTop = 0
     updateRandomize()
     seedBox.value = code(recipe.seed)

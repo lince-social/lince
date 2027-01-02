@@ -166,7 +166,7 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
             }
         }
     }
-    let offsets: [(&str, &str, usize); 10] = [
+    let offsets = [
         ("ViewGpu", "flags", 12),
         ("ViewGpu", "off", 16),
         ("ViewGpu", "rel_to_clip", 32),

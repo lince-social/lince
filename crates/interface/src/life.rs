@@ -376,6 +376,20 @@ pub fn castle_settings(d: &CastleDef) -> Settings {
     s
 }
 
+fn clock_reader(initial: &CastleDef) -> impl Fn(Option<CastleDef>) -> Settings + use<> {
+    let cache = std::cell::RefCell::new((initial.clone(), castle_settings(initial)));
+    move |current| {
+        let mut saved = cache.borrow_mut();
+        if let Some(def) = current
+            && def != saved.0
+        {
+            let settings = castle_settings(&def);
+            *saved = (def, settings);
+        }
+        saved.1.clone()
+    }
+}
+
 pub fn karma_settings(d: &KarmaDef) -> Settings {
     let mut s = vec![(Text::from(key::KARMA_FILTER), Value::Text(d.filter.clone()))];
     for (i, k) in key::KARMA_SIM.iter().enumerate() {
@@ -581,17 +595,14 @@ pub fn declare(
         return false;
     }
     let def = castle_def(settings, w.own_sub(), w.own_sub());
+    let read = clock_reader(&def);
     let life = l.life.clone();
     crate::saving::watch(
         w,
         item,
         pid,
         settings,
-        Rc::new(move |w: &mut World, item| {
-            life.castle_settings(w, item)
-                .map(|d| castle_settings(&d))
-                .unwrap_or_default()
-        }),
+        Rc::new(move |w: &mut World, item| read(life.castle_settings(w, item))),
     );
     w.add_item(item, title, l.life.builder(Kind::TimeCastle(def)));
     true
@@ -670,6 +681,21 @@ impl Zones for ZonesDb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clock_detail_changes_preserve_settings_without_submitting_spurious_edits() {
+        let mut clock = CastleDef::new(1, 2, "America/Sao_Paulo");
+        let read = clock_reader(&clock);
+        let before = read(None);
+        let live = read(Some(clock.clone()));
+        assert_eq!(before, castle_settings(&clock));
+        assert!(crate::saving::diff(Pid(1), &before, &live).is_empty());
+        clock.mode = Mode::Straight;
+        let changed = read(Some(clock.clone()));
+        assert_eq!(crate::saving::diff(Pid(1), &live, &changed).len(), 1);
+        assert_eq!(read(None), changed);
+        assert_eq!(read(Some(clock)), changed);
+    }
 
     #[test]
     fn settings_round_trip_and_bad_ones_come_back_as_defaults() {

@@ -23,6 +23,14 @@ pub const SKY: [f32; 4] = [0.010, 0.012, 0.018, 1.0];
 pub const OVER_ALLOC: f32 = 0.5;
 pub const CHUNK_SLOTS: u64 = 1 << 16;
 
+pub(super) fn depth_resolve(supported: vk::ResolveModeFlags) -> vk::ResolveModeFlags {
+    if supported.contains(vk::ResolveModeFlags::MAX) {
+        vk::ResolveModeFlags::MAX
+    } else {
+        supported & vk::ResolveModeFlags::SAMPLE_ZERO
+    }
+}
+
 pub(super) fn world_samples(
     device: vk::PhysicalDeviceType,
     supported: vk::SampleCountFlags,
@@ -30,7 +38,7 @@ pub(super) fn world_samples(
     requested: Option<&str>,
 ) -> vk::SampleCountFlags {
     use vk::SampleCountFlags as Samples;
-    if !cfg!(target_os = "linux") || !resolve.contains(vk::ResolveModeFlags::MAX) {
+    if !cfg!(target_os = "linux") || depth_resolve(resolve).is_empty() {
         return Samples::TYPE_1;
     }
     let limit = match requested {
@@ -38,12 +46,13 @@ pub(super) fn world_samples(
         Some("2") => 2,
         Some("4") => 4,
         Some("8") => 8,
-        _ if device == vk::PhysicalDeviceType::INTEGRATED_GPU
-            && supported.contains(Samples::TYPE_2) =>
+        _ if matches!(
+            device,
+            vk::PhysicalDeviceType::INTEGRATED_GPU | vk::PhysicalDeviceType::CPU
+        ) && supported.contains(Samples::TYPE_2) =>
         {
             2
         }
-        _ if device == vk::PhysicalDeviceType::CPU => return Samples::TYPE_1,
         _ => 4,
     };
     [Samples::TYPE_8, Samples::TYPE_4, Samples::TYPE_2]
@@ -2350,5 +2359,11 @@ fn world_aa_obeys_attachment_support_and_reverse_depth() {
     assert_eq!(world_samples(gpu, S::TYPE_4, mode, Some("2")), S::TYPE_1);
     assert_eq!(world_samples(gpu, S::TYPE_4, mode, Some("8")), S::TYPE_4);
     assert_eq!(world_samples(gpu, all, mode, Some("8")), S::TYPE_8);
-    assert_eq!(world_samples(Device::CPU, all, mode, None), S::TYPE_1);
+    assert_eq!(depth_resolve(mode | Resolve::SAMPLE_ZERO), mode);
+    assert_eq!(depth_resolve(Resolve::SAMPLE_ZERO), Resolve::SAMPLE_ZERO);
+    assert_eq!(world_samples(Device::CPU, all, mode, None), S::TYPE_2);
+    assert_eq!(
+        world_samples(Device::CPU, S::TYPE_4, Resolve::SAMPLE_ZERO, None),
+        S::TYPE_4
+    );
 }

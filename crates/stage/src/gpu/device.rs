@@ -94,6 +94,7 @@ pub struct DeviceShared {
     pub(crate) queue_family: u32,
     pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
     pub(super) world_samples: vk::SampleCountFlags,
+    pub(super) world_depth_resolve: vk::ResolveModeFlags,
     pub(super) world_scratch: Mutex<std::sync::Weak<super::world::WorldScratch>>,
     #[cfg(target_os = "linux")]
     pub(crate) fence_fd: ash::khr::external_fence_fd::Device,
@@ -421,7 +422,7 @@ impl Gpu {
         // SAFETY: family and index 0 were requested at device creation.
         let queue = unsafe { device.get_device_queue(picked.queue_family, 0) };
         // SAFETY: plain query on a valid physical device.
-        let (mem_props, world_samples) = unsafe {
+        let (mem_props, world_samples, world_depth_resolve) = unsafe {
             let mut resolve = vk::PhysicalDeviceDepthStencilResolveProperties::default();
             let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut resolve);
             instance.get_physical_device_properties2(picked.pdev, &mut properties);
@@ -456,6 +457,7 @@ impl Gpu {
             (
                 instance.get_physical_device_memory_properties(picked.pdev),
                 samples,
+                super::world::depth_resolve(resolve.supported_depth_resolve_modes),
             )
         };
 
@@ -518,6 +520,7 @@ impl Gpu {
                 queue_family: picked.queue_family,
                 mem_props,
                 world_samples,
+                world_depth_resolve,
                 world_scratch: Mutex::default(),
                 #[cfg(target_os = "linux")]
                 fence_fd,

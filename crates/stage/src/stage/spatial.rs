@@ -85,7 +85,7 @@ pub struct SpatialGovernor {
     pub floor: u8,
     pub kappa: f64,
     previous_tier: usize,
-    under: u16,
+    pressure: i8,
     clock_ratio: f64,
     usual_clock: clock::UsualClock,
     pending: Vec<(u64, f64, f64)>,
@@ -103,7 +103,7 @@ impl SpatialGovernor {
             floor: 0,
             kappa: 1.0,
             previous_tier: 0,
-            under: 0,
+            pressure: 0,
             clock_ratio: 1.0,
             usual_clock: clock::UsualClock::default(),
             pending: Vec::new(),
@@ -231,18 +231,21 @@ impl SpatialGovernor {
         }
         if measured_ns > 1.3 * self.target_ns {
             self.floor = (self.floor + 2).min(4);
-            self.under = 0;
+            self.pressure = 0;
         } else if measured_ns > self.target_ns {
-            self.floor = (self.floor + 1).min(4);
-            self.under = 0;
-        } else if measured_ns < 0.7 * self.target_ns {
-            self.under += 1;
-            if self.under >= 30 {
+            self.pressure = self.pressure.max(0) + 1;
+            if self.pressure >= 2 {
+                self.floor = (self.floor + 1).min(4);
+                self.pressure = 0;
+            }
+        } else if measured_ns < 0.9 * self.target_ns {
+            self.pressure = self.pressure.min(0) - 1;
+            if self.pressure <= -12 {
                 self.floor = self.floor.saturating_sub(1);
-                self.under = 0;
+                self.pressure = 0;
             }
         } else {
-            self.under = 0;
+            self.pressure = self.pressure.min(0);
         }
     }
 }
@@ -1957,6 +1960,7 @@ impl<H: Host> Stage<H> {
         self.spatial.views[k].drew_moving = moving;
         let resting = !moving;
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
+        let stationary_floor = resting && self.spatial.scale.floors.contains_key(&world_i);
         let view_px = target.width() as f64 * target.height() as f64;
         let Spatial {
             worlds,
@@ -2096,6 +2100,13 @@ impl<H: Host> Stage<H> {
                 .governor
                 .choose(&triangles, view_px, overdraw, &load, &extra, true);
             match sv.layer_shows {
+                None if stationary_floor
+                    && sv.through.is_none()
+                    && sv.clouds.is_empty()
+                    && stale.is_empty() =>
+                {
+                    refined.min(1)
+                }
                 Some((c, t, s, u))
                     if sv.through.is_none()
                         && sv.clouds.is_empty()
@@ -3362,6 +3373,30 @@ pub(super) fn output_is_spatial(spatial: &Spatial, out: &OutputState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spatial_resolution_recovers_after_cold_frames_with_steady_headroom() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        let mut serial = 0;
+        let mut submit = |time: f64| {
+            serial += 1;
+            g.submitted(serial, g.target_ns);
+            g.observe(serial, g.target_ns * time);
+            g.floor
+        };
+        assert_eq!(submit(1.05), 0);
+        assert_eq!(submit(0.99), 0);
+        assert_eq!(submit(1.05), 0);
+        assert_eq!(submit(1.05), 1);
+        assert_eq!(submit(1.5), 3);
+        for floor in (1..=3).rev() {
+            for _ in 0..11 {
+                assert_eq!(submit(0.84), floor);
+            }
+            assert_eq!(submit(0.95), floor);
+            assert_eq!(submit(0.84), floor - 1);
+        }
+    }
 
     #[test]
     fn one_quality_step_preserves_resolution_and_recovery_needs_headroom() {

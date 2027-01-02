@@ -33,7 +33,9 @@ if [[ " $PACKAGES " == *" lince-stage "* ]]; then
   run_stage_test tests/gated_gpu.rs scale::workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer || failed=1
   run_stage_test tests/gated_gpu.rs scale::opaque_scale_pixels_match_the_general_world_pass || failed=1
   LINCE_STAGE_MSAA=off run_stage_test tests/gated_gpu.rs scale::a_slanted_edge_has_subpixel_coverage_without_widening || failed=1
+  grep -Fq 'World coverage 1x,' "$scratch/mesa.log" || failed=1
   LINCE_STAGE_MSAA=4 run_stage_test tests/gated_gpu.rs scale::a_slanted_edge_has_subpixel_coverage_without_widening || failed=1
+  grep -Eq 'World coverage [24]x,' "$scratch/mesa.log" || failed=1
   run_stage_test tests/gated_gpu.rs scale::a_tilted_door_blends_the_aperture_in_screen_pixels || failed=1
   run_stage_test tests/gated_gpu.rs scale::ten_thousand_occurrences_share_one_geometry_allocation_across_eight_views || failed=1
   run_stage_test tests/gated_gpu.rs scale::earth_trip::photo_floor_shares_depth_with_three_thousand_meshes_and_three_hundred_faces || failed=1

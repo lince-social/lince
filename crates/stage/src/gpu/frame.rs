@@ -2230,7 +2230,7 @@ impl<'a> FrameEncoder<'a> {
             depth = depth
                 .image_view(depth_view)
                 .store_op(vk::AttachmentStoreOp::DONT_CARE)
-                .resolve_mode(vk::ResolveModeFlags::MAX)
+                .resolve_mode(self.pool.shared.world_depth_resolve)
                 .resolve_image_view(layer.depth_attach())
                 .resolve_image_layout(L::DEPTH_ATTACHMENT_OPTIMAL);
         }

@@ -462,14 +462,14 @@ fn fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread() {
         json!({"id":"local","route":"model",
             "provider_label":"Local model","used_by":["Design"],"state":"ready"}),
     );
-    click(&mut d, "Fiote settings");
-    click_menu_item(&mut d, "Reply options", 430.);
     for (language, label) in [
         (Language::English, "Chat only for Design"),
         (Language::PortugueseBrazil, "Só conversa para Design"),
     ] {
         d.w().set_language(language);
         d.pump();
+        click(&mut d, "Fiote settings");
+        click_menu_item(&mut d, "Reply options", 430.);
         protected_control(&mut d, Role::CheckBox, label);
         let node = d.find(Role::CheckBox, label).unwrap();
         let [x, y, width, height] = d.node_rect(node).unwrap();

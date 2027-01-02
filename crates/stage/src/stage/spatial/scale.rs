@@ -18,6 +18,32 @@ use std::time::{Duration, Instant};
 
 pub(super) const CAP: [u64; 4] = [300000, 1048576, 16384, 2];
 
+#[derive(Clone, Default)]
+enum SurfaceSource {
+    #[default]
+    Empty,
+    Meshes(Weak<[lince_wire::scale::ScaleInstance]>),
+    View(Weak<ScaleView>),
+}
+
+impl SurfaceSource {
+    fn of(view: &Arc<ScaleView>) -> Self {
+        if view.atoms.is_none() && view.tiles.is_empty() {
+            Self::Meshes(Arc::downgrade(&view.instances))
+        } else {
+            Self::View(Arc::downgrade(view))
+        }
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Meshes(a), Self::Meshes(b)) => a.ptr_eq(b),
+            (Self::View(a), Self::View(b)) => a.ptr_eq(b),
+            _ => false,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Layers {
     pub(super) floors: HashMap<usize, Arc<lince_wire::scale::WorkspaceSurface>>,
@@ -37,9 +63,9 @@ pub(crate) struct Layers {
     batch: Batch,
     atoms: Option<Arc<[[u32; 2]]>>,
     recorded_atoms: Option<Arc<[[u32; 2]]>>,
-    submitted_surface: Weak<ScaleView>,
-    recorded_surface: Weak<ScaleView>,
-    prepared_surface: Weak<ScaleView>,
+    submitted_surface: SurfaceSource,
+    recorded_surface: SurfaceSource,
+    prepared_surface: SurfaceSource,
 }
 
 pub(crate) struct Entry {
@@ -965,9 +991,9 @@ pub(super) fn ground(
     };
     let view = &frame.view;
     let b = &mut layers.batch;
-    let key = Arc::downgrade(view);
-    if !layers.prepared_surface.ptr_eq(&key) {
-        layers.prepared_surface = Weak::new();
+    let key = SurfaceSource::of(view);
+    if !layers.prepared_surface.matches(&key) {
+        layers.prepared_surface = SurfaceSource::Empty;
         if !b.prepare(view) || b.commands.is_empty() {
             return Ok(None);
         }
@@ -997,7 +1023,7 @@ pub(super) fn ground(
         }
         .gpu(),
     ];
-    if !layers.recorded_surface.ptr_eq(&key) {
+    if !layers.recorded_surface.matches(&key) {
         for (dst, bytes) in [
             (&wb.vertices, bytemuck::cast_slice::<_, u8>(&b.vertices)),
             (&wb.indices, bytemuck::cast_slice(&b.indices)),
@@ -1069,8 +1095,8 @@ pub(crate) fn record(
             continue;
         }
         let view = &entry.target;
-        layers.prepared_surface = Weak::new();
-        layers.recorded_surface = Weak::new();
+        layers.prepared_surface = SurfaceSource::Empty;
+        layers.recorded_surface = SurfaceSource::Empty;
         if !b.prepare(view) {
             eprintln!("lince-stage: invalid mesh or scale layer capacity exceeded");
             continue;
@@ -1284,12 +1310,29 @@ mod tests {
     }
 
     #[test]
-    fn a_fallback_tile_shared_by_many_patches_is_uploaded_once_per_frame() {
-        use lince_wire::scale::{ScaleInstance, ScaleMesh};
+    fn camera_motion_reuses_meshes_but_new_pixels_and_atom_views_invalidate_them() {
+        let mut view = Arc::new(band_view(1));
+        let atoms = SurfaceSource::of(&view);
+        assert!(atoms.matches(&SurfaceSource::of(&view)));
+        Arc::make_mut(&mut view).off[0] = 10.;
+        assert!(!atoms.matches(&SurfaceSource::of(&view)));
+        let frame = Arc::make_mut(&mut view);
+        frame.atoms = None;
+        frame.instances = vec![sample_tile()].into();
+        let key = SurfaceSource::of(&view);
+        let mut moved = Arc::new((*view).clone());
+        Arc::make_mut(&mut moved).off[0] += 5.;
+        drop(view);
+        assert!(key.matches(&SurfaceSource::of(&moved)));
+        let instances = &mut Arc::make_mut(&mut moved).instances;
+        let mesh = &mut Arc::make_mut(instances)[0];
+        Arc::make_mut(&mut mesh.texels)[0] = 0xff445566;
+        assert!(!key.matches(&SurfaceSource::of(&moved)));
+    }
 
-        let mut view = band_view(1);
-        view.atoms = None;
-        let tile = ScaleInstance {
+    fn sample_tile() -> lince_wire::scale::ScaleInstance {
+        use lince_wire::scale::{ScaleInstance, ScaleMesh};
+        ScaleInstance {
             texels: vec![u32::MAX; 256 * 256].into(),
             unlit: true,
             frame: 0,
@@ -1301,8 +1344,14 @@ mod tests {
                 vertices: vec![Default::default(); 3].into(),
                 indices: vec![0, 1, 2].into(),
             }),
-        };
-        let mut instances = vec![tile; 40];
+        }
+    }
+
+    #[test]
+    fn a_fallback_tile_shared_by_many_patches_is_uploaded_once_per_frame() {
+        let mut view = band_view(1);
+        view.atoms = None;
+        let mut instances = vec![sample_tile(); 40];
         instances[39].texels = vec![0xff112233; 256 * 256].into();
         view.instances = instances.into();
         let mut batch = Batch::default();

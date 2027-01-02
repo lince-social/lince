@@ -67,6 +67,17 @@ struct Content {
 
 impl Content {
     fn chunk(&mut self, item: ItemId, prims: &[Prim], size: [f32; 2], flags: u32) -> ItemUpdate {
+        self.chunk_at(item, prims, size, flags, slots::INNER)
+    }
+
+    fn chunk_at(
+        &mut self,
+        item: ItemId,
+        prims: &[Prim],
+        size: [f32; 2],
+        flags: u32,
+        node: u32,
+    ) -> ItemUpdate {
         self.grants
             .block
             .write(self.next, prims)
@@ -87,7 +98,7 @@ impl Content {
                 glyph_uses: None,
             }],
             props: vec![PropPatch::Add {
-                slot: slots::INNER,
+                slot: node,
                 parent: NONE,
                 xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
                 flags: 0,
@@ -118,6 +129,14 @@ fn start<R: Send + 'static>(
     names: &[&str],
     setup: impl FnOnce(&mut Stage<HeadlessHost>) -> R + Send + 'static,
 ) -> Option<(DeviceStage, Content, R)> {
+    start_at(names, [W, H], setup)
+}
+
+fn start_at<R: Send + 'static>(
+    names: &[&str],
+    [width, height]: [u32; 2],
+    setup: impl FnOnce(&mut Stage<HeadlessHost>) -> R + Send + 'static,
+) -> Option<(DeviceStage, Content, R)> {
     gate();
     let (stage_ends, ends, dynamics) = lince_wire::channels().unwrap();
     std::mem::forget(dynamics);
@@ -125,8 +144,8 @@ fn start<R: Send + 'static>(
         .iter()
         .map(|n| HeadlessOutput {
             name: (*n).into(),
-            width: W,
-            height: H,
+            width,
+            height,
             period_ns: 16_666_667,
             scale: 1.0,
             phase_offset_ns: 0,

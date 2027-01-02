@@ -38,7 +38,8 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
 
 @fragment
 fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    if !through_door(frag.xy, 0.0) { discard; }
+    let aperture = door_coverage(frag.xy, 0.0);
+    if aperture <= 0.0 { discard; }
     let uv = (frag.xy - blit.viewport.xy) / blit.viewport.zw * blit.uv_max;
-    return textureSampleLevel(surface_tex[blit.tex], atlas_samp, uv, 0.0);
+    return textureSampleLevel(surface_tex[blit.tex], atlas_samp, uv, 0.0) * aperture;
 }

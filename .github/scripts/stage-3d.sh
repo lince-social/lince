@@ -13,6 +13,7 @@ run_mesa() {
     -e HOME=/scratch -e XDG_RUNTIME_DIR=/scratch/run -e XDG_CONFIG_HOME=/scratch/config \
     -e XDG_DATA_HOME=/scratch/data -e XDG_STATE_HOME=/scratch/state -e XDG_CACHE_HOME=/scratch/cache \
     -e LINCE_CONTENT=/scratch/content -e RUST_MIN_STACK=33554432 \
+    -e LINCE_STAGE_MSAA="${LINCE_STAGE_MSAA:-auto}" \
     -v "$scratch/mesa:/scratch" -v "$binary:/check:ro" lince-desktop-test /check "$@"
 }
 
@@ -31,6 +32,11 @@ if [[ " $PACKAGES " == *" lince-stage "* ]]; then
   run_stage_test src/lib.rs stage::windows::spatial_gpu::a_window_on_the_oblique_ground_stays_visible_and_repaints_without_camera_motion || failed=1
   run_stage_test tests/gated_gpu.rs scale::workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer || failed=1
   run_stage_test tests/gated_gpu.rs scale::opaque_scale_pixels_match_the_general_world_pass || failed=1
+  LINCE_STAGE_MSAA=off run_stage_test tests/gated_gpu.rs scale::a_slanted_edge_has_subpixel_coverage_without_widening || failed=1
+  LINCE_STAGE_MSAA=4 run_stage_test tests/gated_gpu.rs scale::a_slanted_edge_has_subpixel_coverage_without_widening || failed=1
+  run_stage_test tests/gated_gpu.rs scale::a_tilted_door_blends_the_aperture_in_screen_pixels || failed=1
+  run_stage_test tests/gated_gpu.rs scale::ten_thousand_occurrences_share_one_geometry_allocation_across_eight_views || failed=1
+  run_stage_test tests/gated_gpu.rs scale::earth_trip::photo_floor_shares_depth_with_three_thousand_meshes_and_three_hundred_faces || failed=1
   run_stage_test tests/gated_gpu.rs scale::tiles::zoom_reverse_and_edit_upload_only_selected_tiles_within_the_frame_budget || failed=1
   run_stage_test tests/spatial_gpu.rs spatial_faces_and_occluders_agree_on_screen_and_in_print_and_ctrl_print_frames || failed=1
 fi

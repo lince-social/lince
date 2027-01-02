@@ -1493,6 +1493,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     var kb = 1.0;
     var kc = 1.0;
     var ppu = in.shape.xy;
+    var aperture = 1.0;
     if SPATIAL {
         k = px_per_unit_of(in.local);
         ka = px_per_unit_of(in.clip_pos.xy);
@@ -1513,7 +1514,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let slope = vec2<f32>(dpdx(in.pos.z), dpdy(in.pos.z));
         let face_depth = in.pos.z + dot(slope, centre - pixel);
         let wd = textureLoad(surface_tex[view.depth_tex], t, 0).r;
-        if face_depth < wd - wd * 0.00006103515625 || !through_door(in.pos.xy, in.pos.z) {
+        aperture = door_coverage(in.pos.xy, in.pos.z);
+        if face_depth < wd - wd * 0.00006103515625 || aperture <= 0.0 {
             discard;
         }
     }
@@ -1628,5 +1630,5 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if CLIP_CHAIN {
         cov = cov * clip_coverage(in.clip_pos_c, in.clip_c, kc);
     }
-    return colour * cov;
+    return colour * (cov * aperture);
 }

@@ -4,7 +4,6 @@ use lince_wire::scale::{AtomCloud, ScaleInstance, ScaleMesh, ScaleView};
 use lince_world::scale::{atom_visibility, inspect, render::Layer};
 use std::sync::{Arc, mpsc};
 
-#[cfg(feature = "measure")]
 #[path = "scale/earth_trip.rs"]
 mod earth_trip;
 #[path = "scale/atoms.rs"]
@@ -301,20 +300,101 @@ fn a_slanted_edge_has_subpixel_coverage_without_widening() {
     submit(&mut content, 0, Arc::new(view));
     submitted(&mut stage, 1);
     let img = settled(&mut stage, "slanted");
+    let (rms, p95) = edge_error(&img, 224..256, 50..220, 1. / 13.);
+    eprintln!("World coverage {samples}x, edge RMS {rms:.4} px, p95 {p95:.4} px");
+    if samples > 1 {
+        assert!(rms <= 0.20 && p95 <= 0.35);
+    } else {
+        assert!(rms > 0.20 && rms < 0.35);
+    }
+    stop(stage);
+}
+
+#[test]
+fn a_tilted_door_blends_the_aperture_in_screen_pixels() {
+    use lince_stage::shell::Background;
+    use lince_stage::stage::spatial::Doorway;
+    use lince_world::math::{Quat, Vec3};
+    let Some((mut stage, _content, ())) = start(&["door"], |s| {
+        let (a, _) = canvas(s);
+        let b = s.add_workspace();
+        for (workspace, v) in [(a, 0.02), (b, 0.95)] {
+            s.set_background(
+                workspace,
+                Background {
+                    bg: [v, v, v, 1.],
+                    strength: 0.,
+                    ..Default::default()
+                },
+            );
+        }
+        let world = s.world_install(a, Default::default());
+        s.world_install(b, Default::default());
+        let mut camera = Camera::from_yaw_pitch(
+            DVec3::new(0., 450., 150.),
+            0.,
+            0.,
+            1.,
+            0.1,
+            W as f32 / H as f32,
+        );
+        camera.orient = camera.orient * Quat::from_axis_angle(Vec3::Z, 0.077);
+        s.set_workspace_spatial(a, Some((world, camera)));
+        s.set_doorways(vec![Doorway {
+            owner: a,
+            index: 0,
+            reverse: false,
+            from: a,
+            to: b,
+            entrance: [0.; 3],
+            exit: [0.; 3],
+            yaw: 0.,
+            exit_yaw: 0.,
+            width: 200.,
+            height: 300.,
+            reveal: 1200.,
+            range: 900.,
+            depth: 1,
+            manual: false,
+            two_sided: false,
+            globe: false,
+        }]);
+    }) else {
+        return;
+    };
+    let img = settled(&mut stage, "sloped-portal");
+    let slope = 0.077_f32.tan();
+    for (strip, direction) in [(165..209, -1.), (271..315, 1.)] {
+        let (rms, p95) = edge_error(&img, strip, 70..200, slope * direction);
+        eprintln!("Door edge RMS {rms:.4} px, p95 {p95:.4} px");
+        assert!(rms <= 0.1 && p95 <= 0.15);
+    }
+    stop(stage);
+}
+
+fn edge_error(
+    img: &[u8],
+    cols: std::ops::Range<u32>,
+    rows: std::ops::Range<u32>,
+    slope: f32,
+) -> (f32, f32) {
     let mut offsets = Vec::new();
-    for y in 50..220 {
-        let dark = f32::from(px(&img, 224, y)[1]);
-        let light = f32::from(px(&img, 255, y)[1]);
-        assert!(dark < 50. && light > 245.);
+    for y in rows {
+        let left = f32::from(px(img, cols.start, y)[1]);
+        let right = f32::from(px(img, cols.end - 1, y)[1]);
+        let dark = left.min(right);
+        let light = left.max(right);
+        assert!(dark < 50. && light > 230.);
         let mut partial = 0;
         let mut area = 0.;
-        for x in 224..256 {
-            let green = px(&img, x, y)[1];
-            partial += usize::from((50..245).contains(&green));
-            area += (f32::from(green) - dark) / (light - dark);
+        for x in cols.clone() {
+            let green = f32::from(px(img, x, y)[1]);
+            let coverage = (green - dark) / (light - dark);
+            partial += usize::from((0.025..0.975).contains(&coverage));
+            area += coverage;
         }
         assert!(partial <= 2, "edge spread over {partial} pixels at row {y}");
-        offsets.push(area - y as f32 / 13.);
+        offsets.push(area - y as f32 * slope);
     }
     let n = offsets.len();
     let centre = offsets.iter().sum::<f32>() / n as f32;
@@ -325,13 +405,7 @@ fn a_slanted_edge_has_subpixel_coverage_without_widening() {
     errors.sort_unstable_by(f32::total_cmp);
     let rms = (errors.iter().map(|x| x * x).sum::<f32>() / n as f32).sqrt();
     let p95 = errors[(n * 95).div_ceil(100) - 1];
-    eprintln!("World coverage {samples}x, edge RMS {rms:.4} px, p95 {p95:.4} px");
-    if samples > 1 {
-        assert!(rms <= 0.20 && p95 <= 0.35);
-    } else {
-        assert!(rms > 0.20 && rms < 0.35);
-    }
-    stop(stage);
+    (rms, p95)
 }
 
 #[test]

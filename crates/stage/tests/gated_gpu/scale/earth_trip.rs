@@ -224,6 +224,8 @@ fn render_mixed(steps: u64) {
             }],
         );
         assert!(stage.wait_until(PATIENCE, |s| s.frames[0].load(Ordering::Acquire) > before));
+        while content.ends.free_rx.recv().is_some() {}
+        while content.ends.ui_rx.recv().is_some() {}
         if tick != 0 && tick + 1 < steps {
             continue;
         }

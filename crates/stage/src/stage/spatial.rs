@@ -108,7 +108,7 @@ pub type SplatLoad = [(f64, f64); 5];
 impl SpatialGovernor {
     pub fn new(period_ns: u64) -> SpatialGovernor {
         SpatialGovernor {
-            target_ns: 0.6 * period_ns as f64,
+            target_ns: 0.75 * period_ns as f64,
             floor: 0,
             kappa: 1.0,
             previous_tier: 0,
@@ -3469,16 +3469,16 @@ mod tests {
         assert_eq!(g.moving_tier(4, 12e6, 0), 4);
         assert_eq!(g.moving_tier(0, 7e6, 2), 2);
         g.submitted(121, g.scaled(7e6));
-        g.observe(121, 15e6);
+        g.observe(121, 17e6);
         assert_eq!(g.moving_tier(0, 7e6, 0), 2);
     }
 
     #[test]
     fn simultaneous_views_share_calibration_and_respect_the_output_deadline() {
-        for estimate in [4e6, 10e6] {
+        for estimate in [7e6, 10e6] {
             let mut g = SpatialGovernor::new(16_666_667);
             g.submitted(17, estimate);
-            g.observe_output(17, 14e6, 14e6);
+            g.observe_output(17, 17e6, 17e6);
             assert!((g.kappa - 1.).abs() < 1e-9);
             assert_eq!(g.floor, 2);
             g.observe_output(18, 24e6, 30e6);
@@ -3535,9 +3535,9 @@ mod tests {
         assert_eq!(g.overrun_steps(1_000_000_000, 0), 0, "nothing submitted");
         g.submitted(7, 6.0e6);
         let t = g.last.map(|l| l.2).unwrap();
-        assert_eq!(g.overrun_steps(t + 9_000_000, 6), 0);
-        assert_eq!(g.overrun_steps(t + 11_000_000, 6), 1);
-        assert_eq!(g.overrun_steps(t + 14_000_000, 6), 2);
+        assert_eq!(g.overrun_steps(t + 12_000_000, 6), 0);
+        assert_eq!(g.overrun_steps(t + 13_000_000, 6), 1);
+        assert_eq!(g.overrun_steps(t + 17_000_000, 6), 2);
         assert_eq!(g.overrun_steps(t + 30_000_000, 7), 0);
     }
 

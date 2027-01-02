@@ -18,6 +18,7 @@ pub struct DeviceInfo {
     pub driver_version: u32,
     pub vendor_id: u32,
     pub device_id: u32,
+    pub world_msaa_samples: u32,
     pub timestamp_period_ns: f32,
     pub timestamp_valid_bits: u32,
     pub max_draw_indirect_count: u32,
@@ -54,6 +55,7 @@ impl DeviceInfo {
             driver_version: 0,
             vendor_id: 0,
             device_id: 0,
+            world_msaa_samples: 1,
             timestamp_period_ns: 0.0,
             timestamp_valid_bits: 0,
             max_draw_indirect_count: 0,
@@ -91,6 +93,8 @@ pub struct DeviceShared {
     pub(crate) queue: Mutex<vk::Queue>,
     pub(crate) queue_family: u32,
     pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
+    pub(super) world_samples: vk::SampleCountFlags,
+    pub(super) world_scratch: Mutex<std::sync::Weak<super::world::WorldScratch>>,
     #[cfg(target_os = "linux")]
     pub(crate) fence_fd: ash::khr::external_fence_fd::Device,
     #[cfg(target_os = "linux")]
@@ -417,7 +421,43 @@ impl Gpu {
         // SAFETY: family and index 0 were requested at device creation.
         let queue = unsafe { device.get_device_queue(picked.queue_family, 0) };
         // SAFETY: plain query on a valid physical device.
-        let mem_props = unsafe { instance.get_physical_device_memory_properties(picked.pdev) };
+        let (mem_props, world_samples) = unsafe {
+            let mut resolve = vk::PhysicalDeviceDepthStencilResolveProperties::default();
+            let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut resolve);
+            instance.get_physical_device_properties2(picked.pdev, &mut properties);
+            let caps = properties.properties;
+            let supported = |format, usage| {
+                instance
+                    .get_physical_device_image_format_properties(
+                        picked.pdev,
+                        format,
+                        vk::ImageType::TYPE_2D,
+                        vk::ImageTiling::OPTIMAL,
+                        usage | vk::ImageUsageFlags::TRANSIENT_ATTACHMENT,
+                        vk::ImageCreateFlags::empty(),
+                    )
+                    .map_or(vk::SampleCountFlags::TYPE_1, |p| p.sample_counts)
+            };
+            let samples = super::world::world_samples(
+                caps.device_type,
+                caps.limits.framebuffer_color_sample_counts
+                    & caps.limits.framebuffer_depth_sample_counts
+                    & supported(
+                        super::world::LAYER_COLOUR,
+                        vk::ImageUsageFlags::COLOR_ATTACHMENT,
+                    )
+                    & supported(
+                        super::world::LAYER_DEPTH,
+                        vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                    ),
+                resolve.supported_depth_resolve_modes,
+                std::env::var("LINCE_STAGE_MSAA").ok().as_deref(),
+            );
+            (
+                instance.get_physical_device_memory_properties(picked.pdev),
+                samples,
+            )
+        };
 
         #[cfg(target_os = "linux")]
         let fence_fd = ash::khr::external_fence_fd::Device::new(&instance, &device);
@@ -450,6 +490,7 @@ impl Gpu {
             .wsi
             .then(|| ash::khr::swapchain::Device::new(&instance, &device));
         let mut info = picked.info;
+        info.world_msaa_samples = world_samples.as_raw();
         info.validation = validation;
         info.queue_priority = granted.into();
         info.driver_loading = match &direct {
@@ -476,6 +517,8 @@ impl Gpu {
                 queue: Mutex::new(queue),
                 queue_family: picked.queue_family,
                 mem_props,
+                world_samples,
+                world_scratch: Mutex::default(),
                 #[cfg(target_os = "linux")]
                 fence_fd,
                 #[cfg(target_os = "linux")]
@@ -798,6 +841,7 @@ fn check_device(
         driver_version: props.driver_version,
         vendor_id: props.vendor_id,
         device_id: props.device_id,
+        world_msaa_samples: 1,
         timestamp_period_ns: l.timestamp_period,
         timestamp_valid_bits: fam.timestamp_valid_bits,
         max_draw_indirect_count: l.max_draw_indirect_count,

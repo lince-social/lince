@@ -2104,7 +2104,7 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
 fn setup_h2<H: crate::host::Host>(
     stage: &mut crate::stage::Stage<H>,
     opts: &Options,
-) -> (super::h2::H2Stage, Value) {
+) -> (super::h2::H2Stage, Value, u32) {
     let built = super::h2::build(stage, 0, &h2_options(opts));
     if opts.population > 0
         && let Some(table) = super::h2::add_population(stage, built.world, opts.population)
@@ -2121,7 +2121,8 @@ fn setup_h2<H: crate::host::Host>(
     } else {
         stage.fly_from(built.view, Some(built.path.clone()), opts.path_start);
     }
-    (built, stage.host().describe())
+    let samples = stage.gpu().map_or(1, |gpu| gpu.info().world_msaa_samples);
+    (built, stage.host().describe(), samples)
 }
 
 pub fn h2(opts: &Options) -> Result<Value, String> {
@@ -2143,7 +2144,7 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     });
     let setup = opts.clone();
     let t_build = std::time::Instant::now();
-    let (mut stage, _grants, (built, host_info)) = match opts.host.clone() {
+    let (mut stage, _grants, (built, host_info, samples)) = match opts.host.clone() {
         HostChoice::Headless => {
             let hz = opts
                 .headless_hz
@@ -2225,6 +2226,8 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
         "measured_s": round((t1 - t0) as f64 / 1e9, 2),
         "frames": frame_stats(frames, t0, t1, period),
         "spatial_tiers": tiers,
+        "spatial_scales": crate::stage::spatial::SPATIAL_TIERS.map(|t| t.0),
+        "selected_world_msaa_samples": samples,
         "queue_priority": report.queue_priority,
         "threads": cpu_by_thread(&tasks0, &tasks1, (t1 - t0) as f64 * 1e-9),
         "resources": resource_fields(&res0, &res1, &stage_drm),

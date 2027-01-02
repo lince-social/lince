@@ -23,6 +23,35 @@ pub const SKY: [f32; 4] = [0.010, 0.012, 0.018, 1.0];
 pub const OVER_ALLOC: f32 = 0.5;
 pub const CHUNK_SLOTS: u64 = 1 << 16;
 
+pub(super) fn world_samples(
+    device: vk::PhysicalDeviceType,
+    supported: vk::SampleCountFlags,
+    resolve: vk::ResolveModeFlags,
+    requested: Option<&str>,
+) -> vk::SampleCountFlags {
+    use vk::SampleCountFlags as Samples;
+    if !cfg!(target_os = "linux") || !resolve.contains(vk::ResolveModeFlags::MAX) {
+        return Samples::TYPE_1;
+    }
+    let limit = match requested {
+        Some("1" | "off") => return Samples::TYPE_1,
+        Some("2") => 2,
+        Some("4") => 4,
+        Some("8") => 8,
+        _ if device == vk::PhysicalDeviceType::INTEGRATED_GPU
+            && supported.contains(Samples::TYPE_2) =>
+        {
+            2
+        }
+        _ if device == vk::PhysicalDeviceType::CPU => return Samples::TYPE_1,
+        _ => 4,
+    };
+    [Samples::TYPE_8, Samples::TYPE_4, Samples::TYPE_2]
+        .into_iter()
+        .find(|s| s.as_raw() <= limit && supported.contains(*s))
+        .unwrap_or(Samples::TYPE_1)
+}
+
 pub(crate) fn world_mapped(gpu: &Gpu) -> (bool, bool) {
     static MODE: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
     let (buffers, images) =
@@ -141,15 +170,20 @@ pub(crate) enum OpaquePass {
     Atoms,
 }
 
-pub struct WorldPipelines {
-    shared: Arc<DeviceShared>,
-    pub(crate) set_layout: vk::DescriptorSetLayout,
-    pub(crate) layout: vk::PipelineLayout,
+#[derive(Default)]
+pub(super) struct GeometryPasses {
     pub(crate) opaque: vk::Pipeline,
     pub(crate) scale_opaque: vk::Pipeline,
     pub(crate) atoms: vk::Pipeline,
     pub(crate) translucent: vk::Pipeline,
     pub(crate) ground: vk::Pipeline,
+}
+
+pub struct WorldPipelines {
+    shared: Arc<DeviceShared>,
+    pub(crate) set_layout: vk::DescriptorSetLayout,
+    pub(crate) layout: vk::PipelineLayout,
+    pub(super) geometry: [GeometryPasses; 2],
     pub(crate) splat_set_layout: vk::DescriptorSetLayout,
     pub(crate) splat_layout: vk::PipelineLayout,
     pub(crate) splats: vk::Pipeline,
@@ -236,11 +270,7 @@ impl WorldPipelines {
             shared: shared.clone(),
             set_layout,
             layout,
-            opaque: vk::Pipeline::null(),
-            scale_opaque: vk::Pipeline::null(),
-            atoms: vk::Pipeline::null(),
-            translucent: vk::Pipeline::null(),
-            ground: vk::Pipeline::null(),
+            geometry: Default::default(),
             splat_set_layout: vk::DescriptorSetLayout::null(),
             splat_layout: vk::PipelineLayout::null(),
             splats: vk::Pipeline::null(),
@@ -251,57 +281,60 @@ impl WorldPipelines {
             flat_layout: vk::PipelineLayout::null(),
             flat: vk::Pipeline::null(),
         };
-        let layer = (Some(LAYER_COLOUR), Some(LAYER_DEPTH));
-        this.opaque = create_pass(
-            dev,
-            cache,
-            layout,
-            &lince_world::shaders::OPAQUE,
-            &shaders.opaque_vs,
-            Some(&shaders.opaque_fs),
-            layer,
-        )?;
-        this.scale_opaque = create_pass(
-            dev,
-            cache,
-            layout,
-            &lince_world::shaders::SCALE_OPAQUE,
-            &shaders.opaque_vs,
-            Some(&shaders.scale_opaque_fs),
-            layer,
-        )?;
-        this.atoms = create_pass(
-            dev,
-            cache,
-            layout,
-            &lince_world::shaders::ATOMS,
-            &shaders.atom_vs,
-            Some(&shaders.atom_fs),
-            layer,
-        )?;
-        this.translucent = create_pass(
-            dev,
-            cache,
-            layout,
-            &PassDesc {
-                name: "world-translucent",
-                depth_write: false,
-                blend: Blend::PremultipliedOver,
-                ..lince_world::shaders::OPAQUE
-            },
-            &shaders.opaque_vs,
-            Some(&shaders.opaque_fs),
-            layer,
-        )?;
-        this.ground = create_pass(
-            dev,
-            cache,
-            layout,
-            &lince_world::shaders::GROUND,
-            &shaders.ground_vs,
-            Some(&shaders.ground_fs),
-            layer,
-        )?;
+        let mut geometry = |i: usize, samples| -> GpuResult<()> {
+            let passes = &mut this.geometry[i];
+            let build = |pass: &PassDesc, vs: &[u32], fs: &[u32]| {
+                create_sampled_pass(
+                    dev,
+                    cache,
+                    layout,
+                    pass,
+                    vs,
+                    Some(fs),
+                    (Some(LAYER_COLOUR), Some(LAYER_DEPTH), samples),
+                )
+            };
+            passes.opaque = build(
+                &lince_world::shaders::OPAQUE,
+                &shaders.opaque_vs,
+                &shaders.opaque_fs,
+            )?;
+            passes.scale_opaque = build(
+                &lince_world::shaders::SCALE_OPAQUE,
+                &shaders.opaque_vs,
+                &shaders.scale_opaque_fs,
+            )?;
+            passes.atoms = build(
+                &lince_world::shaders::ATOMS,
+                &shaders.atom_vs,
+                &shaders.atom_fs,
+            )?;
+            passes.translucent = build(
+                &PassDesc {
+                    name: "world-translucent",
+                    depth_write: false,
+                    blend: Blend::PremultipliedOver,
+                    ..lince_world::shaders::OPAQUE
+                },
+                &shaders.opaque_vs,
+                &shaders.opaque_fs,
+            )?;
+            passes.ground = build(
+                &lince_world::shaders::GROUND,
+                &shaders.ground_vs,
+                &shaders.ground_fs,
+            )?;
+            Ok(())
+        };
+        geometry(0, vk::SampleCountFlags::TYPE_1)?;
+        if shared.world_samples != vk::SampleCountFlags::TYPE_1
+            && let Err(error) = geometry(1, shared.world_samples)
+        {
+            if matches!(error, GpuError::Vk(vk::Result::ERROR_DEVICE_LOST, _)) {
+                return Err(error);
+            }
+            eprintln!("lince-stage: multisampling unavailable, using one sample ({error})");
+        }
         let splats = &lince_world::shaders::SPLATS;
         (this.splat_set_layout, this.splat_layout) =
             layouts(dev, splats.bindings, "vkCreatePipelineLayout (splats)")?;
@@ -348,16 +381,11 @@ impl Drop for WorldPipelines {
         // SAFETY: the queue is idle, so no frame uses these objects; null handles are skipped.
         unsafe {
             let dev = &self.shared.device;
-            for p in [
-                self.opaque,
-                self.scale_opaque,
-                self.atoms,
-                self.translucent,
-                self.ground,
-                self.splats,
-                self.shadow,
-                self.flat,
-            ] {
+            let geometry = self
+                .geometry
+                .iter()
+                .flat_map(|g| [g.opaque, g.scale_opaque, g.atoms, g.translucent, g.ground]);
+            for p in geometry.chain([self.splats, self.shadow, self.flat]) {
                 if p != vk::Pipeline::null() {
                     dev.destroy_pipeline(p, None);
                 }
@@ -394,6 +422,26 @@ fn create_pass(
     vs: &[u32],
     fs: Option<&[u32]>,
     targets: (Option<vk::Format>, Option<vk::Format>),
+) -> GpuResult<vk::Pipeline> {
+    create_sampled_pass(
+        dev,
+        cache,
+        layout,
+        pass,
+        vs,
+        fs,
+        (targets.0, targets.1, vk::SampleCountFlags::TYPE_1),
+    )
+}
+
+fn create_sampled_pass(
+    dev: &ash::Device,
+    cache: vk::PipelineCache,
+    layout: vk::PipelineLayout,
+    pass: &PassDesc,
+    vs: &[u32],
+    fs: Option<&[u32]>,
+    targets: (Option<vk::Format>, Option<vk::Format>, vk::SampleCountFlags),
 ) -> GpuResult<vk::Pipeline> {
     let module = |words: &[u32]| -> GpuResult<vk::ShaderModule> {
         let info = vk::ShaderModuleCreateInfo::default().code(words);
@@ -468,8 +516,8 @@ fn create_pass(
         .depth_bias_constant_factor(bc)
         .depth_bias_slope_factor(bs)
         .line_width(1.0);
-    let multisample = vk::PipelineMultisampleStateCreateInfo::default()
-        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let multisample =
+        vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(targets.2);
     let compare = match pass.depth_test {
         Some(Compare::Greater) => vk::CompareOp::GREATER,
         Some(Compare::GreaterOrEqual) => vk::CompareOp::GREATER_OR_EQUAL,
@@ -526,6 +574,7 @@ fn create_pass(
 
 struct LayerImage {
     shared: Arc<DeviceShared>,
+    _allocation: super::ledger::Counted,
     image: vk::Image,
     memory: vk::DeviceMemory,
     attach: vk::ImageView,
@@ -565,6 +614,11 @@ fn layer_image(
     let dev = &shared.device;
     let depth = format == LAYER_DEPTH;
     let mutable = format != sample_format;
+    let samples = if usage.contains(vk::ImageUsageFlags::TRANSIENT_ATTACHMENT) {
+        shared.world_samples
+    } else {
+        vk::SampleCountFlags::TYPE_1
+    };
     let info = vk::ImageCreateInfo::default()
         .flags(if mutable {
             vk::ImageCreateFlags::MUTABLE_FORMAT
@@ -580,7 +634,7 @@ fn layer_image(
         })
         .mip_levels(1)
         .array_layers(layers)
-        .samples(vk::SampleCountFlags::TYPE_1)
+        .samples(samples)
         .tiling(vk::ImageTiling::OPTIMAL)
         .usage(usage)
         .sharing_mode(vk::SharingMode::EXCLUSIVE)
@@ -700,6 +754,7 @@ fn layer_image(
     };
     Ok(LayerImage {
         shared,
+        _allocation: super::ledger::Counted::new(super::ledger::Owner::World, req.size),
         image,
         memory,
         attach,
@@ -707,7 +762,64 @@ fn layer_image(
     })
 }
 
+pub(super) struct WorldScratch {
+    size: [u32; 2],
+    colour: LayerImage,
+    depth: LayerImage,
+}
+
+impl WorldScratch {
+    fn acquire(gpu: &Gpu, w: u32, h: u32) -> GpuResult<Option<Arc<Self>>> {
+        if gpu.shared.world_samples == vk::SampleCountFlags::TYPE_1 {
+            return Ok(None);
+        }
+        let mut slot = gpu
+            .shared
+            .world_scratch
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(current) = slot.upgrade()
+            && current.size[0] >= w
+            && current.size[1] >= h
+        {
+            return Ok(Some(current));
+        }
+        let image = |format, usage: vk::ImageUsageFlags| {
+            layer_image(
+                gpu,
+                w,
+                h,
+                1,
+                format,
+                format,
+                usage | vk::ImageUsageFlags::TRANSIENT_ATTACHMENT,
+                false,
+            )
+        };
+        let allocate = || -> GpuResult<Self> {
+            Ok(Self {
+                size: [w, h],
+                colour: image(LAYER_COLOUR, vk::ImageUsageFlags::COLOR_ATTACHMENT)?,
+                depth: image(LAYER_DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)?,
+            })
+        };
+        match allocate() {
+            Ok(target) => {
+                let target = Arc::new(target);
+                *slot = Arc::downgrade(&target);
+                Ok(Some(target))
+            }
+            Err(error @ GpuError::Vk(vk::Result::ERROR_DEVICE_LOST, _)) => Err(error),
+            Err(error) => {
+                eprintln!("lince-stage: using one sample for {w}x{h} ({error})");
+                Ok(None)
+            }
+        }
+    }
+}
+
 pub struct WorldLayerGpu {
+    scratch: Option<Arc<WorldScratch>>,
     colour: LayerImage,
     depth: LayerImage,
     over: LayerImage,
@@ -734,6 +846,7 @@ impl std::fmt::Debug for WorldLayerGpu {
 }
 
 pub struct LayerMemory {
+    scratch: Option<Arc<WorldScratch>>,
     colour: LayerImage,
     depth: LayerImage,
     over: LayerImage,
@@ -787,6 +900,7 @@ impl LayerMemory {
             mapped,
         )?;
         Ok(LayerMemory {
+            scratch: WorldScratch::acquire(gpu, w, h)?,
             colour,
             depth,
             over,
@@ -811,6 +925,7 @@ impl WorldLayerGpu {
         mem: LayerMemory,
     ) -> GpuResult<WorldLayerGpu> {
         let LayerMemory {
+            scratch,
             colour,
             depth,
             over,
@@ -830,6 +945,7 @@ impl WorldLayerGpu {
             return Err(GpuError::Exhausted("texture slots"));
         };
         Ok(WorldLayerGpu {
+            scratch,
             colour,
             depth,
             over,
@@ -843,6 +959,11 @@ impl WorldLayerGpu {
             ready: false,
             over_ready: false,
         })
+    }
+
+    pub(super) fn multisample_targets(&self) -> Option<[(vk::Image, vk::ImageView); 2]> {
+        let scratch = self.scratch.as_ref()?;
+        Some([&scratch.colour, &scratch.depth].map(|image| (image.image, image.attach)))
     }
 
     pub fn over_extent(&self, scale: f32) -> [u32; 2] {
@@ -2214,4 +2335,20 @@ pub(crate) fn shadow_pass(
         (S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE),
         (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
     );
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn world_aa_obeys_attachment_support_and_reverse_depth() {
+    use vk::{PhysicalDeviceType as Device, ResolveModeFlags as Resolve, SampleCountFlags as S};
+    let gpu = Device::INTEGRATED_GPU;
+    let all = S::TYPE_1 | S::TYPE_2 | S::TYPE_4 | S::TYPE_8;
+    let mode = Resolve::MAX;
+    assert_eq!(world_samples(gpu, all, mode, None), S::TYPE_2);
+    assert_eq!(world_samples(gpu, all, mode, Some("off")), S::TYPE_1);
+    assert_eq!(world_samples(gpu, all, Resolve::MIN, Some("4")), S::TYPE_1);
+    assert_eq!(world_samples(gpu, S::TYPE_4, mode, Some("2")), S::TYPE_1);
+    assert_eq!(world_samples(gpu, S::TYPE_4, mode, Some("8")), S::TYPE_4);
+    assert_eq!(world_samples(gpu, all, mode, Some("8")), S::TYPE_8);
+    assert_eq!(world_samples(Device::CPU, all, mode, None), S::TYPE_1);
 }

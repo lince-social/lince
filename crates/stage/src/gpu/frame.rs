@@ -2145,6 +2145,24 @@ impl<'a> FrameEncoder<'a> {
             );
             wb.shadows_ready = true;
         }
+        let Some(world) = self.pipelines.world.as_ref() else {
+            return Err(GpuError::Missing(
+                "the world pipelines (still being made)".into(),
+            ));
+        };
+        let multisample = layer
+            .multisample_targets()
+            .filter(|_| world.geometry[1].ground != vk::Pipeline::null());
+        let geometry = &world.geometry[usize::from(multisample.is_some())];
+        let depth_stages = S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS;
+        let depth_writes = if multisample.is_some() {
+            (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE)
+        } else {
+            (
+                depth_stages,
+                A::DEPTH_STENCIL_ATTACHMENT_WRITE | A::DEPTH_STENCIL_ATTACHMENT_READ,
+            )
+        };
         self.barrier_image(
             layer.colour_image(),
             L::UNDEFINED,
@@ -2158,13 +2176,10 @@ impl<'a> FrameEncoder<'a> {
             L::UNDEFINED,
             L::DEPTH_ATTACHMENT_OPTIMAL,
             (S::FRAGMENT_SHADER, A::NONE),
-            (
-                S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS,
-                A::DEPTH_STENCIL_ATTACHMENT_WRITE | A::DEPTH_STENCIL_ATTACHMENT_READ,
-            ),
+            depth_writes,
         );
         let sky = layer.sky;
-        let colour = [vk::RenderingAttachmentInfo::default()
+        let mut colour = [vk::RenderingAttachmentInfo::default()
             .image_view(layer.colour_attach())
             .image_layout(L::COLOR_ATTACHMENT_OPTIMAL)
             .load_op(vk::AttachmentLoadOp::CLEAR)
@@ -2172,7 +2187,7 @@ impl<'a> FrameEncoder<'a> {
                 color: vk::ClearColorValue { float32: sky },
             })
             .store_op(vk::AttachmentStoreOp::STORE)];
-        let depth = vk::RenderingAttachmentInfo::default()
+        let mut depth = vk::RenderingAttachmentInfo::default()
             .image_view(layer.depth_attach())
             .image_layout(L::DEPTH_ATTACHMENT_OPTIMAL)
             .load_op(vk::AttachmentLoadOp::CLEAR)
@@ -2183,6 +2198,42 @@ impl<'a> FrameEncoder<'a> {
                 },
             })
             .store_op(vk::AttachmentStoreOp::STORE);
+        if let Some([(image, colour_view), (z, depth_view)]) = multisample {
+            let resolve = S::COLOR_ATTACHMENT_OUTPUT;
+            self.barrier_image(
+                image,
+                L::UNDEFINED,
+                L::COLOR_ATTACHMENT_OPTIMAL,
+                (resolve, A::COLOR_ATTACHMENT_WRITE),
+                (
+                    resolve,
+                    A::COLOR_ATTACHMENT_READ | A::COLOR_ATTACHMENT_WRITE,
+                ),
+            );
+            self.depth_barrier(
+                z,
+                1,
+                L::UNDEFINED,
+                L::DEPTH_ATTACHMENT_OPTIMAL,
+                (depth_stages | resolve, A::DEPTH_STENCIL_ATTACHMENT_WRITE),
+                (
+                    depth_stages,
+                    A::DEPTH_STENCIL_ATTACHMENT_READ | A::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                ),
+            );
+            colour[0] = colour[0]
+                .image_view(colour_view)
+                .store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .resolve_mode(vk::ResolveModeFlags::AVERAGE)
+                .resolve_image_view(layer.colour_attach())
+                .resolve_image_layout(L::COLOR_ATTACHMENT_OPTIMAL);
+            depth = depth
+                .image_view(depth_view)
+                .store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .resolve_mode(vk::ResolveModeFlags::MAX)
+                .resolve_image_view(layer.depth_attach())
+                .resolve_image_layout(L::DEPTH_ATTACHMENT_OPTIMAL);
+        }
         let area = vk::Rect2D {
             offset: vk::Offset2D { x: 0, y: 0 },
             extent: vk::Extent2D {
@@ -2205,11 +2256,6 @@ impl<'a> FrameEncoder<'a> {
             .layer_count(1)
             .color_attachments(&colour)
             .depth_attachment(&depth);
-        let Some(world) = self.pipelines.world.as_ref() else {
-            return Err(GpuError::Missing(
-                "the world pipelines (still being made)".into(),
-            ));
-        };
         let vp = [vk::Viewport {
             x: 0.0,
             y: 0.0,
@@ -2236,7 +2282,11 @@ impl<'a> FrameEncoder<'a> {
                 count,
             } = pass
             {
-                dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.scale_opaque);
+                dev.cmd_bind_pipeline(
+                    self.cb,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    geometry.scale_opaque,
+                );
                 dev.cmd_bind_descriptor_sets(
                     self.cb,
                     vk::PipelineBindPoint::GRAPHICS,
@@ -2249,7 +2299,11 @@ impl<'a> FrameEncoder<'a> {
                 let mut done = 0;
                 while done < count {
                     if done == opaque {
-                        dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.translucent);
+                        dev.cmd_bind_pipeline(
+                            self.cb,
+                            vk::PipelineBindPoint::GRAPHICS,
+                            geometry.translucent,
+                        );
                     }
                     let end = if done < opaque { opaque } else { count };
                     let n = (end - done)
@@ -2266,9 +2320,9 @@ impl<'a> FrameEncoder<'a> {
                 }
             }
             let opaque = match pass {
-                OpaquePass::World | OpaquePass::Surface { .. } => world.opaque,
-                OpaquePass::Scale => world.scale_opaque,
-                OpaquePass::Atoms => world.atoms,
+                OpaquePass::World | OpaquePass::Surface { .. } => geometry.opaque,
+                OpaquePass::Scale => geometry.scale_opaque,
+                OpaquePass::Atoms => geometry.atoms,
             };
             dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, opaque);
             dev.cmd_bind_descriptor_sets(
@@ -2304,11 +2358,15 @@ impl<'a> FrameEncoder<'a> {
                 done += n;
             }
             if matches!(pass, OpaquePass::World) {
-                dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.ground);
+                dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, geometry.ground);
                 dev.cmd_draw(self.cb, 3, 1, 0, 0);
             }
             if done < count {
-                dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.translucent);
+                dev.cmd_bind_pipeline(
+                    self.cb,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    geometry.translucent,
+                );
                 while done < count {
                     let n = (count - done)
                         .min(self.pool.max_draw_count)
@@ -2337,10 +2395,7 @@ impl<'a> FrameEncoder<'a> {
             1,
             L::DEPTH_ATTACHMENT_OPTIMAL,
             L::SHADER_READ_ONLY_OPTIMAL,
-            (
-                S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS,
-                A::DEPTH_STENCIL_ATTACHMENT_WRITE,
-            ),
+            depth_writes,
             (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
         );
         layer.ready = true;

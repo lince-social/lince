@@ -54,9 +54,9 @@ pub use motion::{MotionStats, mesh_motion};
 
 pub const SPATIAL_TIERS: [(f32, f32, f32, u32, u32); 5] = [
     (1.00, 1.00, 0.5, 4, 4),
-    (0.85, 0.80, 0.5, 1, 4),
-    (0.70, 0.60, 0.5, 1, 3),
-    (0.60, 0.45, 0.35, 1, 2),
+    (1.00, 0.80, 0.5, 1, 4),
+    (0.85, 0.60, 0.5, 1, 3),
+    (0.70, 0.45, 0.35, 1, 2),
     (0.50, 0.30, 0.35, 0, 2),
 ];
 
@@ -84,6 +84,7 @@ pub struct SpatialGovernor {
     pub target_ns: f64,
     pub floor: u8,
     pub kappa: f64,
+    previous_tier: usize,
     under: u16,
     clock_ratio: f64,
     usual_clock: clock::UsualClock,
@@ -101,6 +102,7 @@ impl SpatialGovernor {
             target_ns: 0.6 * period_ns as f64,
             floor: 0,
             kappa: 1.0,
+            previous_tier: 0,
             under: 0,
             clock_ratio: 1.0,
             usual_clock: clock::UsualClock::default(),
@@ -163,8 +165,13 @@ impl SpatialGovernor {
         let first = if rest { 0 } else { self.floor as usize };
         (first..SPATIAL_TIERS.len())
             .find(|&t| {
+                let budget = if !rest && t < self.previous_tier {
+                    self.target_ns * 0.9
+                } else {
+                    self.target_ns
+                };
                 self.predict(t, triangles, view_px, overdraw, splats) + self.scaled(extra[t])
-                    <= self.target_ns
+                    <= budget
             })
             .unwrap_or(SPATIAL_TIERS.len() - 1)
     }
@@ -835,6 +842,17 @@ fn clock_rule() -> bool {
 fn overrun_rule() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_GOVERNOR_OVERRUN").map_or(true, |v| v != "off"))
+}
+
+fn fixed_world_tier() -> Option<usize> {
+    static TIER: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    *TIER.get_or_init(|| {
+        std::env::var("LINCE_STAGE_WORLD_TIER")
+            .ok()?
+            .parse::<usize>()
+            .ok()
+            .filter(|&tier| tier < SPATIAL_TIERS.len())
+    })
 }
 
 fn splats_enabled() -> bool {
@@ -2069,29 +2087,42 @@ impl<H: Host> Stage<H> {
         } else {
             0
         });
-        let best = (sv
-            .governor
-            .choose(&triangles, view_px, overdraw, &load, &extra, false)
-            + sv.governor.overrun_steps(now, self.last_completed))
-        .min(SPATIAL_TIERS.len() - 1);
-        let tier = if resting {
+        let tier = if sv.through.is_none()
+            && let Some(fixed) = fixed_world_tier()
+        {
+            fixed
+        } else if resting {
             let refined = sv
                 .governor
                 .choose(&triangles, view_px, overdraw, &load, &extra, true);
             match sv.layer_shows {
+                Some((c, t, s, u))
+                    if sv.through.is_none()
+                        && sv.clouds.is_empty()
+                        && stale.is_empty()
+                        && same_camera(&c, &cam)
+                        && s == serials
+                        && u == uploads =>
+                {
+                    t.min(refined).min(1)
+                }
                 Some((c, t, _, _)) if same_camera(&c, &cam) && t <= refined => t,
                 _ => refined,
             }
         } else {
-            best
+            (sv.governor
+                .choose(&triangles, view_px, overdraw, &load, &extra, false)
+                + sv.governor.overrun_steps(now, self.last_completed))
+            .min(SPATIAL_TIERS.len() - 1)
         };
+        sv.governor.previous_tier = tier;
         let tier = if let Some(p) = sv.through {
             let distance = (cam.pos - lince_world::math::DVec3::from_array(p.door.exit)).length();
             let span = p.door.height * f64::from(cam.focal()) / distance.max(1.);
             tier.max(if p.level > 1 || span < 0.5 {
                 4
             } else if span < 1.2 {
-                2
+                3
             } else {
                 0
             })
@@ -3331,6 +3362,25 @@ pub(super) fn output_is_spatial(spatial: &Spatial, out: &OutputState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_quality_step_preserves_resolution_and_recovery_needs_headroom() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        assert_eq!(SPATIAL_TIERS[1].0, 1.);
+        assert!(SPATIAL_TIERS[1].3 < SPATIAL_TIERS[0].3);
+        let choose = |g: &SpatialGovernor, load: f64, rest| {
+            let empty = [(0., 0.); 5];
+            let mut extra = [0.; 5];
+            extra[0] = g.target_ns * load - g.predict(0, &[0; 5], 1., 1., &empty);
+            g.choose(&[0; 5], 1., 1., &empty, &extra, rest)
+        };
+        assert_eq!(choose(&g, 0.96, false), 0);
+        assert_eq!(choose(&g, 1.02, false), 1);
+        g.previous_tier = 1;
+        assert_eq!(choose(&g, 0.96, false), 1);
+        assert_eq!(choose(&g, 0.96, true), 0);
+        assert_eq!(choose(&g, 0.85, false), 0);
+    }
 
     #[test]
     fn a_latch_that_finds_the_last_frame_still_running_steps_down() {

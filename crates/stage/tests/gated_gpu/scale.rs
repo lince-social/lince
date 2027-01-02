@@ -17,16 +17,22 @@ mod tiles;
 const FIRST: u32 = slots::SURFACE + 4;
 
 fn layers(n: u32) -> Option<(DeviceStage, Content)> {
-    let (stage, mut content, item) = start(&["scale"], |s| {
+    sampled_layers(n).map(|(stage, content, _)| (stage, content))
+}
+
+fn sampled_layers(n: u32) -> Option<(DeviceStage, Content, u32)> {
+    let (stage, mut content, (item, samples)) = start(&["scale"], |s| {
         let (ws, _) = canvas(s);
-        s.add_item(
-            ws,
-            Pose::flat(0., 0.),
-            [220., 110., 0.],
-            0xff202020,
-            Authority::Authored,
-        )
-        .unwrap()
+        let item = s
+            .add_item(
+                ws,
+                Pose::flat(0., 0.),
+                [220., 110., 0.],
+                0xff202020,
+                Authority::Authored,
+            )
+            .unwrap();
+        (item, s.gpu().unwrap().info().world_msaa_samples)
     })?;
     let images = (0..n)
         .map(|i| {
@@ -47,7 +53,7 @@ fn layers(n: u32) -> Option<(DeviceStage, Content)> {
         .collect::<Vec<_>>();
     let chunk = content.chunk(item, &images, [440., 220.], chunk_flags::HAS_IMAGE);
     content.push(vec![chunk], vec![]);
-    Some((stage, content))
+    Some((stage, content, samples))
 }
 
 fn submit(content: &mut Content, i: u32, view: Arc<ScaleView>) {
@@ -240,6 +246,90 @@ fn workspace_floor_repaints_at_rest_and_keeps_the_world_depth_buffer() {
             },
             "revision {revision} · {r} {g} {b}"
         );
+    }
+    stop(stage);
+}
+
+#[test]
+fn a_slanted_edge_has_subpixel_coverage_without_widening() {
+    use lince_wire::scale::Vertex;
+    let Some((mut stage, mut content, samples)) = sampled_layers(1) else {
+        return;
+    };
+    let camera = Camera::from_yaw_pitch(DVec3::new(0., 4., 0.), 0., 0., 1., 0.02, 2.);
+    let (cell, off) = camera.split();
+    let (model, origin) = lince_world::world::Pose::IDENTITY.model();
+    let mesh = Arc::new(ScaleMesh {
+        vertices: [
+            [-0.15, 0., -1.95],
+            [3., 0., -1.95],
+            [3., 0., 1.95],
+            [0.15, 0., 1.95],
+        ]
+        .map(|pos| Vertex {
+            pos,
+            normal: 0,
+            colour: u32::MAX,
+            uv: [0.5; 2],
+        })
+        .to_vec()
+        .into(),
+        indices: vec![0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0].into(),
+    });
+    let view = ScaleView {
+        root: 1,
+        metres_per_unit: 1.,
+        cell,
+        off,
+        projection: camera.rel_to_clip(),
+        near: camera.near,
+        size: [440, 220],
+        atoms: None,
+        tiles: Default::default(),
+        instances: vec![ScaleInstance {
+            texels: Default::default(),
+            unlit: true,
+            frame: 1,
+            index: 0,
+            cell: origin,
+            model,
+            tint: u32::MAX,
+            mesh,
+        }]
+        .into(),
+    };
+    submit(&mut content, 0, Arc::new(view));
+    submitted(&mut stage, 1);
+    let img = settled(&mut stage, "slanted");
+    let mut offsets = Vec::new();
+    for y in 50..220 {
+        let dark = f32::from(px(&img, 224, y)[1]);
+        let light = f32::from(px(&img, 255, y)[1]);
+        assert!(dark < 50. && light > 245.);
+        let mut partial = 0;
+        let mut area = 0.;
+        for x in 224..256 {
+            let green = px(&img, x, y)[1];
+            partial += usize::from((50..245).contains(&green));
+            area += (f32::from(green) - dark) / (light - dark);
+        }
+        assert!(partial <= 2, "edge spread over {partial} pixels at row {y}");
+        offsets.push(area - y as f32 / 13.);
+    }
+    let n = offsets.len();
+    let centre = offsets.iter().sum::<f32>() / n as f32;
+    let mut errors = offsets
+        .into_iter()
+        .map(|x| (x - centre).abs())
+        .collect::<Vec<_>>();
+    errors.sort_unstable_by(f32::total_cmp);
+    let rms = (errors.iter().map(|x| x * x).sum::<f32>() / n as f32).sqrt();
+    let p95 = errors[(n * 95).div_ceil(100) - 1];
+    eprintln!("World coverage {samples}x, edge RMS {rms:.4} px, p95 {p95:.4} px");
+    if samples > 1 {
+        assert!(rms <= 0.20 && p95 <= 0.35);
+    } else {
+        assert!(rms > 0.20 && rms < 0.35);
     }
     stop(stage);
 }

@@ -2026,28 +2026,51 @@ impl Run<'_> {
     }
 
     fn stress_grid(&mut self, name: &str, cols: u16, rows: u16) -> Told {
+        use lince_stage::stage::spatial::WorldCtl;
+        use std::sync::mpsc;
         let entry = Self::kind(name)?;
         let count = usize::from(cols) * usize::from(rows);
         let prefix = format!("{} · grid ", entry.name);
         let title = prefix.clone();
+        let (reply, rx) = mpsc::channel();
+        self.send(StageCtl::World(WorldCtl::ProbePlacement { view: 0, reply }));
+        let frame = rx.recv_timeout(self.timeout).map_err(|e| e.to_string())?;
         find::ask(self.poster()?, move |w| {
             let mut items = Vec::with_capacity(count);
+            let size = if frame.is_some() {
+                entry
+                    .size
+                    .map(|s| s * 88.0 / entry.size[1].max(entry.size[0]).max(1.))
+            } else {
+                entry.size
+            };
             for row in 0..rows {
                 for col in 0..cols {
                     let mut item = crate::store::native_item(entry);
                     let offset = |i: u16, n: u16, size: f32| {
                         (f64::from(i) - f64::from(n - 1) * 0.5) * f64::from(size) * 1.08
                     };
-                    item.placement.pos.offset = [
-                        offset(col, cols, entry.size[0]),
-                        offset(row, rows, entry.size[1]),
-                        0.,
-                    ];
+                    let x = offset(col, cols, size[0]);
+                    let y = offset(row, rows, size[1]);
+                    item.placement.pos.offset = if let Some((cam, ground)) = frame {
+                        let height = f32::from(rows) * size[1];
+                        let width = f32::from(cols) * size[0];
+                        let distance = 0.62 * cam.focal() * height.max(width / cam.aspect);
+                        let mut delta = cam.forward().as_dvec3() * f64::from(distance)
+                            + cam.right().as_dvec3() * x
+                            + cam.down().as_dvec3() * y;
+                        delta.z += cam.pos.z - ground;
+                        item.placement.orientation = Some(cam.orient.to_array());
+                        item.placement.natural = size;
+                        delta.to_array()
+                    } else {
+                        [x, y, 0.]
+                    };
                     item.placement.summary.title = format!("{title}{}", items.len() + 1).into();
                     items.push(item);
                 }
             }
-            crate::store::add(w, items)
+            crate::store::add_at(w, items, frame.map(|(cam, _)| [cam.pos.x, cam.pos.y]))
                 .then_some(())
                 .ok_or("Grid placement failed".to_string())
         })??;

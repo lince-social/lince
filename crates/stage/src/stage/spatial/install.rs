@@ -43,6 +43,10 @@ pub enum WorldCtl {
         count: usize,
         reply: mpsc::Sender<Option<usize>>,
     },
+    ProbePlacement {
+        view: u32,
+        reply: mpsc::Sender<Option<(Camera, f64)>>,
+    },
     Camera {
         view: u32,
         reset: bool,
@@ -923,6 +927,16 @@ impl<H: Host> Stage<H> {
             }
             WorldCtl::ProbePopulation { view, count, reply } => {
                 let _ = reply.send(self.probe_population(view, count));
+            }
+            WorldCtl::ProbePlacement { view, reply } => {
+                let frame = self.spatial_camera(view).and_then(|cam| {
+                    let at = [cam.pos.x, cam.pos.y];
+                    let contact = self.placement_contact(view, Some(at))?;
+                    let workspace = self.shell.views.get(view as usize)?.workspace;
+                    let ws = self.shell.workspaces.get(workspace as usize)?;
+                    Some((cam, contact.point[2] + ws.view3d.working_plane))
+                });
+                let _ = reply.send(frame);
             }
             WorldCtl::Camera { view, reset, reply } => {
                 let _ = reply.send(self.camera_probe(view));

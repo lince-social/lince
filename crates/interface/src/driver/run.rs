@@ -1993,6 +1993,65 @@ impl Run<'_> {
         Ok((total / samples.max(1) as f64, worst))
     }
 
+    fn stress_grid(&mut self, name: &str, cols: u16, rows: u16) -> Told {
+        let entry = Self::kind(name)?;
+        let count = usize::from(cols) * usize::from(rows);
+        let prefix = format!("{} · grid ", entry.name);
+        let title = prefix.clone();
+        find::ask(self.poster()?, move |w| {
+            let mut items = Vec::with_capacity(count);
+            for row in 0..rows {
+                for col in 0..cols {
+                    let mut item = crate::store::native_item(entry);
+                    let offset = |i: u16, n: u16, size: f32| {
+                        (f64::from(i) - f64::from(n - 1) * 0.5) * f64::from(size) * 1.08
+                    };
+                    item.placement.pos.offset = [
+                        offset(col, cols, entry.size[0]),
+                        offset(row, rows, entry.size[1]),
+                        0.,
+                    ];
+                    item.placement.summary.title = format!("{title}{}", items.len() + 1).into();
+                    items.push(item);
+                }
+            }
+            crate::store::add(w, items)
+                .then_some(())
+                .ok_or("Grid placement failed".to_string())
+        })??;
+        let controls = self.until(|runner| {
+            let prefix = prefix.clone();
+            find::ask(runner.poster()?, move |w| {
+                let mounted: std::collections::HashSet<_> = w
+                    .items
+                    .values()
+                    .filter(|it| !it.presentational && it.title.starts_with(&prefix))
+                    .map(|it| it.id)
+                    .collect();
+                let interactive: std::collections::HashSet<_> = w
+                    .rows
+                    .semantics
+                    .keys()
+                    .filter(|&&n| w.rows.is_live(n))
+                    .map(|&n| w.rows.item[n as usize])
+                    .filter(|id| mounted.contains(id))
+                    .collect();
+                (interactive.len() == count)
+                    .then_some(interactive.len())
+                    .ok_or_else(|| {
+                        format!(
+                            "{} of {count} grid items mounted, {} with live controls",
+                            mounted.len(),
+                            interactive.len()
+                        )
+                    })
+            })?
+        })?;
+        Ok(Some(
+            json!({"kind": entry.kind, "columns": cols, "rows": rows, "live": controls}),
+        ))
+    }
+
     fn stress(&mut self, name: &str, budget_ms: f64, limit: usize) -> Told {
         let kind = Self::kind(name)?.kind;
         let (mut placed, mut batch, mut within) = (0usize, 1usize, 0usize);
@@ -2402,6 +2461,7 @@ impl Run<'_> {
                 Ok(Some(row))
             }
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
+            Step::StressGrid(name, cols, rows) => self.stress_grid(name, *cols, *rows),
             Step::Components => self.components(),
             Step::Advance(seconds) => self.advance(*seconds),
             Step::Committed(name, expected) => self.committed(name, *expected),

@@ -6,6 +6,18 @@ mod tests {
     use lince_content::rows::Role;
 
     #[test]
+    fn stress_grid_bounds_the_total_before_placement() {
+        let case = parse("grid.case", "stress grid \"Time Castle\" 20 15\n").unwrap();
+        assert_eq!(
+            case.steps[0].step,
+            Step::StressGrid("Time Castle".into(), 20, 15)
+        );
+        for dims in ["0 20", "20 0", "512 2", "65535 65535"] {
+            assert!(parse("grid.case", &format!("stress grid \"Square\" {dims}\n")).is_err());
+        }
+    }
+
+    #[test]
     fn a_data_folder_stays_inside_home() {
         let case = parse("a.case", "data \"studies/argon\"\nkey Tab\n").expect("the case reads");
         assert_eq!(case.data.as_deref(), Some("studies/argon"));

@@ -1,0 +1,47 @@
+case earth_grid
+tags workspace scale stress
+output 1600x1000
+timeout 295
+patience 40
+data "earth-stress-grid"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Earth.sandbox"
+wait for button "Add Earth to my workspaces"
+click button "Add Earth to my workspaces"
+edit off
+click button "Earth settings"
+wait for label "Spatial position" value "32 / 32*Stonehenge*Walk*"
+click button "Ground"
+click button "Layers"
+click button "City"
+settle 0.6
+click field "Latitude"
+type "-30.04740"
+click field "Longitude"
+type "-51.17429"
+click field "Clearance m"
+type "19"
+click button "Go"
+click button "Earth settings"
+wait for label "Spatial position" value "*Fly*"
+settle 1.1
+snapshot "clearance"
+click button "Close"
+settle 0.6
+snapshot "before"
+hover button "Show controls"
+wait for button "Fly"
+hover button "Fly"
+settle 0.4
+stress grid "Time Castle" 20 15
+settle 0.65
+snapshot "grid"
+press D
+sample 0.5
+release D
+settle 0.5
+snapshot "pan"

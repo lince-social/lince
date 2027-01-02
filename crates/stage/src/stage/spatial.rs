@@ -3675,8 +3675,12 @@ mod tests {
         }
         let px = 1920.0 * 1080.0;
         let light = g.choose(&[50_000; 5], px, 1.0, &none, &[0.0; 5], false);
-        let n0 = 0.7 * g.target_ns / NS_PER_SPLAT;
+        let base = g.predict(0, &[50_000; 5], px, 1.0, &none);
+        let per_splat =
+            NS_PER_SPLAT + 20.0 * f64::from(SPATIAL_TIERS[0].2).powi(2) * NS_PER_SPLAT_FRAGMENT;
+        let n0 = (1.10 * g.target_ns - base) / per_splat;
         let heavy: SplatLoad = SPATIAL_TIERS.map(|t| (n0 * t.1 as f64, 20.0 * n0 * t.1 as f64));
+        assert!(g.predict(0, &[50_000; 5], px, 1., &heavy) > g.target_ns);
         let pushed = g.choose(&[50_000; 5], px, 1.0, &heavy, &[0.0; 5], false);
         assert!(light == 0 && pushed > 0 && pushed < 4, "{light} {pushed}");
     }

@@ -310,12 +310,62 @@ struct Style {
     layers: SurfaceLayers,
 }
 
+struct CaptionEntry {
+    ink: [u32; 2],
+    last_used: u64,
+    image: Arc<lince_map::vector::Caption>,
+}
+
+#[derive(Default)]
+struct Captions {
+    tick: u64,
+    bytes: usize,
+    entries: HashMap<String, CaptionEntry>,
+}
+
+impl Captions {
+    fn get(&mut self, name: &str, ink: [u32; 2]) -> Option<Arc<lince_map::vector::Caption>> {
+        self.tick = self.tick.saturating_add(1);
+        if let Some(entry) = self.entries.get_mut(name)
+            && entry.ink == ink
+        {
+            entry.last_used = self.tick;
+            return Some(entry.image.clone());
+        }
+        let image = Arc::new(lince_map::vector::caption(name, ink[0], ink[1])?);
+        if let Some(old) = self.entries.remove(name) {
+            self.bytes -= std::mem::size_of_val(&*old.image.texels);
+        }
+        let bytes = std::mem::size_of_val(&*image.texels);
+        while self.entries.len() >= 96 || self.bytes + bytes > 8 * 1024 * 1024 {
+            let key = self
+                .entries
+                .iter()
+                .min_by_key(|(_, e)| e.last_used)?
+                .0
+                .clone();
+            let old = self.entries.remove(&key)?;
+            self.bytes -= std::mem::size_of_val(&*old.image.texels);
+        }
+        self.entries.insert(
+            name.to_owned(),
+            CaptionEntry {
+                ink,
+                last_used: self.tick,
+                image: image.clone(),
+            },
+        );
+        self.bytes += bytes;
+        Some(image)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Map {
     cache: HashMap<Key, (Arc<Data>, u64, Arc<Decode>)>,
     waiting: HashMap<Key, (u64, tokio::task::JoinHandle<()>)>,
     pub composites: RefCell<HashMap<Patch, Composite>>,
-    pub glyphs: RefCell<HashMap<(String, u32, u32), Arc<lince_map::vector::Caption>>>,
+    glyphs: RefCell<Captions>,
     retry: Option<Instant>,
     attempts: HashMap<Key, u8>,
     misses: HashMap<Key, Instant>,
@@ -886,7 +936,7 @@ impl Map {
 
     pub fn pause(&mut self) {
         self.composites.borrow_mut().clear();
-        self.glyphs.borrow_mut().clear();
+        self.glyphs.replace(Captions::default());
         for (_, (_, handle)) in self.waiting.drain() {
             handle.abort()
         }
@@ -959,6 +1009,11 @@ impl Map {
             return u32::from_be_bytes([0, r, g, b]);
         }
         super::render::marble(c.latitude, c.longitude)
+    }
+
+    pub fn caption(&self, label: &Label) -> Option<Arc<lince_map::vector::Caption>> {
+        let ink = [self.caption_ink(label.rank), self.theme[0] | 0xff000000];
+        self.glyphs.borrow_mut().get(&label.name, ink)
     }
 
     pub fn caption_ink(&self, rank: u8) -> u32 {
@@ -1039,7 +1094,11 @@ impl Map {
     }
 
     pub fn resident(&self) -> usize {
-        self.cache.values().map(|(v, _, _)| v.bytes()).sum()
+        self.cache
+            .values()
+            .map(|(v, _, _)| v.bytes())
+            .sum::<usize>()
+            + self.glyphs.borrow().bytes
     }
 
     fn reclaim(&mut self) {
@@ -1137,7 +1196,7 @@ impl Map {
         }
         out.truncate(112);
         self.weights.retain(|k, _| seen.contains(k));
-        let mut budget = RESIDENT;
+        let mut budget = RESIDENT.saturating_sub(self.glyphs.borrow().bytes);
         for (i, k) in out.iter().enumerate() {
             let cost = if let Some((d, _, _)) = self.cache.get(k) {
                 let bytes = d.bytes();
@@ -1539,6 +1598,31 @@ mod tests {
         let weak = Arc::downgrade(&first);
         drop(first);
         assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn a_busy_pan_keeps_recent_labels_and_repaints_the_same_name_after_theme_change() {
+        let mut cache = Captions::default();
+        let ink = [0xff000000, 0xffffffff];
+        let first = cache.get("Porto Alegre", ink).unwrap();
+        for i in 0..180 {
+            cache.get(&format!("Rua {i}"), ink).unwrap();
+            assert!(Arc::ptr_eq(
+                &first,
+                &cache.get("Porto Alegre", ink).unwrap()
+            ));
+            assert!(cache.entries.len() <= 96);
+            assert!(cache.bytes <= 8 * 1024 * 1024);
+        }
+        assert!(!cache.entries.contains_key("Rua 0"));
+        let changed = cache.get("Porto Alegre", [ink[1], ink[0]]).unwrap();
+        assert_ne!(first.texels, changed.texels);
+        let stored: usize = cache
+            .entries
+            .values()
+            .map(|e| std::mem::size_of_val(&*e.image.texels))
+            .sum();
+        assert_eq!(stored, cache.bytes);
     }
 
     #[test]

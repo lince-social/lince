@@ -1301,7 +1301,15 @@ fn earth_mesh(
         .into_iter()
         .flat_map(|(p, t)| t.labels.iter().map(move |l| (p, l)))
         .collect::<Vec<_>>();
-    candidates.sort_by_key(|(_, l)| l.rank);
+    candidates.sort_unstable_by(|(a, left), (b, right)| {
+        left.rank
+            .cmp(&right.rank)
+            .then_with(|| b.z.cmp(&a.z))
+            .then_with(|| (a.x, a.y).cmp(&(b.x, b.y)))
+            .then_with(|| left.name.cmp(&right.name))
+            .then_with(|| left.at[0].total_cmp(&right.at[0]))
+            .then_with(|| left.at[1].total_cmp(&right.at[1]))
+    });
     'label: for (parent, l) in candidates {
         if labels.len() >= 42 || vertices >= 299800 {
             break;
@@ -1314,7 +1322,12 @@ fn earth_mesh(
             continue;
         }
         let Some(p) = surface(c) else { continue };
-        if p.z >= 0. || p.length() > plan.range.min(18000.) || h.doors.obscures(&s, p) {
+        if p.z >= -0.05
+            || p.x.abs() * focal > -p.z * (width * 0.5 - 2.)
+            || p.y.abs() * focal > -p.z * (height * 0.5 - 2.)
+            || p.length() > plan.range.min(18000.)
+            || h.doors.obscures(&s, p)
+        {
             continue;
         }
         if labels.iter().any(|(name, _)| name == &l.name) {
@@ -1337,25 +1350,7 @@ fn earth_mesh(
         }
         let size = pixels * -p.z / focal;
         let em = size / metre;
-        let colour = map.caption_ink(l.rank);
-        let halo = map.theme[0] | 0xff000000;
-        let text = {
-            let mut cache = map.glyphs.borrow_mut();
-            let key = (l.name.clone(), colour, halo);
-            if let Some(t) = cache.get(&key) {
-                t.clone()
-            } else {
-                if cache.len() >= 96 {
-                    cache.clear();
-                }
-                let Some(t) = lince_map::vector::caption(&l.name, colour, halo) else {
-                    continue;
-                };
-                let text = Arc::new(t);
-                cache.insert(key, text.clone());
-                text
-            }
-        };
+        let Some(text) = map.caption(l) else { continue };
         let length = text.em[0] * 0.5 * em;
         if l.symbol && text.em[0] * pixels > (width * 0.21).min(245.) {
             continue;

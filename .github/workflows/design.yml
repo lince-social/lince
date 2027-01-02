@@ -73,7 +73,7 @@ jobs:
           cargo test --locked -p engine --test workspace_sync -p transport --test workspace_live
           cargo test --locked -p lince-sync --lib -- workspace::participants
           cargo test --locked -p lince-workspace --test edit_panel -- cc_on_a_narrow_output
-          cargo test --locked -p lince-interface --lib -- workspace::space canvas_host::environment commands::tests desktop_settings::graphics::tests rendering::tests
+          cargo test --locked -p lince-interface --lib -- workspace::space canvas_host::environment commands::tests desktop_settings::graphics::tests rendering::tests driver::case::tests::stress_grid
   components:
     if: ${{ !inputs.scale_only && !inputs.earth_profile }}
     runs-on: ubuntu-24.04

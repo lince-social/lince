@@ -112,7 +112,7 @@ impl<H: Host> Stage<H> {
         pos: [f64; 2],
         test: HitTest,
         held: Option<&HeldBack>,
-        skip: Option<Row>,
+        skip: Option<(u32, Row)>,
     ) -> Hit {
         let view = &self.shell.views[v as usize];
         let Some(sv) = self.spatial.view(v) else {
@@ -121,8 +121,14 @@ impl<H: Host> Stage<H> {
                 world: [0.0; 2],
             };
         };
+        if let Some(through) = sv.through {
+            let front = self.spatial_hit_inner(o, through.parent, pos, test, held, skip);
+            if !matches!(front, Hit::Background { .. }) {
+                return front;
+            }
+        }
         let (eye, dir) = ray(&sv.camera, view.target, pos);
-        let (near, far) = self.door_interval(v, pos).unwrap_or((0., f64::INFINITY));
+        let (near, far) = self.pick_interval(v, pos);
         let origin = eye + dir.as_dvec3() * near;
         let at = |t: f64| {
             let p = origin + dir.as_dvec3() * t;
@@ -140,7 +146,7 @@ impl<H: Host> Stage<H> {
         let pl = &self.shell.placements;
         let mut faces: Vec<(f64, usize, [f32; 2])> = Vec::new();
         for (k, vr) in view.visible.iter().enumerate() {
-            if Some(vr.row) == skip {
+            if Some((v, vr.row)) == skip {
                 continue;
             }
             let i = vr.row as usize;
@@ -152,6 +158,7 @@ impl<H: Host> Stage<H> {
             }
             if let Some((t, local)) = face_hit(origin, dir, &pl.resolved[i], pl.half_ext[i])
                 && t <= ground_t + 0.25
+                && t <= far - near
                 && (pl.clip[i] == 0 || self.layout_shows(vr.row, local))
             {
                 faces.push((t, k, local));
@@ -161,7 +168,7 @@ impl<H: Host> Stage<H> {
         let scene = self.spatial.worlds.get(sv.world);
         let colliders = scene.and_then(|w| w.colliders.as_deref());
         let reach = faces.last().map_or(1.0e5, |f| f.0 * (1.0 + COPLANAR) + 1.0);
-        let blocker = colliders.and_then(|c| c.ray_hit(origin, dir, reach));
+        let blocker = colliders.and_then(|c| c.ray_hit(origin, dir, reach.min(far - near)));
         let hidden = |t: f64| blocker.is_some_and(|b| b.t < t * (1.0 - COPLANAR) - 0.01);
         for &(t, k, local) in &faces {
             if hidden(t) {

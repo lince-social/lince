@@ -105,6 +105,7 @@ struct ViewGpu {
     // Spatial views: device px of the view → texels of its world layer (the layer's scale `s`).
     world_scale: f32,
     door: array<vec4<f32>, 6>,
+    openings: array<vec4<f32>, 9>,
 }
 
 // ── bindings (set 0; numbers shared with src/gpu/bindings.rs) ──────────────────────────────────
@@ -1515,6 +1516,21 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let face_depth = in.pos.z + dot(slope, centre - pixel);
         let wd = textureLoad(surface_tex[view.depth_tex], t, 0).r;
         aperture = door_coverage(in.pos.xy, in.pos.z);
+        if view.openings[2].w != 0.0 {
+            let step = vec2<f32>(2.0) / view.viewport.zw;
+            let ray = vec3<f32>(pixel * step - vec2<f32>(1.0), 1.0);
+            let parent = view.door[2];
+            for (var i = 0u; i < 9u; i += 3u) {
+                let z = view.openings[i+2u];
+                if z.w == 0.0 { break; }
+                let depth = dot(z.xyz, ray);
+                if depth <= in.pos.z { continue; }
+                if parent.w > 0.0 && (depth > dot(parent.xyz, ray) || depth < parent.w) { continue; }
+                let cx = door_edge(depth, z.xy, view.openings[i].xyz, ray, step);
+                let cy = door_edge(depth, z.xy, view.openings[i+1u].xyz, ray, step);
+                aperture *= 1.0 - min(cx, cy);
+            }
+        }
         if face_depth < wd - wd * 0.00006103515625 || aperture <= 0.0 {
             discard;
         }

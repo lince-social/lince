@@ -141,7 +141,8 @@ pub struct ViewGpu {
     pub root_base: u32,
     pub label_ctx: u32,
     pub text_mode: u32,
-    pub _reserved: [u32; 29],
+    pub _reserved: [u32; 25],
+    pub openings: [[[f32; 4]; 3]; 3],
 }
 
 impl Default for ViewGpu {
@@ -269,7 +270,7 @@ const _: () = {
     assert!(size_of::<InnerGpu>() == 40);
     assert!(size_of::<ClipGpu>() == 48);
     assert!(size_of::<SurfaceGpu>() == 48);
-    assert!(size_of::<ViewGpu>() == 256);
+    assert!(size_of::<ViewGpu>() == 384);
     assert!(size_of::<FontInstGpu>() == 16);
     assert!(size_of::<GlyphInfo>() == 20);
     assert!(size_of::<RasterEntry>() == 16);

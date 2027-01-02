@@ -790,7 +790,7 @@ impl View {
             root_base: 0,
             label_ctx: self.label_ctx,
             text_mode: 0,
-            _reserved: [0; 29],
+            ..ViewGpu::default()
         }
     }
 

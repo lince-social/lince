@@ -961,6 +961,10 @@ impl std::fmt::Debug for Spatial {
 }
 
 impl Spatial {
+    pub(super) fn entrance_mask(&self, view: u32) -> Option<(u32, [[f32; 4]; 3])> {
+        self.view(view)?.through.map(|p| (p.parent, p.mask))
+    }
+
     pub(super) fn door_bounds(&self, view: u32) -> Option<crate::geom::IRect> {
         self.view(view)?.through.map(|p| p.bounds)
     }
@@ -2429,7 +2433,7 @@ impl<H: Host> Stage<H> {
             root_base: 0,
             label_ctx,
             text_mode: 0,
-            _reserved: [0; 29],
+            ..ViewGpu::default()
         };
         gpu.set_world_scale(scale);
         portal::mask_view(&self.spatial, vi, &mut gpu);

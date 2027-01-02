@@ -261,7 +261,7 @@ impl SceneBindings {
                 MAX_TEXTURES + 1
             )));
         }
-        if shared.info.min_uniform_buffer_offset_alignment > size_of::<ViewGpu>() as u64 {
+        if shared.info.min_uniform_buffer_offset_alignment > 256 {
             return Err(GpuError::Missing(
                 "uniform offset alignment of at most 256 bytes".into(),
             ));

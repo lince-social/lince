@@ -777,10 +777,11 @@ impl<H: Host> Stage<H> {
                 });
             }
             if self.is_spatial(v) {
-                if let Some((_, row)) = skip.filter(|s| s.0 == v) {
-                    return Some(self.spatial_hit_inner(o, v, pos, test, held, Some(row)));
-                }
-                let hit = self.spatial_hit(o, v, pos, test, held);
+                let hit = if skip.is_some() {
+                    self.spatial_hit_inner(o, v, pos, test, held, skip)
+                } else {
+                    self.spatial_hit(o, v, pos, test, held)
+                };
                 if view.preview && matches!(hit, Hit::Background { .. }) {
                     continue;
                 }

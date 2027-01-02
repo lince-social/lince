@@ -177,6 +177,8 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
         ("ViewGpu", "label_ctx", 132),
         ("ViewGpu", "text_mode", 136),
         ("ViewGpu", "world_scale", 140),
+        ("ViewGpu", "door", 144),
+        ("ViewGpu", "openings", 240),
     ];
     for (s, m, want) in offsets {
         match member_offset(prim, s, m) {
@@ -189,10 +191,11 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
         }
     }
     match struct_span(prim, "ViewGpu") {
-        Some(span) if span as usize <= size_of::<t::ViewGpu>() => {}
+        Some(span) if span as usize == size_of::<t::ViewGpu>() => {}
         got => {
             return Err(GpuError::Shader(format!(
-                "ViewGpu: WGSL {got:?} bytes exceed the 256-byte uniform"
+                "ViewGpu: WGSL {got:?} bytes, Rust {}",
+                size_of::<t::ViewGpu>()
             )));
         }
     }

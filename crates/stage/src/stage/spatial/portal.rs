@@ -412,6 +412,20 @@ impl<H: Host> Stage<H> {
         (near < far).then_some((near, far))
     }
 
+    pub(super) fn pick_interval(&self, v: u32, pos: [f64; 2]) -> (f64, f64) {
+        let (start, mut end) = self.door_interval(v, pos).unwrap_or((0., f64::INFINITY));
+        for child in &self.spatial.views {
+            if child.through.is_some_and(|p| p.parent == v)
+                && let Some((distance, _)) = self.door_interval(child.view, pos)
+                && distance >= start
+                && distance < end
+            {
+                end = distance;
+            }
+        }
+        (start, end)
+    }
+
     pub(crate) fn through_pixel(&self, v: u32, pos: [f64; 2]) -> bool {
         let Some(sv) = self.spatial.view(v) else {
             return true;
@@ -639,6 +653,13 @@ mod tests {
                 .unwrap()
                 .view;
             assert!(s.through_pixel(nested, centre));
+            let (root_near, root_far) = s.pick_interval(v, centre);
+            let (room_near, room_far) = s.pick_interval(child, centre);
+            assert_eq!(root_near, 0.);
+            assert_eq!(root_far, room_near);
+            assert!((room_far - s.door_interval(nested, centre).unwrap().0).abs() < 1e-5);
+            assert!(room_far > room_near);
+            assert!(s.pick_interval(v, [0., 0.]).1.is_infinite());
             s.set_doorways(vec![
                 Doorway {
                     range: 200.,
@@ -648,6 +669,7 @@ mod tests {
             ]);
             s.place_doorways(0);
             assert!(!s.through_pixel(nested, centre));
+            assert!(s.pick_interval(child, centre).1 < room_far);
             assert!(!s.through_pixel(child, [0., 0.]));
             assert!(s.workspace_spatial_camera(b).is_none());
             assert_eq!(s.shown_workspace(0), Some(a));

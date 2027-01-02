@@ -54,22 +54,47 @@ pub(super) struct ViewFrame {
     pub(super) gpu: ViewGpu,
     pub(super) grid: GridParams,
     pub(super) target: IRect,
+    pub(super) depth: usize,
 }
 
-impl ViewFrame {
+#[derive(Default)]
+pub(super) struct PendingFaces([Option<FacePass>; 2]);
+
+pub(super) struct FacePass {
+    pub(super) viewport: IRect,
+    pub(super) clip: IRect,
+    pub(super) staged: (u32, u32, u32),
+}
+
+impl PendingFaces {
+    pub(super) fn flush(&mut self, enc: &mut FrameEncoder<'_>, level: usize) {
+        for slot in self.0[level..].iter_mut().rev() {
+            if let Some(pass) = slot.take() {
+                let (view, offset, count) = pass.staged;
+                enc.set_scissor(pass.clip);
+                enc.set_view(view, pass.viewport);
+                enc.draw_prims_spatial(offset, count);
+            }
+        }
+    }
+
     pub(super) fn draw_spatial(
-        &self,
+        &mut self,
+        vf: &ViewFrame,
         enc: &mut FrameEncoder<'_>,
         world: Option<&super::spatial::Spatial>,
-        viewport: IRect,
-        offset: u32,
-        count: u32,
+        pass: FacePass,
     ) {
-        if let Some((tex, s)) = world.and_then(|w| super::spatial::layer_blit(w, self.id)) {
+        let viewport = pass.viewport;
+        if let Some((tex, s)) = world.and_then(|w| super::spatial::layer_blit(w, vf.id)) {
             enc.blit(tex, viewport, [s, s]);
         }
-        enc.draw_prims_spatial(offset, count);
-        if let Some((tex, uv)) = world.and_then(|w| super::spatial::over_blit(w, self.id)) {
+        if world.is_some() && vf.gpu.openings[0][2][3] > 0.0 {
+            self.0[vf.depth] = Some(pass);
+        } else {
+            enc.draw_prims_spatial(pass.staged.1, pass.staged.2);
+        }
+        if let Some((tex, uv)) = world.and_then(|w| super::spatial::over_blit(w, vf.id)) {
             enc.blit(tex, viewport, uv);
         }
     }
@@ -709,11 +734,24 @@ impl<H: Host> Stage<H> {
             }
             if self.is_spatial(vi) {
                 if let Some((gpu, target)) = self.spatial_frame(o, vi, t_present, t_latch) {
+                    let mut depth = 0;
+                    if let Some((parent, mask)) = self.spatial.entrance_mask(vi) {
+                        let Some(src) = views[..k].iter_mut().flatten().find(|vf| vf.id == parent)
+                        else {
+                            continue;
+                        };
+                        let Some(slot) = src.gpu.openings.iter_mut().find(|o| o[2][3] == 0.) else {
+                            continue;
+                        };
+                        *slot = mask;
+                        depth = src.depth + 1;
+                    }
                     views[k] = Some(ViewFrame {
                         id: vi,
                         gpu,
                         grid: GridParams::default(),
                         target,
+                        depth,
                     });
                 }
                 continue;
@@ -856,6 +894,7 @@ impl<H: Host> Stage<H> {
                 gpu,
                 grid,
                 target: view.target,
+                depth: 0,
             });
             if gpu.flags & view_flags::SCALING != 0 {
                 self.ensure_view_ladder(vi);
@@ -3468,6 +3507,7 @@ impl<H: Host> Stage<H> {
             }
         }
         for s in &scissors[..scissor_count] {
+            let mut faces = PendingFaces::default();
             for (k, vf) in views.iter().enumerate() {
                 let Some(vf) = vf else {
                     continue;
@@ -3477,6 +3517,7 @@ impl<H: Host> Stage<H> {
                 if clip.is_empty() {
                     continue;
                 }
+                faces.flush(&mut enc, vf.depth);
                 enc.set_scissor(clip);
                 enc.set_view(staged[k].0, vf.target);
                 if locked {
@@ -3484,7 +3525,16 @@ impl<H: Host> Stage<H> {
                     continue;
                 }
                 if vf.gpu.flags & view_flags::SPATIAL != 0 {
-                    vf.draw_spatial(&mut enc, Some(spatial), vf.target, staged[k].1, staged[k].2);
+                    faces.draw_spatial(
+                        vf,
+                        &mut enc,
+                        Some(spatial),
+                        FacePass {
+                            viewport: vf.target,
+                            clip,
+                            staged: staged[k],
+                        },
+                    );
                 } else {
                     if shell.views[vf.id as usize].is_hole() {
                         enc.draw_grid(&vf.grid);
@@ -3553,6 +3603,7 @@ impl<H: Host> Stage<H> {
                     }
                 }
             }
+            faces.flush(&mut enc, 0);
         }
         enc.end_pass();
         let captured = super::capture::record_captures(

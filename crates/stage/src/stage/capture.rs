@@ -1,4 +1,4 @@
-use super::compose::ViewFrame;
+use super::compose::{FacePass, PendingFaces, ViewFrame};
 use super::{OutputState, Stage};
 use crate::geom::{IRect, split_cell};
 use crate::gpu::capture::{
@@ -458,6 +458,7 @@ pub(super) fn record_captures(
                     &image,
                     [0.0, 0.0, 0.0, if r.sketch.is_some() { 0.0 } else { 1.0 }],
                 )?;
+                let mut faces = PendingFaces::default();
                 for vf in views.iter().flatten() {
                     let vp = IRect::new(
                         vf.target.x0 - area.x0,
@@ -470,6 +471,9 @@ pub(super) fn record_captures(
                         continue;
                     }
                     let mut gpu = vf.gpu;
+                    if !r.screenshot {
+                        gpu.openings = Default::default();
+                    }
                     gpu.viewport[0] = vp.x0 as f32;
                     gpu.viewport[1] = vp.y0 as f32;
                     if r.sketch.is_none() && !r.screenshot {
@@ -502,15 +506,19 @@ pub(super) fn record_captures(
                     } else {
                         enc.staging().push_pod(commands, 16)?
                     };
+                    faces.flush(enc, vf.depth);
                     enc.set_scissor(clip);
                     enc.set_view(view_off, vp);
                     if gpu.flags & view_flags::SPATIAL != 0 {
-                        vf.draw_spatial(
+                        faces.draw_spatial(
+                            vf,
                             enc,
                             r.screenshot.then_some(spatial),
-                            vp,
-                            cmd_off,
-                            commands.len() as u32,
+                            FacePass {
+                                viewport: vp,
+                                clip,
+                                staged: (view_off, cmd_off, commands.len() as u32),
+                            },
                         );
                         continue;
                     }
@@ -522,6 +530,7 @@ pub(super) fn record_captures(
                     }
                     enc.draw_prims_classed(cmd_off, commands);
                 }
+                faces.flush(enc, 0);
                 enc.end_capture(&image);
                 caps.take_session_damage(r.session, Some(area), full)
             }

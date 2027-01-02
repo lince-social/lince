@@ -2029,8 +2029,6 @@
       function profileLink(id, kind = "both", size = 32, cls = "", extra = "") {
         const a = person(id)
         if (!a) return '<span class="small">Unavailable actor</span>'
-        if (kind === "photo" && id !== me && a.pattern && !a.photo)
-          return `<button type="button" class="person ${cls}" ${action("photoMenu", id)} title="${esc(a.name)} · Profile and preset" aria-label="${esc(a.name)} profile and preset">${avatar(a,size)}</button>`
         return `<button type="button" class="person ${cls}" ${action("profile", id)} title="View ${esc(a.name)}" aria-label="View ${esc(a.name)} profile">${kind !== "name" ? avatar(a, size) : ""}${kind !== "photo" ? `<span class="cut name">${esc(a.name)}${extra}</span>` : ""}</button>`
       }
       let toastTimer, onSubmit, menuSource
@@ -2191,7 +2189,7 @@
       ${label ? `<button id="plus" type="button" class="primary" title="${label}" aria-label="${label}" data-do="plus">${icon("plus", 23)}</button>` : ""}</div>
     <div class="listHead flex spread" ${search ? "" : "hidden"}>${inThreads() ? `<span class="grow">Threads</span><button class="groupBtn" data-do="grouping" aria-label="Group by" title="Group by ${groupBy.join(", ") || "none"}">${icon("layers", 16)}Group by${icon("down", 14)}</button>${ib("filter", "Filter threads", "filter", "", filters.length ? "compact active" : "compact", 16)}` : search ? "Configuration" : ""}</div>`
         $("#account").innerHTML =
-          `<div class="account flex">${iris.pictureButton(person(me), 37)}${profileLink(me, "name", 37, "", `<small>${esc(group(local).name)}</small>`)}
+          `<div class="account flex">${profileLink(me, "both", 37, "", `<small>${esc(group(local).name)}</small>`)}
     ${inThreads() ? ib("gear", "Configuration", "general", "", "", 21) : ""}</div>`
         if (inThreads()) drawList()
         else {
@@ -2970,9 +2968,9 @@
           threads: `Threads (${related.length})`,
         }
         const tab = route.tab || "overview"
-        return `<div class="profile">${iris.pictureButton(a, 80)}<div class="grow"><h1>${esc(a.name)}</h1>
+        return `<div class="profile actorProfile">${iris.pictureButton(a, 80)}<div class="grow"><h1>${esc(a.name)}</h1>
     <div class="meta">${esc(a.type)} · <button ${action("organ", o.id)}>${esc(o.name)}</button>${a.username ? " · @" + esc(a.username) : ""} · ${available(a) ? "Active" : "Inactive"}</div></div>
-    <div class="flex wrap">${own && !a.deleted ? button("Edit", "editActor", a.id, "edit") : ""}${available(a) && !o.removed ? button("Message", "messageActor", a.id, "chat", "btn primary") : ""}</div></div>
+    <div class="flex wrap">${a.id === me ? ib("cube", "My 3D lynx", "viewLynx") : ""}${own && !a.deleted ? button("Edit", "editActor", a.id, "edit") : ""}${available(a) && !o.removed ? button("Message", "messageActor", a.id, "chat", "btn primary") : ""}</div></div>
     <div class="tabs">${Object.entries(tabs)
       .map(([key, label]) => button(label, "actorTab", key, "", key === tab ? "sel" : ""))
       .join("")}</div>
@@ -3005,7 +3003,7 @@
         const grants = [...new Set(effective.flatMap((r) => r.allowed))]
         const inactive = !a.active || o.removed || o.status === "Blocked"
         const canManage = !o.removed && a.id !== me && !a.deleted
-        return `${iris.profile(a)}${section(ai ? "Prompt" : "Description", `<p style="white-space:pre-wrap">${esc(a.description || "No description yet.")}</p>`)}
+        return `${section(ai ? "Prompt" : "Description", `<p style="white-space:pre-wrap">${esc(a.description || "No description yet.")}</p>`)}
   ${ai && own && !a.deleted ? box(line("Provider and model", (provider(a.provider)?.name || "No provider") + " · " + a.model, button("Configure", "actorTab", "config", "filter"))) : ""}
   ${section(
     "Roles",

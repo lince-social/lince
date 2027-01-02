@@ -2,25 +2,25 @@
 
 This is the feature checklist for the Rust implementation. An unchecked item describes work to verify in Lince, even when it already works in the browser.
 
-The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Open the account picture or visit your user profile, then choose **Iridescence Generator**. Open **Living patterns** to try Theo’s picture. The cube in a thread opens the 3D lynx. The [standalone generator](icon-iridescent-demo.html) also shows the original People and generation history features.
+The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Click your account picture to open your profile, then click the portrait and choose **Iridescence Generator**. In **Living patterns**, click Theo’s picture to open his profile, then his portrait and **Copy** to add his recipe to your presets. The cube in a thread opens the 3D lynx. The [standalone generator](icon-iridescent-demo.html) also shows the original People and generation history features.
 
 ## Profile customization
 
 - [ ] Give every new user a random, reproducible iridescent picture by default. Preview and shuffle it before creating the user. Allow later changes without changing the identity, name or conversation history.
-- [ ] In Xeno, open the signed-in user from the sidebar, a message or the local organ. Put photo actions on the profile picture. Keep name links available for profile navigation.
-- [ ] Offer **Camera**, **Choose file**, **Iridescence Generator** and **Saved presets**. Include the active pattern’s playback state, seed, save and copy actions when applicable.
+- [ ] Outside the profile, clicking a person’s name or photo opens their profile. Cover account, message, participant, thread list and organ links. Reserve picture actions for the portrait on the profile.
+- [ ] On your own portrait, offer **Camera**, **Choose file** and **Iridescence Generator**. Add **Copy** if a pattern is assigned. On someone else’s patterned portrait, show a preview and just **Copy**. Keep library management in the editor.
 - [ ] Keep the current picture until the owner confirms the replacement. Preview the circular crop before applying. Support cancelling, replacing a picture, and returning to a generated default.
 - [ ] Request camera access on demand. Take a still or record a silent looping GIF. Provide a timer, stop, review and retry. Release the camera on completion, cancel, device loss or navigation.
 - [ ] Pick still images, existing GIFs or video. Keep animated GIFs animated. For a video, let the user set and preview the start and end, trim the interval, convert it to a silent looping GIF, then review and accept it. Show duration, conversion progress and recoverable errors.
 - [ ] Handle camera denial, missing devices, unreadable files, unsupported codecs and failed conversions. Keep capture and source file data private until the user applies a picture.
 - [ ] Preserve the original People workflows on user records. Browse named people and their thumbnail gallery, see the count and current selection, move to the previous or next person with buttons or arrow keys, create or edit a user, shuffle a draft and assign a generated picture to a new user.
-- [ ] Support a large portrait, full square enlargement, eight-digit hexadecimal seed entry and copy, individual palette choices, several icon sizes, shuffle and PNG export. Expose the relevant controls through the profile and generator.
+- [ ] Support a large portrait, full square enlargement, eight-digit hexadecimal seed entry, individual palette choices, several icon sizes, shuffle and PNG export. Expose the relevant controls through the profile and generator.
 
 ## Page composition and destinations
 
 - [ ] Open the generator as its own Xeno page. Retain the previous profile or thread, unsent draft, scroll position and focus on return. Back and Escape dismiss the innermost preview or dialog first.
 - [ ] Keep navigation, preset library, save and apply actions accessible from the page header. Use the side panel for generation controls, colors, live timing, filterable weights and locks.
-- [ ] Use the main area for **Generations**, a large **Live** editor, or the interactive **3D lynx**. Make the current pattern available to both previews. Show a circular thread-size sample and the alternate view beside the main preview when space allows.
+- [ ] Use the main area for **Editor** and **Generations**. In the editor show the full square and interactive **3D lynx** in equally sized previews of the same frame. Allow expanding either and returning to the pair. Show the circular thread-size sample alongside playback information.
 - [ ] Keep the seed, current motion, pause or resume and square export near the preview. On smaller displays retain access to all controls and both previews.
 - [ ] Let the user choose a static frame or live pattern and apply to the profile picture, the lynx body or both. Keep assignments independent after applying. Show the target, playback, seed, palette and locks before confirmation.
 - [ ] Use an editor draft separate from the applied appearance and saved presets. Saving a preset, playing a preview and applying a pattern are independent actions. Reflect a confirmed change in existing and new messages without recreating the thread.
@@ -32,7 +32,7 @@ The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Open the acc
 - [ ] Recreate the same pattern from its generator version, seed, fractional drift, ordered palette and signed weights. Preserve appearance across reload, preset copy, preview size, different viewers and supported renderers.
 - [ ] Draw each property’s random strength from the seed. Combine its signed weight, random draw and local wave variation into one continuous field. Let properties affect one another at every pixel, without categories or separate threshold-triggered layers.
 - [ ] Make pigment, mixing, refraction, bend, flow, fine structure and light interact spatially. A single highlight can change width, curve, pick up nearby color and develop iridescence along its path. Keep both blended patches and fine, distinct threads of pigment in brushwork.
-- [ ] Support fresh random seeds, explicit seed entry, seed copy, shuffle, and drift between neighboring seeds. Preserve the seed and drift when changing a weight or restoring a frame. Show the effective seed during playback.
+- [ ] Support fresh random seeds, explicit seed entry, shuffle, and drift between neighboring seeds. Preserve the seed and drift when changing a weight or restoring a frame. Show the effective seed during playback.
 - [ ] Offer random color sets, individually picked fixed swatches and theme-sourced palettes. Preview a theme change and allow choosing individual source colors without duplicate choices. Preserve the resolved colors when copying a pattern across devices.
 - [ ] Allow one through eight ordered colors and Auto for a random count per photo. Changing count keeps existing swatches where possible. Fixing a palette captures its actual count. Shuffle colors separately from the seed. Expose one influence slider per active swatch and show Duotone only for palettes with at least two colors.
 
@@ -50,11 +50,13 @@ The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Open the acc
 
 ## Weight controls and temporary caching
 
-- [ ] Provide all 91 signed controls listed below. Each has a label above a wide slider, editable number, help, lock and indicator for suppression, neutral or boost. Support integer values from −100 to +100, with zero neutral. Double-click resets to zero.
+- [ ] Provide all 91 signed controls listed below. Each has a label above a wide slider, editable number, help, lock and indicator for suppression, neutral or boost. Support integer values from −100 to +100, with zero neutral. Double-click resets to zero or the nearest allowed endpoint.
+- [ ] Give each weight an editable inclusive minimum and maximum. Show custom limits beside the property. Start at −100 and +100. Allow equal limits for a fixed value, reject reversed or invalid limits and offer a full-range reset. Clamp the current value and cancel pending moves for that weight when the range changes.
+- [ ] Apply the same limits to numeric entry, pointer and keyboard control, Randomize, Loop, live playback and held-slider caching. Scale the whole track to the allowed interval. Keep locks independent of limits. Preserve limits through generation history, undo, redo, presets, Copy and applied patterns.
 - [ ] Filter by group and search terms, update the active count for the palette, and provide a no-results state. Preserve hidden weights and locks. Keep Brushwork last.
 - [ ] Offer help on hover, focus or tap, with a pinnable comparison at −100, 0 and +100 using the same seed and colors. Describe the visual effect of negative and positive values. Allow dismissal with Escape or outside interaction.
 - [ ] Lock individual values against randomization and live changes. Allow deliberate manual edits. Preserve locks in presets, show the number locked, and handle all eligible weights being locked.
-- [ ] On pointer press or keyboard adjustment begin preparing all 201 integer positions for the photos being edited at full display resolution. Begin at the current value and alternate outward in both directions. Reprioritize around the moving thumb and skip values outside the range.
+- [ ] On pointer press or keyboard adjustment begin preparing every integer position in the selected range (201 by default) for the photos being edited at full display resolution. Begin at the current value and alternate outward in both directions. Reprioritize around the moving thumb and skip values outside the range.
 - [ ] Mark every ready value on the slider and report progress. Reuse ready frames immediately. Prioritize the current value when missing and refine temporary low-resolution feedback as soon as possible. Do the same for the large live preview and the lynx.
 - [ ] Treat one drag as one edit. Update the same photos as it moves. On release retain the selected result, release temporary frames and stop unneeded work. Never append an extra generation on release. Escape or cancellation restores the prior state and frees the temporary cache.
 
@@ -62,7 +64,7 @@ The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Open the acc
 
 - [ ] Give live mode the main preview area. Start a selected picture or loaded preset paused on its exact frame. Play, pause, resume and start a new seed without adding batches. Allow manual edits while paused.
 - [ ] Distinguish the time between ticks from the time between draws. Default to a **1,000 ms tick** and a **3,000 ms draw interval**. Keep both adjustable in the editor. Use slow playback for applied avatars and coats.
-- [ ] At each draw give each eligible idle slider a 1% independent chance of a new movement. Pick a direction and a random integer distance of 1 through Max move. Default to 10 and allow 1–200. Stay within −100 and +100. A draw can leave everything unchanged.
+- [ ] At each draw give each eligible idle slider a 1% independent chance of a new movement. Pick a direction and a random integer distance of 1 through Max move. Default to 10 and allow 1–200. Draw inward at an endpoint, cap the distance at the nearest limit in that direction and skip fixed ranges. A draw can leave everything unchanged.
 - [ ] Advance every queued weight one point toward its own target on each tick. Support many simultaneous moves. Finish each independently, then let it participate in later draws. Avoid stacking conflicting moves on one weight.
 - [ ] Show current and target values and how many are moving. Pause preserves pending moves, changing tick length preserves targets, and lowering Max move caps remaining distances. Locking, editing or hiding an inapplicable color cancels its move. Changing seed clears pending moves.
 - [ ] Drift the seed continuously and slowly alongside weight changes, with a neighboring seed reached in about four minutes. Keep the underlying recipe unchanged while it plays. A static selection freezes the chosen frame, including drift.
@@ -78,11 +80,11 @@ The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Open the acc
 
 ## Presets and record extensions
 
-- [ ] Offer a named, device-local preset library from the profile menu, generator and configuration. List compatible saved alternatives with regenerated thumbnails, names, playback, seeds, palette counts and lock counts. Keep them after reload.
-- [ ] Represent each preset as a versioned text record extension. Discover compatible alternatives by the preset schema on the current device. The browser demo models this with local records. Rust integration needs the real record and extension queries.
-- [ ] Carry the generator version, unsigned seed, fractional seed position, ordered resolved swatches and count, complete signed weights, locked field identifiers, static or live mode, maximum move, tick time and draw interval. Preserve all inputs needed to reconstruct the frame. Keep editor history, rendered pixels, animation frames and private profile fields out of the preset.
-- [ ] Keep saved recipes independent of the applied appearance and editor draft. Opening a preset restores the exact values and locks. Editing and saving a variation leaves the source intact. Confirm deletion and preserve any already applied copy.
-- [ ] Let someone open a patterned picture from a thread or profile, view the actor, preview the pattern, save a named local copy, copy its seed or copy the full text. Pasting compatible text opens an editable local version. Never modify the other person’s record or treat ordinary media as a preset.
+- [ ] Offer a named, device-local preset library from the generator. List compatible saved alternatives with regenerated thumbnails, names, playback, seeds, palette counts and lock counts. Keep them after reload.
+- [ ] Represent each preset as a versioned text extension of the signed-in user’s record. Give each entry a stable identifier. Discover compatible alternatives by the preset schema on the current device. The browser demo models this with local records. Rust integration needs the real record and extension queries.
+- [ ] Carry the generator version, unsigned seed, fractional seed position, ordered resolved swatches and count, complete signed weights, per-weight limits, locked field identifiers, static or live mode, maximum move, tick time and draw interval. Preserve all inputs needed to reconstruct the frame. Keep editor history, rendered pixels, animation frames and private profile fields out of the preset.
+- [ ] Keep saved recipes independent of the applied appearance and editor draft. Support creation, loading, renaming and updating a preset in place. Restore exact values, ranges and locks on load. Allow saving changes as a new preset. Give each entry an × action with confirmation and cancellation. Deletion leaves applied pictures and coats intact.
+- [ ] Make **Copy** append the complete recipe including seed to the viewer’s compatible record extensions in one action. Auto-name the copy and confirm the save. Do not require a clipboard, paste, naming dialog or image transfer. Leave the source actor’s record untouched. Only patterns support this action.
 - [ ] Publish only the active appearance recipe to authorized viewers of the profile or lynx. Personal libraries, private names, local settings and animation preferences stay local. Support applying a saved alternative without depending on its creator remaining available.
 - [ ] Validate schema, version, color syntax and count, seed, signed ranges, locks and timing. Explain invalid input, unavailable storage, unsupported versions and unavailable media. Preserve the current assignment on failure.
 
@@ -91,7 +93,7 @@ The [Xeno demo](xeno-demo.html) shows the profile and thread flows. Open the acc
 - [ ] Prefer GPU rendering. Keep a parallel CPU fallback with equivalent results, including when the GPU becomes unavailable. Show the active rendering backend in the editor.
 - [ ] Prioritize visible pictures, current slider values and active previews. Share identical work and bound image memory. Release unused textures, slider caches, stale jobs and camera sources. Stop automatic updates offscreen or in hidden windows. Resume without a burst of skipped moves.
 - [ ] Check a known recipe across square preview, icon sizes, inspector, saved PNG, reopened preset and profile. Compare CPU and GPU colors and local readings, including opaque corners.
-- [ ] Verify locked, unlocked and all-locked states, simultaneous opposite-direction moves across the full range, pause, retiming, cancel and re-entry. Verify that disabling motion on one device leaves another viewer’s playback unchanged.
+- [ ] Check narrow, fixed, positive-only and negative-only intervals, including the preparation order, ready count, release and undo. Verify locked, unlocked and all-locked states, simultaneous opposite-direction moves across the full range, pause, retiming, cancel and re-entry. Verify that disabling motion on one device leaves another viewer’s playback unchanged.
 - [ ] Test camera stills, recording, file upload, trimming, GIF playback and cancellation. Test copying another user’s preset, reloading locally, changing it, applying to either or both targets and removing the saved alternative.
 - [ ] Confirm that every pose retains eye geometry and eye color while the body changes. Test profile and thread navigation, drafts and normal actor editing on large and small displays.
 

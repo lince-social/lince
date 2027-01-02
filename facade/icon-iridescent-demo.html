@@ -1019,6 +1019,81 @@
         color: var(--Ink);
         background: var(--highlight);
       }
+      .sliderTitle .limits {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        border-radius: 4px;
+        min-width: 23px;
+        height: 23px;
+        font: 11px var(--mono);
+        white-space: nowrap;
+        color: var(--quiet);
+        padding: 0 3px;
+      }
+      .limits.bounded svg {
+        display: none;
+      }
+      .limits svg {
+        width: 16px;
+        height: 16px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .limits:hover,
+      .limits[aria-expanded="true"],
+      .limits.bounded {
+        color: var(--Ink);
+        background: var(--highlight);
+      }
+      .sliderTitle:has(.sweepCount) .limits {
+        display: none;
+      }
+      .limitsForm {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+        padding: 5px 0 7px;
+        font-size: 12px;
+        color: var(--quiet);
+      }
+      .limitsForm label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .limitsForm input {
+        width: 46px;
+        padding: 4px;
+        text-align: center;
+        appearance: textfield;
+        font: 12px var(--mono);
+        color: var(--Ink);
+        background: var(--highlight);
+        border: 1px solid var(--TableGrid);
+        border-radius: 4px;
+      }
+      .limitsForm input::-webkit-inner-spin-button {
+        appearance: none;
+      }
+      .limitsForm button {
+        color: var(--Ink);
+        border-radius: 4px;
+        padding: 5px 7px;
+      }
+      .limitsForm .resetRange {
+        margin-left: auto;
+        color: var(--quiet);
+      }
+      .limitsForm button:hover,
+      .limitsForm button[type="submit"] {
+        background: var(--highlight);
+      }
       .slider[data-direction="suppress"] {
         --fill: var(--ClockPresent);
       }
@@ -1032,7 +1107,7 @@
       .readyRail {
         display: flex;
         place-self: center;
-        width: calc((100% - 12px) * var(--values) / (var(--values) - 1));
+        width: min(100%, calc((100% - 12px) * var(--values) / (var(--values) - 1)));
         height: 7px;
         border-radius: 2px;
         overflow: hidden;
@@ -4933,7 +5008,7 @@
         ],
         weights: [
           "Weights",
-          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Hold a slider to prepare all 201 values. Light marks show which values are ready. Release to discard the previews. Double-click a slider to reset it to zero. Turn on Randomize to vary unlocked sliders on Generate and each Loop batch, including sliders hidden by filters.",
+          "Every photo draws a strength for each slider. Negative values suppress or reverse the effect. Use the brackets to set a slider’s range for editing, randomization and live motion. Hold to prepare each allowed value. Light marks show which ones are ready. Release to discard previews. Double-click resets to zero or the closest allowed value. Turn on Randomize to vary unlocked sliders on Generate and each Loop batch, including sliders hidden by filters.",
         ],
         hold: [
           "Keep seeds",
@@ -4942,12 +5017,21 @@
         ...Object.fromEntries(controls.map(([key, name, , help]) => [key, [name, help]])),
       };
       const defaults = () => ({
+        ranges: {},
         source: "random",
         colorCount: 4,
         colors: ["#7662FB", "#5BDFF0", "#FCA6D0", "#FF7D58"],
         ...Object.fromEntries(controls.map(([key, , value]) => [key, value])),
       });
       let settings = defaults();
+      const fullRange = [minWeight, maxWeight];
+      const rangeFor = (key, ranges = settings.ranges) => ranges?.[key] ?? fullRange;
+      const clampTo = (value, [low, high]) => Math.max(low, Math.min(high, value));
+      function setBounds(s, key, range) {
+        s.ranges ??= {};
+        if (range[0] === minWeight && range[1] === maxWeight) delete s.ranges[key];
+        else s.ranges[key] = range;
+      }
       let selected = 0;
       let draft = null;
       let creating = false;
@@ -5477,7 +5561,9 @@
           this.key = event.key;
           this.size = motion ? liveSize(1024) : thumbnailSize;
           const params = parametersOf(settings);
-          const count = maxWeight - minWeight + 1;
+          const [low, high] = rangeFor(id);
+          this.low = low;
+          const count = high - low + 1;
           const slider = $(id);
           this.rail = document.createElement("span");
           this.rail.className = "readyRail";
@@ -5487,7 +5573,7 @@
           this.counter.className = "sweepCount";
           this.counter.textContent = "0/" + count;
           this.rows = Array.from({ length: count }, (_, i) => {
-            const value = minWeight + i;
+            const value = low + i;
             const mark = document.createElement("i");
             mark.dataset.value = value;
             this.rail.appendChild(mark);
@@ -5506,7 +5592,7 @@
         }
         choose(value) {
           if (this.current?.value === value) return;
-          const center = value - minWeight;
+          const center = value - this.low;
           this.current = this.rows[center];
           this.order = [this.current];
           for (let d = 1; d < this.rows.length; d++) {
@@ -5705,8 +5791,10 @@
           )
             continue;
           const from = state.params[id];
-          const direction = from === minWeight ? 1 : from === maxWeight ? -1 : draw() < 0.5 ? -1 : 1;
-          const room = direction > 0 ? maxWeight - from : from - minWeight;
+          const [low, high] = rangeFor(id, state.ranges ?? {});
+          if (low === high) continue;
+          const direction = from <= low ? 1 : from >= high ? -1 : draw() < 0.5 ? -1 : 1;
+          const room = direction > 0 ? high - from : from - low;
           const distance = 1 + Math.floor(draw() * Math.min(state.maxMove, room));
           state.changes.set(id, from + direction * distance);
         }
@@ -5750,7 +5838,9 @@
         if (motion?.changes.delete(id)) updateMoves(motion);
       }
       function showLiveStatus() {
-        $("pauseLive").querySelector("span").textContent = motion.paused ? "Resume" : "Pause";
+        const action = motion.paused ? "Resume" : "Pause";
+        $("pauseLive").querySelector("span").textContent = action;
+        $("pauseLive").setAttribute("aria-label", action + " preview");
         $("pauseLive")
           .querySelector("use")
           .setAttribute("href", motion.paused ? "#playIcon" : "#pauseIcon");
@@ -5875,6 +5965,7 @@
           if (state.params[id] !== settings[id] || requiredColors(id) > state.keys.length)
             state.changes.delete(id);
         }
+        state.ranges = settings.ranges;
         state.params = parametersOf(settings);
         showLiveStatus();
         updateControls();
@@ -5894,6 +5985,7 @@
           });
       }
       function setLiveMode(enabled) {
+        closeBounds();
         $("studio").classList.toggle("isLive", enabled);
         $("liveStage").hidden = !enabled;
         $("liveView").setAttribute("aria-pressed", String(enabled));
@@ -5901,7 +5993,9 @@
         $("history").setAttribute("aria-label", enabled ? "Live photo" : "Generation history");
         $("generate").querySelector("span").textContent = enabled ? "New seed" : "Generate";
         $("parameterTitle").textContent = enabled
-          ? "Live parameters"
+          ? xenoMode
+            ? "Parameters"
+            : "Live parameters"
           : selection.origin
             ? "Editing " + pad(selection.origin.number)
             : "Parameters";
@@ -5920,6 +6014,7 @@
           keys: [...photo.keys],
           drift: photo.drift || 0,
           params: { ...photo.params },
+          ranges: structuredClone(batch.settings.ranges ?? {}),
           changes: new Map(),
           maxMove: $("maxMove").valueAsNumber,
           tickMs: $("tickMs").valueAsNumber,
@@ -6328,9 +6423,13 @@
         const roll = $("roll");
         roll.setAttribute("aria-pressed", String(randomizing));
         roll.disabled =
-          !randomizing && !controls.some(([id]) => requiredColors(id) <= count && !locks.has(id));
+          !randomizing &&
+          !controls.some(([id]) => {
+            const [low, high] = rangeFor(id);
+            return requiredColors(id) <= count && !locks.has(id) && low !== high;
+          });
         roll.title = roll.disabled
-          ? "Unlock a slider to randomize"
+          ? "Unlock a slider with room to move"
           : randomizing
             ? "Randomize is on. Click to keep the current weights."
             : "Randomize unlocked sliders on Generate, Loop and New seed";
@@ -6361,8 +6460,8 @@
         update();
         return button;
       }
-      function trackPosition(value) {
-        const fraction = (value - minWeight) / (maxWeight - minWeight);
+      function trackPosition(value, [low, high] = fullRange) {
+        const fraction = low === high ? 0.5 : (value - low) / (high - low);
         return "calc(" + fraction * 100 + "% + " + (6 - fraction * 12) + "px)";
       }
       function filterWeights() {
@@ -6414,6 +6513,7 @@
             return;
         } else if (event.button !== 0 || !event.isPrimary) return;
         const slider = event.currentTarget;
+        if (slider.min === slider.max) return;
         if (pending) cancelPreview();
         const sweep = new SliderSweep(slider.id, event);
         adjust("weights", sweep);
@@ -6435,24 +6535,105 @@
       }
       function resetSlider(id, start) {
         abortSweep();
-        settings[id] = 0;
+        settings[id] = clampTo(0, rangeFor(id));
         updateWeight(id);
         commitSlider(id, start);
       }
+      function closeBounds() {
+        const form = $("limitsForm");
+        if (!form) return;
+        const toggle = form.parentElement.querySelector(".limits");
+        toggle.setAttribute("aria-expanded", "false");
+        form.remove();
+        return toggle;
+      }
+      function editBounds(id, name, toggle) {
+        abortSweep();
+        if (closeBounds() === toggle) return;
+        toggle.setAttribute("aria-expanded", "true");
+        const form = document.createElement("form");
+        form.id = "limitsForm";
+        form.className = "limitsForm";
+        form.setAttribute("aria-label", name + " range");
+        form.innerHTML = `<label>Min <input name="low" type="number" required min="${minWeight}" max="${maxWeight}"></label>
+          <label>Max <input name="high" type="number" required min="${minWeight}" max="${maxWeight}"></label>
+          <button class="resetRange" type="button" title="Restore the full range">Reset</button><button type="submit">Set</button>`;
+        const { low, high } = form.elements;
+        [low.value, high.value] = rangeFor(id);
+        const close = () => {
+          closeBounds();
+          toggle.focus({ preventScroll: true });
+        };
+        const apply = (range) => {
+          close();
+          cancelMove(id);
+          setBounds(settings, id, range);
+          settings[id] = clampTo(settings[id], range);
+          updateRandomize();
+          updateWeight(id);
+          commitSlider(id);
+        };
+        form.oninput = () => high.setCustomValidity("");
+        form.onsubmit = (e) => {
+          e.preventDefault();
+          if (low.valueAsNumber > high.valueAsNumber) {
+            high.setCustomValidity("Maximum must be at least the minimum.");
+            high.reportValidity();
+            return;
+          }
+          apply([low.valueAsNumber, high.valueAsNumber]);
+        };
+        form.querySelector(".resetRange").onclick = () => apply(fullRange);
+        $(id).after(form);
+        low.focus();
+        low.select();
+      }
       function updateWeight(key) {
         const slider = $(key);
+        const output = $(key + "Value");
+        const toggle = $(key + "Limits");
+        const range = rangeFor(key);
+        const [low, high] = range;
         const value = settings[key];
+        if (slider.dataset.bounds !== range.join()) {
+          slider.dataset.bounds = range.join();
+          slider.min = output.min = low;
+          slider.max = output.max = high;
+          slider.disabled = output.disabled = low === high;
+          output.title = "Type a weight from " + low + " to " + high;
+          const bounded = low !== minWeight || high !== maxWeight;
+          toggle.classList.toggle("bounded", bounded);
+          toggle.title =
+            "Set the range for editing, caching, randomize and live motion (" + low + " to " + high + ")";
+          slider.title =
+            "Hold to prepare values from " +
+            low +
+            " to " +
+            high +
+            " · Double-click to reset to " +
+            clampTo(0, range);
+          toggle.lastElementChild.textContent = bounded ? (low === high ? "=" + low : low + "…" + high) : "";
+          slider.style.setProperty("--zero", trackPosition(clampTo(0, range), range));
+        }
         slider.value = value;
         slider.parentElement.dataset.direction = value < 0 ? "suppress" : value > 0 ? "boost" : "normal";
-        slider.style.setProperty("--start", trackPosition(Math.min(0, value)));
-        slider.style.setProperty("--end", trackPosition(Math.max(0, value)));
-        $(key + "Value").value = value;
+        slider.style.setProperty("--start", trackPosition(clampTo(Math.min(0, value), range), range));
+        slider.style.setProperty("--end", trackPosition(clampTo(Math.max(0, value), range), range));
+        output.value = value;
       }
       function setupWeights() {
+        document.addEventListener("pointerdown", (event) => {
+          if (!event.target.closest("#limitsForm,.limits")) closeBounds();
+        });
         document.addEventListener(
           "keydown",
           (event) => {
-            if (event.key === "Escape") abortSweep();
+            if (event.key !== "Escape") return;
+            if ($("limitsForm")) {
+              event.preventDefault();
+              event.stopPropagation();
+              closeBounds().focus({ preventScroll: true });
+            } else abortSweep();
           },
           true,
         );
@@ -6500,8 +6681,6 @@
             const slider = document.createElement("input");
             slider.id = id;
             slider.type = "range";
-            slider.min = minWeight;
-            slider.max = maxWeight;
             slider.step = "1";
             slider.setAttribute("aria-label", name);
             slider.setAttribute("aria-describedby", "explanation-" + id);
@@ -6509,10 +6688,7 @@
             output.id = id + "Value";
             output.type = "number";
             output.className = "weightValue";
-            output.min = minWeight;
-            output.max = maxWeight;
             output.step = 1;
-            output.title = "Type a weight from " + minWeight + " to " + maxWeight;
             output.setAttribute("aria-label", name + " value");
             output.onfocus = () => {
               cancelMove(id);
@@ -6524,15 +6700,12 @@
             };
             output.onchange = () => {
               const value = Math.round(output.valueAsNumber);
-              const next = Number.isFinite(value)
-                ? Math.max(minWeight, Math.min(maxWeight, value))
-                : settings[id];
+              const next = Number.isFinite(value) ? clampTo(value, rangeFor(id)) : settings[id];
               output.value = next;
               if (settings[id] === next) return;
               settings[id] = next;
               commitSlider(id);
             };
-            slider.title = "Hold to prepare all values · Double-click to reset to zero";
             slider.onpointerdown = startSweep;
             slider.onkeydown = startSweep;
             slider.onblur = () => {
@@ -6554,7 +6727,15 @@
               if (motion && motion.params[id] === settings[id]) return;
               commitSlider(id);
             };
-            title.append(output, sliderLock(id, name));
+            const limits = document.createElement("button");
+            limits.className = "limits";
+            limits.id = id + "Limits";
+            limits.setAttribute("aria-label", name + " range");
+            limits.setAttribute("aria-expanded", "false");
+            limits.innerHTML =
+              '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4H3v12h3m8-12h3v12h-3M6 10h8"/></svg><span></span>';
+            limits.onclick = () => editBounds(id, name, limits);
+            title.append(limits, output, sliderLock(id, name));
             line.append(title, slider);
             section.appendChild(line);
           }
@@ -6624,6 +6805,7 @@
         }
       }
       function updateControls() {
+        updateRandomize();
         $("source").value = settings.source;
         updateColors();
         for (const [key] of controls) updateWeight(key);
@@ -6761,6 +6943,7 @@
         }
       }
       function loadSettings(batch) {
+        closeBounds();
         settings = structuredClone(batch.settings);
         if (settings.source === "tokens" && $("theme").value !== settings.theme) {
           $("theme").value = settings.theme;
@@ -6971,6 +7154,7 @@
         const { weight, from, to, summary } = change;
         const value = forward ? to : from;
         const previous = { ...batch.settings, [weight]: from };
+        setBounds(batch.settings, weight, forward ? change.toRange : change.fromRange);
         batch.settings[weight] = value;
         step.params[weight] = value;
         if (forward) summarize(batch.settings, step.row, step.origin, previous);
@@ -6989,21 +7173,29 @@
         const { batch } = selection;
         const to = settings[id];
         const firstClick = undoSteps[clickStart];
-        const merging = firstClick?.weight === id && firstClick.before === selection;
-        if (!merging && batch.settings[id] === to) return cancelPreview();
+        const merging =
+          firstClick?.weight === id &&
+          firstClick.before === selection &&
+          firstClick.fromRange.join() === firstClick.toRange.join();
+        const fromRange = rangeFor(id, batch.settings.ranges ?? {});
+        const toRange = rangeFor(id);
+        const resized = fromRange[0] !== toRange[0] || fromRange[1] !== toRange[1];
+        if (!merging && batch.settings[id] === to && !resized) return cancelPreview();
         const change = merging
           ? { ...firstClick, to }
           : {
               before: selection,
               weight: id,
               from: batch.settings[id],
+              fromRange,
+              toRange,
               to,
               summary: steps.get(batch).row.querySelector(".summary").textContent,
             };
         if (merging) undoSteps.length = clickStart;
-        if (change.from !== to) undoSteps.push(change);
+        if (change.from !== to || resized) undoSteps.push(change);
         redoSteps.length = 0;
-        applySliderChange(change, change.from !== to);
+        applySliderChange(change, change.from !== to || resized);
         updateWeight(id);
         updateHistoryButtons();
       }
@@ -7050,9 +7242,13 @@
           const distance = Math.abs(direction);
           const amount =
             index < baseControls.length ? distance ** 1.65 : 0.048 * distance + 0.952 * distance ** 15;
-          const target = direction < 0 ? minWeight : maxWeight;
-          const next = Math.round(initial + (target - initial) * amount);
-          settings[id] = next !== settings[id] ? next : next + (next === minWeight || next < target ? 1 : -1);
+          const bounds = rangeFor(id);
+          const [low, high] = bounds;
+          if (low === high) continue;
+          const start = clampTo(initial, bounds);
+          const target = start === low ? high : start === high ? low : direction < 0 ? low : high;
+          const next = Math.round(start + (target - start) * amount);
+          settings[id] = next !== settings[id] ? next : next + (next === low || next < target ? 1 : -1);
         }
       }
       function generate(continuous = false) {
@@ -7190,6 +7386,7 @@
         const chosen = inspecting.photos[photoIndex];
         settings = {
           ...chosen.params,
+          ranges: structuredClone(inspecting.settings.ranges),
           colorCount: chosen.keys.length,
           colors: [...chosen.keys],
           source: "fixed",

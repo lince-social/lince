@@ -29,6 +29,9 @@ const iris = (() => {
     pendingEditor
   const user = person(me)
   let records = []
+  const otherExtensions = []
+  const belongsHere = (ext) => ext?.schema === schema && (ext.owner === me || ext.owner === undefined)
+  const newId = () => hex(seed()) + hex(seed())
   const animations = matchMedia("(prefers-reduced-motion: reduce)")
   let animate = read("animate", !animations.matches) === true
   function normal(data) {
@@ -44,10 +47,24 @@ const iris = (() => {
       (data.schema && data.schema !== schema)
     )
       throw Error("Invalid pattern")
-    const params = {}
+    const params = {},
+      ranges = {}
     for (const [id, initial] of Object.entries(defaults)) {
       const value = data.params?.[id] ?? initial
       if (!Number.isInteger(value) || Math.abs(value) > 100) throw Error("Invalid weight")
+      const range = data.ranges?.[id]
+      if (range !== undefined) {
+        if (
+          !Array.isArray(range) ||
+          range.length !== 2 ||
+          !range.every((n) => Number.isInteger(n) && Math.abs(n) <= 100) ||
+          range[0] > range[1] ||
+          value < range[0] ||
+          value > range[1]
+        )
+          throw Error("Invalid range")
+        ranges[id] = [...range]
+      }
       params[id] = value
     }
     const positive = (n, defaultValue, limit = 2147483647) =>
@@ -58,6 +75,7 @@ const iris = (() => {
       keys: [...data.keys],
       drift: Number.isFinite(data.drift) && data.drift >= 0 && data.drift <= 0xffffffff ? data.drift : 0,
       params,
+      ranges,
       locks: Object.keys(params).filter((id) => Array.isArray(data.locks) && data.locks.includes(id)),
       mode: data.mode === "live" ? "live" : "static",
       maxMove: positive(data.maxMove, 10, 200),
@@ -110,9 +128,19 @@ const iris = (() => {
     const extensions = read("extensions", [])
     if (Array.isArray(extensions)) {
       for (const ext of extensions) {
-        const recipe = restore(ext?.value)
-        if (ext?.schema === schema && recipe && typeof ext.name === "string")
-          records.push({ schema, name: ext.name.slice(0, 64), value: recipe })
+        if (!belongsHere(ext)) {
+          otherExtensions.push(ext)
+          continue
+        }
+        const recipe = restore(ext.value)
+        if (recipe && typeof ext.name === "string")
+          records.push({
+            schema,
+            owner: me,
+            id: typeof ext.id === "string" ? ext.id : newId(),
+            name: ext.name.slice(0, 64),
+            value: recipe,
+          })
       }
     }
     updateCount()
@@ -215,9 +243,9 @@ const iris = (() => {
   window.addEventListener("resize", queue)
   document.addEventListener("visibilitychange", queue)
   setInterval(() => refresh(true), 1000)
-  function edit(recipe, target = "profile") {
+  function edit(recipe, target = "profile", presetId = null) {
     if (!defaults) {
-      pendingEditor = () => edit(recipe, target)
+      pendingEditor = () => edit(recipe, target, presetId)
       return
     }
     selectedTarget = target
@@ -227,7 +255,7 @@ const iris = (() => {
     $("#xeno").inert = true
     frame.hidden = false
     frame.focus()
-    send("edit", { recipe: normal(recipe || user.pattern || random()), author: user.name, target })
+    send("edit", { recipe: normal(recipe || user.pattern || random()), author: user.name, target, presetId })
   }
   function exit() {
     frame.hidden = true
@@ -298,68 +326,102 @@ const iris = (() => {
       },
     )
   }
-  function save(recipe, name) {
+  function storeRecords(next) {
+    if (!write("extensions", [...otherExtensions, ...next])) return false
+    records = next
+    updateCount()
+    return true
+  }
+  function storePreset(name, value, id = newId()) {
+    const entry = { schema, owner: me, id, name: name.slice(0, 64), value: normal(value) }
+    const index = records.findIndex((r) => r.id === id)
+    const next = records.slice()
+    if (index < 0) next.push(entry)
+    else next[index] = entry
+    if (!storeRecords(next)) return false
+    return id
+  }
+  function copyPattern(key) {
+    const a = person(key)
+    if (!a?.pattern || !defaults) return toast("Pattern is still loading")
+    const saved = storePreset(a.name + " · " + hex(a.pattern.seed), a.pattern)
+    toast(saved ? "Copied to your presets" : "Could not save preset on this device")
+  }
+  function save(recipe, presetId) {
     sample = normal(recipe)
+    const current = records.find((r) => r.id === presetId)
     modal(
-      "Save preset",
+      current ? "Edit preset" : "Save preset",
       card("review", sample) +
         field(
           "name",
           "Preset name",
-          name || "Pattern " + hex(sample.seed),
+          current?.name || "Pattern " + hex(sample.seed),
           "maxlength=64 required autofocus",
         ) +
         playback(sample.mode) +
-        "<small>Saved on this device as a seed, palette, weights and playback settings. The image is generated when you use it.</small>",
-      "Save preset",
+        (current
+          ? pick(
+              "saveAs",
+              "Save to",
+              [
+                ["update", "This preset"],
+                ["new", "New preset"],
+              ],
+              "update",
+            )
+          : ""),
+      current ? "Save changes" : "Save preset",
       (d) => {
-        const next = [{ name: d.name, schema, value: { ...sample, mode: d.playback } }, ...records]
-        if (!write("extensions", next)) return "Device storage is unavailable. Copy the preset text instead."
-        records = next
-        updateCount()
-        toast("Preset saved on this device")
+        const id = storePreset(
+          d.name,
+          { ...sample, mode: d.playback },
+          d.saveAs === "update" ? current.id : undefined,
+        )
+        if (!id) return "Could not save preset on this device."
+        if (!frame.hidden) send("saved", { id, mode: d.playback })
+        toast(d.saveAs === "update" ? "Preset updated" : "Preset saved")
       },
     )
   }
   function library(target = "profile") {
     selectedTarget = target
     modal(
-      "Saved presets",
-      `<div class="flex spread wrap"><small>On this device · ${records.length}</small>${button("Import text", "patternImport", "", "plus")}</div>` +
-        (records.length
-          ? records
-              .map(
-                (r, i) => `<div class="irisRecord">
-        <button type="button" ${action("loadPreset", i)}>${canvas("saved/" + i)}
+      "Presets",
+      records.length
+        ? `<div class="irisList">${records
+            .map(
+              (r, i) => `<div class="irisRecord">
+        <button type="button" ${action("loadPreset", i)} title="Open in editor">${canvas("saved/" + i)}
         <span><strong>${esc(r.name)}</strong><small>${summary(r.value)}</small></span></button>
-        <div class="flex">${ib("copy", "Copy preset text", "patternCopy", "saved/" + i)}${ib("trash", "Delete preset", "patternDelete", i)}</div>
-      </div>`,
-              )
-              .join("")
-          : empty("Save a pattern here from the editor or someone’s picture.")),
+        <div class="flex">${ib("edit", "Rename preset", "patternRename", i)}${ib("x", "Delete preset", "patternDelete", i)}</div>
+        </div>`,
+            )
+            .reverse()
+            .join("")}</div>`
+        : empty("Save a preset in the editor or copy one from a profile picture."),
     )
   }
-  function importPreset() {
+  function changeRecord(index, remove) {
+    const current = records[index]
     modal(
-      "Import preset",
-      field("text", "Paste preset text", "", "required rows=6 maxlength=18000 autofocus", "area"),
-      "Open in generator",
+      remove ? "Delete preset?" : "Rename preset",
+      remove
+        ? `<p>Remove “${esc(current.name)}” from your presets? Applied patterns will stay in place.</p>`
+        : field("name", "Preset name", current.name, "maxlength=64 required autofocus"),
+      remove ? "Delete" : "Rename",
       (d) => {
-        try {
-          const recipe = JSON.parse(d.text)
-          if (
-            recipe.schema !== schema ||
-            !recipe.params ||
-            !Array.isArray(recipe.locks) ||
-            !["static", "live"].includes(recipe.mode)
-          )
-            throw Error()
-          edit(normal(recipe), selectedTarget)
-        } catch {
-          return "Paste a valid Iridescence preset copied from Xeno."
-        }
+        const ok = remove
+          ? storeRecords(records.filter((r) => r !== current))
+          : storePreset(d.name, current.value, current.id)
+        if (!ok) return "Could not update presets on this device."
+        if (remove) send("deleted", { id: current.id })
+        library(selectedTarget)
       },
+      "",
+      remove,
     )
+    $("#modal footer [data-do=close]").dataset.do = "patternLibrary"
   }
   function showLynx() {
     modal(
@@ -376,7 +438,7 @@ const iris = (() => {
   }
   function pictureButton(a, size) {
     if (a !== user && !a.pattern) return avatar(a, size)
-    const label = a === user ? "Change profile picture" : "View profile picture and preset"
+    const label = a === user ? "Change profile picture" : "View pattern"
     return `<button type="button" class="irisPicture" ${action("photoMenu", a.id)} aria-haspopup="true" aria-label="${label}" title="${label}">
       ${avatar(a, size)}${size > 40 ? `<span>${icon(a === user ? "camera" : "pattern", 16)}</span>` : ""}</button>`
   }
@@ -384,50 +446,24 @@ const iris = (() => {
     const a = person(id)
     const self = a === user
     const links = [
-      choice("View profile", "profile", id, "user"),
-      self && "<hr>",
       self && choice("Camera", "patternCamera", "", "camera"),
       self && choice("Choose file…", "patternFile", "", "folder"),
       self && choice("Iridescence Generator", "patternEdit", "profile", "pattern"),
-      self && choice("Saved presets", "patternLibrary", "", "grid"),
-      !self && choice("Preview in generator", "patternPreview", id, "pattern"),
-      a.pattern && "<hr>",
-      a.pattern && choice("Save preset", "patternSave", id, "plus"),
-      a.pattern && choice("Copy preset text", "patternCopy", id, "copy"),
-      a.pattern && choice("Copy seed", "seedCopy", id, "key"),
-      self && "<hr>",
-      self && choice("My 3D lynx", "viewLynx", "", "cube"),
+      self && a.pattern && "<hr>",
+      a.pattern &&
+        choice(
+          "Copy",
+          "patternCopy",
+          id,
+          "copy",
+          false,
+          "",
+          'title="Save this preset and seed to your presets"',
+        ),
     ]
     popup(
       from,
-      `<div class="irisMenuHead">${avatar(a, 42)}<div><strong>${esc(a.name)}</strong><small>${a.pattern ? (a.pattern.mode === "live" ? "Live pattern" : "Static pattern") + " · " + hex(a.pattern.seed) : "Profile picture"}</small></div></div>` +
-        links.filter(Boolean).join(""),
-    )
-  }
-  function profile(a) {
-    if (a !== user && !a.pattern) return ""
-    const appearance = a.pattern
-      ? (a.pattern.mode === "live" ? "Live" : "Static") + " · " + hex(a.pattern.seed)
-      : "Camera, file or pattern"
-    return section(
-      "Appearance",
-      box(
-        line(
-          "Profile picture",
-          appearance,
-          a === user
-            ? button("Change", "photoMenu", me, "camera")
-            : button("Save preset", "patternSave", a.id, "plus"),
-        ) +
-          (a === user
-            ? line(
-                "3D lynx",
-                coat.mode === "live" ? "Live coat" : "Static coat",
-                button("View lynx", "viewLynx", "", "cube"),
-              )
-            : line("Iridescence", "Use a local copy", button("Preview", "patternPreview", a.id, "pattern"))),
-      ),
-      a === user ? button("Saved presets", "patternLibrary", "", "grid", "link") : "",
+      (!self ? `<div class="irisView">${avatar(a, 188)}</div>` : "") + links.filter(Boolean).join(""),
     )
   }
   function preferences() {
@@ -438,8 +474,7 @@ const iris = (() => {
           "Animate patterns",
           "Play live profile pictures and lynx coats. Turning this off shows a still frame.",
           `<input class="switch" type="checkbox" role="switch" id="patternMotion" aria-label="Animate patterns" ${animate ? "checked" : ""}>`,
-        ) +
-          line("Saved presets", "Local iridescence library", button("Browse", "patternLibrary", "", "grid")),
+        ),
       ),
     )
   }
@@ -455,27 +490,12 @@ const iris = (() => {
     patternCamera: () => xenoMedia.camera(setPhoto),
     patternFile: () => $("#profileFile").click(),
     patternEdit: (target) => edit(target === "lynx" ? coat : user.pattern, target),
-    patternPreview: (key) => edit(source(key)),
-    patternSave: (key) => save(source(key), person(key)?.name),
-    seedCopy: (key) => copyText(hex(source(key).seed), "Seed"),
-    patternLibrary: () => library(),
-    patternImport: importPreset,
-    loadPreset: (index) => edit(records[index].value, selectedTarget),
-    patternCopy: (key) => copyText(JSON.stringify(normal(source(key))), "Preset"),
-    patternDelete: (index) =>
-      confirmChange(
-        "Delete preset?",
-        `Remove “${records[index].name}” from this device? Applied patterns will stay in place.`,
-        "Delete",
-        () => {
-          const next = records.filter((r, i) => i !== Number(index))
-          if (write("extensions", next)) {
-            records = next
-            updateCount()
-          } else toast("Could not update device storage")
-          library(selectedTarget)
-        },
-      ),
+    patternSave: (key) => save(source(key)),
+    patternLibrary: () => library(selectedTarget),
+    loadPreset: (index) => edit(records[index].value, selectedTarget, records[index].id),
+    patternCopy: copyPattern,
+    patternRename: (index) => changeRecord(index, false),
+    patternDelete: (index) => changeRecord(index, true),
   })
   $("#profileFile").onchange = (event) => {
     const file = event.target.files[0]
@@ -493,7 +513,7 @@ const iris = (() => {
         receive(data)
         break
       case "save":
-        save(data.recipe)
+        save(data.recipe, data.presetId)
         break
       case "apply":
         choosePattern(data.recipe, data.destination)
@@ -507,7 +527,7 @@ const iris = (() => {
     }
   })
   frame.src = "icon-iridescent-demo.html?xeno"
-  return { canvas, pictureButton, profile, preferences, draftPicture, assignDraft, remove }
+  return { canvas, pictureButton, preferences, draftPicture, assignDraft, remove }
 })()
 
 render()

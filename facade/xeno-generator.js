@@ -11,60 +11,76 @@
   let open = false,
     destination = "profile",
     mode = "static",
+    presetId = null,
     rendering,
     lastDraw = 0
   document.body.classList.add("irisStudio")
   bar.insertAdjacentHTML(
     "afterbegin",
     `
-    <button id="exitPattern" title="Back to Xeno" aria-label="Back to Xeno"><svg><use href="#left"/></svg><span>Xeno</span></button>
+    <button id="exitPattern" title="Back to Xeno" aria-label="Back to Xeno"><svg><use href="#left"/></svg></button>
     <strong>Iridescence Generator</strong>`,
   )
   document.querySelector("nav").insertAdjacentHTML(
     "beforeend",
     `
-    <button id="patternLibrary" class="textButton"><svg><use href="#gridIcon"/></svg>Presets <span></span></button>
-    <button id="storePattern" class="control"><span>Save preset</span></button>
+    <button id="patternLibrary" class="textButton" title="Open saved presets"><svg><use href="#gridIcon"/></svg>Presets <span></span></button>
+    <button id="storePattern" class="control" title="Save preset"><svg><use href="#add"/></svg><span>Save preset</span></button>
     <button id="applyPattern" class="primary control">Apply…</button>`,
   )
   document.querySelector(".memory").prepend(themePicker)
+  $("liveView").innerHTML = '<svg><use href="#pencil"/></svg>Editor'
+  $("liveView").title = "Edit pattern"
+  $("views").prepend($("liveView"))
   $("views").insertAdjacentHTML(
-    "beforeend",
-    `
-    <button id="lynxView" aria-pressed="false" aria-controls="liveStage">
-      <svg viewBox="0 0 24 24"><path d="m12 2 10 5.5v9L12 22 2 16.5v-9L12 2ZM2 7.5l10 5.6 10-5.6M12 13v9"/></svg>
-      3D lynx
-    </button>`,
-  )
-  $("liveArt").insertAdjacentHTML(
     "afterend",
     `
-    <div id="coatView"></div>
-    <aside id="patternUses">
-      <div class="irisPanelHead"><span id="otherView"></span><button id="swapView" title="Switch main preview">Expand ↗</button></div>
-      <div id="smallView"></div>
-      <div class="irisMessage"><canvas width="96" height="96"></canvas><div><strong id="author"></strong><small>In a thread</small></div></div>
-      <div class="irisPanelHead">Playback</div>
-      <div class="irisModes"><button id="stillMode" aria-pressed="true">Static</button><button id="slowMode" aria-pressed="false">Live</button></div>
-      <small id="modeNote"></small>
-    </aside>`,
+    <div class="irisPlayback">
+      <div class="irisModes"><button id="stillMode" aria-pressed="true" title="Use a still frame">Static</button><button id="slowMode" aria-pressed="false" title="Use a slowly evolving pattern">Live</button></div>
+    </div>`,
   )
+  document.querySelector(".irisPlayback").append($("pauseLive"))
+  const expand = '<svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg>'
+  const split =
+    '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>'
+  $("liveArt").insertAdjacentHTML(
+    "beforebegin",
+    `
+    <div id="previewPair">
+      <div class="irisFrame" id="patternFrame"><div class="irisCaption">Pattern<button id="patternView">${expand}</button></div></div>
+      <div class="irisFrame" id="coatFrame"><div class="irisCaption">3D lynx<button id="lynxView">${expand}</button></div><div id="coatView"></div></div>
+    </div>`,
+  )
+  $("patternView").before($("saveLive"))
+  $("patternFrame").append($("liveArt"))
   const world = $("coatView")
   const drawCoat = xenoLynx.scene(world)
-  const mini = $("smallView")
-  const miniature = document.createElement("canvas")
-  miniature.width = miniature.height = 256
   const texture = document.createElement("canvas")
   texture.width = texture.height = 512
   const pixels = texture.getContext("2d", { willReadFrequently: true })
-  const avatar = document.querySelector(".irisMessage canvas")
   const footer = $("liveInfo").parentElement
   footer.classList.add("irisFooter")
-  $("liveInfo").insertAdjacentHTML("beforebegin", `<canvas id="smallAvatar" width="80" height="80"></canvas>`)
-  $("liveInfo").insertAdjacentHTML(
-    "beforeend",
-    `<label id="patternSeed">Seed <input aria-label="Hexadecimal seed" maxlength="8" spellcheck="false" autocomplete="off"></label>`,
+  footer.querySelector(".row").remove()
+  footer.insertAdjacentHTML(
+    "afterbegin",
+    `
+    <div class="irisMessage"><canvas width="96" height="96"></canvas><div><strong id="author"></strong><small>In threads</small></div></div>
+    <label id="patternSeed">Seed <input aria-label="Hexadecimal seed" maxlength="8" spellcheck="false" autocomplete="off"></label>`,
   )
+  const avatar = footer.querySelector("canvas")
+  const memory = document.querySelector(".memory")
+  const header = document.querySelector(".historyHead")
+  function layoutToolbar() {
+    const toolbar = motion ? footer : header
+    toolbar.append(memory)
+  }
+  const showSaveAction = () => {
+    $("storePattern").querySelector("span").textContent = presetId ? "Save changes" : "Save preset"
+    $("storePattern").title = presetId ? "Save changes to preset" : "Save preset"
+    $("storePattern")
+      .querySelector("use")
+      .setAttribute("href", presetId ? "#saveIcon" : "#add")
+  }
   const seedBox = $("patternSeed").querySelector("input")
   seedBox.onfocus = () => seedBox.select()
   seedBox.onkeydown = (e) => {
@@ -86,7 +102,9 @@
   const inspectLive = $("watchPhoto").onclick
   function takePhoto() {
     inspectLive()
-    view(false)
+    presetId = null
+    showSaveAction()
+    view()
     setMode("static")
   }
   $("watchPhoto").innerHTML = '<svg><use href="#add"/></svg>Save preset'
@@ -102,14 +120,15 @@
     takePhoto()
     act("apply")
   }
+  const timingRow = $("liveLocks").parentElement
   function setMode(next) {
     mode = next
     $("stillMode").setAttribute("aria-pressed", String(mode === "static"))
     $("slowMode").setAttribute("aria-pressed", String(mode === "live"))
-    $("modeNote").textContent =
-      mode === "live"
-        ? "Slow playback on the profile and coat. Locks stay fixed."
-        : "Keep the current frame, including the seed and palette."
+    $("pauseLive").hidden = mode === "static"
+    document.body.classList.toggle("still", mode === "static")
+    if (mode === "static") $("holdLine").before($("liveLocks"))
+    else timingRow.append($("liveLocks"))
   }
   function play(enabled) {
     setMode(enabled ? "live" : "static")
@@ -130,8 +149,7 @@
     clearTimeout(rendering)
     rendering = null
     lastDraw = now
-    for (const canvas of [avatar, $("smallAvatar"), miniature])
-      canvas.getContext("2d").drawImage(live, 0, 0, canvas.width, canvas.height)
+    avatar.getContext("2d").drawImage(live, 0, 0, avatar.width, avatar.height)
     if (world.clientWidth) {
       pixels.drawImage(live, 0, 0, texture.width, texture.height)
       drawCoat(texture)
@@ -141,17 +159,33 @@
   }
   live.addEventListener("patternPaint", () => refreshPreview())
   let lastEdit
-  function openPhoto(recipe) {
-    const settings = {
+  function recipeSettings(recipe) {
+    return {
+      ranges: structuredClone(recipe.ranges),
       ...recipe.params,
       colors: [...recipe.keys],
       colorCount: recipe.keys.length,
       source: "fixed",
     }
-    startLive({ settings, photos: [recipe] }, 0, { paused: true })
+  }
+  function openPhoto(recipe) {
+    startLive({ settings: recipeSettings(recipe), photos: [recipe] }, 0, { paused: true })
     setMode(recipe.mode)
   }
-  function view(lynx) {
+  function resizePreview(name = "both") {
+    stage.dataset.focus = name
+    for (const id of ["pattern", "lynx"]) {
+      const button = $(id + "View")
+      const solo = id === name
+      const label = solo ? "Show both previews" : id === "pattern" ? "Expand pattern" : "Expand 3D lynx"
+      button.innerHTML = solo ? split : expand
+      button.title = label
+      button.setAttribute("aria-label", label)
+      button.setAttribute("aria-pressed", String(solo))
+    }
+    refreshPreview(true)
+  }
+  function view() {
     if (!motion) {
       if (
         lastEdit?.batch === selection.batch &&
@@ -159,41 +193,54 @@
       ) {
         openPhoto(lastEdit.recipe)
       } else {
+        presetId = null
+        showSaveAction()
         startLive(selection.batch, 0, { paused: true })
         setMode("static")
       }
     }
-    stage.classList.toggle("onLynx", lynx)
-    $("lynxView").setAttribute("aria-pressed", String(lynx))
-    $("liveView").setAttribute("aria-pressed", String(!lynx))
-    $("otherView").textContent = lynx ? "Pattern" : "3D lynx"
-    if (lynx) {
-      stage.insertBefore(world, $("patternUses"))
-      mini.replaceChildren(miniature)
-    } else mini.replaceChildren(world)
-    refreshPreview(true)
+    layoutToolbar()
+    resizePreview()
+  }
+  function addVariations(recipe) {
+    settings = recipeSettings(recipe)
+    const step = makeBatch("fresh")
+    Object.assign(step.batch.photos[0], { seed: recipe.seed, drift: recipe.drift, keys: [...recipe.keys] })
+    if (selection.batch) undoSteps.push(step)
+    redoSteps.length = 0
+    attach(step)
   }
   $("listView").onclick = () => {
-    if (motion)
-      lastEdit = {
-        recipe: snapshot(),
-        batch: selection.batch,
-        settings: JSON.stringify(selection.batch.settings),
-      }
+    if (!motion) return
+    const recipe = snapshot()
     leaveLive()
-    $("lynxView").setAttribute("aria-pressed", "false")
+    const batch = selection.batch
+    const first = batch.photos[0]
+    if (
+      recipe.seed !== first.seed ||
+      recipe.drift !== (first.drift || 0) ||
+      JSON.stringify(recipe.keys) !== JSON.stringify(first.keys) ||
+      JSON.stringify(recipe.params) !== JSON.stringify(first.params) ||
+      JSON.stringify(recipe.ranges) !== JSON.stringify(batch.settings.ranges)
+    ) {
+      addVariations(recipe)
+    }
+    lastEdit = { recipe, batch: selection.batch, settings: JSON.stringify(selection.batch.settings) }
+    layoutToolbar()
   }
-  $("liveView").onclick = () => view(false)
-  $("lynxView").onclick = () => view(true)
-  $("swapView").onclick = () => view(!stage.classList.contains("onLynx"))
+  $("liveView").onclick = () => {
+    if (!motion) view()
+  }
+  for (const id of ["pattern", "lynx"])
+    $(id + "View").onclick = () => resizePreview(stage.dataset.focus === id ? "both" : id)
   function snapshot() {
-    const { seed, drift, keys, params, maxMove, tickMs, drawMs } = motion
-    return { seed, drift, keys, params, locks: [...locks], mode, maxMove, tickMs, drawMs }
+    const { seed, drift, keys, params, ranges, maxMove, tickMs, drawMs } = motion
+    return { seed, drift, keys, params, ranges, locks: [...locks], mode, maxMove, tickMs, drawMs }
   }
   function act(type) {
     if (!motion) return
     if (!motion.paused) pauseLive()
-    post(type, { recipe: snapshot(), destination })
+    post(type, { recipe: snapshot(), destination, presetId })
   }
   $("applyPattern").onclick = () => act("apply")
   $("storePattern").onclick = () => act("save")
@@ -232,9 +279,11 @@
     },
     true,
   )
-  function editPattern({ recipe, target, author }) {
+  function editPattern({ recipe, target, author, presetId: id }) {
     lastEdit = null
-    if (!batches.length) fillGallery()
+    presetId = id
+    showSaveAction()
+    if (!batches.length) addVariations(recipe)
     if (motion) leaveLive()
     open = true
     destination = target
@@ -250,7 +299,7 @@
     $("panel").scrollTop = 0
     updateRandomize()
     seedBox.value = code(recipe.seed)
-    view(target === "lynx")
+    view()
     refreshMotion()
     $("history").focus({ preventScroll: true })
   }
@@ -295,6 +344,17 @@
         break
       case "forget":
         store.delete(data.id)
+        break
+      case "saved":
+        presetId = data.id
+        setMode(data.mode)
+        showSaveAction()
+        break
+      case "deleted":
+        if (presetId === data.id) {
+          presetId = null
+          showSaveAction()
+        }
         break
       case "count":
         $("patternLibrary").querySelector("span").textContent = data.count || ""

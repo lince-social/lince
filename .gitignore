@@ -30,6 +30,7 @@ app-signing.password
 play-upload.password
 /.lince-dev/
 /.cache-lince-hand/
+.ruff_cache/
 
 __pycache__/
 *.pyc

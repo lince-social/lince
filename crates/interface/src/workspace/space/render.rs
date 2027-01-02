@@ -231,6 +231,7 @@ impl Draw {
     }
 
     fn background(&mut self, s: &Space, view: &View, refs: &[Rel]) {
+        let first = self.vertices.len();
         let mut up = V::Y;
         for (n, f) in s.nodes.iter().zip(refs) {
             if let Some(air) = n.atmosphere {
@@ -281,6 +282,9 @@ impl Draw {
                 let c = rgb(0xb1d5ff).lerp(rgb(0xffd593), r.next()) * (0.36 + b * 0.64);
                 self.spark(p, 0.76 + 1.06 * b, c.lerp(self.sky, self.haze));
             }
+        }
+        for sky in &mut self.vertices[first..] {
+            sky.uv = [-1.; 2];
         }
     }
 

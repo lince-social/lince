@@ -110,9 +110,16 @@ fn foreground_detail_survives_a_full_scene_at_both_resolutions() {
             let draw = render::draw(&scene, &dest.view, size, false);
             let mesh = &draw.instances[0].mesh;
             assert!(
+                mesh.vertices
+                    .iter()
+                    .any(|v| v.uv == [-1.; 2] && v.pos[2] < -1e5)
+            );
+            assert!(
                 mesh.indices.iter().any(|&i| {
                     let [x, y, z] = mesh.vertices[i as usize].pos;
-                    x.hypot(y) < 0.03 && (0.6..=1.).contains(&-z)
+                    mesh.vertices[i as usize].uv == [0.; 2]
+                        && x.hypot(y) < 0.03
+                        && (0.6..=1.).contains(&-z)
                 }),
                 "{name} at {size:?}"
             );

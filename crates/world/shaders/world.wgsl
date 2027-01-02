@@ -468,7 +468,8 @@ fn fs_scale_opaque(in: WorldOut) -> @location(0) vec4<f32> {
     let o = objects[in.object];
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
-    if outside_exit(in.clip) { discard; }
+    let sky = o.material_flags == 1u && all(in.uv < vec2<f32>(0.0));
+    if !sky && outside_exit(in.clip) { discard; }
     if (o.material_flags & 16777216u) != 0u { return map_colour(in,o.lights,dx,dy); }
     if (o.material_flags & 65535u) == 1u { return in.colour; }
     let m = materials[0];

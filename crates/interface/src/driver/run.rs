@@ -1148,7 +1148,10 @@ impl Run<'_> {
 
     fn key_edges(&mut self, chord: &str, edges: &[bool]) -> Told {
         let key = input::chord(chord)?;
-        self.keys_ready()?;
+        let release = edges == [false];
+        if !release {
+            self.keys_ready()?;
+        }
         if edges.len() == 1 {
             self.send(StageCtl::Modifiers {
                 mods: lince_wire::Mods(key.mods),
@@ -1164,6 +1167,9 @@ impl Run<'_> {
                 text: if pressed { key.text.clone() } else { None },
                 t_dev: lince_wire::now_ns(),
             });
+        }
+        if release {
+            self.stage_caught_up()?;
         }
         Ok(None)
     }

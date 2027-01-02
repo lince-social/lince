@@ -35,3 +35,8 @@ click button "2D / 3D"
 wait for button "Walk"
 settle 1.2
 snapshot "return"
+press D
+sample 0.25
+release D
+settle 0.8
+snapshot "pan"

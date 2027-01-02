@@ -231,6 +231,7 @@ fn reflected_layouts_match_rust() {
             ("holes", offset_of!(WorldViewGpu, holes)),
             ("lights", offset_of!(WorldViewGpu, lights)),
             ("shadows", offset_of!(WorldViewGpu, shadows)),
+            ("door", offset_of!(WorldViewGpu, door)),
         ],
     );
     same(

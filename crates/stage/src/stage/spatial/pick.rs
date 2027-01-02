@@ -121,17 +121,22 @@ impl<H: Host> Stage<H> {
                 world: [0.0; 2],
             };
         };
-        let (origin, dir) = ray(&sv.camera, view.target, pos);
+        let (eye, dir) = ray(&sv.camera, view.target, pos);
+        let (near, far) = self.door_interval(v, pos).unwrap_or((0., f64::INFINITY));
+        let origin = eye + dir.as_dvec3() * near;
         let at = |t: f64| {
             let p = origin + dir.as_dvec3() * t;
             [p.x, p.y]
         };
-        let ground_hit = self.surface_hit(v, Some(pos));
+        let ground_hit = self
+            .surface_hit(v, Some(pos))
+            .filter(|p| near == 0. || (DVec3::from_array(*p) - origin).dot(dir.as_dvec3()) >= 0.);
         let ground = ground_hit.map_or([origin.x, origin.y], |p| [p[0], p[1]]);
         let ground_t = ground_hit
             .filter(|_| self.spatial.scale.floors.contains_key(&sv.world))
             .map(|p| (DVec3::from_array(p) - origin).length())
-            .unwrap_or(f64::INFINITY);
+            .unwrap_or(f64::INFINITY)
+            .min(far - near);
         let pl = &self.shell.placements;
         let mut faces: Vec<(f64, usize, [f32; 2])> = Vec::new();
         for (k, vr) in view.visible.iter().enumerate() {

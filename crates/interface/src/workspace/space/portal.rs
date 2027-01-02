@@ -26,7 +26,6 @@ pub(super) struct Doors {
     preparing: Cell<bool>,
     queued: Cell<bool>,
     pub colours: Cell<[u32; 3]>,
-
     rearm: Cell<bool>,
     preview: RefCell<Option<(Entrance, Vec<[f64; 4]>)>>,
     epoch: Cell<u64>,
@@ -81,8 +80,8 @@ fn link(h: &Surface, index: usize, e: &Entrance, to: u8, target: Option<&Surface
         to,
         entrance: anchor(h, e.site, 1.68),
         exit: target.map_or(e.arrival, |t| anchor(t, [lat, lon], z)),
-        yaw: -e.heading.to_radians() as f32,
-        exit_yaw: 0.,
+        yaw: -e.heading.rem_euclid(360.).to_radians() as f32,
+        exit_yaw: -e.exit_heading.rem_euclid(360.).to_radians() as f32,
         width: e.width * 100.,
         height: e.height * 100.,
         reveal: e.reveal * 100.,
@@ -174,14 +173,16 @@ pub(super) fn returns(w: &mut World, surfaces: &Surfaces, sh: &Shared) {
             (door.width * 100. + 16.) as f32,
             (door.height * 100. + 66.) as f32,
         ];
+        use lince_world::math::{Quat, Vec3};
+        let q = Quat::from_axis_angle(
+            Vec3::Z,
+            -door.exit_heading.rem_euclid(360.).to_radians() as f32,
+        );
+        let face = Quat::from_basis(-Vec3::X, -Vec3::Z, -Vec3::Y);
+        let centre = V::new(x, y, z + f64::from(size[1]) * 0.5 - 8.);
         let pose = Pose {
-            pos: [x, y + 0.2, z + f64::from(size[1]) * 0.5 - 8.],
-            rot: [
-                0.,
-                std::f32::consts::FRAC_1_SQRT_2,
-                -std::f32::consts::FRAC_1_SQRT_2,
-                0.,
-            ],
+            pos: (centre + q.rotate_d(V::Y * 0.2)).to_array(),
+            rot: (q * face).normalize().to_array(),
             scale: 1.,
         };
         w.within(w.rt.root(), |w| {
@@ -365,11 +366,23 @@ impl Surface {
             }))
         };
         if let Some(i) = crossed {
+            let mut contact = super::frame::pose(&self.data.borrow(), before, self.speed.get());
+            let end =
+                super::frame::pose(&self.data.borrow(), &self.camera.borrow(), self.speed.get());
+            if let Some(link) = w.ext::<Surfaces>().and_then(|s| {
+                s.links
+                    .borrow()
+                    .iter()
+                    .copied()
+                    .find(|d| d.from == self.stage && !d.reverse && d.index == i)
+            }) {
+                contact = link.contact(contact, end);
+            }
             self.seek.set(true);
             self.doors.rearm.set(true);
             *self.camera.borrow_mut() = before.clone();
             self.refresh(w);
-            self.travel_through(w, i, true)
+            self.travel_through(w, i, Some(contact))
         }
     }
 
@@ -384,7 +397,7 @@ impl Surface {
     }
 
     pub(super) fn enter(self: &Rc<Self>, w: &mut World, i: usize) {
-        self.travel_through(w, i, false);
+        self.travel_through(w, i, None);
     }
 
     pub(super) fn through_view(&self, p: SurfacePose) -> Option<View> {
@@ -427,7 +440,7 @@ impl Surface {
         }
     }
 
-    fn travel_through(self: &Rc<Self>, w: &mut World, i: usize, walking: bool) {
+    fn travel_through(self: &Rc<Self>, w: &mut World, i: usize, contact: Option<SurfacePose>) {
         let Some(e) = self.data.borrow().globe.entrances.get(i).cloned() else {
             return;
         };
@@ -476,7 +489,7 @@ impl Surface {
             let d = link(self, i, &e, to, target.as_deref());
             let pose =
                 super::frame::pose(&self.data.borrow(), &self.camera.borrow(), self.speed.get());
-            let mut landing = d.landing(pose, walking);
+            let mut landing = d.landing(contact.unwrap_or(pose), contact.is_some());
             if let Some(target) = &target {
                 if e.arrival[2] > 1.68 {
                     landing.travel = SpatialTravel::Fly;
@@ -755,6 +768,7 @@ mod tests {
             organ: String::new(),
             site: [0.; 2],
             arrival: [0.; 3],
+            exit_heading: 0.,
             width: 2.,
             height: 3.,
             depth: 2,

@@ -523,8 +523,21 @@ impl Adder {
         self.job(Job::Doorways(doors))
     }
 
-    pub fn arrive(&self, from: Pid, to: Pid, output: u8, pose: lince_wire::scale::SurfacePose, poster: Poster) -> bool {
-        self.job(Job::Arrive { from, to, output, pose, poster })
+    pub fn arrive(
+        &self,
+        from: Pid,
+        to: Pid,
+        output: u8,
+        pose: lince_wire::scale::SurfacePose,
+        poster: Poster,
+    ) -> bool {
+        self.job(Job::Arrive {
+            from,
+            to,
+            output,
+            pose,
+            poster,
+        })
     }
 
     pub fn order(&self, order: Vec<Pid>) -> bool {
@@ -1835,7 +1848,13 @@ impl Ext {
                     }
                     stage.set_doorways(doors);
                 }
-                Job::Arrive { from, to, output, pose, poster } => {
+                Job::Arrive {
+                    from,
+                    to,
+                    output,
+                    pose,
+                    poster,
+                } => {
                     let entered = if let (Some(view), Some(source), Some(target)) = (
                         stage.canvas_view(usize::from(output)),
                         self.spaces.stage_of(from),
@@ -1847,14 +1866,19 @@ impl Ext {
                             let op = self.spaces.set_spatial(stage, to, true, &self.assets);
                             let entered = stage.enter_door(view, source, target, pose);
                             if entered {
-                                if let (Some(op),Some(sink))=(op,self.sink.as_mut()) {
+                                if let (Some(op), Some(sink)) = (op, self.sink.as_mut()) {
                                     let group = self.next_group;
-                                    self.next_group+=1;
-                                    sink.push(Batch { group, ops:vec![op] });
+                                    self.next_group += 1;
+                                    sink.push(Batch {
+                                        group,
+                                        ops: vec![op],
+                                    });
                                 }
-                                poster.post(move |w: &mut World| crate::workspace::mark_spatial(w,target,true));
+                                poster.post(move |w: &mut World| {
+                                    crate::workspace::mark_spatial(w, target, true)
+                                });
                             } else if op.is_some() {
-                                self.spaces.set_spatial(stage,to,false,&self.assets);
+                                self.spaces.set_spatial(stage, to, false, &self.assets);
                             }
                             entered
                         }
@@ -1875,10 +1899,18 @@ impl Ext {
                     done,
                 } => {
                     let placed = (self.spaces.count() < crate::spaces::MAX_PLACED).then(|| {
-                        if load.spatial.is_none() && (load.cameras.dim==lince_scene::Dim::Spatial || ops.iter().any(|op|matches!(op,SceneOp::SetSpatial{..}) || matches!(op, SceneOp::AddPlacement(p) if p.placement.orientation.is_some() || p.placement.depth!=lince_scene::Placement::DEFAULT_DEPTH))) {
-                            let mut scene=Scene::new();
-                            for op in &ops {let _=scene.apply(op);}
-                            load.spatial=crate::world3d::records(&scene,load.pid,&self.assets);
+                        if load.spatial.is_none()
+                            && (load.cameras.dim == lince_scene::Dim::Spatial || ops.iter().any(|op| match op {
+                                SceneOp::SetSpatial { .. } => true,
+                                SceneOp::AddPlacement(p) => crate::world3d::has_pose(&p.placement),
+                                _ => false,
+                            }))
+                        {
+                            let mut scene = Scene::new();
+                            for op in &ops {
+                                let _ = scene.apply(op);
+                            }
+                            load.spatial = crate::world3d::records(&scene, load.pid, &self.assets);
                         }
                         if let Some(sink) = self.sink.as_mut() {
                             let group = self.next_group;

@@ -52,13 +52,19 @@ pub fn load(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
     records(scene, ws, assets)
 }
 
+pub(crate) fn has_pose(p: &Placement) -> bool {
+    p.orientation.is_some() || p.depth != Placement::DEFAULT_DEPTH || p.pos.to_units()[2] != 0.
+}
+
 pub(crate) fn records(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
     let placements: Vec<&Placement> = scene
         .placements
         .values()
         .filter(|p| p.workspace == ws)
         .collect();
-    if !is_spatial(scene, ws) && !placements.iter().any(|p| scene.spatial.contains_key(&p.pid) || p.orientation.is_some() || p.depth != Placement::DEFAULT_DEPTH) {
+    if !is_spatial(scene, ws)
+        && !placements.iter().any(|p| scene.spatial.contains_key(&p.pid) || has_pose(p))
+    {
         return None;
     }
     let records = WorkspaceRecords {
@@ -86,7 +92,9 @@ pub(crate) fn records(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLo
     };
     let carriers = placements
         .iter()
-        .filter(|p| scene.spatial.contains_key(&p.pid) || (p.content == Content::Empty && p.depth > 0.))
+        .filter(|p| {
+            scene.spatial.contains_key(&p.pid) || (p.content == Content::Empty && p.depth > 0.)
+        })
         .map(|p| (*p).clone())
         .collect();
     let index = Index {

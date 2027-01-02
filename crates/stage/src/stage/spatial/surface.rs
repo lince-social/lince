@@ -292,7 +292,11 @@ impl<H: Host> Stage<H> {
             }
             if let Some(v) = frame.observer {
                 if Some(v) != active
-                    && (views.contains(&v) || self.spatial.view(v).is_some_and(|s| s.through.is_some_and(|t| t.door.to == workspace && t.door.globe)))
+                    && (views.contains(&v)
+                        || self.spatial.view(v).is_some_and(|s| {
+                            s.through
+                                .is_some_and(|t| t.door.to == workspace && t.door.globe)
+                        }))
                     && let Some(sv) = self.spatial.view_mut(v)
                     && sv.world == world
                 {

@@ -118,22 +118,26 @@ pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
         load.spatial.is_some(),
         &placed,
     );
-    let world = load.spatial.as_ref().filter(|_| load.cameras.dim == Dim::Spatial).map(|s| {
-        crate::world3d::place_carriers(stage, ws, &s.carriers);
-        let world = stage.world_install(ws, s.records.clone());
-        for change in s.index.drive_changes() {
-            stage.world_change(ws, change);
-        }
-        let a = aspect(stage);
-        stage.set_workspace_spatial(
-            ws,
-            Some((
-                world,
-                lince_world::records::camera(&load.cameras.spatial, a),
-            )),
-        );
-        world
-    });
+    let world = load
+        .spatial
+        .as_ref()
+        .filter(|_| load.cameras.dim == Dim::Spatial)
+        .map(|s| {
+            crate::world3d::place_carriers(stage, ws, &s.carriers);
+            let world = stage.world_install(ws, s.records.clone());
+            for change in s.index.drive_changes() {
+                stage.world_change(ws, change);
+            }
+            let a = aspect(stage);
+            stage.set_workspace_spatial(
+                ws,
+                Some((
+                    world,
+                    lince_world::records::camera(&load.cameras.spatial, a),
+                )),
+            );
+            world
+        });
     stage.set_arrangement(ws, &load.arrangement);
     Placed {
         pid: load.pid,
@@ -215,7 +219,9 @@ impl Spaces {
     }
 
     pub fn set_world(&mut self, pid: Pid, world: Option<usize>, load: &Load) {
-        if world.is_none() && let Some(s) = self.spaces.iter_mut().find(|s| s.pid == pid) {
+        if world.is_none()
+            && let Some(s) = self.spaces.iter_mut().find(|s| s.pid == pid)
+        {
             s.waiting = load.spatial.clone();
         }
         if let (Some(s), Some(world), Some(sp)) = (
@@ -398,18 +404,37 @@ impl Spaces {
         Some((placed, load.programs))
     }
 
-    pub(crate) fn prepare_world<H: Host>(&mut self, stage:&mut Stage<H>, ws:u8, assets:&std::path::Path) {
-        let Some(s)=self.spaces.iter_mut().find(|s| s.stage==Some(ws) && s.world.is_none()) else { return; };
-        let (records,index)=if let Some(load)=s.waiting.take() {
-            crate::world3d::place_carriers(stage, ws, &load.carriers);
-            (load.records,load.index)
-        } else {
-            (lince_world::records::WorkspaceRecords { assets: assets.to_path_buf(), ..Default::default() },crate::world3d::Index::default())
+    pub(crate) fn prepare_world<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        ws: u8,
+        assets: &std::path::Path,
+    ) {
+        let Some(s) = self
+            .spaces
+            .iter_mut()
+            .find(|s| s.stage == Some(ws) && s.world.is_none())
+        else {
+            return;
         };
-        let world=stage.world_install(ws,records);
-        for change in index.drive_changes() { stage.world_change(ws,change); }
-        s.world=Some((world,index));
-        self.world_rev+=1;
+        let (records, index) = if let Some(load) = s.waiting.take() {
+            crate::world3d::place_carriers(stage, ws, &load.carriers);
+            (load.records, load.index)
+        } else {
+            (
+                lince_world::records::WorkspaceRecords {
+                    assets: assets.to_path_buf(),
+                    ..Default::default()
+                },
+                crate::world3d::Index::default(),
+            )
+        };
+        let world = stage.world_install(ws, records);
+        for change in index.drive_changes() {
+            stage.world_change(ws, change);
+        }
+        s.world = Some((world, index));
+        self.world_rev += 1;
     }
 
     pub fn set_spatial<H: Host>(

@@ -205,7 +205,10 @@ impl<H: Host> Stage<H> {
                 c.jump = true;
             }
         }
-        if first && Some(bit) == command::camera_bit(command::CAMERA_USE) && !self.return_door(view, None) {
+        if first
+            && Some(bit) == command::camera_bit(command::CAMERA_USE)
+            && !self.return_door(view, None)
+        {
             let workspace = self.shell().views[view as usize].workspace;
             self.send_ui(lince_wire::UiEvent::SurfaceAim {
                 workspace,

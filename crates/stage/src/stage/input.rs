@@ -759,7 +759,12 @@ impl<H: Host> Stage<H> {
         }
         for &v in out.views.iter().rev() {
             let view = &self.shell.views[v as usize];
-            if !view_contains(view, pos) || (view.preview && !(view.portal && self.output_mode(o)==Mode::Normal && self.through_pixel(v,pos))) {
+            if !view_contains(view, pos)
+                || (view.preview
+                    && !(view.portal
+                        && self.output_mode(o) == Mode::Normal
+                        && self.through_pixel(v, pos)))
+            {
                 continue;
             }
             if held.is_some_and(|h| h.get(HeldKey::ViewWorkspace(v)).is_some()) {
@@ -776,7 +781,9 @@ impl<H: Host> Stage<H> {
                     return Some(self.spatial_hit_inner(o, v, pos, test, held, Some(row)));
                 }
                 let hit = self.spatial_hit(o, v, pos, test, held);
-                if view.preview && matches!(hit, Hit::Background { .. }) { continue; }
+                if view.preview && matches!(hit, Hit::Background { .. }) {
+                    continue;
+                }
                 return Some(hit);
             }
             let camera = match held.and_then(|h| h.get(HeldKey::Camera(v))) {

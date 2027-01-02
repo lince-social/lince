@@ -837,10 +837,18 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         }
         if let Some(c) = surface.upgrade() {
             match *event {
-                ShellEvent::DoorReturn { workspace,index,from,pose } if workspace==c.stage => {
-                    c.return_through(w,index,from,pose);
+                ShellEvent::DoorReturn {
+                    workspace,
+                    index,
+                    from,
+                    pose,
+                } if workspace == c.stage => {
+                    c.return_through(w, index, from, pose);
                 }
-                ShellEvent::DoorObservers { workspace, ref views } if workspace == c.stage => {
+                ShellEvent::DoorObservers {
+                    workspace,
+                    ref views,
+                } if workspace == c.stage => {
                     *c.door_observers.borrow_mut() = views.clone();
                     c.refresh(w);
                 }
@@ -903,13 +911,22 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         );
         let mut other = Vec::new();
         {
-            let observers=c.observers.borrow();
-            let doors=c.door_observers.borrow();
-            for (observer,door) in observers.iter().filter(|_| !c.flat.get()).map(|o|(o,false)).chain(doors.iter().map(|o|(o,true))) {
+            let observers = c.observers.borrow();
+            let doors = c.door_observers.borrow();
+            for (observer, door) in observers
+                .iter()
+                .filter(|_| !c.flat.get())
+                .map(|o| (o, false))
+                .chain(doors.iter().map(|o| (o, true)))
+            {
                 let camera = if door {
-                    let Some(v)=c.through_view(observer.pose) else {continue;};
+                    let Some(v) = c.through_view(observer.pose) else {
+                        continue;
+                    };
                     v
-                } else {c.observer(observer.pose)};
+                } else {
+                    c.observer(observer.pose)
+                };
                 let floor = ground::Ground::at(&c.data.borrow(), &camera)
                     .map_or(0., |g| c.height(g.at[0], g.at[1]));
                 let [x, y] = observer.size;
@@ -925,7 +942,9 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
                 other.push((*observer, camera, size, view_plan));
             }
         }
-        if active { c.inspect(w, plan.as_ref(), &c.camera.borrow(), size, true); }
+        if active {
+            c.inspect(w, plan.as_ref(), &c.camera.borrow(), size, true);
+        }
         if let (Some(surfaces), Some(sh)) = (w.ext::<Surfaces>(), w.ext::<Shared>()) {
             w.untrack(|w| portal::returns(w, &surfaces, &sh));
         }
@@ -953,7 +972,7 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             c.earth.borrow_mut().city_mix = primary_mix;
         }
         if !active {
-            w.set(drawn,false);
+            w.set(drawn, false);
             c.doors.suspend();
             return;
         }
@@ -1601,6 +1620,7 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
         site: [at[0], at[1]],
         heading: 0.,
         arrival: [0.; 3],
+        exit_heading: 0.,
         width: 2.2,
         height: 3.,
         radius: 800.,
@@ -1704,6 +1724,13 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
         &format!("{} {} {}", door.width, door.height, door.heading),
         64,
     );
+    let exit = field(
+        w,
+        panel,
+        "Exit heading °",
+        &door.exit_heading.to_string(),
+        24,
+    );
     let bounds = field(
         w,
         panel,
@@ -1731,7 +1758,12 @@ fn portals(w: &mut World, panel: NodeIdx, h: &Rc<Surface>, i: usize) {
             );
             return;
         };
+        let Ok(exit_heading) = value(w, exit).trim().parse::<f64>() else {
+            w.set(h.message, "Enter the exit heading in degrees".into());
+            return;
+        };
         let e = portal::Entrance {
+            exit_heading,
             name: value(w, name).trim().into(),
             target: value(w, dest).trim().into(),
             organ: value(w, organ).trim().into(),

@@ -43,6 +43,15 @@ impl Doorway {
         }
     }
 
+    pub fn contact(self, mut start: SurfacePose, end: SurfacePose) -> SurfacePose {
+        let eye = V::from_array(start.position);
+        let delta = V::from_array(end.position) - eye;
+        if let Some(t) = self.hit(eye, delta).filter(|&t| t <= 1.) {
+            start.position = (eye + delta * (t - 1e-6).max(0.)).to_array();
+        }
+        start
+    }
+
     pub fn landing(self, mut p: SurfacePose, walking: bool) -> SurfacePose {
         let local = self.local(V::from_array(p.position));
         let side = if self.two_sided && local.y < 0. {
@@ -331,6 +340,21 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    pub(super) fn door_interval(&self, v: u32, pos: [f64; 2]) -> Option<(f64, f64)> {
+        let sv = self.spatial.view(v)?;
+        let p = sv.through?;
+        let parent = self.spatial.view(p.parent)?;
+        let (origin, dir) = pick::ray(
+            &parent.camera,
+            self.shell.views[p.parent as usize].target,
+            pos,
+        );
+        let near = p.door.hit(origin, dir.as_dvec3())?;
+        let far = (p.door.local(origin).y.abs() + p.door.range)
+            / f64::from(dir.dot(parent.camera.forward())).max(0.001);
+        (near < far).then_some((near, far))
+    }
+
     pub(crate) fn through_pixel(&self, v: u32, pos: [f64; 2]) -> bool {
         let Some(sv) = self.spatial.view(v) else {
             return true;
@@ -346,13 +370,18 @@ impl<H: Host> Stage<H> {
             self.shell.views[p.parent as usize].target,
             pos,
         );
-        let Some(t) = p.door.hit(origin, dir.as_dvec3()) else {
+        let Some((t, _)) = self.door_interval(v, pos) else {
             return false;
         };
-        if self.spatial.worlds[parent.world]
-            .colliders
-            .as_ref()
-            .is_some_and(|c| c.ray_hit(origin, dir, t).is_some())
+        let start = self.door_interval(p.parent, pos).map_or(0., |i| i.0);
+        if t < start
+            || self.spatial.worlds[parent.world]
+                .colliders
+                .as_ref()
+                .is_some_and(|c| {
+                    c.ray_hit(origin + dir.as_dvec3() * start, dir, t - start)
+                        .is_some()
+                })
         {
             return false;
         }
@@ -391,11 +420,25 @@ impl<H: Host> Stage<H> {
                 .then_some((t, d))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
-        let Some((_, d)) = nearest else {
+        let Some((t, d)) = nearest else {
             return false;
         };
         let mut start = pose(sv);
-        start.position = eye.to_array();
+        if previous.is_some() {
+            start = d.contact(
+                SurfacePose {
+                    position: eye.to_array(),
+                    ..start
+                },
+                start,
+            );
+        } else if self.spatial.worlds[sv.world]
+            .colliders
+            .as_ref()
+            .is_some_and(|c| c.ray_hit(eye, cam.forward(), t).is_some())
+        {
+            return false;
+        }
         let landing = d.landing(start, previous.is_some());
         self.send_ui(UiEvent::DoorReturn {
             workspace: d.owner,

@@ -254,6 +254,8 @@ pub struct Entrance {
     pub organ: String,
     pub arrival: [f64; 3],
     #[serde(default)]
+    pub exit_heading: f64,
+    #[serde(default)]
     pub manual_only: bool,
     #[serde(default)]
     pub two_sided: bool,
@@ -273,6 +275,7 @@ impl Entrance {
             && self.site[0].abs() <= 90.
             && self.site[1].abs() <= 180.
             && self.heading.is_finite()
+            && self.exit_heading.is_finite()
             && (0.5..=100.).contains(&self.width)
             && (0.5..=100.).contains(&self.height)
             && self.arrival.iter().all(|x| x.abs() <= 1e8)

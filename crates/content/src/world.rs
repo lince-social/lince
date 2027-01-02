@@ -406,8 +406,16 @@ pub enum ShellEvent {
         windows: Vec<lince_wire::WindowId>,
     },
     CanvasView { workspace: u8, zoom: f64, tiled: bool },
-    DoorReturn { workspace:u8, index:usize, from:u8, pose:lince_wire::scale::SurfacePose },
-    DoorObservers { workspace:u8, views: std::sync::Arc<[lince_wire::scale::SurfaceObserver]> },
+    DoorReturn {
+        workspace: u8,
+        index: usize,
+        from: u8,
+        pose: lince_wire::scale::SurfacePose,
+    },
+    DoorObservers {
+        workspace: u8,
+        views: std::sync::Arc<[lince_wire::scale::SurfaceObserver]>,
+    },
     SurfaceAim {workspace:u8, target:Option<[f32;2]>},
     SurfaceObservers { workspace:u8, views: std::sync::Arc<[lince_wire::scale::SurfaceObserver]> },
     SurfaceView { workspace:u8, pose: Option<lince_wire::scale::SurfacePose>, centre:[f64;2], zoom:f64 },

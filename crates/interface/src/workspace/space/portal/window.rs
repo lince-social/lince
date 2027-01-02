@@ -145,7 +145,12 @@ pub(super) fn preview(
     if eye.z < 0.002 || lat.abs() > 90. || lon.abs() > 180. {
         return None;
     }
-    let origin = body.site([lat, lon, child.height(lat, lon) + (h - 1.68).max(0.)]);
+    let origin = body
+        .site([lat, lon, child.height(lat, lon) + (h - 1.68).max(0.)])
+        .compose(&Rel {
+            rot: navigation::angles([0., e.exit_heading, 0.]),
+            ..Rel::IDENTITY
+        });
     let mut view = child.camera.borrow().clone();
     view.node = i;
     navigation::set_rotation(&mut view, origin.rot);

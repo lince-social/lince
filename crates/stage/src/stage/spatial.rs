@@ -1921,7 +1921,9 @@ impl<H: Host> Stage<H> {
             );
         }
         if self.spatial.views[k].through.is_none() {
-            if cam_now.pos != self.spatial.views[k].camera.pos && self.output_mode(o) == crate::input::gesture::Mode::Normal {
+            if cam_now.pos != self.spatial.views[k].camera.pos
+                && self.output_mode(o) == crate::input::gesture::Mode::Normal
+            {
                 self.return_door(vi, Some(cam_now.pos));
             }
             self.report_surface(vi, k, workspace);
@@ -2082,8 +2084,16 @@ impl<H: Host> Stage<H> {
         let tier = if let Some(p) = sv.through {
             let distance = (cam.pos - lince_world::math::DVec3::from_array(p.door.exit)).length();
             let span = p.door.height * f64::from(cam.focal()) / distance.max(1.);
-            tier.max(if p.level > 1 || span < 0.5 { 4 } else if span < 1.2 { 2 } else { 0 })
-        } else { tier };
+            tier.max(if p.level > 1 || span < 0.5 {
+                4
+            } else if span < 1.2 {
+                2
+            } else {
+                0
+            })
+        } else {
+            tier
+        };
         sv.tier = tier;
         sv.predicted = sv
             .governor

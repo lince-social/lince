@@ -5779,6 +5779,11 @@
       let loopStep;
 
       let motion = null;
+      let editorHistory = null;
+      function editorAction(label, apply) {
+        return (...args) =>
+          motion && editorHistory ? editorHistory.change(label, () => apply(...args)) : apply(...args);
+      }
       let liveSerial = 0;
 
       function queueMotion(state, blocked, draw = unit) {
@@ -5853,7 +5858,7 @@
           if (event.key === "Escape") input.value = motion[id];
           if (event.key === "Enter" || event.key === "Escape") input.blur();
         };
-        input.onchange = () => {
+        input.onchange = editorAction(input.getAttribute("aria-label"), () => {
           const limit = id === "maxMove" ? maxWeight - minWeight : 2147483647;
           const value = Math.round(input.valueAsNumber);
           input.value = Number.isFinite(value) ? Math.max(1, Math.min(limit, value)) : motion[id];
@@ -5872,7 +5877,7 @@
             }
           }
           updateMoves(motion);
-        };
+        });
       }
       function showLiveSeed({ seed, drift }) {
         const whole = Math.floor(drift);
@@ -5965,7 +5970,7 @@
           if (state.params[id] !== settings[id] || requiredColors(id) > state.keys.length)
             state.changes.delete(id);
         }
-        state.ranges = settings.ranges;
+        state.ranges = structuredClone(settings.ranges);
         state.params = parametersOf(settings);
         showLiveStatus();
         updateControls();
@@ -6002,14 +6007,15 @@
         $("defaults").hidden = !enabled && !!selection.origin;
         updateControls();
       }
-      function startLive(batch, index, { paused = false } = {}) {
-        if (motion) return;
+      function startLive(batch, index, { paused = false, replace = false } = {}) {
+        if (motion && !replace) return;
+        if (motion) stopFrame();
         toggleLoop(false);
         cancelPreview();
         hideInfo();
         const photo = batch.photos[index];
         motion = {
-          scroll: $("history").scrollTop,
+          scroll: motion?.scroll ?? $("history").scrollTop,
           seed: photo.seed,
           keys: [...photo.keys],
           drift: photo.drift || 0,
@@ -6448,7 +6454,7 @@
           button.querySelector("use").setAttribute("href", locked ? "#locked" : "#unlocked");
         };
         button.addEventListener("syncLock", update);
-        button.onclick = () => {
+        button.onclick = editorAction(name + " lock", () => {
           if (locks.has(id)) locks.delete(id);
           else {
             locks.add(id);
@@ -6456,7 +6462,7 @@
           }
           update();
           updateRandomize();
-        };
+        });
         update();
         return button;
       }
@@ -6713,13 +6719,14 @@
             };
             let clickStart;
             slider.onmousedown = (event) => {
-              if (event.detail === 1) clickStart = undoSteps.length;
+              if (event.detail === 1) clickStart = motion ? editorHistory?.position() : undoSteps.length;
             };
             slider.ondblclick = () => resetSlider(id, clickStart);
             slider.oninput = () => {
               settings[id] = slider.valueAsNumber;
               updateWeight(id);
-              adjust("weights");
+              if (motion && !pending?.sweep) commitSlider(id);
+              else adjust("weights");
             };
             slider.onchange = () => {
               if (pending?.sweep) return;
@@ -6834,7 +6841,7 @@
           scheduleLoop();
         };
         setupColorCount($("colorCount"), true);
-        $("colorCount").onchange = () => {
+        $("colorCount").onchange = editorAction("color count", () => {
           settings.colorCount = Number($("colorCount").value);
           if (settings.source === "fixed") {
             settings.colors = paletteFor(
@@ -6843,26 +6850,27 @@
             );
           }
           commit("resize");
-        };
+        });
         $("paintSet").oninput = () => {
+          if (motion) editorHistory?.beginColor();
           selectFixedColors();
           updateControls();
           adjust("colors");
         };
-        $("paintSet").onchange = () => {
+        $("paintSet").onchange = editorAction("color", () => {
           selectFixedColors();
           commit("colors");
-        };
-        $("source").onchange = () => {
+        });
+        $("source").onchange = editorAction("color source", () => {
           settings.source = $("source").value;
           if (settings.source === "fixed") selectFixedColors();
           commit("colors");
-        };
-        $("recolor").onclick = () => {
+        });
+        $("recolor").onclick = editorAction("palette shuffle", () => {
           if (settings.source === "fixed")
             settings.colors = paletteFor({ source: "random", colorCount: settings.colorCount });
           commit("colors");
-        };
+        });
         setupWeights();
         $("hold").onchange = () => {
           keepSeeds = $("hold").checked;
@@ -6903,18 +6911,18 @@
           event.preventDefault();
           navigateHistory(key === "y" || event.shiftKey);
         });
-        $("roll").onclick = () => {
+        $("roll").onclick = editorAction("randomize", () => {
           randomizing = !randomizing;
           updateRandomize();
-        };
-        $("generate").onclick = () => generate();
-        $("defaults").onclick = () => {
+        });
+        $("generate").onclick = editorAction("new seed", () => generate());
+        $("defaults").onclick = editorAction("reset", () => {
           settings = defaults();
           $("weightGroup").value = "";
           $("filterWeights").value = "";
           filterWeights();
           commit(motion ? "reset" : "fresh");
-        };
+        });
       }
       function summarize(s, row, origin, before = selection.batch?.settings) {
         const changes = controls.filter(([key]) => before && before[key] !== s[key]);
@@ -7166,8 +7174,12 @@
       }
       function commitSlider(id, clickStart) {
         if (motion) {
-          cancelMove(id);
-          return commit("weights");
+          const apply = () => {
+            cancelMove(id);
+            commit("weights");
+          };
+          if (!editorHistory) return apply();
+          return editorHistory.change(explanations[id][0], apply, clickStart);
         }
         toggleLoop(false);
         const { batch } = selection;
@@ -7501,10 +7513,10 @@
       function initialize() {
         drawDial();
         for (const name of Object.keys(themes)) $("theme").add(new Option(name, name));
-        $("theme").onchange = () => {
+        $("theme").onchange = editorAction("theme", () => {
           setTheme();
           if (settings.source === "tokens" && !$("studio").hidden) commit("colors");
-        };
+        });
         setupColorCount($("personColorCount"), false);
         $("personColorCount").onchange = () => {
           const p = people[selected];

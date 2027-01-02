@@ -31,10 +31,15 @@
   document.querySelector(".memory").prepend(themePicker)
   $("liveView").innerHTML = '<svg><use href="#pencil"/></svg>Editor'
   $("liveView").title = "Edit pattern"
+  $("listView").title = "Generations"
   $("views").prepend($("liveView"))
   $("views").insertAdjacentHTML(
     "afterend",
     `
+    <div id="editHistory" role="group" aria-label="Editor history">
+      <button id="undoEdit" class="icon" aria-label="Undo edit" title="Undo edit" aria-keyshortcuts="Control+z Meta+z" disabled><svg><use href="#undoIcon"/></svg></button>
+      <button id="redoEdit" class="icon" aria-label="Redo edit" title="Redo edit" aria-keyshortcuts="Control+Shift+z Meta+Shift+z Control+y Meta+y" disabled><svg><use href="#redoIcon"/></svg></button>
+    </div>
     <div class="irisPlayback">
       <div class="irisModes"><button id="stillMode" aria-pressed="true" title="Use a still frame">Static</button><button id="slowMode" aria-pressed="false" title="Use a slowly evolving pattern">Live</button></div>
     </div>`,
@@ -87,7 +92,7 @@
     if (e.key === "Escape") seedBox.value = code(motion.seed)
     if (["Enter", "Escape"].includes(e.key)) seedBox.blur()
   }
-  seedBox.onchange = () => {
+  seedBox.onchange = editorAction("seed", () => {
     if (!motion) return
     if (!/^[a-f0-9]{1,8}$/i.test(seedBox.value)) toast("Use up to eight hexadecimal digits")
     else {
@@ -98,7 +103,7 @@
       refreshMotion()
     }
     seedBox.value = code(motion.seed)
-  }
+  })
   const inspectLive = $("watchPhoto").onclick
   function takePhoto() {
     inspectLive()
@@ -106,6 +111,7 @@
     showSaveAction()
     view()
     setMode("static")
+    remember("photo", lastEdit?.draft)
   }
   $("watchPhoto").innerHTML = '<svg><use href="#add"/></svg>Save preset'
   $("watchPhoto").title = "Save a local preset of this photo"
@@ -215,8 +221,8 @@
     setMode(enabled ? "live" : "static")
     if (motion && motion.paused === enabled) pauseLive()
   }
-  $("stillMode").onclick = () => play(false)
-  $("slowMode").onclick = () => play(true)
+  $("stillMode").onclick = editorAction("playback mode", () => play(false))
+  $("slowMode").onclick = editorAction("playback mode", () => play(true))
   $("pauseLive").addEventListener("click", () => {
     if (!motion.paused) setMode("live")
   })
@@ -249,8 +255,13 @@
       source: "fixed",
     }
   }
-  function openPhoto(recipe) {
-    startLive({ settings: recipeSettings(recipe), photos: [recipe] }, 0, { paused: true })
+  function openPhoto(recipe, controls = recipeSettings(recipe)) {
+    locks.clear()
+    recipe.locks.forEach((id) => locks.add(id))
+    document.querySelectorAll(".lock").forEach((el) => el.dispatchEvent(new Event("syncLock")))
+    for (const id of ["drawMs", "maxMove", "tickMs"]) $(id).value = recipe[id]
+    seedBox.value = code(recipe.seed)
+    startLive({ settings: controls, photos: [recipe] }, 0, { paused: true, replace: true })
     setMode(recipe.mode)
   }
   function resizePreview(name = "both") {
@@ -272,12 +283,13 @@
         lastEdit?.batch === selection.batch &&
         lastEdit.settings === JSON.stringify(selection.batch.settings)
       ) {
-        openPhoto(lastEdit.recipe)
+        restoreDraft(lastEdit.draft)
       } else {
         presetId = null
         showSaveAction()
         startLive(selection.batch, 0, { paused: true })
         setMode("static")
+        remember("generation", lastEdit?.draft)
       }
     }
     layoutToolbar()
@@ -293,7 +305,8 @@
   }
   $("listView").onclick = () => {
     if (!motion) return
-    const recipe = snapshot()
+    const draft = captureDraft()
+    const recipe = draft.recipe
     leaveLive()
     const batch = selection.batch
     const first = batch.photos[0]
@@ -306,7 +319,7 @@
     ) {
       addVariations(recipe)
     }
-    lastEdit = { recipe, batch: selection.batch, settings: JSON.stringify(selection.batch.settings) }
+    lastEdit = { draft, batch: selection.batch, settings: JSON.stringify(selection.batch.settings) }
     layoutToolbar()
   }
   $("liveView").onclick = () => {
@@ -317,6 +330,110 @@
   function snapshot() {
     const { seed, drift, keys, params, ranges, maxMove, tickMs, drawMs } = motion
     return { seed, drift, keys, params, ranges, locks: [...locks], mode, maxMove, tickMs, drawMs }
+  }
+  const past = [],
+    future = []
+  let colorStart
+  function captureDraft() {
+    return structuredClone({
+      recipe: snapshot(),
+      moves: [...motion.changes],
+      source: settings.source,
+      colors: settings.colors,
+      colorCount: settings.colorCount,
+      scheme: Object.keys(themes).find((name) => themes[name] === theme),
+      randomizing,
+      presetId,
+    })
+  }
+  function showHistory() {
+    for (const [id, stack, title, shortcut] of [
+      ["undoEdit", past, "Undo", "Ctrl+Z"],
+      ["redoEdit", future, "Redo", "Ctrl+Shift+Z"],
+    ]) {
+      const button = $(id)
+      button.disabled = !stack.length
+      button.title = title + " " + (stack.at(-1)?.label ?? "edit") + " (" + shortcut + ")"
+    }
+  }
+  function remember(label, before, merge) {
+    if (!before) return
+    if (past[merge]?.label === label) {
+      before = past[merge].frame
+      past.length = merge
+    }
+    if (JSON.stringify(before) !== JSON.stringify(captureDraft())) {
+      past.push({ label, frame: before })
+      future.length = 0
+    }
+    showHistory()
+  }
+  editorHistory = {
+    position: () => past.length,
+    beginColor() {
+      colorStart ??= captureDraft()
+    },
+    change(label, apply, merge) {
+      const before = label === "color" && colorStart ? colorStart : captureDraft()
+      colorStart = null
+      apply()
+      remember(label, before, merge)
+    },
+  }
+  function restoreDraft(draft) {
+    const { recipe, scheme } = draft
+    presetId = draft.presetId
+    showSaveAction()
+    randomizing = draft.randomizing
+    if ($("theme").value !== scheme) {
+      $("theme").value = scheme
+      setTheme()
+    }
+    openPhoto(recipe, {
+      ...recipeSettings(recipe),
+      source: draft.source,
+      colorCount: draft.colorCount,
+      colors: [...draft.colors],
+    })
+    motion.changes = new Map(draft.moves)
+    showLiveStatus()
+  }
+  function stepEdit(redo) {
+    const from = redo ? future : past
+    const to = redo ? past : future
+    if (!motion || !from.length) return
+    if (pending?.sweep) abortSweep()
+    colorStart = null
+    const { label, frame } = from.pop()
+    to.push({ label, frame: captureDraft() })
+    restoreDraft(frame)
+    showHistory()
+    $("update").textContent = (redo ? "Redone " : "Undone ") + label
+  }
+  $("undoEdit").onclick = () => stepEdit(false)
+  $("redoEdit").onclick = () => stepEdit(true)
+  document.addEventListener("keydown", (event) => {
+    if (
+      !open ||
+      !motion ||
+      event.defaultPrevented ||
+      event.altKey ||
+      !(event.ctrlKey || event.metaKey) ||
+      event.target.isContentEditable ||
+      event.target.matches("input:not([type=range]),textarea,select") ||
+      document.querySelector("dialog[open]")
+    )
+      return
+    const key = event.key.toLowerCase()
+    if (key !== "z" && key !== "y") return
+    event.preventDefault()
+    stepEdit(key === "y" || event.shiftKey)
+  })
+  function clearHistory() {
+    colorStart = null
+    past.length = future.length = 0
+    lastEdit = null
+    showHistory()
   }
   function act(type) {
     if (!motion) return
@@ -336,6 +453,7 @@
     cancelPreview()
     hideInfo()
     open = false
+    clearHistory()
   }
   $("exitPattern").onclick = () => {
     close()
@@ -361,6 +479,9 @@
     true,
   )
   function editPattern({ recipe, target, author, presetId: id }) {
+    const continuing = open && target === destination
+    if (!continuing) clearHistory()
+    const previous = continuing ? (motion ? captureDraft() : lastEdit?.draft) : null
     lastEdit = null
     presetId = id
     showSaveAction()
@@ -369,18 +490,14 @@
     open = true
     destination = target
     $("author").textContent = author
-    locks.clear()
-    recipe.locks.forEach((id) => locks.add(id))
-    document.querySelectorAll(".lock").forEach((el) => el.dispatchEvent(new Event("syncLock")))
-    for (const id of ["drawMs", "maxMove", "tickMs"]) $(id).value = recipe[id]
     openPhoto(recipe)
+    remember("preset", previous)
     $("filterWeights").value = ""
     $("weightGroup").selectedIndex = 0
     filterWeights()
     revealMatches()
     $("panel").scrollTop = 0
     updateRandomize()
-    seedBox.value = code(recipe.seed)
     view()
     refreshMotion()
     $("history").focus({ preventScroll: true })
@@ -433,6 +550,8 @@
         showSaveAction()
         break
       case "deleted":
+        for (const { frame } of [...past, ...future]) if (frame.presetId === data.id) frame.presetId = null
+        if (lastEdit?.draft.presetId === data.id) lastEdit.draft.presetId = null
         if (presetId === data.id) {
           presetId = null
           showSaveAction()

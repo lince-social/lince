@@ -2889,6 +2889,7 @@
               ["owl", "Owl"],
               ["fox", "Fox"],
               ["bot", "Robot"],
+              ["pattern", "Iridescent pattern"],
             ]
           : [
               ["pattern", "Iridescent pattern"],
@@ -2930,10 +2931,8 @@
             )
               return "That username is already in use."
             const photo = $("#portrait img")?.src
-            if (!ai) {
-              if (!photo && d.face === "pattern") iris.assignDraft(a, $("#portrait [data-iris='newUser']"))
-              else iris.remove(a)
-            }
+            if (!photo && d.face === "pattern") iris.assignDraft(a, $("#portrait [data-iris='newUser']"))
+            else iris.remove(a)
             Object.assign(
               a,
               { name: d.name, face: d.face, description: d.description, photo: d.clearPhoto ? "" : photo },

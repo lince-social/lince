@@ -233,7 +233,8 @@ body.irisStudio {
   font-size: 14px;
 }
 .irisStudio :is(.brand, #switch, #new, .memory > svg, .reloadLabel),
-.irisStudio:has(#studio:not(.isLive)) :is(#storePattern, #applyPattern, .irisPlayback, #irisTiming),
+.irisStudio:has(#studio:not(.isLive))
+  :is(#storePattern, #applyPattern, .irisPlayback, #irisTiming, #editHistory),
 .irisStudio.still #irisTiming,
 .irisStudio .isLive .irisBatch,
 .irisStudio .memory .theme svg:first-child,
@@ -684,6 +685,15 @@ body.irisStudio {
 .irisStudio .isLive .historyHead {
   margin-inline: auto;
 }
+.irisStudio #editHistory {
+  display: flex;
+  margin-right: auto;
+  gap: 2px;
+}
+.irisStudio #editHistory button {
+  width: var(--button);
+  padding: 0;
+}
 .irisStudio #views,
 .irisStudio .irisPlayback,
 .irisStudio .irisModes {
@@ -1073,6 +1083,17 @@ dialog.irisWorld {
   .irisStudio #patternSeed input {
     width: 78px;
     font-size: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .irisStudio .isLive #views button {
+    font-size: 0;
+    padding: 0;
+    width: var(--button);
+    gap: 0;
+  }
+  .irisStudio .isLive #views svg {
+    display: block;
   }
 }
 @media (max-width: 390px) {

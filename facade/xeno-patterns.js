@@ -28,6 +28,9 @@ const iris = (() => {
     lastId = 0,
     pendingEditor
   const user = person(me)
+  const localFiote = (a) => a?.type === "Fiote" && a.org === local && !a.deleted
+  const savedFiotes = actors.filter(localFiote)
+  const targetActor = (target) => (target === "profile" || target === "lynx" ? user : person(target))
   let records = []
   const otherExtensions = []
   const belongsHere = (ext) => ext?.schema === schema && (ext.owner === me || ext.owner === undefined)
@@ -98,7 +101,7 @@ const iris = (() => {
   }
   function assignDraft(a, chosen) {
     if (chosen || !a.pattern) a.pattern = chosen ? newUser : random()
-    if (a === user) persist()
+    if (a === user || savedFiotes.includes(a)) persist(a)
   }
   function random() {
     return { seed: seed(), keys: Array.from({ length: 4 }, () => "#" + hex(seed()).slice(2)), mode: "static" }
@@ -124,6 +127,11 @@ const iris = (() => {
     user.pattern = restore(saved.picture, normal(user.pattern))
     coat = restore(saved.coat, normal(coat))
     if (saved.picture === null) delete user.pattern
+    const pictures = read("fiotes", {})
+    for (const actor of savedFiotes) {
+      const picture = restore(pictures[actor.id])
+      if (picture) actor.pattern = picture
+    }
     person("teo").pattern = normal(person("teo").pattern)
     const extensions = read("extensions", [])
     if (Array.isArray(extensions)) {
@@ -248,6 +256,8 @@ const iris = (() => {
       pendingEditor = () => edit(recipe, target, presetId)
       return
     }
+    const actor = targetActor(target)
+    if (actor !== user && !localFiote(actor)) return
     selectedTarget = target
     if (frame.hidden) focus = document.activeElement
     $("#modal").close()
@@ -255,7 +265,12 @@ const iris = (() => {
     $("#xeno").inert = true
     frame.hidden = false
     frame.focus()
-    send("edit", { recipe: normal(recipe || user.pattern || random()), author: user.name, target, presetId })
+    send("edit", {
+      recipe: normal(recipe || actor.pattern || random()),
+      author: actor.name,
+      target,
+      presetId,
+    })
   }
   function exit() {
     frame.hidden = true
@@ -263,12 +278,19 @@ const iris = (() => {
     focus?.focus({ preventScroll: true })
     queue()
   }
-  function persist() {
+  function persist(actor = user) {
+    if (actor !== user) {
+      if (!savedFiotes.includes(actor)) return false
+      const pictures = read("fiotes", {})
+      if (actor.pattern) pictures[actor.id] = actor.pattern
+      else delete pictures[actor.id]
+      return write("fiotes", pictures)
+    }
     return write("appearance", { picture: user.pattern || null, coat })
   }
   function remove(a) {
     delete a.pattern
-    if (a === user) persist()
+    if (a === user || savedFiotes.includes(a)) persist(a)
   }
   function setPhoto(blob) {
     if (user.photo?.startsWith("blob:")) URL.revokeObjectURL(user.photo)
@@ -291,38 +313,44 @@ const iris = (() => {
       ],
       mode,
     )
-  function choosePattern(recipe, destination) {
+  function choosePattern(recipe) {
+    const actor = targetActor(selectedTarget)
+    if (actor !== user && !localFiote(actor)) return
+    const fiote = actor !== user
     sample = normal(recipe)
     modal(
-      "Apply pattern",
+      fiote ? `Apply to ${actor.name}’s profile picture` : "Apply pattern",
       card("review", sample) +
-        pick(
-          "where",
-          "Use on",
-          [
-            ["profile", "Profile picture"],
-            ["lynx", "Lynx body"],
-            ["both", "Profile picture and lynx"],
-          ],
-          destination,
-        ) +
+        (fiote
+          ? ""
+          : pick(
+              "where",
+              "Use on",
+              [
+                ["profile", "Profile picture"],
+                ["lynx", "Lynx body"],
+                ["both", "Profile picture and lynx"],
+              ],
+              selectedTarget,
+            )) +
         playback(sample.mode) +
-        `<small>Live patterns move one point per second. Every three seconds, unlocked weights can start a new move. Eyes keep their original material.${animate ? "" : " Playback is off on this device."}</small>`,
+        `<small>Live patterns move one point per second. Every three seconds, unlocked weights can start a new move.${fiote ? "" : " Eyes keep their original material."}${animate ? "" : " Playback is off on this device."}</small>`,
       "Apply",
       (d) => {
         const result = { ...sample, mode: d.playback, tickMs: 1000, drawMs: 3000 }
-        if (d.where !== "profile") coat = result
-        if (d.where !== "lynx") {
-          if (user.photo?.startsWith("blob:")) URL.revokeObjectURL(user.photo)
-          user.photo = ""
-          user.pattern = result
+        const where = fiote ? "profile" : d.where
+        if (where !== "profile") coat = result
+        if (where !== "lynx") {
+          if (actor.photo?.startsWith("blob:")) URL.revokeObjectURL(actor.photo)
+          actor.photo = ""
+          actor.pattern = result
         }
-        const ok = persist()
+        const ok = persist(actor)
         send("close")
         exit()
         render()
         toast(ok ? "Pattern applied" : "Pattern applied for this session")
-        if (d.where === "lynx") showLynx()
+        if (where === "lynx") showLynx()
       },
     )
   }
@@ -437,19 +465,21 @@ const iris = (() => {
     world.applyTexture = xenoLynx.scene(world)
   }
   function pictureButton(a, size) {
-    if (a !== user && !a.pattern) return avatar(a, size)
-    const label = a === user ? "Change profile picture" : "View pattern"
+    const editable = a === user || localFiote(a)
+    if (!editable && !a.pattern) return avatar(a, size)
+    const label = editable ? "Change profile picture" : "View pattern"
     return `<button type="button" class="irisPicture" ${action("photoMenu", a.id)} aria-haspopup="true" aria-label="${label}" title="${label}">
-      ${avatar(a, size)}${size > 40 ? `<span>${icon(a === user ? "camera" : "pattern", 16)}</span>` : ""}</button>`
+      ${avatar(a, size)}${size > 40 ? `<span>${icon(editable ? "camera" : "pattern", 16)}</span>` : ""}</button>`
   }
   function menu(id, from) {
     const a = person(id)
     const self = a === user
+    const editable = self || localFiote(a)
     const links = [
       self && choice("Camera", "patternCamera", "", "camera"),
       self && choice("Choose file…", "patternFile", "", "folder"),
-      self && choice("Iridescence Generator", "patternEdit", "profile", "pattern"),
-      self && a.pattern && "<hr>",
+      editable && choice("Iridescence Generator", "patternEdit", self ? "profile" : id, "pattern"),
+      editable && a.pattern && "<hr>",
       a.pattern &&
         choice(
           "Copy",
@@ -463,7 +493,7 @@ const iris = (() => {
     ]
     popup(
       from,
-      (!self ? `<div class="irisView">${avatar(a, 188)}</div>` : "") + links.filter(Boolean).join(""),
+      (!editable ? `<div class="irisView">${avatar(a, 188)}</div>` : "") + links.filter(Boolean).join(""),
     )
   }
   function preferences() {
@@ -489,7 +519,7 @@ const iris = (() => {
     viewLynx: showLynx,
     patternCamera: () => xenoMedia.camera(setPhoto),
     patternFile: () => $("#profileFile").click(),
-    patternEdit: (target) => edit(target === "lynx" ? coat : user.pattern, target),
+    patternEdit: (target) => edit(target === "lynx" ? coat : null, target),
     patternSave: (key) => save(source(key)),
     patternLibrary: () => library(selectedTarget),
     loadPreset: (index) => edit(records[index].value, selectedTarget, records[index].id),
@@ -516,10 +546,10 @@ const iris = (() => {
         save(data.recipe, data.presetId)
         break
       case "apply":
-        choosePattern(data.recipe, data.destination)
+        choosePattern(data.recipe)
         break
       case "library":
-        library(data.destination)
+        library(selectedTarget)
         break
       case "close":
         exit()

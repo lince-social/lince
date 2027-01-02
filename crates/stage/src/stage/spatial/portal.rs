@@ -129,26 +129,6 @@ impl Doorway {
         Some(dist)
     }
 
-    fn bounds(self, camera: Camera, target: crate::geom::IRect) -> crate::geom::IRect {
-        let origin = V::from_array(self.entrance) - camera.pos;
-        let half = turn(self.yaw).rotate_d(V::X * (self.width * 0.5));
-        let mut result = crate::geom::IRect::new(target.x1, target.y1, target.x0, target.y0);
-        for base in [origin - half, origin + half] {
-            for corner in [base, base + V::Z * self.height] {
-                let Some([x, y, _]) = camera.project(corner.as_vec3()) else {
-                    return target;
-                };
-                let x = target.x0 as f32 + (x + 1.) * 0.5 * target.width() as f32;
-                let y = target.y0 as f32 + (y + 1.) * 0.5 * target.height() as f32;
-                result.x0 = result.x0.min((x - 1.).floor() as i32);
-                result.y0 = result.y0.min((y - 1.).floor() as i32);
-                result.x1 = result.x1.max((x + 1.).ceil() as i32);
-                result.y1 = result.y1.max((y + 1.).ceil() as i32);
-            }
-        }
-        result.intersect(&target)
-    }
-
     fn mask(self, camera: Camera) -> [[f32; 4]; 3] {
         let inv = turn(-self.yaw);
         let p = self.local(camera.pos).as_vec3();
@@ -167,6 +147,57 @@ impl Doorway {
         mask[2][3] = camera.near / (self.range + p.y.abs() as f64).max(1.) as f32;
         mask
     }
+}
+
+fn aperture_bounds(mask: [[f32; 4]; 3], target: crate::geom::IRect) -> crate::geom::IRect {
+    use crate::geom::IRect;
+
+    let empty = IRect::new(target.x0, target.y0, target.x0, target.y0);
+    if target.is_empty() || !mask.iter().flatten().all(|v| v.is_finite()) {
+        return empty;
+    }
+    let mut points = [[0.; 2]; 8];
+    points[..4].copy_from_slice(&[[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]]);
+    let mut count = 4;
+    for axis in &mask[..2] {
+        for sign in [-1., 1.] {
+            let plane = |i: usize| f64::from(mask[2][i]) + sign * f64::from(axis[i]);
+            let (a, b, c) = (plane(0), plane(1), plane(2));
+            let distance = |[x, y]: [f64; 2]| a * x + b * y + c;
+            let input = points;
+            let mut prev = input[count - 1];
+            let mut d0 = distance(prev);
+            let mut n = 0;
+            for &p in &input[..count] {
+                let d1 = distance(p);
+                if (d0 < 0.) != (d1 < 0.) {
+                    let t = d0 / (d0 - d1);
+                    points[n] = std::array::from_fn(|i| prev[i] + (p[i] - prev[i]) * t);
+                    n += 1;
+                }
+                if d1 >= 0. {
+                    points[n] = p;
+                    n += 1;
+                }
+                prev = p;
+                d0 = d1;
+            }
+            if n == 0 {
+                return empty;
+            }
+            count = n;
+        }
+    }
+    let mut bounds = IRect::new(target.x1, target.y1, target.x0, target.y0);
+    for &[x, y] in &points[..count] {
+        let x = f64::from(target.x0) + (x + 1.) * 0.5 * f64::from(target.width());
+        let y = f64::from(target.y0) + (y + 1.) * 0.5 * f64::from(target.height());
+        bounds.x0 = bounds.x0.min((x - 1.).floor() as i32);
+        bounds.y0 = bounds.y0.min((y - 1.).floor() as i32);
+        bounds.x1 = bounds.x1.max((x + 1.).ceil() as i32);
+        bounds.y1 = bounds.y1.max((y + 1.).ceil() as i32);
+    }
+    bounds.intersect(&target)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -267,13 +298,14 @@ impl<H: Host> Stage<H> {
                 })
                 .filter_map(|d| {
                     let distance = d.visible(source)?;
-                    let bounds = d.bounds(source, target);
+                    let mask = d.mask(source);
+                    let bounds = aperture_bounds(mask, target);
                     let bounds = previous.map_or(bounds, |p| bounds.intersect(&p.bounds));
-                    (!bounds.is_empty()).then_some((distance, d, bounds))
+                    (!bounds.is_empty()).then_some((distance, d, mask, bounds))
                 })
                 .collect();
             candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for (_, door, bounds) in candidates.into_iter().take(1 + limit - queue.len()) {
+            for (_, door, mask, bounds) in candidates.into_iter().take(1 + limit - queue.len()) {
                 let Some(world) = self.records_world(door.to) else {
                     continue;
                 };
@@ -317,7 +349,7 @@ impl<H: Host> Stage<H> {
                     parent,
                     door,
                     level: previous.map_or(1, |p| p.level + 1),
-                    mask: door.mask(source),
+                    mask,
                     bounds,
                 });
                 queue.push(view);
@@ -335,7 +367,7 @@ impl<H: Host> Stage<H> {
         let camera = through.door.mapped(parent.camera);
         through.mask = through.door.mask(parent.camera);
         let target = self.shell.views[through.parent as usize].target;
-        through.bounds = through.door.bounds(parent.camera, target);
+        through.bounds = aperture_bounds(through.mask, target);
         if let Some(up) = parent.through {
             through.bounds = through.bounds.intersect(&up.bounds);
         }
@@ -742,6 +774,59 @@ mod tests {
         assert!(d.visible(c).is_some());
         c.orient = turn(std::f32::consts::PI) * c.orient;
         assert!(d.visible(c).is_none());
+    }
+
+    #[test]
+    fn the_opening_is_clipped_when_two_corners_are_behind_the_eye() {
+        use crate::geom::IRect;
+        let target = IRect::new(32, 18, 1632, 1018);
+        let d = doorway();
+        let camera = |x| {
+            Camera::from_yaw_pitch(
+                V::new(x, 25., 150.),
+                std::f32::consts::FRAC_PI_2,
+                0.,
+                1.,
+                0.1,
+                1.6,
+            )
+        };
+        let bounds = aperture_bounds(d.mask(camera(50.)), target);
+        assert_eq!((bounds.x0, bounds.y0, bounds.y1), (32, 18, 1018));
+        assert!((374..=377).contains(&bounds.x1), "{bounds:?}");
+        assert!(aperture_bounds(d.mask(camera(90.)), target).is_empty());
+        let head_on = Camera::from_yaw_pitch(V::new(0., 1., 150.), 0., 0., 1., 0.1, 1.6);
+        assert_eq!(aperture_bounds(d.mask(head_on), target), target);
+    }
+
+    #[test]
+    fn the_crop_contains_every_visible_door_pixel_during_traversal() {
+        use crate::geom::IRect;
+        let d = doorway();
+        let target = IRect::from_size(320, 200);
+        for step in -12..=12 {
+            let camera = Camera::from_yaw_pitch(
+                V::new(f64::from(step) * 10., 33., 168.),
+                step as f32 * 0.12,
+                0.34,
+                1.,
+                0.1,
+                1.6,
+            );
+            let mask = d.mask(camera);
+            let bounds = aperture_bounds(mask, target);
+            for y in (0..200).step_by(3) {
+                for x in (0..320).step_by(3) {
+                    let u = (x as f32 + 0.5) / 160. - 1.;
+                    let v = (y as f32 + 0.5) / 100. - 1.;
+                    let [a, b, t] = mask.map(|r| r[0] * u + r[1] * v + r[2]);
+                    if a.abs().max(b.abs()) < t {
+                        assert!((bounds.x0..bounds.x1).contains(&x));
+                        assert!((bounds.y0..bounds.y1).contains(&y));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

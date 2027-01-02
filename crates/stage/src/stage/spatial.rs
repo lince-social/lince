@@ -2053,26 +2053,32 @@ impl<H: Host> Stage<H> {
         }
         let (cam_now, world_now) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         self.records_frame(world_now, &cam_now, now);
-        if let Some(through) = self.spatial.views[k].through {
+        let coverage = if let Some(through) = self.spatial.views[k].through {
             self.aim_doorway(k, through, now);
-        } else if self.spatial.views[k].path.is_none() {
-            self.camera_frame(
-                k,
-                vi,
-                t_present,
-                now,
-                px_per_logical,
-                [target.width() as f32, target.height() as f32],
-            );
-        }
-        if self.spatial.views[k].through.is_none() {
+            let bounds = self.spatial.views[k].through?.bounds;
+            if bounds.is_empty() {
+                return None;
+            }
+            bounds
+        } else {
+            if self.spatial.views[k].path.is_none() {
+                self.camera_frame(
+                    k,
+                    vi,
+                    t_present,
+                    now,
+                    px_per_logical,
+                    [target.width() as f32, target.height() as f32],
+                );
+            }
             if cam_now.pos != self.spatial.views[k].camera.pos
                 && self.output_mode(o) == crate::input::gesture::Mode::Normal
             {
                 self.return_door(vi, Some(cam_now.pos));
             }
             self.report_surface(vi, k, workspace);
-        }
+            target
+        };
         self.ensure_world_gpu(k, target);
         let submitted = self.serial;
         self.splats_settle(k, submitted);
@@ -2082,7 +2088,7 @@ impl<H: Host> Stage<H> {
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         let stationary_floor = resting && self.spatial.scale.floors.contains_key(&world_i);
         let fixed = fixed_world_tier().or(self.spatial.fixed_tier);
-        let view_px = target.width() as f64 * target.height() as f64;
+        let view_px = coverage.area() as f64;
         let Spatial {
             worlds,
             views,
@@ -2118,7 +2124,7 @@ impl<H: Host> Stage<H> {
             *t += i;
         }
         let covered = culled.covered_px + inst_culled.covered_px;
-        let overdraw = (covered / view_px.max(1.0)).clamp(1.0, 4.0);
+        let overdraw = (covered / target.area().max(1) as f64).clamp(1.0, 4.0);
         let serials = scene.world.serials;
         let uploads = scene.uploads;
         let mut load: SplatLoad = [(0.0, 0.0); 5];
@@ -2219,16 +2225,11 @@ impl<H: Host> Stage<H> {
                 .governor
                 .choose(&triangles, view_px, overdraw, &load, &extra, true);
             match sv.layer_shows {
-                None if stationary_floor
-                    && sv.through.is_none()
-                    && sv.clouds.is_empty()
-                    && stale.is_empty() =>
-                {
+                None if stationary_floor && sv.clouds.is_empty() && stale.is_empty() => {
                     refined.min(1)
                 }
                 Some((c, t, s, u))
-                    if sv.through.is_none()
-                        && sv.clouds.is_empty()
+                    if sv.clouds.is_empty()
                         && stale.is_empty()
                         && same_camera(&c, &cam)
                         && s == serials
@@ -2252,19 +2253,6 @@ impl<H: Host> Stage<H> {
             )
         };
         sv.governor.previous_tier = tier;
-        let tier = if let Some(p) = sv.through {
-            let distance = (cam.pos - lince_world::math::DVec3::from_array(p.door.exit)).length();
-            let span = p.door.height * f64::from(cam.focal()) / distance.max(1.);
-            tier.max(if p.level > 1 || span < 0.5 {
-                4
-            } else if span < 1.2 {
-                3
-            } else {
-                0
-            })
-        } else {
-            tier
-        };
         sv.tier = tier;
         sv.predicted = sv
             .governor

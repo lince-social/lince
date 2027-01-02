@@ -371,7 +371,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
             );
             w.fill(item, Some(CoverRect::Output));
             let scope = w.kept_scope(item);
-            w.within(scope, |w| controls::observe(w, &host));
+            w.within(scope, |w| controls::attach_surface_views(w, &host));
             host
         });
         mounted.push(surface);

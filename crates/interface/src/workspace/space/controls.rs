@@ -784,7 +784,7 @@ pub(super) struct Panel {
     stamp: u64,
 }
 
-pub(super) fn observe(w: &mut World, h: &Rc<Surface>) {
+pub(super) fn attach_surface_views(w: &mut World, h: &Rc<Surface>) {
     let c = h.clone();
     w.on_shell(Rc::new(move |w, event| match *event {
         ShellEvent::DoorReturn {

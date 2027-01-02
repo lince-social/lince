@@ -23,6 +23,23 @@ mod workspace_2d;
 #[cfg(target_os = "linux")]
 mod workspace_3d;
 
+fn grid_projection(
+    camera: lince_world::camera::Camera,
+    ground: f64,
+    size: [f32; 2],
+    cols: u16,
+    rows: u16,
+) -> (f32, f32) {
+    let width = f32::from(cols) * size[0];
+    let height = f32::from(rows) * size[1];
+    let distance = 0.62 * camera.focal() * height.max(width / camera.aspect);
+    let reach = 0.54 * (width * camera.right().z.abs() + height * camera.down().z.abs())
+        - distance * camera.forward().z;
+    let clearance = (camera.pos.z - ground).max(0.) as f32;
+    let scale = (0.85 * clearance / reach.max(1.)).clamp(0.05, 1.);
+    (scale, distance * scale)
+}
+
 fn starter_labels(
     w: &mut World,
     store: &lince_components::composition::CompositionStore,
@@ -2035,19 +2052,18 @@ impl Run<'_> {
         let (reply, rx) = mpsc::channel();
         self.send(StageCtl::World(WorldCtl::ProbePlacement { view: 0, reply }));
         let frame = rx.recv_timeout(self.timeout).map_err(|e| e.to_string())?;
-        let scale = frame.map_or(1., |(cam, ground)| {
-            let clearance = (cam.pos.z - ground).max(0.) as f32;
-            (1.6 * clearance / (88. * f32::from(rows))).clamp(0.05, 1.)
+        let natural = if frame.is_some() {
+            entry
+                .size
+                .map(|s| s * 88. / entry.size[1].max(entry.size[0]).max(1.))
+        } else {
+            entry.size
+        };
+        let (scale, distance) = frame.map_or((1., 0.), |(cam, ground)| {
+            grid_projection(cam, ground, natural, cols, rows)
         });
         find::ask(self.poster()?, move |w| {
             let mut items = Vec::with_capacity(count);
-            let natural = if frame.is_some() {
-                entry
-                    .size
-                    .map(|s| s * 88. / entry.size[1].max(entry.size[0]).max(1.))
-            } else {
-                entry.size
-            };
             let size = natural.map(|s| s * scale);
             for row in 0..rows {
                 for col in 0..cols {
@@ -2058,9 +2074,6 @@ impl Run<'_> {
                     let x = offset(col, cols, size[0]);
                     let y = offset(row, rows, size[1]);
                     item.placement.pos.offset = if let Some((cam, ground)) = frame {
-                        let height = f32::from(rows) * size[1];
-                        let width = f32::from(cols) * size[0];
-                        let distance = 0.62 * cam.focal() * height.max(width / cam.aspect);
                         let mut delta = cam.forward().as_dvec3() * f64::from(distance)
                             + cam.right().as_dvec3() * x
                             + cam.down().as_dvec3() * y;
@@ -2828,6 +2841,27 @@ fn home_typed(text: &str) -> std::borrow::Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pitched_clock_grids_clear_the_ground_at_the_same_apparent_size() {
+        use lince_world::{camera::Camera, math::DVec3};
+        for angle in [-45_f32, -8., 0., 10.] {
+            let camera = Camera::from_yaw_pitch(
+                DVec3::new(0., 0., 368.),
+                0.6,
+                angle.to_radians(),
+                1.,
+                0.1,
+                1.6,
+            );
+            let (scale, distance) = grid_projection(camera, 200., [88.; 2], 20, 15);
+            let center = 168. + distance * camera.forward().z;
+            let bottom = center - (7. * 1.08 + 0.5) * 88. * scale * camera.down().z.abs();
+            assert!(bottom >= 25.);
+            let diameter = camera.focal_px(1200.) * 88. * scale / distance;
+            assert!((diameter - 1200. / (1.24 * 15.)).abs() < 0.001);
+        }
+    }
 
     #[test]
     fn a_rejected_composition_and_another_items_label_cannot_pass_the_store_check() {

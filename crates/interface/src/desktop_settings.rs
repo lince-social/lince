@@ -118,6 +118,7 @@ impl<H: Host> StageSide for Stage<H> {
     fn graphics(&mut self, apply: Option<Graphics>) -> Vec<lince_stage::stage::spatial::ViewQuality> {
         if let Some(graphics) = apply {
             self.set_world_tier(graphics.tier());
+            self.set_world_cadence(graphics.divisor());
         }
         self.world_quality()
     }

@@ -669,6 +669,10 @@ impl FrameClock {
     }
 
     pub fn on_flip(&mut self, ts: Ns, ctx: &ArmCtx) -> TimerAction {
+        self.on_flip_spaced(ts, ctx, 1)
+    }
+
+    pub(crate) fn on_flip_spaced(&mut self, ts: Ns, ctx: &ArmCtx, divisor: u8) -> TimerAction {
         if self.present_latency_ns > 0 {
             self.parent_callback(ts);
             self.parent_advance
@@ -679,6 +683,10 @@ impl FrameClock {
         self.phase_known = true;
         self.state = ClockState::Idle;
         if self.needs_frame {
+            if divisor > 1 && !self.unpaced && ctx.class == FrameClass::Spatial {
+                let skip = u64::from(divisor.min(3) - 1);
+                return self.arm(ctx, ts + self.period_ns * skip + 1);
+            }
             let next = ts + self.period_ns;
             if !self.unpaced
                 && Self::late_flip_rule()
@@ -1799,6 +1807,32 @@ mod tests {
         assert_eq!(c.pick(&input, t + 1).1, t + 2 * P);
         q.completed(t - 3 * MS, duration);
         assert_eq!(q.free_at, t + MS);
+    }
+
+    #[test]
+    fn spatial_cadence_aligns_to_refresh_without_generating_idle_frames() {
+        for class in [FrameClass::FullFlat, FrameClass::Spatial] {
+            for divisor in [1u8, 2, 3] {
+                let mut c = clock(400, 3_000);
+                let t = c.last_vblank + P;
+                let input = ctx(t, class);
+                assert_eq!(c.on_flip_spaced(t, &input, divisor), TimerAction::Clear);
+                assert_eq!(c.target(), None);
+                c.needs_frame = true;
+                let cycles = if class == FrameClass::Spatial {
+                    u64::from(divisor)
+                } else {
+                    1
+                };
+                let wanted = t + cycles * P;
+                assert_eq!(
+                    c.on_flip_spaced(t, &input, divisor),
+                    TimerAction::Set(wanted - c.lead_for(&input))
+                );
+                assert_eq!(c.target(), Some(wanted));
+                assert_eq!(c.period_ns, P);
+            }
+        }
     }
 
     #[test]

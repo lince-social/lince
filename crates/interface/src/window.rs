@@ -235,6 +235,7 @@ type RelationArea = ([f64; 2], [f32; 2], u32, Pid, lince_scene::PlacementFlags);
 
 struct StageSetup {
     world_tier: Option<usize>,
+    world_cadence: u8,
     #[cfg(feature = "measure")]
     presses: PressTraces,
     centre: [f64; 2],
@@ -351,6 +352,7 @@ fn run_stage<H: lince_stage::host::Host>(
     String,
 > {
     stage.set_world_tier(s.world_tier);
+    stage.set_world_cadence(s.world_cadence);
     let ws = start_canvas(&mut stage, s.centre, s.zoom);
     let mut placed: HashMap<Pid, u32> = HashMap::new();
     let area = s
@@ -986,6 +988,7 @@ fn run_window(
     let graphics = desktop_settings.graphics;
     let setup = StageSetup {
         world_tier: graphics.tier(),
+        world_cadence: graphics.divisor(),
         #[cfg(feature = "measure")]
         presses: presses.clone(),
         centre,

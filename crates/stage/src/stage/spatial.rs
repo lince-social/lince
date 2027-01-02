@@ -902,6 +902,7 @@ fn splat_log() -> bool {
 #[derive(Default)]
 pub(crate) struct Spatial {
     fixed_tier: Option<usize>,
+    pub(super) refresh_divisor: u8,
     portals: portal::Portals,
     pub(crate) scale: scale::Layers,
     pub(crate) worlds: Vec<WorldScene>,
@@ -1924,6 +1925,10 @@ impl<H: Host> Stage<H> {
             self.outputs[o].dirty = true;
         }
         true
+    }
+
+    pub fn set_world_cadence(&mut self, divisor: u8) {
+        self.spatial.refresh_divisor = divisor.clamp(1, 3);
     }
 
     pub fn set_world_tier(&mut self, tier: Option<usize>) {

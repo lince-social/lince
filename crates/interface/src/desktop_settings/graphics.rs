@@ -36,13 +36,31 @@ enum Samples {
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+enum Cadence {
+    #[default]
+    Display,
+    Half,
+    Third,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Graphics {
     resolution: Resolution,
     samples: Samples,
+    cadence: Cadence,
 }
 
 impl Graphics {
+    pub(crate) fn divisor(self) -> u8 {
+        match self.cadence {
+            Cadence::Display => 1,
+            Cadence::Half => 2,
+            Cadence::Third => 3,
+        }
+    }
+
     pub(crate) fn tier(self) -> Option<usize> {
         match self.resolution {
             Resolution::Adaptive => None,
@@ -71,6 +89,7 @@ const PRESETS: &[(&str, Graphics)] = &[
         Graphics {
             resolution: Resolution::Percent70,
             samples: Samples::Off,
+            cadence: Cadence::Half,
         },
     ),
     (
@@ -78,6 +97,7 @@ const PRESETS: &[(&str, Graphics)] = &[
         Graphics {
             resolution: Resolution::Adaptive,
             samples: Samples::Auto,
+            cadence: Cadence::Display,
         },
     ),
     (
@@ -85,6 +105,7 @@ const PRESETS: &[(&str, Graphics)] = &[
         Graphics {
             resolution: Resolution::Native,
             samples: Samples::Four,
+            cadence: Cadence::Display,
         },
     ),
     (
@@ -92,6 +113,7 @@ const PRESETS: &[(&str, Graphics)] = &[
         Graphics {
             resolution: Resolution::Native,
             samples: Samples::Eight,
+            cadence: Cadence::Display,
         },
     ),
 ];
@@ -111,6 +133,12 @@ const SAMPLES: &[(&str, Samples)] = &[
     ("2× MSAA", Samples::Two),
     ("4× MSAA", Samples::Four),
     ("8× MSAA", Samples::Eight),
+];
+
+const RATES: &[(&str, Cadence)] = &[
+    ("Display rate", Cadence::Display),
+    ("Half rate", Cadence::Half),
+    ("One third", Cadence::Third),
 ];
 
 fn choose<T: Copy + Eq + 'static>(
@@ -219,6 +247,20 @@ impl Controls {
                 SAMPLES,
                 |g| g.samples,
                 |g, value| g.samples = value,
+            );
+            choose(
+                w,
+                body,
+                self.draft,
+                "Continuous 3D motion",
+                RATES,
+                |g| g.cadence,
+                |g, value| g.cadence = value,
+            );
+            ui::note(
+                w,
+                body,
+                "At 60 Hz these rates target 60, 30 or 20 FPS. Other apps and captures can request extra frames.",
             );
             ui::note(
                 w,
@@ -344,6 +386,16 @@ mod tests {
 
     #[test]
     fn settings_cover_the_renderer_choices_and_report_fallbacks() {
+        for (i, &(_, cadence)) in RATES.iter().enumerate() {
+            assert_eq!(
+                Graphics {
+                    cadence,
+                    ..Graphics::default()
+                }
+                .divisor(),
+                i as u8 + 1
+            );
+        }
         for (i, &(_, resolution)) in RESOLUTIONS.iter().enumerate() {
             let g = Graphics {
                 resolution,

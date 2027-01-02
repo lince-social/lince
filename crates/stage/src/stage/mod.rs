@@ -1811,7 +1811,13 @@ impl<H: Host> Stage<H> {
         }
         out.clock.needs_frame =
             out.clock.needs_frame || continuous || callbacks || !out.damage.current.is_empty();
-        let mut action = out.clock.on_flip(ts, &ctx);
+        let mut action =
+            if continuous && !callbacks && !discarded && self.spatial.refresh_divisor > 1 {
+                out.clock
+                    .on_flip_spaced(ts, &ctx, self.spatial.refresh_divisor)
+            } else {
+                out.clock.on_flip(ts, &ctx)
+            };
         if !presentable {
             action = out.clock.compose_idle();
         } else if !discarded {

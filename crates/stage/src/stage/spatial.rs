@@ -85,6 +85,7 @@ struct PendingCost {
     predicted: f64,
     correction: f64,
     work: f64,
+    overrun_floor: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -211,13 +212,14 @@ impl SpatialGovernor {
             predicted,
             correction: self.clock_factor() / self.clock_ratio,
             work: predicted / self.scaled(1.),
+            overrun_floor: 0,
         });
         if self.pending.len() > 16 {
             self.pending.remove(0);
         }
     }
 
-    pub fn overrun_steps(&self, now: Ns, completed: u64) -> usize {
+    pub fn overrun_steps(&mut self, now: Ns, completed: u64) -> usize {
         let Some((serial, predicted, t)) = self.last else {
             return 0;
         };
@@ -226,13 +228,13 @@ impl SpatialGovernor {
         }
         let elapsed = now.saturating_sub(t) as f64;
         let limit = self.target_ns.max(predicted);
-        if elapsed > 1.3 * limit {
-            2
-        } else if elapsed > limit {
-            1
-        } else {
-            0
+        if elapsed <= limit {
+            return 0;
         }
+        if let Some(cost) = self.pending.last_mut().filter(|cost| cost.serial == serial) {
+            cost.overrun_floor = (self.floor + 1).min(4);
+        }
+        1 + usize::from(elapsed > 1.3 * limit)
     }
 
     pub fn observe(&mut self, serial: u64, measured_ns: f64) {
@@ -268,6 +270,9 @@ impl SpatialGovernor {
         let before = self.floor;
         if total_ns > 1.3 * self.target_ns {
             self.floor = (self.floor + 2).min(4);
+            self.pressure = 0;
+        } else if cost.overrun_floor > 0 {
+            self.floor = self.floor.max(cost.overrun_floor);
             self.pressure = 0;
         } else if total_ns > self.target_ns {
             self.pressure = self.pressure.max(0) + 1;
@@ -2213,14 +2218,15 @@ impl<H: Host> Stage<H> {
                 _ => refined,
             }
         } else {
-            let g = &sv.governor;
+            let g = &mut sv.governor;
             let prev = g.previous_tier;
             let work = g.predict(prev, &triangles, view_px, overdraw, &load) / g.scaled(1.)
                 + with_maps[prev];
+            let overrun = g.overrun_steps(now, self.last_completed);
             g.moving_tier(
                 g.choose(&triangles, view_px, overdraw, &load, &extra, false),
                 work,
-                g.overrun_steps(now, self.last_completed),
+                overrun,
             )
         };
         sv.governor.previous_tier = tier;
@@ -3598,6 +3604,33 @@ mod tests {
         assert_eq!(g.overrun_steps(t + 13_000_000, 6), 1);
         assert_eq!(g.overrun_steps(t + 17_000_000, 6), 2);
         assert_eq!(g.overrun_steps(t + 30_000_000, 7), 0);
+    }
+
+    #[test]
+    fn a_late_fence_holds_the_first_quality_step_even_when_gpu_commands_were_short() {
+        let mut g = SpatialGovernor::new(16_666_667);
+        g.submitted(1, 10e6);
+        let t = g.last.unwrap().2;
+        assert_eq!(g.overrun_steps(t + 15_000_000, 0), 1);
+        assert_eq!(g.overrun_steps(t + 16_000_000, 0), 1);
+        g.observe(1, 10e6);
+        assert_eq!(g.floor, 1);
+        assert!((g.kappa - 1.).abs() < 1e-9);
+        for serial in 2..=13 {
+            g.submitted(serial, 9e6);
+            g.observe(serial, 9e6);
+            assert_eq!(g.floor, u8::from(serial < 13));
+        }
+        g.submitted(14, 9e6);
+        let t = g.last.unwrap().2;
+        assert_eq!(g.overrun_steps(t + 17_000_000, 13), 2);
+        g.observe(14, 18e6);
+        assert_eq!(g.floor, 2);
+        g.submitted(15, 10e6);
+        let t = g.last.unwrap().2;
+        assert_eq!(g.overrun_steps(t + 17_000_000, 15), 0);
+        g.observe(15, 10e6);
+        assert_eq!(g.floor, 2);
     }
 
     #[test]

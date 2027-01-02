@@ -615,7 +615,7 @@ pub struct Stage<H: Host> {
     pub(crate) snap_fresh: [bool; MAX_OUTPUTS],
     pub(crate) gliding: Vec<Row>,
     pub(crate) next_glide_scan: Ns,
-    pub(crate) row_demand: Vec<u8>,
+    pub(crate) row_demand: Vec<(Lod, f32)>,
 
     input_seq: InputSeq,
     button_reply: ButtonReply,

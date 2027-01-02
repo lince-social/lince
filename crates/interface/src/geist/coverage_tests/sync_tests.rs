@@ -30,6 +30,7 @@ fn mounted(page:Page,dir:&std::path::Path)->(StageDouble,Rc<ui::Panel>) {
     }
     let scope=d.w().kept_scope(ITEM);
     let panel=d.w().within(scope,|w|ui::Panel::new(w,ITEM,page));
+    panel.show_preparation.set(true);
     d.w().add_item(ITEM,"Sharing",panel.builder(page==Page::Directory));
     d.place(ITEM,[0.,0.],[1100.,1340.],Lod::Live);
     d.attach();

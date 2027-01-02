@@ -22,9 +22,10 @@ use crate::scene::types::{
     BLOCK_PRIMS, DrawCmd, RootGpu, StyleId, ViewGpu, root_flags, view_flags,
 };
 use crate::shell::placements::{Authority, ContentRef, Placements, Pose, Row, pl_flags};
-use crate::shell::view::{FlatCamera, Lod, View, thresholds};
+#[cfg(test)]
+use crate::shell::view::Lod;
+use crate::shell::view::{FlatCamera, View, thresholds};
 use crate::shell::{DynState, Shell, Stream};
-use crate::stage::proto::UiEvent;
 use crate::stage::{GlidePolicy, set_timer};
 use crate::text::exact::{TextTables, UPLOAD_BUDGET_BYTES};
 #[cfg(target_os = "linux")]
@@ -824,47 +825,7 @@ impl<H: Host> Stage<H> {
                 self.note_window_visibility(vi, &visible);
                 self.shell.views[vi as usize].visible = visible;
             }
-            if !self.demand_scratch.is_empty() {
-                for d in &self.demand_scratch {
-                    let ContentRef::Native(item) = self.shell.placements.content[d.row as usize]
-                    else {
-                        continue;
-                    };
-                    let ws = &self.shell.workspaces
-                        [self.shell.placements.workspace[d.row as usize] as usize];
-                    let level = ws
-                        .shown_by
-                        .iter()
-                        .map(|&v| self.shell.views[v as usize].demand_of(d.row))
-                        .max()
-                        .unwrap_or(d.level);
-                    let slot = d.row as usize;
-                    if self.row_demand.len() <= slot {
-                        self.row_demand.resize(slot + 1, 0);
-                    }
-                    if self.row_demand[slot] != level as u8 || d.rescale {
-                        let (was, now) = (
-                            self.row_demand[slot] >= Lod::Summary as u8,
-                            level >= Lod::Summary,
-                        );
-                        if was != now {
-                            if now {
-                                self.status.demanded.fetch_add(1, Ordering::Relaxed);
-                            } else {
-                                self.status.demanded.fetch_sub(1, Ordering::Relaxed);
-                            }
-                        }
-                        self.row_demand[slot] = level as u8;
-                        self.links.ui_tx.send(UiEvent::Demand {
-                            item,
-                            level,
-                            scale: d.scale,
-                            moving: d.moving,
-                        });
-                        self.counters.demand_events += 1;
-                    }
-                }
-            }
+            self.apply_demand_changes();
             let view = &self.shell.views[vi as usize];
             let bg = &self.shell.workspaces[view.workspace as usize].background;
             let ppu = view.px_per_unit();

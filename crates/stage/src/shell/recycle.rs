@@ -78,10 +78,10 @@ impl<H: Host> Stage<H> {
                 v.forget_row(row);
             }
             if let Some(d) = self.row_demand.get_mut(i) {
-                if *d >= Lod::Summary as u8 {
+                if d.0 >= Lod::Summary {
                     self.status.demanded.fetch_sub(1, Ordering::Relaxed);
                 }
-                *d = 0;
+                *d = (Lod::Hidden, 0.);
             }
             self.drop_window_pin(item);
             self.forget_pid(row);

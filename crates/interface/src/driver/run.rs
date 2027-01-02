@@ -2037,10 +2037,12 @@ impl Run<'_> {
         let frame = rx.recv_timeout(self.timeout).map_err(|e| e.to_string())?;
         find::ask(self.poster()?, move |w| {
             let mut items = Vec::with_capacity(count);
-            let size = if frame.is_some() {
+            let size = if let Some((cam, ground)) = frame {
+                let clearance = (cam.pos.z - ground).max(0.) as f32;
+                let side = (1.6 * clearance / f32::from(rows)).clamp(16., 88.);
                 entry
                     .size
-                    .map(|s| s * 88.0 / entry.size[1].max(entry.size[0]).max(1.))
+                    .map(|s| s * side / entry.size[1].max(entry.size[0]).max(1.))
             } else {
                 entry.size
             };

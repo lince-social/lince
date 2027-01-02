@@ -938,7 +938,6 @@ pub(crate) struct Spatial {
     pub(crate) worlds: Vec<WorldScene>,
     pub(crate) views: Vec<SpatialView>,
     area_jumps: Vec<camera::AreaJump>,
-    pub(crate) row_scale: Vec<i8>,
     worker: Option<SplatWorker>,
     pub(crate) flat: Vec<flat::FlatLayer>,
     retired: Vec<(u64, Box<dyn std::any::Any>)>,
@@ -2729,72 +2728,19 @@ impl<H: Host> Stage<H> {
             ));
         }
         vis.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        if !self.spatial.moving(vi, crate::time::now_ns()) {
-            for &(_, _, v, q) in &vis {
-                let slot = v.row as usize;
-                if self.spatial.row_scale.len() <= slot {
-                    self.spatial.row_scale.resize(slot + 1, 0);
-                }
-                if self.spatial.row_scale[slot] != q
-                    && v.lod >= Lod::Summary
-                    && let ContentRef::Native(item) = self.shell.placements.content[slot]
-                {
-                    self.spatial.row_scale[slot] = q;
-                    if self.row_demand.len() <= slot {
-                        self.row_demand.resize(slot + 1, 0);
-                    }
-                    self.row_demand[slot] = v.lod as u8;
-                    self.links.ui_tx.send(UiEvent::Demand {
-                        item,
-                        level: v.lod,
-                        scale: (f32::from(q) / 8.0).exp2(),
-                        moving: false,
-                    });
-                    self.counters.demand_events += 1;
-                }
-            }
-        }
-        let visible: Vec<VisRow> = vis.into_iter().map(|(_, _, v, _)| v).collect();
-        let view = &mut self.shell.views[vi as usize];
-        let changed = view.visible.len() != visible.len()
-            || view
-                .visible
-                .iter()
-                .zip(&visible)
-                .any(|(a, b)| a.row != b.row || a.lod != b.lod);
+        self.demand_scratch.clear();
+        let changed = self.shell.views[vi as usize].update_spatial(
+            pl.len() as usize,
+            vis.into_iter().map(|(_, _, v, q)| (v, q)),
+            self.spatial.moving(vi, crate::time::now_ns()),
+            &mut self.demand_scratch,
+        );
+        self.apply_demand_changes();
         if !changed {
             let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);
             self.note_window_facing(vi, &visible);
             self.shell.views[vi as usize].visible = visible;
-            return;
         }
-        for v in &visible {
-            let slot = v.row as usize;
-            if self.row_demand.len() <= slot {
-                self.row_demand.resize(slot + 1, 0);
-            }
-            let level = v.lod;
-            if self.row_demand[slot] != level as u8
-                && let ContentRef::Native(item) = self.shell.placements.content[slot]
-            {
-                self.row_demand[slot] = level as u8;
-                let scale = self
-                    .spatial
-                    .row_scale
-                    .get(slot)
-                    .map_or(1.0, |&q| (f32::from(q) / 8.0).exp2());
-                self.links.ui_tx.send(UiEvent::Demand {
-                    item,
-                    level,
-                    scale,
-                    moving: false,
-                });
-                self.counters.demand_events += 1;
-            }
-        }
-        let view = &mut self.shell.views[vi as usize];
-        view.visible = visible;
-        view.list_dirty = true;
     }
 
     pub(crate) fn spatial_observe(&mut self, o: usize, serial: u64, total_ns: u32) {

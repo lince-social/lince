@@ -331,8 +331,10 @@ fn project_grants_and_coding_preferences_stay_local_including_the_open_menu() {
         },
     });
     d.pump();
-    click(&mut d, "Read files");
+    click(&mut d, "Thread menu");
+    click(&mut d, "Thread details");
     for label in [
+        "Read files",
         "Choose project folder",
         "Allow commands",
         "Use Fiote folder",
@@ -400,7 +402,9 @@ fn show_account(d: &mut StageDouble, value: Value) {
 
 #[test]
 fn fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread() {
+    use lince_content::bus::Progress;
     use lince_content::lang::Language;
+    use lince_fiote_castle::session::{Status, WATCH};
     let (content, block) =
         headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
     let mut d = StageDouble::new(content, block, [480., 580.]);
@@ -420,11 +424,39 @@ fn fiote_chat_only_is_a_personal_choice_in_a_narrow_new_thread() {
     d.place(ITEM, [0., 0.], [420., 520.], Lod::Live);
     d.attach();
     d.pump();
+    let id = d
+        .w()
+        .store
+        .out
+        .iter()
+        .rev()
+        .find_map(|row| match row {
+            Bus::Run { id, spec, .. } if spec.starts_with(WATCH) => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    let status = Status {
+        visible: json!({"record":"Design","fiotes":[{"record":"Design","title":"Design"}]}),
+        tokens: BTreeMap::new(),
+    };
+    d.w().apply_envelope(&Envelope {
+        stamp: 0,
+        body: Body::Progress {
+            id,
+            progress: Progress {
+                partial: Some(Reply::new(Arc::new(status))),
+                ..Default::default()
+            },
+        },
+    });
+    d.pump();
     show_account(
         &mut d,
         json!({"id":"local","route":"model",
             "provider_label":"Local model","used_by":["Design"],"state":"ready"}),
     );
+    click(&mut d, "Fiote settings");
+    click(&mut d, "Reply options");
     for (language, label) in [
         (Language::English, "Chat only for Design"),
         (Language::PortugueseBrazil, "Só conversa para Design"),

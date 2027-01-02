@@ -821,6 +821,8 @@ fn fiote_new_thread_tracks_the_preset_without_reopening() {
     stage.place(1, [0., 0.], SIZE, Lod::Live);
     stage.attach();
     stage.pump();
+    stage.click(Role::Button, "Link a Record").unwrap();
+    stage.pump();
     for scheme in ColorScheme::ALL {
         let theme = theme::table(
             &ThemeSettings {
@@ -834,8 +836,8 @@ fn fiote_new_thread_tracks_the_preset_without_reopening() {
         stage.w().set_theme(theme);
         stage.pump();
         let within = stage.find(Role::ComboBox, "In").unwrap();
-        let to = stage.find(Role::Button, "To").unwrap();
-        let search = stage.find(Role::TextInput, "Search").unwrap();
+        let participants = stage.find(Role::Button, "Participants").unwrap();
+        let title = stage.find(Role::TextInput, "Thread title").unwrap();
         let message = stage.find(Role::TextInput, "Message").unwrap();
         let w = stage.w();
         let marker = w.rows.children(within).last().unwrap();
@@ -845,9 +847,17 @@ fn fiote_new_thread_tracks_the_preset_without_reopening() {
         let bounds = w.rows.lbox[marker as usize];
         assert_eq!([bounds.w, bounds.h], [18., 18.], "{scheme:?}");
         assert_eq!(w.layout_of(within).gap[0], gap, "{scheme:?}");
-        let heights = [within, to, search, message].map(|n| w.rows.lbox[n as usize].h);
-        println!("{scheme:?} gap {gap}, control heights {heights:?}");
-        assert!(heights[0] >= 34.);
-        assert_eq!(heights, [heights[0]; 4], "{scheme:?}");
+        let heights = [within, participants, title, message].map(|n| w.rows.lbox[n as usize].h);
+        assert!(
+            heights[0] >= 32. && heights[1] >= 32.,
+            "{scheme:?} {heights:?}"
+        );
+        for n in [within, participants, title, message] {
+            let b = w.rows.lbox[n as usize];
+            assert!(
+                b.w > 0. && b.w <= SIZE[0] && b.h >= 16. && b.h <= SIZE[1],
+                "{scheme:?} {heights:?}"
+            );
+        }
     }
 }

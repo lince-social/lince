@@ -904,44 +904,50 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn withdraw_demand(&mut self, rows: &[Row]) {
         for &row in rows {
-            let Some(&ContentRef::Native(item)) = self.shell.placements.content.get(row as usize)
-            else {
-                continue;
-            };
-            let ws = self.shell.placements.workspace[row as usize] as usize;
-            let (mut level, mut scale) = (Lod::Hidden, 0.0f32);
-            for &v in &self.shell.workspaces[ws].shown_by {
-                let view = &self.shell.views[v as usize];
-                if view.demand_of(row) > level {
-                    level = view.demand_of(row);
-                    scale = view.demand_scale_of(row);
-                }
-            }
-            let slot = row as usize;
-            if self.row_demand.len() <= slot {
-                self.row_demand.resize(slot + 1, 0);
-            }
-            if self.row_demand[slot] == level as u8 {
-                continue;
-            }
-            let (was, now) = (
-                self.row_demand[slot] >= Lod::Summary as u8,
-                level >= Lod::Summary,
-            );
-            if was && !now {
-                self.status.demanded.fetch_sub(1, Ordering::Relaxed);
-            } else if now && !was {
-                self.status.demanded.fetch_add(1, Ordering::Relaxed);
-            }
-            self.row_demand[slot] = level as u8;
-            self.send_ui(UiEvent::Demand {
-                item,
-                level,
-                scale,
-                moving: false,
-            });
-            self.counters.demand_events += 1;
+            self.refresh_demand(row, false);
         }
+    }
+
+    pub(crate) fn apply_demand_changes(&mut self) {
+        for i in 0..self.demand_scratch.len() {
+            let change = self.demand_scratch[i];
+            self.refresh_demand(change.row, change.moving);
+        }
+        self.demand_scratch.clear();
+    }
+
+    fn refresh_demand(&mut self, row: Row, moving: bool) {
+        let slot = row as usize;
+        let Some(&ContentRef::Native(item)) = self.shell.placements.content.get(slot) else {
+            return;
+        };
+        let ws = self.shell.placements.workspace[slot] as usize;
+        let views = self.shell.workspaces[ws]
+            .shown_by
+            .iter()
+            .map(|&v| &self.shell.views[v as usize]);
+        let (level, scale) = crate::shell::view::View::shared_demand(views, row);
+        if self.row_demand.len() <= slot {
+            self.row_demand.resize(slot + 1, (Lod::Hidden, 0.));
+        }
+        let previous = self.row_demand[slot];
+        if previous.0 == level && (level < Lod::Summary || previous.1 == scale) {
+            return;
+        }
+        let (was, now) = (previous.0 >= Lod::Summary, level >= Lod::Summary);
+        if was && !now {
+            self.status.demanded.fetch_sub(1, Ordering::Relaxed);
+        } else if now && !was {
+            self.status.demanded.fetch_add(1, Ordering::Relaxed);
+        }
+        self.row_demand[slot] = (level, scale);
+        self.send_ui(UiEvent::Demand {
+            item,
+            level,
+            scale,
+            moving,
+        });
+        self.counters.demand_events += 1;
     }
 
     pub(crate) fn note_unshown(&mut self, ws: u8) {

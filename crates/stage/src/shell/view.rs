@@ -379,6 +379,91 @@ impl View {
         }
     }
 
+    fn prepare_visibility(&mut self, rows: usize) {
+        let words = rows.div_ceil(64);
+        self.vis.clear();
+        self.vis.resize(words, 0);
+        if self.level.len() < rows {
+            self.level.resize(rows, Lod::Hidden as u8);
+            self.demand.resize(rows, Lod::Hidden as u8);
+            self.demand_scale.resize(rows, 0.0);
+            self.seen_pos.resize(rows, [f64::NAN; 2]);
+        }
+    }
+
+    pub(crate) fn update_spatial(
+        &mut self,
+        rows: usize,
+        faces: impl Iterator<Item = (VisRow, i8)>,
+        moving: bool,
+        changes: &mut Vec<DemandChange>,
+    ) -> bool {
+        self.prepare_visibility(rows);
+        self.scratch.clear();
+        for (face, q) in faces {
+            let i = face.row as usize;
+            self.vis[i >> 6] |= 1 << (i & 63);
+            let level = face.lod;
+            let rescale = self.demand[i] == level as u8;
+            let scale = if level < Lod::Summary {
+                0.
+            } else if rescale && moving {
+                self.demand_scale[i]
+            } else {
+                (f32::from(q) / 8.).exp2()
+            };
+            self.level[i] = level as u8;
+            if !rescale || scale != self.demand_scale[i] {
+                self.demand[i] = level as u8;
+                self.demand_scale[i] = scale;
+                changes.push(DemandChange {
+                    row: face.row,
+                    level,
+                    scale,
+                    rescale,
+                    moving: false,
+                });
+            }
+            self.scratch.push(face);
+        }
+        for face in &self.visible {
+            let i = face.row as usize;
+            if i < rows
+                && self.vis[i >> 6] & (1 << (i & 63)) == 0
+                && self.demand[i] != Lod::Hidden as u8
+            {
+                self.level[i] = Lod::Hidden as u8;
+                self.demand[i] = Lod::Hidden as u8;
+                self.demand_scale[i] = 0.;
+                changes.push(DemandChange {
+                    row: face.row,
+                    level: Lod::Hidden,
+                    scale: 0.,
+                    rescale: false,
+                    moving: false,
+                });
+            }
+        }
+        let changed = self.scratch != self.visible;
+        if changed {
+            std::mem::swap(&mut self.scratch, &mut self.visible);
+            self.list_dirty = true;
+        }
+        changed
+    }
+
+    pub(crate) fn shared_demand<'a>(views: impl Iterator<Item = &'a Self>, row: Row) -> (Lod, f32) {
+        views.fold((Lod::Hidden, 0.), |best, view| {
+            let level = view.demand_of(row);
+            let scale = view.demand_scale_of(row);
+            if level > best.0 || (level == best.0 && scale > best.1) {
+                (level, scale)
+            } else {
+                best
+            }
+        })
+    }
+
     pub fn update(
         &mut self,
         pl: &Placements,
@@ -394,15 +479,7 @@ impl View {
         self.held.clear();
         self.held_seen = Some(self.camera);
         let rows = pl.len() as usize;
-        let words = rows.div_ceil(64);
-        self.vis.clear();
-        self.vis.resize(words, 0);
-        if self.level.len() < rows {
-            self.level.resize(rows, Lod::Hidden as u8);
-            self.demand.resize(rows, Lod::Hidden as u8);
-            self.demand_scale.resize(rows, 0.0);
-            self.seen_pos.resize(rows, [f64::NAN; 2]);
-        }
+        self.prepare_visibility(rows);
         let camera_moved = self.classified.is_some_and(|(ws, target, cam)| {
             ws == self.workspace && target == self.target && cam != self.camera
         });
@@ -809,6 +886,54 @@ mod tests {
         assert!(rescaled(0.99, 1.04));
         assert!(!rescaled(1.04, 1.01) && rescaled(1.04, 0.99));
         assert!(rescaled(0.0, 0.5));
+    }
+
+    #[test]
+    fn a_portal_cannot_downgrade_its_parent_and_releases_its_own_detail_on_close() {
+        let mut main = view_over(40., 1.);
+        let mut door = view_over(40., 1.);
+        let face = |lod, q| {
+            std::iter::once((
+                VisRow {
+                    row: 65,
+                    lod,
+                    occluded: false,
+                },
+                q,
+            ))
+        };
+        let mut changes = Vec::new();
+        main.update_spatial(66, face(Lod::Live, 0), false, &mut changes);
+        door.update_spatial(66, face(Lod::Proxy, -24), false, &mut changes);
+        assert_eq!(
+            View::shared_demand([&main, &door].into_iter(), 65),
+            (Lod::Live, 1.)
+        );
+        assert_eq!(
+            View::shared_demand([&door, &main].into_iter(), 65),
+            (Lod::Live, 1.)
+        );
+        changes.clear();
+        assert!(!main.update_spatial(66, face(Lod::Live, 8), true, &mut changes));
+        assert!(changes.is_empty());
+        door.update_spatial(66, face(Lod::Live, 8), false, &mut changes);
+        assert_eq!(
+            View::shared_demand([&door, &main].into_iter(), 65),
+            (Lod::Live, 2.)
+        );
+        assert_eq!(door.reset(), vec![65]);
+        assert_eq!(
+            View::shared_demand([&door, &main].into_iter(), 65),
+            (Lod::Live, 1.)
+        );
+        changes.clear();
+        assert!(main.update_spatial(66, std::iter::empty(), false, &mut changes));
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].level, Lod::Hidden);
+        assert_eq!(
+            View::shared_demand([&main, &door].into_iter(), 65),
+            (Lod::Hidden, 0.)
+        );
     }
 
     #[test]

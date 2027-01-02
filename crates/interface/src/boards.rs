@@ -1176,8 +1176,15 @@ mod tests {
             r.settle("at start");
             let (w, h) = (f64::from(OUT[0]), f64::from(OUT[1]));
             let (panel, toasts) = (r.item(PANEL), r.item(TOASTS));
-            use lince_workspace::toolbar::{CONTROL_H, PAD, SIZE};
-            let x = f64::from(SIZE[0] - PAD - CONTROL_H * 0.5);
+            use lince_workspace::toolbar::{CONTROL_H, CONTROLS, Control, GAP, PAD};
+            let toolbar = r.item(crate::elements::kind_name(lince_workspace::Kind::Toolbar));
+            let view = CONTROLS
+                .iter()
+                .find(|(c, _)| *c == Control::View)
+                .unwrap()
+                .1;
+            let edge = r.item_box(toolbar).unwrap().1[0];
+            let x = f64::from(edge - PAD - view - GAP - CONTROL_H * 0.5);
             assert_eq!(
                 r.item_box(panel),
                 Some(([w / 2.0, h / 2.0], [OUT[0] as f32, OUT[1] as f32])),
@@ -1193,7 +1200,6 @@ mod tests {
             r.settle("a click where the hidden bell is");
             let c = f64::from(lince_workspace::toolbar::CORNER) / 2.0;
             r.pointer([c, h - c], PointerCtl::Motion);
-            let toolbar = r.item(crate::elements::kind_name(lince_workspace::Kind::Toolbar));
             crate::elements::wait_for_toolbar(&mut r.stage, toolbar);
             r.settle("the corner mark pointed at");
             r.click(button);

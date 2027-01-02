@@ -28,6 +28,7 @@ wait for button "Walk"
 hover button "Walk"
 settle 0.35
 snapshot "before"
+wait gone button "Dismiss"
 stress grid "Time Castle" 20 15
 settle 0.65
 snapshot "grid"
@@ -35,11 +36,11 @@ stress instances 3000
 settle 0.6
 snapshot "populated"
 press D
-sample 0.4
+sample 2
 release D
 snapshot "pan"
 press A
-sample 0.4
+sample 2
 release A
 settle 0.8
 snapshot "return"

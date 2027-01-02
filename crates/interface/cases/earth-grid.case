@@ -37,6 +37,7 @@ hover button "Show controls"
 wait for button "Fly"
 hover button "Fly"
 settle 0.4
+wait gone button "Dismiss"
 stress grid "Time Castle" 20 15
 settle 0.65
 snapshot "grid"
@@ -44,7 +45,7 @@ stress instances 3000
 settle 0.6
 snapshot "populated"
 press D
-sample 0.5
+sample 2
 release D
 settle 0.5
 snapshot "pan"

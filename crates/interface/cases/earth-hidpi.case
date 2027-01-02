@@ -22,10 +22,11 @@ wait for label "Spatial position" value "*Porto Alegre*Orbit*"
 wait for label "Map coverage" value "City · z15*"
 settle 2.1
 click button "Close"
-settle 0.85
-snapshot "stable"
 hover button "Show controls"
 wait for button "2D / 3D"
+wait gone label "Map coverage"
+settle 0.85
+snapshot "stable"
 click button "2D / 3D"
 wait gone button "Walk"
 wait for button "Reset zoom to 100%" value "0.41%"

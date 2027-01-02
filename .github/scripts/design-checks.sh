@@ -6,7 +6,12 @@ results=${2:-target/design}
 mkdir -p "$results"
 status=0
 if [[ ${SCALE_ONLY:-false} == true ]]; then
-  "$desktop" drive --host headless --pictures "$results/frames" --report "$results/results.json" crates/interface/cases/scale-{workspace,workspace-reopen,portal}.case crates/interface/cases/earth-{placement,taps,edit,regions,ordinary,controls,brush,orbit,portal,grid,portal-grid,hidpi}.case crates/interface/cases/{graphics,graphics-reopen}.case
+  sed -e 's/^case earth_hidpi$/case earth_native/' -e 's/^output 3200x2000 scale 2$/output 1600x1000/' \
+    -e 's/^data "earth-hidpi"$/data "earth-native"/' crates/interface/cases/earth-hidpi.case > "$scratch/earth-native.case"
+  "$desktop" drive --host headless --pictures "$results/frames" --report "$results/results.json" \
+    crates/interface/cases/scale-{workspace,workspace-reopen,portal}.case \
+    crates/interface/cases/earth-{placement,taps,edit,regions,ordinary,controls,brush,orbit,portal,grid,portal-grid,hidpi}.case \
+    "$scratch/earth-native.case" crates/interface/cases/{graphics,graphics-reopen}.case
   exit 0
 fi
 cases=(

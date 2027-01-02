@@ -140,6 +140,12 @@ jobs:
             -v "$PWD/crates/interface:/work/crates/interface:ro" \
             -v "$PWD/.github/scripts:/work/.github/scripts:ro" \
             -w /work lince-desktop-test bash .github/scripts/design-checks.sh
+      - name: Check portal edges, visible clocks, camera motion and display scale
+        if: inputs.scale_only
+        run: |
+          command -v ffmpeg || bash .github/actions/linux-build/ubuntu.sh ffmpeg
+          python3 -B crates/interface/verification/design/rendering.py target/design | tee target/design/rendering.jsonl
+        shell: bash
       - name: Reconcile Store placements, native requests and Fiote ledger
         if: ${{ !inputs.scale_only && !cancelled() && hashFiles('target/design/results.json') != '' }}
         run: python3 -B crates/interface/verification/design/inventory.py target/design/results.json > target/design/inventory.md

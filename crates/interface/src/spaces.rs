@@ -167,6 +167,30 @@ fn aspect<H: Host>(stage: &Stage<H>) -> f32 {
     })
 }
 
+fn plan_zoom(
+    camera: lince_world::camera::Camera,
+    hit: [f64; 3],
+    pixels: [i32; 2],
+    scale: f32,
+) -> f64 {
+    let [width, height] = pixels.map(|n| f64::from(n.max(1)) / f64::from(scale.max(0.001)));
+    let delta = camera.pos - lince_world::math::DVec3::from_array(hit);
+    let focused = f64::from(camera.focal_px(height as f32)) / delta.length().max(0.01);
+    let fit = 0.42 * (width / delta.x.abs().max(1.)).min(height / delta.y.abs().max(1.));
+    focused.min(fit).clamp(0.00001, 1000.)
+}
+
+#[test]
+fn surface_plan_keeps_the_same_ground_extent_at_fractional_and_double_scale() {
+    use lince_world::{camera::Camera, math::DVec3};
+    let camera = Camera::from_yaw_pitch(DVec3::new(100., 200., 16000.), 0., -1., 1., 0.1, 1.6);
+    for hit in [[100., 200., 0.], [54000., 40000., 0.]] {
+        let zoom = plan_zoom(camera, hit, [1600, 1000], 1.);
+        assert_eq!(plan_zoom(camera, hit, [2000, 1250], 1.25), zoom);
+        assert_eq!(plan_zoom(camera, hit, [3200, 2000], 2.), zoom);
+    }
+}
+
 #[derive(Debug)]
 struct Space {
     pid: Pid,
@@ -471,25 +495,35 @@ impl Spaces {
                 Some((world, lince_world::records::camera(&s.cameras.spatial, a))),
             );
         } else {
-            if let Some(cam) = stage.workspace_spatial_camera(ws) {
+            let views = &stage.shell().views;
+            let source = views
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.workspace == ws && !v.preview && !v.is_overlay() && !v.is_hole())
+                .filter_map(|(i, v)| Some((i as u32, v, stage.spatial_camera(i as u32)?)))
+                .max_by_key(|(_, v, _)| v.output as usize == stage.active_output());
+            if let Some(cam) = source
+                .map(|(_, _, cam)| cam)
+                .or_else(|| stage.workspace_spatial_camera(ws))
+            {
                 s.cameras.spatial = lince_world::records::camera_record(&cam);
                 if stage.has_workspace_surface(ws) {
-                    let mut centre=[cam.pos.x,cam.pos.y];
-                    let mut zoom=1.;
-                    if let Some(view)=stage.shell().views.iter().position(|v|v.workspace==ws)
-                        && let Some(hit)=stage.surface_hit(view as u32,None) {
-                        centre=[hit[0],hit[1]];
-                        let target = stage.shell().views[view].target;
-                        let height = f64::from(target.height());
-                        let width = f64::from(target.width());
-                        let delta = cam.pos - lince_world::math::DVec3::from_array(hit);
-                        let focused = f64::from(cam.focal_px(height as f32)) / delta.length().max(0.01);
-                        let fit = 0.42 * (width / delta.x.abs().max(1.)).min(height / delta.y.abs().max(1.));
-                        zoom = focused.min(fit).clamp(0.00001, 1000.);
+                    let mut centre = [cam.pos.x, cam.pos.y];
+                    let mut zoom = 1.;
+                    if let Some((view, v, _)) = source
+                        && let Some(hit) = stage.surface_hit(view, None)
+                    {
+                        centre = [hit[0], hit[1]];
+                        zoom = plan_zoom(
+                            cam,
+                            hit,
+                            [v.target.width(), v.target.height()],
+                            v.px_per_logical,
+                        );
                     }
-                    s.cameras.flat.centre=WorldPos::from_units([centre[0],centre[1],0.]);
-                    s.cameras.flat.zoom=zoom;
-                    stage.set_workspace_camera(ws,centre,zoom);
+                    s.cameras.flat.centre = WorldPos::from_units([centre[0], centre[1], 0.]);
+                    s.cameras.flat.zoom = zoom;
+                    stage.set_workspace_camera(ws, centre, zoom);
                 }
             }
             stage.set_workspace_spatial(ws, None);

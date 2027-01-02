@@ -1,0 +1,37 @@
+case earth_hidpi
+tags workspace scale
+output 3200x2000 scale 2
+timeout 190
+patience 30
+data "earth-hidpi"
+
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+type "Earth.sandbox"
+wait for button "Add Earth to my workspaces"
+click button "Add Earth to my workspaces"
+edit off
+click button "Earth settings"
+wait for label "Spatial position" value "*Stonehenge*Walk*"
+click button "Layers"
+click button "Porto Alegre"
+click button "Earth settings"
+wait for label "Spatial position" value "*Porto Alegre*Orbit*"
+wait for label "Map coverage" value "City · z15*"
+settle 2.1
+click button "Close"
+settle 0.85
+snapshot "stable"
+hover button "Show controls"
+wait for button "2D / 3D"
+click button "2D / 3D"
+wait gone button "Walk"
+wait for button "Reset zoom to 100%" value "0.41%"
+settle 2.4
+snapshot "plan"
+click button "2D / 3D"
+wait for button "Walk"
+settle 1.2
+snapshot "return"

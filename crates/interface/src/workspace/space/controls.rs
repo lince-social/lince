@@ -777,6 +777,154 @@ fn mounted(w: &mut World, parent: NodeIdx, h: &Rc<Surface>, width: f32, height: 
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Panel {
+    picture: NodeIdx,
+    drawn: Signal<bool>,
+    stamp: u64,
+}
+
+pub(super) fn observe(w: &mut World, h: &Rc<Surface>) {
+    let c = h.clone();
+    w.on_shell(Rc::new(move |w, event| match *event {
+        ShellEvent::DoorReturn {
+            output,
+            workspace,
+            index,
+            from,
+            pose,
+        } if workspace == c.stage => {
+            c.return_through(w, output, index, from, pose);
+        }
+        ShellEvent::DoorObservers {
+            workspace,
+            ref views,
+        } if workspace == c.stage => {
+            *c.door_observers.borrow_mut() = views.clone();
+            c.refresh(w);
+        }
+        _ => {}
+    }));
+    let presented = Cell::new(None);
+    let c = h.clone();
+    w.effect(move |w| {
+        w.get(c.generation);
+        let panel = c.panel.get();
+        let active = panel.is_some() && w.item_demand(c.item).0 != lince_wire::Lod::Hidden;
+        if (!active && c.door_observers.borrow().is_empty()) || w.get(c.visiting).is_some() {
+            if let Some(p) = panel {
+                w.set(p.drawn, false);
+            }
+            c.doors.suspend();
+            c.earth.borrow_mut().pause();
+            c.stop();
+            return;
+        }
+        w.track_theme();
+        let [x, y] = w.item_size(c.item);
+        let factor = (2048. / x.max(y)).min(1.);
+        let size = [x, y].map(|a| (factor * a).round().clamp(1., 2048.) as u32);
+
+        let floor = ground::Ground::at(&c.data.borrow(), &c.camera.borrow())
+            .map_or(0., |g| c.height(g.at[0], g.at[1]));
+        let plan = earth::Plan::above(
+            &c.data.borrow(),
+            &c.camera.borrow(),
+            f64::from(size[0]) / f64::from(size[1]),
+            floor,
+            f64::from(size[1]),
+        );
+        let mut other = Vec::new();
+        {
+            let observers = c.observers.borrow();
+            let doors = c.door_observers.borrow();
+            for (observer, door) in observers
+                .iter()
+                .filter(|_| active && !c.flat.get())
+                .map(|o| (o, false))
+                .chain(doors.iter().map(|o| (o, true)))
+            {
+                let camera = if door {
+                    let Some(v) = c.through_view(observer.pose) else {
+                        continue;
+                    };
+                    v
+                } else {
+                    c.observer(observer.pose)
+                };
+                let floor = ground::Ground::at(&c.data.borrow(), &camera)
+                    .map_or(0., |g| c.height(g.at[0], g.at[1]));
+                let [x, y] = observer.size;
+                let scale = (2048. / x.max(y).max(1) as f64).min(1.);
+                let size = [x, y].map(|d| (scale * f64::from(d)).round().max(1.) as u32);
+                let view_plan = earth::Plan::above(
+                    &c.data.borrow(),
+                    &camera,
+                    f64::from(size[0]) / f64::from(size[1]),
+                    floor,
+                    f64::from(size[1]),
+                );
+                other.push((*observer, camera, size, view_plan));
+            }
+        }
+        if active {
+            c.inspect(w, plan.as_ref(), &c.camera.borrow(), size, true);
+        }
+        if let (Some(surfaces), Some(sh)) = (w.ext::<Surfaces>(), w.ext::<Shared>()) {
+            w.untrack(|w| portal::returns(w, &surfaces, &sh));
+        }
+        if other.is_empty() {
+            c.stream(w, plan.as_ref());
+        } else {
+            let plans = plan
+                .iter()
+                .filter(|_| active)
+                .chain(other.iter().filter_map(|e| e.3.as_ref()))
+                .collect::<Vec<_>>();
+            let joint = earth::Plan::union(&plans);
+            c.stream(w, joint.as_ref());
+            let primary_mix = c.earth.borrow().city_mix;
+            for (observer, camera, size, plan) in other {
+                let primary_frames = std::mem::take(&mut *c.doors.frames.borrow_mut());
+                c.earth
+                    .borrow_mut()
+                    .set_mix(&c.data.borrow().globe, plan.as_ref());
+                c.inspect(w, plan.as_ref(), &camera, size, false);
+                let view = render::scene(&c, &camera, size, true, plan.as_ref());
+                c.submit(w, view, &camera, Some(observer));
+                *c.doors.frames.borrow_mut() = primary_frames;
+            }
+            c.earth.borrow_mut().city_mix = primary_mix;
+        }
+        let Some(Panel {
+            picture,
+            drawn,
+            stamp,
+        }) = panel.filter(|_| active)
+        else {
+            if let Some(p) = panel {
+                w.set(p.drawn, false);
+            }
+            c.doors.suspend();
+            return;
+        };
+        let first = presented.replace(Some(stamp)) != Some(stamp);
+        c.earth
+            .borrow_mut()
+            .set_mix(&c.data.borrow().globe, plan.as_ref());
+        let camera = c.camera.borrow();
+        let view = render::scene(&c, &camera, size, first || c.moving.get(), plan.as_ref());
+        if c.flat.get() {
+            w.update_scale_view(picture, view.clone());
+        }
+        c.submit(w, view, &camera, None);
+        w.set_always(drawn, true);
+        if first {
+            w.watch_presentation(c.item, stamp);
+        }
+    });
+}
+
 pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
     if let Some(item) = w.items.get_mut(&h.item) {
         item.body = BodyHit::None;
@@ -837,22 +985,6 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
         }
         if let Some(c) = surface.upgrade() {
             match *event {
-                ShellEvent::DoorReturn {
-                    output,
-                    workspace,
-                    index,
-                    from,
-                    pose,
-                } if workspace == c.stage => {
-                    c.return_through(w, output, index, from, pose);
-                }
-                ShellEvent::DoorObservers {
-                    workspace,
-                    ref views,
-                } if workspace == c.stage => {
-                    *c.door_observers.borrow_mut() = views.clone();
-                    c.refresh(w);
-                }
                 ShellEvent::SurfaceAim { workspace, target } if workspace == c.stage => {
                     c.aim(w, target)
                 }
@@ -883,114 +1015,18 @@ pub(super) fn build(w: &mut World, root: NodeIdx, h: &Rc<Surface>) {
             h.refresh(w);
         }
     }));
-    let initial = Cell::new(true);
     let drawn = w.signal(false);
+    h.panel.set(Some(Panel {
+        picture,
+        drawn,
+        stamp,
+    }));
     let c = h.clone();
-    w.effect(move |w| {
-        w.get(c.generation);
-        let active = w.item_demand(c.item).0 != lince_wire::Lod::Hidden;
-        if (!active && c.door_observers.borrow().is_empty()) || w.get(c.visiting).is_some() {
-            w.set(drawn, false);
-            c.doors.suspend();
-            c.earth.borrow_mut().pause();
-            c.stop();
-            return;
-        }
-        w.track_theme();
-        let [x, y] = w.item_size(c.item);
-        let factor = (2048. / x.max(y)).min(1.);
-        let size = [x, y].map(|a| (factor * a).round().clamp(1., 2048.) as u32);
-        let first = initial.replace(false);
-        let floor = ground::Ground::at(&c.data.borrow(), &c.camera.borrow())
-            .map_or(0., |g| c.height(g.at[0], g.at[1]));
-        let plan = earth::Plan::above(
-            &c.data.borrow(),
-            &c.camera.borrow(),
-            f64::from(size[0]) / f64::from(size[1]),
-            floor,
-            f64::from(size[1]),
-        );
-        let mut other = Vec::new();
-        {
-            let observers = c.observers.borrow();
-            let doors = c.door_observers.borrow();
-            for (observer, door) in observers
-                .iter()
-                .filter(|_| !c.flat.get())
-                .map(|o| (o, false))
-                .chain(doors.iter().map(|o| (o, true)))
-            {
-                let camera = if door {
-                    let Some(v) = c.through_view(observer.pose) else {
-                        continue;
-                    };
-                    v
-                } else {
-                    c.observer(observer.pose)
-                };
-                let floor = ground::Ground::at(&c.data.borrow(), &camera)
-                    .map_or(0., |g| c.height(g.at[0], g.at[1]));
-                let [x, y] = observer.size;
-                let scale = (2048. / x.max(y).max(1) as f64).min(1.);
-                let size = [x, y].map(|d| (scale * f64::from(d)).round().max(1.) as u32);
-                let view_plan = earth::Plan::above(
-                    &c.data.borrow(),
-                    &camera,
-                    f64::from(size[0]) / f64::from(size[1]),
-                    floor,
-                    f64::from(size[1]),
-                );
-                other.push((*observer, camera, size, view_plan));
-            }
-        }
-        if active {
-            c.inspect(w, plan.as_ref(), &c.camera.borrow(), size, true);
-        }
-        if let (Some(surfaces), Some(sh)) = (w.ext::<Surfaces>(), w.ext::<Shared>()) {
-            w.untrack(|w| portal::returns(w, &surfaces, &sh));
-        }
-        if other.is_empty() {
-            c.stream(w, plan.as_ref());
-        } else {
-            let plans = plan
-                .iter()
-                .filter(|_| active)
-                .chain(other.iter().filter_map(|e| e.3.as_ref()))
-                .collect::<Vec<_>>();
-            let joint = earth::Plan::union(&plans);
-            c.stream(w, joint.as_ref());
-            let primary_mix = c.earth.borrow().city_mix;
-            for (observer, camera, size, plan) in other {
-                let primary_frames = std::mem::take(&mut *c.doors.frames.borrow_mut());
-                c.earth
-                    .borrow_mut()
-                    .set_mix(&c.data.borrow().globe, plan.as_ref());
-                c.inspect(w, plan.as_ref(), &camera, size, false);
-                let view = render::scene(&c, &camera, size, true, plan.as_ref());
-                c.submit(w, view, &camera, Some(observer));
-                *c.doors.frames.borrow_mut() = primary_frames;
-            }
-            c.earth.borrow_mut().city_mix = primary_mix;
-        }
-        if !active {
-            w.set(drawn, false);
-            c.doors.suspend();
-            return;
-        }
-        c.earth
-            .borrow_mut()
-            .set_mix(&c.data.borrow().globe, plan.as_ref());
-        let camera = c.camera.borrow();
-        let view = render::scene(&c, &camera, size, first || c.moving.get(), plan.as_ref());
-        if c.flat.get() {
-            w.update_scale_view(picture, view.clone());
-        }
-        c.submit(w, view, &camera, None);
-        w.set_always(drawn, true);
-        if first {
-            w.watch_presentation(c.item, stamp);
-        }
+    w.on_cleanup(move |w| {
+        c.panel.set(None);
+        c.refresh(w);
     });
+    h.refresh(w);
     let area = w.owner_node(
         area,
         NodeKind::Box,

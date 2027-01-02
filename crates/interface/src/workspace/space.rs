@@ -63,7 +63,7 @@ pub(crate) fn initial() -> Result<Vec<SceneOp>, String> {
     workspace.cameras = cameras(&scale);
     let raw = serde_json::to_string(&scale).map_err(|e| e.to_string())?;
     Space::decode(&raw)?;
-    let mut ops=vec![
+    let mut ops = vec![
         SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace {
             workspace,
             settings: vec![(KEY.into(), Value::Text(raw.into()))],
@@ -142,6 +142,7 @@ struct Surface {
     flat: Cell<bool>,
     perspective: RefCell<Option<View>>,
     observers: RefCell<Arc<[lince_wire::scale::SurfaceObserver]>>,
+    panel: Cell<Option<controls::Panel>>,
     door_observers: RefCell<Arc<[lince_wire::scale::SurfaceObserver]>>,
     editing: Cell<bool>,
     seek: Cell<bool>,
@@ -345,6 +346,7 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 flat: Cell::new(false),
                 perspective: RefCell::new(None),
                 observers: RefCell::default(),
+                panel: Cell::new(None),
                 door_observers: RefCell::default(),
                 editing: Cell::new(false),
                 seek: Cell::new(true),
@@ -368,6 +370,8 @@ pub(super) fn sync(w: &mut World, sh: &Shared) {
                 },
             );
             w.fill(item, Some(CoverRect::Output));
+            let scope = w.kept_scope(item);
+            w.within(scope, |w| controls::observe(w, &host));
             host
         });
         mounted.push(surface);

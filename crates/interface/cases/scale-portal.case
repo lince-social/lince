@@ -23,6 +23,7 @@ click button "Enter Square  ·  F"
 wait for group "Time Castle"
 settle 1.2
 snapshot "square"
+sleep 2.2
 press W
 sleep 1.42
 release W
@@ -32,11 +33,10 @@ sleep 2.08
 release Right
 settle 0.8
 snapshot "square-to-earth"
-wait for button "↩  Return to Earth"
-click button "↩  Return to Earth"
+key F
+wait for button "Earth settings"
 click button "Earth settings"
 wait for label "Spatial position" value "*Walk*"
-wait for button "Enter Square  ·  F"
 click button "Close"
 settle 1.0
 snapshot "arrival"

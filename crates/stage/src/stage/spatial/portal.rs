@@ -93,7 +93,12 @@ impl Doorway {
         let p = self.local(camera.pos);
         let centre = V::from_array(self.entrance) + V::Z * (0.5 * self.height) - camera.pos;
         let dist = centre.length();
+        let forward = turn(-self.yaw).rotate(camera.forward()).as_dvec3();
+        let farthest = -forward.dot(p)
+            + forward.x.abs() * self.width * 0.5
+            + forward.z.max(0.) * self.height;
         if self.depth == 0
+            || farthest <= 0.
             || dist > self.reveal
             || p.y.abs() < 0.01
             || (!self.two_sided && p.y < 0.)
@@ -651,6 +656,15 @@ mod tests {
         })
         .unwrap();
         stage.stop().unwrap();
+    }
+
+    #[test]
+    fn a_door_behind_the_eye_stops_using_a_view_even_inside_its_bounding_sphere() {
+        let d = doorway();
+        let mut c = Camera::from_yaw_pitch(V::new(0., 6., 168.), 0., 0., 1., 0.1, 1.6);
+        assert!(d.visible(c).is_some());
+        c.orient = turn(std::f32::consts::PI) * c.orient;
+        assert!(d.visible(c).is_none());
     }
 
     #[test]
